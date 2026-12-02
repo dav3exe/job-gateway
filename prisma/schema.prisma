@@ -89,12 +89,24 @@ model Message {
   @@index([embeddedAt])
 }
 
-/// One job opening found in a monitored chat. Status is set by the job session, never automatically
-/// (except "duplicate" for reposts of a job already listed).
+/// One job opening. Either found in a monitored chat (messageId set, created by the gateway) or reported
+/// by an agent from a website (messageId null, url set). Status is set by the owner or an agent, never
+/// automatically (except "duplicate" for reposts of a job already listed).
 model JobPost {
   id              String    @id @default(cuid())
-  messageId       String    @unique
-  message         Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  messageId       String?   @unique
+  message         Message?  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  /// The website an agent found it on. Deleting the website keeps its jobs.
+  sourceId        String?
+  source          Source?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  /// gateway (from a chat) | agent | owner
+  createdBy       String    @default("gateway")
+  /// Listing link for jobs reported by an agent, normalised. Unique, so reporting the same listing twice is safe.
+  url             String?   @unique
+  /// Listing text reported by an agent. Chat jobs keep their text on the message.
+  text            String?
+  /// When the listing says it was posted, if it says.
+  postedAt        DateTime?
   /// new | shortlisted | skipped | applied | duplicate
   status          String    @default("new")
   /// Apply link, apply email, or a fingerprint of the text: how reposts are recognised.
@@ -110,6 +122,32 @@ model JobPost {
 
   @@index([status, createdAt, id])
   @@index([dedupeKey])
+  @@index([sourceId])
+}
+
+/// A website agents search for jobs, added by the owner (pasted in the dashboard) or by an agent.
+/// Chat sources (WhatsApp groups and chats) are the monitored rows of Chat.
+model Source {
+  id            String    @id @default(cuid())
+  /// website (later: email)
+  kind          String    @default("website")
+  name          String
+  /// Normalised site or search page URL.
+  url           String    @unique
+  /// What to look for there, in the owner's words (roles, location, remote, ...).
+  searchFor     String?
+  /// Agents skip disabled sources.
+  enabled       Boolean   @default(true)
+  /// owner | agent
+  createdBy     String
+  /// When an agent last reported searching it, and what it said.
+  lastCheckedAt DateTime?
+  lastCheckNote String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  jobs          JobPost[]
+
+  @@index([enabled, createdAt, id])
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.

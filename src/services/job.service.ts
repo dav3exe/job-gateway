@@ -37,6 +37,44 @@ export function fingerprint(text: string): string {
   return `text:${createHash('sha256').update(normalized).digest('hex').slice(0, 24)}`;
 }
 
+/** The text two jobs are compared on: a chat job's message text, or a web job's link and listing text. */
+function comparableText(job: { url: string | null; text: string | null; message: { text: string | null; ocrText: string | null } | null }): string {
+  return job.message ? combinedText(job.message.text, job.message.ocrText) : combinedText(job.url, job.text);
+}
+
+/**
+ * The job this text repeats, if any: the same fingerprint, or a reworded repost of a recent job
+ * (the same specific apply link, or mostly the same words). Only original (non-duplicate) jobs are
+ * compared, and for rewording only those from the last REPOST_WINDOW_DAYS. Covers chat and web jobs,
+ * so a group post of a listing an agent already reported is caught, and the other way round.
+ */
+export async function findOriginalJob(prisma: PrismaClient, text: string, dedupeKey: string): Promise<{ id: string } | null> {
+  const exact = await prisma.jobPost.findFirst({
+    where: { dedupeKey, status: { not: 'duplicate' } },
+    orderBy: { createdAt: 'asc' },
+    select: { id: true },
+  });
+  if (exact) return exact;
+
+  const words = wordSet(text);
+  const links = new Set(extractLinks(text).flatMap((link) => specificLink(link) ?? []));
+  const recent = await prisma.jobPost.findMany({
+    where: { status: { not: 'duplicate' }, createdAt: { gte: new Date(Date.now() - REPOST_WINDOW_DAYS * 86_400_000) } },
+    orderBy: { createdAt: 'asc' },
+    take: 1000,
+    select: { id: true, url: true, text: true, message: { select: { text: true, ocrText: true } } },
+  });
+  for (const job of recent) {
+    const other = comparableText(job);
+    const sameLink = extractLinks(other).some((link) => {
+      const specific = specificLink(link);
+      return specific !== null && links.has(specific);
+    });
+    if (sameLink || jaccard(words, wordSet(other)) >= SIMILARITY_THRESHOLD) return { id: job.id };
+  }
+  return null;
+}
+
 /** Turns eligible messages into job entries: job-group posts and jobs forwarded from the self number. */
 export class JobService {
   constructor(
@@ -68,12 +106,7 @@ export class JobService {
       const text = combinedText(message.text, message.ocrText, message.transcript);
       if (looksLikeJob(text)) {
         const dedupeKey = fingerprint(text);
-        const exact = await this.prisma.jobPost.findFirst({
-          where: { dedupeKey, status: { not: 'duplicate' } },
-          orderBy: { createdAt: 'asc' },
-          select: { id: true },
-        });
-        const original = exact ?? (await this.findSimilarJob(text));
+        const original = await findOriginalJob(this.prisma, text, dedupeKey);
         const job = await this.prisma.jobPost.create({
           select: { id: true },
           data: {
@@ -86,7 +119,13 @@ export class JobService {
           stats.duplicates += 1;
         } else {
           stats.created += 1;
-          this.events?.emit('job.created', { jobId: job.id, messageId: message.id, source: message.chat.role, sentAt: message.sentAt.toISOString() });
+          this.events?.emit('job.created', {
+            jobId: job.id,
+            messageId: message.id,
+            sourceId: null,
+            source: message.chat.role,
+            sentAt: message.sentAt.toISOString(),
+          });
         }
       } else {
         stats.notJobs += 1;
@@ -95,29 +134,5 @@ export class JobService {
     }
     if (stats.created + stats.duplicates > 0) this.logger.info(stats, 'Job posts detected');
     return stats;
-  }
-
-  /**
-   * A reworded repost of a recent job: the same specific apply link, or mostly the same words.
-   * Only original (non-duplicate) jobs from the last REPOST_WINDOW_DAYS are compared.
-   */
-  private async findSimilarJob(text: string): Promise<{ id: string } | null> {
-    const words = wordSet(text);
-    const links = new Set(extractLinks(text).flatMap((link) => specificLink(link) ?? []));
-    const recent = await this.prisma.jobPost.findMany({
-      where: { status: { not: 'duplicate' }, createdAt: { gte: new Date(Date.now() - REPOST_WINDOW_DAYS * 86_400_000) } },
-      orderBy: { createdAt: 'asc' },
-      take: 1000,
-      select: { id: true, message: { select: { text: true, ocrText: true } } },
-    });
-    for (const job of recent) {
-      const other = combinedText(job.message.text, job.message.ocrText);
-      const sameLink = extractLinks(other).some((link) => {
-        const specific = specificLink(link);
-        return specific !== null && links.has(specific);
-      });
-      if (sameLink || jaccard(words, wordSet(other)) >= SIMILARITY_THRESHOLD) return { id: job.id };
-    }
-    return null;
   }
 }

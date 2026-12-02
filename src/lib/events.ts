@@ -2,7 +2,8 @@ import { EventEmitter } from 'node:events';
 
 /** What subscribers of GET /api/events receive. Ids only point into the API; no message text. */
 export interface GatewayEventMap {
-  'job.created': { jobId: string; messageId: string; source: string | null; sentAt: string };
+  /** source: job_source | self for chat jobs, website for jobs an agent reported (messageId null, sourceId set if known). */
+  'job.created': { jobId: string; messageId: string | null; sourceId: string | null; source: string | null; sentAt: string };
   'message.stored': { messageId: string; chatId: string; chatRole: string | null; type: string; origin: string };
 }
 

@@ -243,7 +243,7 @@ describe('job detection rules', () => {
     expect(stats).toEqual({ created: 2, duplicates: 1, notJobs: 1 });
     expect(again).toEqual({ created: 0, duplicates: 0, notJobs: 0 });
     const jobs = await db.prisma.jobPost.findMany({ include: { message: true }, orderBy: { createdAt: 'asc' } });
-    expect(jobs.map((entry) => [entry.message.waMessageId, entry.status])).toEqual([
+    expect(jobs.map((entry) => [entry.message?.waMessageId, entry.status])).toEqual([
       ['J1', 'new'],
       ['REPOST', 'duplicate'],
       ['FWD', 'new'],
@@ -270,7 +270,7 @@ describe('reworded reposts', () => {
     await runPipeline(fakeOcr);
 
     const jobs = await db.prisma.jobPost.findMany({ include: { message: true }, orderBy: { createdAt: 'asc' } });
-    expect(Object.fromEntries(jobs.map((job) => [job.message.waMessageId, job.status]))).toEqual({
+    expect(Object.fromEntries(jobs.map((job) => [job.message?.waMessageId, job.status]))).toEqual({
       ORIG: 'new',
       REWORDED: 'duplicate',
       LINK1: 'new',
@@ -342,7 +342,7 @@ describe('jobs summary and decided order', () => {
     await ingest.ingest([textPost(GROUP, job('Backend Developer'), { id: 'A' }), textPost(GROUP, job('Data Analyst'), { id: 'B' }), textPost(GROUP, job('Product Designer'), { id: 'C' })], 'live');
     await runPipeline(fakeOcr);
     const jobs = await db.prisma.jobPost.findMany({ include: { message: true } });
-    const idOf = (wa: string) => jobs.find((entry) => entry.message.waMessageId === wa)?.id ?? '';
+    const idOf = (wa: string) => jobs.find((entry) => entry.message?.waMessageId === wa)?.id ?? '';
     await request(app).patch(`/api/jobs/${idOf('A')}`).set(AUTH).send({ status: 'skipped' });
     await request(app).patch(`/api/jobs/${idOf('B')}`).set(AUTH).send({ status: 'applied' });
 

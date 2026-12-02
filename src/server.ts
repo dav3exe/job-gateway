@@ -136,6 +136,7 @@ async function main(): Promise<void> {
     prisma,
     whatsapp: adapter,
     apiKey: env.API_KEY,
+    agentApiKey: env.AGENT_API_KEY,
     logger,
     mediaDir,
     events,

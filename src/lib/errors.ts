@@ -4,6 +4,8 @@ import { ZodError } from 'zod';
 
 export type ErrorCode =
   | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'CONFLICT'
   | 'VALIDATION_ERROR'
   | 'NOT_FOUND'
   | 'CONFIRMATION_REQUIRED'

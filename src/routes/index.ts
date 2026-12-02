@@ -4,6 +4,8 @@ import type { createEventsController } from '../controllers/events.controller.js
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
+import type { createSourceController } from '../controllers/source.controller.js';
+import { ownerOnly } from '../middleware/api-key.js';
 
 export interface Controllers {
   chats: ReturnType<typeof createChatController>;
@@ -11,32 +13,44 @@ export interface Controllers {
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
   session: ReturnType<typeof createSessionController>;
+  sources: ReturnType<typeof createSourceController>;
 }
 
-/** Every route here sits behind the API key middleware mounted in app.ts. */
-export function createRouter({ chats, events, jobs, messages, session }: Controllers): Router {
+/**
+ * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
+ * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
+ */
+export function createRouter({ chats, events, jobs, messages, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
   router.get('/capabilities', session.capabilities);
   router.get('/events', events.stream);
-  router.post('/session/logout', session.logout);
+  router.post('/session/logout', ownerOnly, session.logout);
 
   router.get('/chats', chats.list);
   router.get('/chats/:id', chats.get);
-  router.patch('/chats/:id', chats.update);
+  router.patch('/chats/:id', ownerOnly, chats.update);
   router.get('/chats/:id/messages', chats.listMessages);
-  router.delete('/chats/:id/messages', chats.purgeMessages);
+  router.delete('/chats/:id/messages', ownerOnly, chats.purgeMessages);
 
   router.get('/messages', messages.list);
   router.get('/search', messages.search);
   router.get('/messages/:id/media', messages.media);
 
   router.get('/jobs', jobs.list);
+  router.post('/jobs', jobs.create);
   // Before /jobs/:id, so "summary" is not read as an id.
   router.get('/jobs/summary', jobs.summary);
   router.get('/jobs/:id', jobs.get);
   router.patch('/jobs/:id', jobs.update);
+
+  router.get('/sources', sources.list);
+  router.post('/sources', sources.create);
+  router.get('/sources/:id', sources.get);
+  router.patch('/sources/:id', sources.update);
+  router.post('/sources/:id/checks', sources.recordCheck);
+  router.delete('/sources/:id', ownerOnly, sources.remove);
 
   return router;
 }

@@ -13,6 +13,8 @@ import type { GatewayEvents } from './lib/events.js';
 import type { EmbeddingService } from './services/embedding.service.js';
 import { ChatService } from './services/chat.service.js';
 import { JobQueryService } from './services/job-query.service.js';
+import { createSourceController } from './controllers/source.controller.js';
+import { SourceService } from './services/source.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService } from './services/session.service.js';
 import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
@@ -20,7 +22,10 @@ import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
 export interface AppDeps {
   prisma: PrismaClient;
   whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>;
+  /** Owner key: the dashboard and scripts. */
   apiKey: string;
+  /** Agent key: may read, and create or update jobs and sources, but not unlink, delete or change monitoring. */
+  agentApiKey?: string | undefined;
   logger: Logger;
   /** Folder holding downloaded media files. */
   mediaDir: string;
@@ -31,7 +36,7 @@ export interface AppDeps {
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, apiKey, logger, mediaDir, events, search }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, apiKey, agentApiKey, logger, mediaDir, events, search }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -39,13 +44,15 @@ export function createApp({ prisma, whatsapp, apiKey, logger, mediaDir, events, 
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger),
     events: createEventsController(events, logger),
-    jobs: createJobController(new JobQueryService(prisma), logger),
+    jobs: createJobController(new JobQueryService(prisma, events), logger),
     messages: createMessageController(messages, logger, search),
     session: createSessionController(new SessionService(prisma, whatsapp), logger),
+    sources: createSourceController(new SourceService(prisma), logger),
   });
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
-  app.use('/api', requireApiKey(apiKey), express.json({ limit: '10kb' }), router);
+  // 64 KB fits a full job listing an agent reports; nothing else sends large bodies.
+  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }), express.json({ limit: '64kb' }), router);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'Route not found.', code: 'NOT_FOUND' });
@@ -55,7 +62,7 @@ export function createApp({ prisma, whatsapp, apiKey, logger, mediaDir, events, 
   const handleUncaught: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
     const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
     if (status === 400 || status === 413) {
-      sendError(res, new AppError(status, 'VALIDATION_ERROR', 'Request body must be valid JSON under 10 KB.'), logger);
+      sendError(res, new AppError(status, 'VALIDATION_ERROR', 'Request body must be valid JSON under 64 KB.'), logger);
       return;
     }
     sendError(res, error, logger);

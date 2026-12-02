@@ -1,7 +1,9 @@
 /**
  * MCP server for AI agents (stdio). A thin client of the running gateway's local API, so there is
- * one process writing to the database and the same validation applies. Reads API_KEY, HOST and
- * PORT from the project's .env. stdout carries the MCP protocol only; diagnostics go to stderr.
+ * one process writing to the database and the same validation applies. Reads AGENT_API_KEY (or
+ * API_KEY if no agent key is set), HOST and PORT from the project's .env. With the agent key, jobs and
+ * sources it creates are recorded as the agent's, and owner-only actions are refused.
+ * stdout carries the MCP protocol only; diagnostics go to stderr.
  */
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
@@ -17,10 +19,12 @@ if (existsSync(envFile)) process.loadEnvFile(envFile);
 const config = z
   .object({
     API_KEY: z.string().min(32),
+    AGENT_API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
     HOST: z.string().default('127.0.0.1'),
     PORT: z.coerce.number().int().default(4100),
   })
   .parse(process.env);
+const apiKey = config.AGENT_API_KEY ?? config.API_KEY;
 const baseUrl = `http://${config.HOST === '0.0.0.0' ? '127.0.0.1' : config.HOST}:${String(config.PORT)}`;
 
 const MAX_IMAGE_BYTES = 5 * 1_048_576;
@@ -39,7 +43,7 @@ async function callApi(path: string, init: RequestInit = {}): Promise<{ ok: true
   try {
     response = await fetch(`${baseUrl}${path}`, {
       ...init,
-      headers: { Authorization: `Bearer ${config.API_KEY}`, 'Content-Type': 'application/json' },
+      headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
     });
   } catch {
     return {
@@ -83,19 +87,21 @@ server.registerTool(
   {
     title: 'List job posts',
     description:
-      'Job posts found in the job WhatsApp group (source "job_source") and jobs Tolu forwarded from their other number (source "self"). ' +
+      'Job posts found in the job WhatsApp group (source "job_source"), jobs Tolu forwarded from their other number (source "self"), ' +
+      'and jobs agents reported from websites (source "website", with post.url and sourceId). ' +
       'Newest first. Without a status, every job except duplicates is listed; use status "new" for jobs not handled yet. ' +
       'Each job has the post text, text read from its image (ocrText), extracted links and emails, and a mediaUrl if there is an image.',
     inputSchema: {
       status: z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate']).optional(),
-      source: z.enum(['job_source', 'self']).optional(),
+      source: z.enum(['job_source', 'self', 'website']).optional(),
+      sourceId: z.string().optional().describe('only jobs reported from this website source'),
       limit: z.number().int().min(1).max(200).optional(),
       cursor: z.string().optional().describe('nextCursor from the previous page'),
     },
     annotations: { readOnlyHint: true },
   },
-  async ({ status, source, limit, cursor }) => {
-    const result = await callApi(`/api/jobs${query({ status, source, limit, cursor })}`);
+  async ({ status, source, sourceId, limit, cursor }) => {
+    const result = await callApi(`/api/jobs${query({ status, source, sourceId, limit, cursor })}`);
     return result.ok ? textResult(result.data) : result.result;
   },
 );
@@ -134,6 +140,100 @@ server.registerTool(
   },
   async ({ id, ...body }) => {
     const result = await callApi(`/api/jobs/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(body) });
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
+const extractedSchema = z
+  .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.string())]))
+  .optional();
+
+server.registerTool(
+  'report_job',
+  {
+    title: 'Report a job found on a website',
+    description:
+      'Records a job listing you found on a website (Indeed, LinkedIn, a company careers page, ...) so it shows on Tolu\'s dashboard. ' +
+      'Send the listing\'s own page as url, its title, and the listing text as description. Pass sourceId when you were searching a ' +
+      'source from list_sources. Safe to repeat: the same url returns the job already stored instead of a new one. ' +
+      'If it is a repost of a job already listed (from WhatsApp or another site), it is stored as "duplicate" with duplicateOfId; ' +
+      'record what you did on that original with update_job. You may send status "applied" or "skipped" with a note when you already acted.',
+    inputSchema: {
+      url: z.string().min(1).max(2000).describe('the listing page, http or https'),
+      title: z.string().min(2).max(200),
+      company: z.string().max(200).optional(),
+      location: z.string().max(200).optional(),
+      description: z.string().min(20).max(20000).describe('the listing text as shown on the site'),
+      postedAt: z.string().optional().describe('ISO 8601 time the listing says it was posted'),
+      sourceId: z.string().optional(),
+      status: z.enum(['new', 'shortlisted', 'skipped', 'applied']).optional(),
+      note: z.string().max(2000).optional(),
+      extracted: extractedSchema.describe('other fields you worked out (deadline, salary, remote, ...)'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  async (body) => {
+    const result = await callApi('/api/jobs', { method: 'POST', body: JSON.stringify(body) });
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
+server.registerTool(
+  'list_sources',
+  {
+    title: 'List job websites to search',
+    description:
+      'Websites Tolu (or an agent) added as places to look for jobs, with what to search for there (searchFor), whether they are ' +
+      'enabled, and when one was last searched. Search the enabled ones, report each job with report_job (with the sourceId), ' +
+      'then call report_source_check. Do not create accounts, accept terms or solve CAPTCHAs on a site: if it needs a login, ' +
+      'stop and ask Tolu to sign in, and say so in report_source_check.',
+    inputSchema: {
+      enabled: z.boolean().optional(),
+      limit: z.number().int().min(1).max(200).optional(),
+      cursor: z.string().optional(),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  async (args) => {
+    const result = await callApi(`/api/sources${query(args)}`);
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
+server.registerTool(
+  'add_source',
+  {
+    title: 'Add a job website',
+    description:
+      'Adds a website as a place to search for jobs, for example a job board Tolu mentioned. Fails with CONFLICT if it is already a source.',
+    inputSchema: {
+      url: z.string().min(1).max(2000).describe('the site or its search page, http or https'),
+      name: z.string().max(100).optional(),
+      searchFor: z.string().max(1000).optional().describe('what to look for there'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  },
+  async (body) => {
+    const result = await callApi('/api/sources', { method: 'POST', body: JSON.stringify(body) });
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
+server.registerTool(
+  'report_source_check',
+  {
+    title: 'Report that you searched a website',
+    description:
+      'Records that you searched a source just now, with a short note: how many jobs you found and reported, or why you could not ' +
+      '(needs a login, blocked, nothing new). Shown on the dashboard next to the source.',
+    inputSchema: {
+      id: z.string().min(1),
+      note: z.string().min(1).max(1000),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false },
+  },
+  async ({ id, note }) => {
+    const result = await callApi(`/api/sources/${encodeURIComponent(id)}/checks`, { method: 'POST', body: JSON.stringify({ note }) });
     return result.ok ? textResult(result.data) : result.result;
   },
 );
@@ -196,7 +296,7 @@ server.registerTool(
     let response: Response;
     try {
       response = await fetch(`${baseUrl}/api/messages/${encodeURIComponent(messageId)}/media`, {
-        headers: { Authorization: `Bearer ${config.API_KEY}` },
+        headers: { Authorization: `Bearer ${apiKey}` },
       });
     } catch {
       return errorResult('The WhatsApp gateway is not running.');

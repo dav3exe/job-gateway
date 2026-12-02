@@ -16,6 +16,8 @@ const envSchema = z.object({
   API_KEY: z
     .string({ error: 'API_KEY is required (at least 32 characters). See .env.example.' })
     .min(32, { error: 'API_KEY must be at least 32 characters.' }),
+  /** Optional second key for AI agents: read, and create or update jobs and sources. Must differ from API_KEY. */
+  AGENT_API_KEY: z.union([z.literal('').transform(() => undefined), z.string().min(32, { error: 'AGENT_API_KEY must be at least 32 characters.' })]).optional(),
   HOST: z.string().trim().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4100),
   /** Must be "true" to bind anywhere other than this machine (loopback). */
