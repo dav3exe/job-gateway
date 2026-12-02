@@ -85,9 +85,10 @@ async function main(): Promise<void> {
       },
       onConnected: afterFirstConnect,
     },
-    onFatal: (reason) => {
+    onFatal: (reason, needsUser) => {
       logger.error(reason);
-      void shutdown(1);
+      // Exit code 3 tells scripts/run-gateway.cmd not to restart: a person has to act first.
+      void shutdown(needsUser ? EXIT_NEEDS_USER : 1);
     },
   });
 
@@ -136,6 +137,8 @@ async function main(): Promise<void> {
     setInterval(sweep, 24 * 60 * 60_000).unref();
   }
 }
+
+const EXIT_NEEDS_USER = 3;
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 
