@@ -20,6 +20,8 @@ export interface MessageDto {
   text: string | null;
   /** Text read from the image by local OCR, when the message is an image. */
   ocrText: string | null;
+  /** Voice note text from local Whisper, when the message is a voice note. */
+  transcript: string | null;
   /** none | pending | downloaded | failed | skipped */
   mediaStatus: string;
   /** Path to fetch the file from this API (same API key), once downloaded. */
@@ -47,10 +49,11 @@ function toMessageDto(row: MessageRow): MessageDto {
     type: row.type,
     text: row.text,
     ocrText: row.ocrText,
+    transcript: row.transcript,
     mediaStatus: row.mediaStatus,
     mediaUrl: row.mediaStatus === 'downloaded' ? `/api/messages/${row.id}/media` : null,
-    links: extractLinks(combinedText(row.text, row.ocrText)),
-    emails: extractEmails(combinedText(row.text, row.ocrText)),
+    links: extractLinks(combinedText(row.text, row.ocrText, row.transcript)),
+    emails: extractEmails(combinedText(row.text, row.ocrText, row.transcript)),
     isForwarded: row.isForwarded,
     fromMe: row.fromMe,
     quotedWaMessageId: row.quotedWaMessageId,
@@ -103,6 +106,19 @@ export class MessageService {
   ): Promise<{ items: MessageDto[]; nextCursor: string | null }> {
     if (!(await findChatById(this.prisma, chatId))) throw notFound('Chat');
     return this.list({ ...filters, chatId });
+  }
+
+  /** Messages by id in the given order (used to return search hits). Monitored chats only. */
+  async byIds(ids: string[]): Promise<MessageDto[]> {
+    const rows = await this.prisma.message.findMany({
+      where: { id: { in: ids }, chat: { monitored: true } },
+      include: { chat: { select: { role: true } } },
+    });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [toMessageDto(row)] : [];
+    });
   }
 
   async purgeChat(chatId: string): Promise<{ deleted: number }> {

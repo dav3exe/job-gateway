@@ -308,7 +308,9 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - [x] Live events stream `GET /api/events` (ids only).
 - [x] MCP server (`dist/mcp/server.js`, 6 tools), checked with the SDK client against live data.
 - [x] Windows scheduled task + supervisor script; crash restart checked live. Logon start not checked (needs a sign-out).
-- [ ] Voice transcription and embeddings search: need a one-time model download, waiting for approval.
+- [x] Voice transcription (Whisper tiny.en, q8) and search by meaning (MiniLM-L6-v2, q8), downloaded once with approval on 2 Dec (65 MB). Live: 5 of 6 voice notes transcribed (the 5 Nov one had expired on WhatsApp), 73 of 81 messages indexed. `GET /api/search`, MCP `search_messages`.
+- [x] Download errors no longer carry media URLs into logs or the database (`safeReason`); the one stored error was cleaned. One older log line in `data/logs/gateway.log` still contains a media URL (local, git-ignored).
+- Decision: semantic similarity is not used for duplicate detection (same-template posts for different roles score high, and hiding a real job is worse than showing a repost).
 - [ ] Dashboard.
 - Observed: the job session marked 40 jobs `skipped` with notes through the API on 2 Dec (15:35 to 15:41 UTC).
 

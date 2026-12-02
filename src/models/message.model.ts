@@ -88,7 +88,9 @@ export function findMessagesPage(
       ...(Object.keys(sentAt).length > 0 ? { sentAt } : {}),
       AND: [
         // SQLite LIKE: case-insensitive for ASCII letters. Text read from images is searched too.
-        ...(filters.q ? [{ OR: [{ text: { contains: filters.q } }, { ocrText: { contains: filters.q } }] }] : []),
+        ...(filters.q
+          ? [{ OR: [{ text: { contains: filters.q } }, { ocrText: { contains: filters.q } }, { transcript: { contains: filters.q } }] }]
+          : []),
         ...(cursor ? [{ OR: [{ sentAt: { lt: cursor.at } }, { sentAt: cursor.at, id: { lt: cursor.id } }] }] : []),
       ],
     },
@@ -118,7 +120,7 @@ export async function applyEdit(
   const result = await prisma.message.updateMany({
     where: { chatId, waMessageId, deletedAt: null },
     // Re-check edited posts for a job, in case the edit turned chatter into a listing.
-    data: { text, editedAt, processingStatus: 'none' },
+    data: { text, editedAt, processingStatus: 'none', embeddedAt: null },
   });
   return result.count;
 }

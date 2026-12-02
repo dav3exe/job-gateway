@@ -137,6 +137,19 @@ Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?role=self&forw
 Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?q=developer&after=2026-12-01T00:00:00Z"
 ```
 
+## Voice notes and search by meaning (local models)
+
+Two small models run on this machine. They are downloaded once (about 65 MB, from Hugging Face, Apache-2.0) into `data/models` (git-ignored); the gateway never downloads at runtime.
+
+```powershell
+npm.cmd run models:download
+```
+
+- **Voice notes** (`TRANSCRIPTION_ENABLED`): Ogg/Opus voice notes from monitored chats are downloaded and transcribed with Whisper tiny.en. The text is in `transcript` on messages, counts toward job detection and is searchable. English only. On silence or noise Whisper can invent a word or two. Voice notes older than a few weeks may no longer be downloadable from WhatsApp.
+- **Search by meaning** (`SEMANTIC_SEARCH_ENABLED`): every message's text (caption, image text and transcript) is turned into a MiniLM vector. `GET /api/search?q=...&role=...&limit=...` returns the closest messages with a `score` from -1 to 1 (about 0.3 and up is related). If the model is missing, it answers 503 `FEATURE_UNAVAILABLE`. Semantic similarity is not used for duplicate detection, because posts built from the same template for different roles score high too.
+
+If a model is missing, the gateway logs a warning and runs without that feature.
+
 ## Live events
 
 `GET /api/events` (same API key) is a server-sent events stream with `message.stored` and `job.created` events. They carry ids only, never message text. A heartbeat comment arrives every 25 s and at most 10 streams can be open. There is no replay: after reconnecting, catch up with `GET /api/jobs?status=new`.
@@ -152,6 +165,7 @@ Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?q=developer&af
 | `get_job` | One job with its full text and image text |
 | `update_job` | Set `status`, `note`, `extracted` |
 | `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes |
+| `search_messages` | Search by meaning across post text, image text and voice transcripts |
 | `get_media` | The original flyer image, returned as an image |
 
 Build it, then register it with Claude Code for all your sessions:

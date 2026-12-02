@@ -29,6 +29,7 @@ export function createRouter({ chats, events, jobs, messages, session }: Control
   router.delete('/chats/:id/messages', chats.purgeMessages);
 
   router.get('/messages', messages.list);
+  router.get('/search', messages.search);
   router.get('/messages/:id/media', messages.media);
 
   router.get('/jobs', jobs.list);

@@ -41,6 +41,12 @@ export const listMessagesQuerySchema = z.object({
 });
 export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 
+export const searchQuerySchema = z.object({
+  q: z.string().trim().min(2).max(300),
+  role: chatRoleSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(10),
+});
+
 export const chatMessagesQuerySchema = listMessagesQuerySchema.omit({ chatId: true, role: true });
 
 export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate']);

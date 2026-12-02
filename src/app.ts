@@ -10,6 +10,7 @@ import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import type { GatewayEvents } from './lib/events.js';
+import type { EmbeddingService } from './services/embedding.service.js';
 import { ChatService } from './services/chat.service.js';
 import { JobQueryService } from './services/job-query.service.js';
 import { MessageService } from './services/message.service.js';
@@ -25,10 +26,12 @@ export interface AppDeps {
   mediaDir: string;
   /** Live event bus for GET /api/events. */
   events: GatewayEvents;
+  /** Meaning-based search; absent when the embeddings model is off or not downloaded. */
+  search?: Pick<EmbeddingService, 'search'>;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, apiKey, logger, mediaDir, events }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, apiKey, logger, mediaDir, events, search }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -37,7 +40,7 @@ export function createApp({ prisma, whatsapp, apiKey, logger, mediaDir, events }
     chats: createChatController(new ChatService(prisma), messages, logger),
     events: createEventsController(events, logger),
     jobs: createJobController(new JobQueryService(prisma), logger),
-    messages: createMessageController(messages, logger),
+    messages: createMessageController(messages, logger, search),
     session: createSessionController(new SessionService(prisma, whatsapp), logger),
   });
 

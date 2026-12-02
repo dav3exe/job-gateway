@@ -163,6 +163,26 @@ server.registerTool(
 );
 
 server.registerTool(
+  'search_messages',
+  {
+    title: 'Search by meaning',
+    description:
+      'Finds stored messages closest in meaning to a query, for example "remote backend roles" or "what salary does Tolu want". ' +
+      'Covers post text, text read from images and voice note transcripts. Returns the best matches with a score from -1 to 1.',
+    inputSchema: {
+      query: z.string().min(2).max(300),
+      role: z.enum(['job_source', 'self']).optional(),
+      limit: z.number().int().min(1).max(50).optional(),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  async ({ query: q, role, limit }) => {
+    const result = await callApi(`/api/search${query({ q, role, limit })}`);
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
+server.registerTool(
   'get_media',
   {
     title: 'Get a message image or document',

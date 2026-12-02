@@ -12,9 +12,9 @@ const REPOST_WINDOW_DAYS = 30;
 const JOB_WORDS =
   /\b(hiring|vacanc(?:y|ies)|jobs?|roles?|positions?|apply|application|cv|resumes?|recruit\w*|openings?|opportunit(?:y|ies)|intern(?:ship)?s?|salary|remote|hybrid|on-?site|full[- ]?time|part[- ]?time|contract|developers?|engineers?|managers?|officers?|analysts?|designers?|assistants?|executives?|graduates?|experience|qualifications?|requirements?|deadline)\b/gi;
 
-/** The text a job decision is based on: the message text plus any text read from its image. */
-export function combinedText(text: string | null, ocrText: string | null): string {
-  return [text, ocrText].filter((part): part is string => Boolean(part?.trim())).join('\n\n');
+/** The text a decision is based on: message text, text read from its image, and its voice transcript. */
+export function combinedText(...parts: (string | null | undefined)[]): string {
+  return parts.filter((part): part is string => Boolean(part?.trim())).join('\n\n');
 }
 
 /**
@@ -54,17 +54,18 @@ export class JobService {
         deletedAt: null,
         mediaStatus: { not: 'pending' },
         ocrStatus: { not: 'pending' },
+        transcriptStatus: { not: 'pending' },
         chat: { monitored: true },
         OR: [{ chat: { role: 'job_source' } }, { chat: { role: 'self' }, isForwarded: true }],
       },
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       take: limit,
-      select: { id: true, text: true, ocrText: true, sentAt: true, chat: { select: { role: true } } },
+      select: { id: true, text: true, ocrText: true, transcript: true, sentAt: true, chat: { select: { role: true } } },
     });
 
     const stats = { created: 0, duplicates: 0, notJobs: 0 };
     for (const message of candidates) {
-      const text = combinedText(message.text, message.ocrText);
+      const text = combinedText(message.text, message.ocrText, message.transcript);
       if (looksLikeJob(text)) {
         const dedupeKey = fingerprint(text);
         const exact = await this.prisma.jobPost.findFirst({

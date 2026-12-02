@@ -20,7 +20,10 @@ If the `whatsapp-gateway` MCP server is registered (see the project README), use
 - `get_media` with a job's `post.messageId` to see the original flyer image yourself
 - `update_job` to record `status`, `note` and `extracted`
 - `list_messages` with `role: "self", forwarded: false` for Tolu's own notes
+- `search_messages` to search by meaning, for example "remote backend roles" with `role: "job_source"`, or "what salary does Tolu want" with `role: "self"`
 - `gateway_status` to check it is up
+
+Voice notes are transcribed locally: their text is in `transcript` (English, can be imperfect).
 
 The HTTP details below are the same thing underneath.
 

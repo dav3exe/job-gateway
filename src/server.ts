@@ -12,7 +12,11 @@ import { IngestService } from './services/ingest.service.js';
 import { JobService } from './services/job.service.js';
 import { MediaService } from './services/media.service.js';
 import { createTesseractEngine, OcrService } from './services/ocr.service.js';
+import { configureModels, isModelDownloaded, MODELS } from './lib/models.js';
+import type { MediaKind } from './schemas/normalized-event.schema.js';
+import { createMiniLmEmbedder, EmbeddingService } from './services/embedding.service.js';
 import { ProcessingService } from './services/processing.service.js';
+import { createWhisperTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 
@@ -27,12 +31,33 @@ async function main(): Promise<void> {
   const mediaDir = resolve(env.MEDIA_DIR);
   const events = new GatewayEvents();
 
+  // Local models: only used if enabled and already downloaded (npm run models:download). Never fetched at runtime.
+  const root = process.cwd();
+  configureModels(root, false);
+  const transcriptionOn = env.TRANSCRIPTION_ENABLED && isModelDownloaded(root, MODELS.transcription);
+  const searchOn = env.SEMANTIC_SEARCH_ENABLED && isModelDownloaded(root, MODELS.embeddings);
+  if (env.TRANSCRIPTION_ENABLED && !transcriptionOn) logger.warn('Transcription is on but the model is missing; run npm run models:download');
+  if (env.SEMANTIC_SEARCH_ENABLED && !searchOn) logger.warn('Semantic search is on but the model is missing; run npm run models:download');
+
   const ingest = new IngestService(
     prisma,
     { targetGroupName: env.TARGET_GROUP_NAME, selfMarker: env.SELF_MARKER },
     logger,
-    { sealMediaRef: (ref) => sealMediaRef(ref, encryptionKey), events },
+    {
+      sealMediaRef: (ref) => sealMediaRef(ref, encryptionKey),
+      events,
+      downloadKinds: new Set<MediaKind>(transcriptionOn ? ['image', 'document', 'audio'] : ['image', 'document']),
+    },
   );
+
+  if (transcriptionOn) {
+    // Voice notes stored while transcription was off kept their download key; queue them now.
+    const queued = await prisma.message.updateMany({
+      where: { type: 'audio', mediaStatus: 'skipped', mediaHandle: { not: null } },
+      data: { mediaStatus: 'pending' },
+    });
+    if (queued.count > 0) logger.info({ voiceNotes: queued.count }, 'Queued voice notes for transcription');
+  }
 
   if (env.SELF_SEED_FILE && existsSync(env.SELF_SEED_FILE)) {
     const seed = seedFileSchema.parse(JSON.parse(readFileSync(env.SELF_SEED_FILE, 'utf8')));
@@ -92,15 +117,30 @@ async function main(): Promise<void> {
     },
   });
 
-  const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(process.cwd()) : undefined;
+  const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(root) : undefined;
+  const transcriber = transcriptionOn ? createWhisperTranscriber() : undefined;
+  const embedder = searchOn ? createMiniLmEmbedder() : undefined;
+  const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
-    new MediaService(prisma, adapter, { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
-    ocrEngine ? new OcrService(prisma, ocrEngine, mediaDir, logger) : undefined,
-    new JobService(prisma, logger, events),
+    {
+      media: new MediaService(prisma, adapter, { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
+      ...(ocrEngine ? { ocr: new OcrService(prisma, ocrEngine, mediaDir, logger) } : {}),
+      ...(transcriber ? { transcription: new TranscriptionService(prisma, transcriber, mediaDir, logger) } : {}),
+      ...(embeddings ? { embeddings } : {}),
+      jobs: new JobService(prisma, logger, events),
+    },
     logger,
   );
 
-  const app = createApp({ prisma, whatsapp: adapter, apiKey: env.API_KEY, logger, mediaDir, events });
+  const app = createApp({
+    prisma,
+    whatsapp: adapter,
+    apiKey: env.API_KEY,
+    logger,
+    mediaDir,
+    events,
+    ...(embeddings ? { search: embeddings } : {}),
+  });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT }, 'API listening');
   });
@@ -117,6 +157,8 @@ async function main(): Promise<void> {
     await new Promise<void>((done) => server.close(() => { done(); }));
     await adapter.stop();
     await ocrEngine?.close();
+    await transcriber?.close();
+    await embedder?.close();
     await prisma.$disconnect();
     process.exit(code);
   }

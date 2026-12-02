@@ -1,0 +1,215 @@
+import { randomBytes } from 'node:crypto';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import type { Express } from 'express';
+import request from 'supertest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
+import { createApp } from '../../src/app.js';
+import { GatewayEvents } from '../../src/lib/events.js';
+import { sealMediaRef } from '../../src/lib/media-ref.js';
+import { configureModels, isModelDownloaded, MODELS } from '../../src/lib/models.js';
+import { createMiniLmEmbedder, EmbeddingService, type Embedder } from '../../src/services/embedding.service.js';
+import { IngestService } from '../../src/services/ingest.service.js';
+import { JobService } from '../../src/services/job.service.js';
+import { TranscriptionService, type Transcriber } from '../../src/services/transcription.service.js';
+import { normalizeMessage } from '../../src/whatsapp/normalize.js';
+import { silentLogger, syntheticMessage } from '../helpers/fixtures.js';
+import { createTestDb, type TestDb } from '../helpers/test-db.js';
+
+const GROUP = '934ac5b5@g.us';
+const SELF = '51779746@lid';
+const API_KEY = 'test-key-0123456789-0123456789-0123456789';
+const AUTH = { Authorization: `Bearer ${API_KEY}` };
+const key = randomBytes(32);
+const root = process.cwd();
+const embeddingsModelHere = isModelDownloaded(root, MODELS.embeddings);
+
+let db: TestDb;
+let ingest: IngestService;
+let mediaDir: string;
+
+function post(remoteJid: string, id: string, text: string) {
+  const result = normalizeMessage(
+    syntheticMessage({ remoteJid, id, participant: remoteJid === GROUP ? 'd71bc964@lid' : undefined, message: { conversation: text } }),
+  );
+  if (!result.ok) throw new Error(result.reason);
+  return result.event;
+}
+
+beforeEach(async () => {
+  db = createTestDb();
+  mediaDir = mkdtempSync(join(tmpdir(), 'wag-audio-'));
+  ingest = new IngestService(db.prisma, { targetGroupName: 'reerac', selfMarker: 'x' }, silentLogger, {
+    sealMediaRef: (ref) => sealMediaRef(ref, key),
+    downloadKinds: new Set(['image', 'document', 'audio']),
+  });
+  await ingest.upsertChats([
+    { jid: GROUP, type: 'group', name: 'Reerac Group 5' },
+    { jid: '999@g.us', type: 'group', name: 'Family' },
+  ]);
+  await ingest.seedSelf([SELF]);
+});
+
+afterEach(async () => {
+  await db.cleanup();
+  rmSync(mediaDir, { recursive: true, force: true });
+});
+
+describe('voice note transcription', () => {
+  /** Stand-in for Whisper: no voice recording can be committed, the live run covers the real model. */
+  const fakeWhisper: Transcriber = {
+    transcribe: () => Promise.resolve('Forwarded from a friend: we are hiring a backend developer, send your CV to hr@acme.example'),
+    close: () => Promise.resolve(),
+  };
+
+  async function storeDownloadedVoiceNote(id: string, forwarded: boolean) {
+    const result = normalizeMessage(
+      syntheticMessage({
+        remoteJid: SELF,
+        id,
+        message: {
+          audioMessage: {
+            mimetype: 'audio/ogg; codecs=opus',
+            mediaKey: new Uint8Array(32),
+            directPath: '/a',
+            ...(forwarded ? { contextInfo: { isForwarded: true } } : {}),
+          },
+        },
+      }),
+    );
+    if (!result.ok) throw new Error(result.reason);
+    await ingest.ingest([result.event], 'live');
+    const row = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: id } });
+    writeFileSync(join(mediaDir, `${row.id}.ogg`), 'fake');
+    return db.prisma.message.update({
+      where: { id: row.id },
+      data: { mediaStatus: 'downloaded', mediaPath: `${row.id}.ogg`, transcriptStatus: 'pending' },
+    });
+  }
+
+  it('queues voice notes for download when transcription is on', async () => {
+    const result = normalizeMessage(
+      syntheticMessage({ remoteJid: SELF, id: 'VN0', message: { audioMessage: { mimetype: 'audio/ogg', mediaKey: new Uint8Array(32), directPath: '/a' } } }),
+    );
+    if (!result.ok) throw new Error(result.reason);
+
+    await ingest.ingest([result.event], 'live');
+
+    expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN0' } })).mediaStatus).toBe('pending');
+  });
+
+  it('stores the transcript, then a forwarded voice note about a job becomes a job', async () => {
+    await storeDownloadedVoiceNote('VN1', true);
+    const jobs = new JobService(db.prisma, silentLogger);
+
+    const beforeTranscript = await jobs.detectNew();
+    const transcribed = await new TranscriptionService(db.prisma, fakeWhisper, mediaDir, silentLogger).processPending();
+    const afterTranscript = await jobs.detectNew();
+
+    expect(beforeTranscript).toEqual({ created: 0, duplicates: 0, notJobs: 0 });
+    expect(transcribed).toEqual({ done: 1, failed: 0 });
+    expect(afterTranscript.created).toBe(1);
+    const row = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN1' } });
+    expect(row.transcript).toContain('backend developer');
+    expect(row.embeddedAt).toBeNull();
+  });
+
+  it('marks a voice note failed when it cannot be decoded, without stopping the rest', async () => {
+    await storeDownloadedVoiceNote('VN2', false);
+    const broken: Transcriber = { transcribe: () => Promise.reject(new Error('not Ogg/Opus')), close: () => Promise.resolve() };
+
+    const result = await new TranscriptionService(db.prisma, broken, mediaDir, silentLogger).processPending();
+
+    expect(result).toEqual({ done: 0, failed: 1 });
+    expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN2' } })).transcriptStatus).toBe('failed');
+  });
+});
+
+describe.skipIf(!embeddingsModelHere)('meaning-based search with the real MiniLM model', () => {
+  let embedder: Embedder;
+  let app: Express;
+
+  beforeAll(() => {
+    configureModels(root, false);
+    embedder = createMiniLmEmbedder();
+  });
+
+  afterAll(async () => {
+    await embedder.close();
+  });
+
+  beforeEach(async () => {
+    // "Family" was monitored for a while, then switched off: its stored messages remain until purged.
+    await db.prisma.chat.update({ where: { jid: '999@g.us' }, data: { monitored: true } });
+    await ingest.ingest(
+      [
+        post(GROUP, 'BACKEND', 'Hiring: Node.js backend engineer, fully remote, 3 years building REST APIs with PostgreSQL'),
+        post(GROUP, 'CHEF', 'Restaurant in Ikeja needs an experienced chef for continental dishes, resume immediately'),
+        post(GROUP, 'FOOTBALL', 'Who watched the match last night? What a goal in the second half'),
+        post(SELF, 'NOTE', 'Note to self: I only want remote software jobs, minimum salary 400k a month'),
+        post('999@g.us', 'FAMILY', 'Remote backend developer job at my office, send me your CV'),
+      ],
+      'live',
+    );
+    const service = new EmbeddingService(db.prisma, embedder, silentLogger);
+    await service.processPending();
+    await db.prisma.chat.update({ where: { jid: '999@g.us' }, data: { monitored: false } });
+    expect(await db.prisma.message.count({ where: { waMessageId: 'FAMILY', embedding: { not: null } } })).toBe(1);
+    app = createApp({
+      prisma: db.prisma,
+      whatsapp: { status: () => 'open', logout: () => Promise.resolve() },
+      apiKey: API_KEY,
+      logger: silentLogger,
+      mediaDir,
+      events: new GatewayEvents(),
+      search: service,
+    });
+  });
+
+  const hits = z.object({
+    data: z.object({ items: z.array(z.object({ score: z.number(), message: z.looseObject({ waMessageId: z.string() }) })) }),
+  });
+
+  it('ranks the backend job first among group posts for a query worded differently from the post', async () => {
+    const res = await request(app).get('/api/search?q=remote%20software%20developer%20position&role=job_source').set(AUTH);
+
+    expect(res.status).toBe(200);
+    const ids = hits.parse(res.body).data.items.map((item) => item.message.waMessageId);
+    expect(ids).toEqual(['BACKEND', 'CHEF', 'FOOTBALL']);
+  }, 30_000);
+
+  it('finds close matches across sources, and never in unmonitored chats', async () => {
+    const res = await request(app).get('/api/search?q=remote%20software%20developer%20position').set(AUTH);
+
+    const ids = hits.parse(res.body).data.items.map((item) => item.message.waMessageId);
+    // My own note ("only remote software jobs") is genuinely close to this query, so it ranks with the job.
+    expect(ids.slice(0, 2).sort()).toEqual(['BACKEND', 'NOTE']);
+    expect(ids).not.toContain('FAMILY');
+  }, 30_000);
+
+  it('filters by source', async () => {
+    const res = await request(app).get('/api/search?q=what%20salary%20do%20I%20want&role=self').set(AUTH);
+
+    expect(hits.parse(res.body).data.items.map((item) => item.message.waMessageId)).toEqual(['NOTE']);
+  }, 30_000);
+});
+
+describe('search without the model', () => {
+  it('answers 503 FEATURE_UNAVAILABLE instead of failing', async () => {
+    const app = createApp({
+      prisma: db.prisma,
+      whatsapp: { status: () => 'open', logout: () => Promise.resolve() },
+      apiKey: API_KEY,
+      logger: silentLogger,
+      mediaDir,
+      events: new GatewayEvents(),
+    });
+
+    const res = await request(app).get('/api/search?q=backend').set(AUTH);
+
+    expect(res.status).toBe(503);
+    expect(z.object({ code: z.string() }).parse(res.body).code).toBe('FEATURE_UNAVAILABLE');
+  });
+});

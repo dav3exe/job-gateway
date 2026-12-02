@@ -67,6 +67,14 @@ model Message {
   ocrText           String?
   /// none | pending | done | failed
   ocrStatus         String    @default("none")
+  /// Voice note text from the local Whisper model.
+  transcript        String?
+  /// none | pending | done | failed
+  transcriptStatus  String    @default("none")
+  /// Normalised 384-dimension float32 vector of the message's text (MiniLM), for meaning-based search.
+  embedding         Bytes?
+  /// When the embedding was computed; cleared when the text changes so it is recomputed.
+  embeddedAt        DateTime?
   job               JobPost?
 
   @@unique([chatId, waMessageId])
@@ -74,6 +82,8 @@ model Message {
   @@index([sentAt, id])
   @@index([mediaStatus])
   @@index([ocrStatus])
+  @@index([transcriptStatus])
+  @@index([embeddedAt])
 }
 
 /// One job opening found in a monitored chat. Status is set by the job session, never automatically
