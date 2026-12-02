@@ -1,0 +1,64 @@
+'use server';
+
+import { revalidatePath } from 'next/cache';
+import { z } from 'zod';
+import { gateway, GatewayError } from '@/lib/gateway';
+import { requireSession } from '@/lib/session';
+import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
+import type { ActionResult } from '../actions';
+
+const idSchema = z.string().min(1).max(64);
+
+function failure(error: unknown, fallback: string): string {
+  return error instanceof GatewayError ? error.message : fallback;
+}
+
+/** Adds a pasted site for the agent to search. */
+export async function addJobSite(input: JobSiteFormInput): Promise<JobSiteFormResult> {
+  await requireSession();
+  const parsed = jobSiteFormSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = issue?.path[0] === 'searchFor' ? 'searchFor' : 'url';
+    return { ok: false, field, message: issue?.message ?? 'Check the address.' };
+  }
+  const url = toWebUrl(parsed.data.url);
+  if (!url) return { ok: false, field: 'url', message: 'Enter a web address, like indeed.com.' };
+  try {
+    const site = await gateway.addJobSite({ url, ...(parsed.data.searchFor ? { searchFor: parsed.data.searchFor } : {}) });
+    revalidatePath('/sources');
+    return { ok: true, message: `Added ${site.name}. Your agent searches it the next time it looks for jobs.` };
+  } catch (error) {
+    if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'url', message: 'That site is already on the list.' };
+    if (error instanceof GatewayError && error.code === 'VALIDATION_ERROR') return { ok: false, field: 'url', message: 'The gateway could not use that address.' };
+    return { ok: false, message: failure(error, 'Could not add the site.') };
+  }
+}
+
+/** Turns a site on or off for the agent; its jobs stay either way. */
+export async function setJobSiteEnabled(id: string, enabled: boolean): Promise<ActionResult> {
+  await requireSession();
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, message: 'Unknown site.' };
+  try {
+    const site = await gateway.updateJobSite(parsed.data, { enabled });
+    revalidatePath('/sources');
+    return { ok: true, message: enabled ? `${site.name} is on.` : `${site.name} is off. The agent skips it.` };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save the change.') };
+  }
+}
+
+/** Removes a site from the list. Jobs already found there stay on the Jobs page. */
+export async function removeJobSite(id: string): Promise<ActionResult> {
+  await requireSession();
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, message: 'Unknown site.' };
+  try {
+    await gateway.removeJobSite(parsed.data);
+    revalidatePath('/sources');
+    return { ok: true, message: 'Removed. Its jobs are still on the Jobs page.' };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not remove the site.') };
+  }
+}

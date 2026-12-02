@@ -6,7 +6,7 @@ export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const settableStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied']);
 export type SettableStatus = z.infer<typeof settableStatusSchema>;
-export const sourceSchema = z.enum(['job_source', 'self']);
+export const sourceSchema = z.enum(['job_source', 'self', 'website']);
 export type Source = z.infer<typeof sourceSchema>;
 
 export const healthSchema = z.object({
@@ -34,11 +34,15 @@ export const jobSchema = z.object({
   note: z.string().nullable(),
   extracted: z.record(z.string(), z.unknown()).nullable(),
   duplicateOfId: z.string().nullable(),
+  /** gateway (found in a chat) | agent | owner */
+  createdBy: z.string(),
+  sourceId: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
   statusChangedAt: z.string().nullable(),
   post: z.object({
-    messageId: z.string(),
+    /** null for jobs an agent reported from a website. */
+    messageId: z.string().nullable(),
     source: z.string().nullable(),
     chatName: z.string().nullish(),
     type: z.string(),
@@ -50,9 +54,37 @@ export const jobSchema = z.object({
     sentAt: z.string(),
     deletedAt: z.string().nullable(),
     mediaUrl: z.string().nullable(),
+    /** The listing's own page, for jobs from a website. */
+    url: z.string().nullable(),
   }),
 });
 export type Job = z.infer<typeof jobSchema>;
+
+export const jobSiteSchema = z.object({
+  id: z.string(),
+  kind: z.string(),
+  name: z.string(),
+  url: z.string(),
+  searchFor: z.string().nullable(),
+  enabled: z.boolean(),
+  createdBy: z.string(),
+  lastCheckedAt: z.string().nullable(),
+  lastCheckNote: z.string().nullable(),
+  jobCount: z.number(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type JobSite = z.infer<typeof jobSiteSchema>;
+
+export const chatSchema = z.object({
+  id: z.string(),
+  type: z.string(),
+  name: z.string().nullable(),
+  monitored: z.boolean(),
+  role: z.string().nullable(),
+  messageCount: z.number(),
+});
+export type Chat = z.infer<typeof chatSchema>;
 
 export const messageSchema = z.object({
   id: z.string(),

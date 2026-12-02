@@ -49,7 +49,7 @@ export function JobDetail({ job }: { job: Job }) {
       )}
 
       <div tabIndex={0} role="region" aria-label="Job post" className="scroll-panel flex flex-col gap-3 lg:max-h-[calc(100dvh-24rem)] lg:overflow-y-auto">
-      {job.post.mediaUrl ? (
+      {job.post.mediaUrl && job.post.messageId ? (
         <a href={`/media/${job.post.messageId}`} target="_blank" rel="noreferrer" className="relative block h-56 shrink-0 border border-line bg-paper" aria-label="Open the original flyer image in a new tab">
           <Image src={`/media/${job.post.messageId}`} alt="Job flyer as posted" fill unoptimized sizes="400px" className="object-contain" />
         </a>

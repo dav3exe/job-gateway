@@ -2,7 +2,9 @@ import 'server-only';
 import { z } from 'zod';
 import {
   capabilitiesSchema,
+  chatSchema,
   healthSchema,
+  jobSiteSchema,
   jobSchema,
   messageSchema,
   pageOf,
@@ -70,6 +72,28 @@ export const gateway = {
   messages: (params: { role?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
     call(`/api/messages${query(params)}`, pageOf(messageSchema)),
   search: (params: { q: string; role?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
+  watchedChats: () => call('/api/chats?monitored=true&limit=200', pageOf(chatSchema)),
+  jobSites: () => call('/api/sources?limit=200', pageOf(jobSiteSchema)),
+  addJobSite: (body: { url: string; searchFor?: string }) =>
+    call('/api/sources', jobSiteSchema, { method: 'POST', body: JSON.stringify(body) }),
+  updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string }) =>
+    call(`/api/sources/${encodeURIComponent(id)}`, jobSiteSchema, { method: 'PATCH', body: JSON.stringify(body) }),
+  /** The gateway answers 204 with no body, so this does not go through call(). */
+  async removeJobSite(id: string): Promise<void> {
+    await connection();
+    const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
+    const response = await fetch(`${GATEWAY_URL}/api/sources/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${GATEWAY_API_KEY}` },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    if (!response) throw new GatewayError('The gateway is not running.', 503, 'GATEWAY_DOWN');
+    if (!response.ok) {
+      const parsed = errorBody.safeParse(await response.json().catch(() => null));
+      throw new GatewayError(parsed.success ? parsed.data.message : `Gateway error ${String(response.status)}.`, response.status, parsed.success ? parsed.data.code : 'GATEWAY_ERROR');
+    }
+  },
 
   /** Raw media bytes for the media route; returns null when the gateway has no file for it. */
   async media(messageId: string): Promise<{ body: ArrayBuffer; contentType: string } | null> {

@@ -18,8 +18,9 @@ export function jobCompany(job: Job): string | null {
   return typeof company === 'string' && company.trim() ? company.trim() : null;
 }
 
-/** How to apply, in the order a person would try it. */
+/** How to apply, in the order a person would try it: the listing page first for website jobs. */
 export function applyRoute(job: Job): { kind: 'link' | 'email' | 'none'; value: string } {
+  if (job.post.url) return { kind: 'link', value: job.post.url };
   const [link] = job.post.links;
   if (link) return { kind: 'link', value: link };
   const [email] = job.post.emails;
@@ -30,11 +31,13 @@ export function applyRoute(job: Job): { kind: 'link' | 'email' | 'none'; value: 
 /** Where a post came from: the group's own name, or how the user's second number sent it. */
 export function originLabel(origin: { role: string | null; chatName?: string | null; isForwarded: boolean }): string {
   if (origin.role === 'self') return origin.isForwarded ? 'Forwarded by you' : 'Your note';
+  if (origin.role === 'website') return origin.chatName?.trim() || 'Website';
   return origin.chatName?.trim() || 'Group';
 }
 
 export function sourceLabel(job: Job): string {
   const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
+  if (job.createdBy === 'agent') return `${where} · found by agent`;
   return job.post.type === 'image' ? `${where} · flyer` : where;
 }
 
