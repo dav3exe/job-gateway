@@ -322,6 +322,14 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - Embeddings and search, once there is enough data.
 - Dashboard.
 
+### Sources and agent write API (2 Dec 2026)
+
+- `Source` model: websites agents search (url, what to look for, on/off, last searched and a note). Chat sources stay as monitored rows of `Chat`.
+- `JobPost` can now come from a website: `messageId` is optional, with `url` (unique, normalised), `text`, `postedAt`, `sourceId` and `createdBy`. Repost detection compares chat and web jobs both ways.
+- Agents create jobs with `POST /api/jobs` (safe to repeat per url) and manage sources; `AGENT_API_KEY` separates them from the owner key, and owner-only routes refuse it.
+- Dashboard: Sources page (paste a site, turn it on or off, remove it, see watched chats); website jobs show the site name and "found by agent".
+- Not covered yet: search by meaning does not include website jobs (embeddings live on messages). Telegram, choosing chats in the dashboard and job alert emails are the next milestones.
+
 ### Later: more chats to watch (requested 2 Dec 2026, not started)
 
 Today one group is matched by `TARGET_GROUP_NAME` plus the self chat. The user wants to add more groups or chats from their WhatsApp and have them monitored the same way. Likely shape: list the account's groups (already fetched at connect), pick chats in the dashboard, store `monitored` and `role` per chat instead of one env name, and backfill on add. Jobs and messages already carry `chatName`, so the dashboard labels each post by its group.

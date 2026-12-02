@@ -48,7 +48,9 @@ npm.cmd run chats
 
 ## Local API
 
-Base URL `http://127.0.0.1:4100/api`. Every request needs `Authorization: Bearer <API_KEY>`. Success is `{ "data": ... }`; errors are `{ "message", "code" }` with codes `UNAUTHORIZED` (401), `VALIDATION_ERROR` (400), `NOT_FOUND` (404), `WHATSAPP_UNAVAILABLE` (503), `INTERNAL_ERROR` (500).
+Base URL `http://127.0.0.1:4100/api`. Every request needs `Authorization: Bearer <key>`, where the key is `API_KEY` (the owner: dashboard and scripts) or `AGENT_API_KEY` (agents). Success is `{ "data": ... }`; errors are `{ "message", "code" }` with codes `UNAUTHORIZED` (401), `FORBIDDEN` (403, an owner-only action with the agent key), `VALIDATION_ERROR` (400), `NOT_FOUND` (404), `CONFLICT` (409), `WHATSAPP_UNAVAILABLE` (503), `INTERNAL_ERROR` (500).
+
+The agent key can read everything and create or update jobs and sources. Routes marked *owner* need `API_KEY`. Jobs and sources record which key created them (`createdBy`: `gateway` for jobs found in chats, `agent` or `owner`).
 
 The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE=true`.
 
@@ -58,15 +60,23 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/capabilities` | Support status per source type |
 | GET | `/chats` | Chats. Query: `type`, `role` (`job_source`, `self`, `none`), `monitored`, `cursor`, `limit` |
 | GET | `/chats/:id` | One chat |
-| PATCH | `/chats/:id` | Body `{ "monitored": bool, "role": "job_source" \| "self" \| null }` |
+| PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
-| DELETE | `/chats/:id/messages?confirm=true` | Delete that chat's stored messages |
+| DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
-| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`; default: all except duplicates), `source` (`job_source`, `self`), `cursor`, `limit` |
+| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`; default: all except duplicates), `source` (`job_source`, `self`, `website`), `sourceId`, `sort` (`created`, `decided`), `cursor`, `limit` |
+| POST | `/jobs` | Report a job found on a website: `{ url, title, description, company?, location?, postedAt?, sourceId?, status?, note?, extracted? }`. 201 with the job, or 200 with the stored job when the same listing url was reported before |
+| GET | `/jobs/summary` | Job counts per status |
 | GET | `/jobs/:id` | One job post |
 | PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new", "note": string, "extracted": { ... } }` |
-| POST | `/session/logout` | Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
+| GET | `/sources` | Job websites for agents to search. Query: `enabled`, `cursor`, `limit` |
+| POST | `/sources` | Add a website: `{ url, name?, searchFor? }`. 409 if it is already a source |
+| GET | `/sources/:id` | One source, with `jobCount` |
+| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled? }` |
+| POST | `/sources/:id/checks` | An agent searched it: `{ note }` (sets `lastCheckedAt` and `lastCheckNote`) |
+| DELETE | `/sources/:id` | *Owner.* Remove a source; its jobs are kept |
+| POST | `/session/logout` | *Owner.* Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
 
 Lists are newest first. `limit` is 1 to 200 (default 50). Pass the returned `nextCursor` as `cursor` for the next page; `null` means the end. `after` and `before` are ISO 8601 times. `q` is a case-insensitive text search (ASCII letters).
 
@@ -158,7 +168,7 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 
 ## MCP server (for Claude and other agents)
 
-`dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `API_KEY`, `HOST` and `PORT` from this project's `.env`, and needs the gateway running.
+`dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `AGENT_API_KEY` (or `API_KEY` when no agent key is set), `HOST` and `PORT` from this project's `.env`, and needs the gateway running. An agent session picks up a new key or new tools only after its MCP server restarts (restart the session).
 
 | Tool | What it does |
 | --- | --- |
@@ -166,6 +176,10 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | `list_jobs` | Jobs by `status` / `source`, paginated |
 | `get_job` | One job with its full text and image text |
 | `update_job` | Set `status`, `note`, `extracted` |
+| `report_job` | Record a job found on a website (safe to repeat for the same listing url) |
+| `list_sources` | Job websites to search, with what to look for there |
+| `add_source` | Add a job website |
+| `report_source_check` | Record that a website was searched, with a short note |
 | `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes |
 | `search_messages` | Search by meaning across post text, image text and voice transcripts |
 | `get_media` | The original flyer image, returned as an image |
