@@ -100,7 +100,7 @@ A message looks like this:
 
 - **Media.** Images and documents from monitored chats are downloaded to `MEDIA_DIR` (default `data/media`, git-ignored), up to `MEDIA_MAX_MB`. Audio and video are not downloaded. The download key is stored encrypted and never returned.
 - **OCR.** Images are read with local Tesseract (`tesseract.js` with the bundled English model). Nothing is downloaded at runtime and no image leaves the machine. Set `OCR_ENABLED=false` to turn it off.
-- **Jobs.** Posts in the job group, and forwarded posts from the self number, become job entries when their text (caption plus image text) looks like a job: enough job words, or a job word plus a link or email. The filter is deliberately generous; the job session marks non-jobs `skipped`. An exact repost (same text after normalising case, spacing and emoji) is marked `duplicate` and points at the original with `duplicateOfId`. Reworded reposts are not caught.
+- **Jobs.** Posts in the job group, and forwarded posts from the self number, become job entries when their text (caption plus image text) looks like a job: enough job words, or a job word plus a link or email. The filter is deliberately generous; the job session marks non-jobs `skipped`. A repost is marked `duplicate` and points at the original with `duplicateOfId`: the same text after normalising case, spacing and emoji, the same specific apply link (generic home or careers pages don't count), or at least 80% of the same distinct words, compared with jobs from the last 30 days.
 - **Older media.** Messages stored before M4 had no download key. On start, the gateway asks the phone to resend recent messages of monitored chats so their keys can be attached (for 1:1 chats under both identities, which is what made the self chat answer). The newest message of each chat is the anchor and is not resent.
 
 A job looks like this:
@@ -136,6 +136,69 @@ Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?role=job_sourc
 Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?role=self&forwarded=true"
 Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?q=developer&after=2026-12-01T00:00:00Z"
 ```
+
+## Live events
+
+`GET /api/events` (same API key) is a server-sent events stream with `message.stored` and `job.created` events. They carry ids only, never message text. A heartbeat comment arrives every 25 s and at most 10 streams can be open. There is no replay: after reconnecting, catch up with `GET /api/jobs?status=new`.
+
+## MCP server (for Claude and other agents)
+
+`dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `API_KEY`, `HOST` and `PORT` from this project's `.env`, and needs the gateway running.
+
+| Tool | What it does |
+| --- | --- |
+| `gateway_status` | Is the gateway up and WhatsApp connected |
+| `list_jobs` | Jobs by `status` / `source`, paginated |
+| `get_job` | One job with its full text and image text |
+| `update_job` | Set `status`, `note`, `extracted` |
+| `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes |
+| `get_media` | The original flyer image, returned as an image |
+
+Build it, then register it with Claude Code for all your sessions:
+
+```powershell
+npm.cmd run build
+```
+
+```powershell
+claude mcp add --scope user whatsapp-gateway -- node "C:\Users\PC\Documents\WEB DEV\PERSONAL PROJECTS\whatsapp-ai-gateway\dist\mcp\server.js"
+```
+
+Run `npm.cmd run build` again after pulling changes, since the MCP server runs from `dist`.
+
+## Running in the background
+
+A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
+
+Only one copy may run at a time. Stop the task before running `npm.cmd run dev`.
+
+```powershell
+Get-ScheduledTask -TaskName 'WhatsApp AI Gateway' | Select-Object State
+```
+
+```powershell
+Stop-ScheduledTask -TaskName 'WhatsApp AI Gateway'
+```
+
+```powershell
+Start-ScheduledTask -TaskName 'WhatsApp AI Gateway'
+```
+
+```powershell
+Get-Content "data\logs\gateway.log" -Tail 20
+```
+
+To remove it completely:
+
+```powershell
+Unregister-ScheduledTask -TaskName 'WhatsApp AI Gateway' -Confirm:$false
+```
+
+After code changes, run `npm.cmd run build`, then stop and start the task.
+
+## Retention
+
+`RETENTION_DAYS` (default 0, off) deletes stored messages and their media older than that many days, once a day. Posts of jobs marked `shortlisted` or `applied` are kept as a record. Media files that no message points to are removed in the same sweep.
 
 ## Development
 

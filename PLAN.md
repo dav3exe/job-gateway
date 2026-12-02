@@ -301,7 +301,18 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - [ ] Matching against a profile file Tolu keeps locally (skills, roles wanted, locations, salary floor).
 - [ ] `GET /api/jobs?status=`, `PATCH /api/jobs/:id` for status changes. General summaries come after.
 
-### M5: Agent access and extras (pick as needed)
+### M5 progress (2 Dec 2026)
+- [x] Chat merge when a LID chat and a phone-JID chat are the same person.
+- [x] Retention sweep (`RETENTION_DAYS`, off by default; shortlisted/applied jobs kept).
+- [x] Reworded-repost detection (same specific link, or 80% word overlap, last 30 days). Dry run on live data: 0 of 41 existing jobs affected.
+- [x] Live events stream `GET /api/events` (ids only).
+- [x] MCP server (`dist/mcp/server.js`, 6 tools), checked with the SDK client against live data.
+- [x] Windows scheduled task + supervisor script; crash restart checked live. Logon start not checked (needs a sign-out).
+- [ ] Voice transcription and embeddings search: need a one-time model download, waiting for approval.
+- [ ] Dashboard.
+- Observed: the job session marked 40 jobs `skipped` with notes through the API on 2 Dec (15:35 to 15:41 UTC).
+
+### M5: Agent access and extras (original list)
 - MCP server exposing `list_chats`, `search_messages`, `get_messages`, `summarize_chat` over the same services.
 - SSE stream for live messages.
 - Media download with retention, transcription.
