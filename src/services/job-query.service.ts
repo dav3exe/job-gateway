@@ -3,7 +3,7 @@ import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { notFound } from '../lib/errors.js';
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import type { PrismaClient } from '../lib/prisma.js';
-import { findJobById, findJobsPage, updateJob, type JobWithMessage } from '../models/job.model.js';
+import { countJobsByStatus, findJobById, findJobsPage, updateJob, type JobWithMessage } from '../models/job.model.js';
 import type { ListJobsQuery, UpdateJobBody } from '../schemas/api.schema.js';
 import { combinedText } from './job.service.js';
 
@@ -19,6 +19,8 @@ export interface JobDto {
   post: {
     messageId: string;
     source: string | null;
+    /** The chat's name as WhatsApp shows it (the group subject), when known. */
+    chatName: string | null;
     type: string;
     text: string | null;
     ocrText: string | null;
@@ -46,6 +48,7 @@ function toJobDto(job: JobWithMessage): JobDto {
     post: {
       messageId: message.id,
       source: message.chat.role,
+      chatName: message.chat.name,
       type: message.type,
       text: message.text,
       ocrText: message.ocrText,
@@ -70,7 +73,22 @@ export class JobQueryService {
     const last = page.at(-1);
     return {
       items: page.map(toJobDto),
-      nextCursor: rows.length > query.limit && last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+      nextCursor:
+        rows.length > query.limit && last
+          ? encodeCursor({ at: (query.sort === 'decided' ? last.statusChangedAt : null) ?? last.createdAt, id: last.id })
+          : null,
+    };
+  }
+
+  /** Counts per status for the dashboard; statuses with no jobs report 0. */
+  async summary(): Promise<Record<'new' | 'shortlisted' | 'skipped' | 'applied' | 'duplicate', number>> {
+    const counts = await countJobsByStatus(this.prisma);
+    return {
+      new: counts.new ?? 0,
+      shortlisted: counts.shortlisted ?? 0,
+      skipped: counts.skipped ?? 0,
+      applied: counts.applied ?? 0,
+      duplicate: counts.duplicate ?? 0,
     };
   }
 

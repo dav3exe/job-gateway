@@ -2,7 +2,8 @@ import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['node_modules/', 'dist/', 'data/', 'spike/', 'src/generated/'] },
+  // dashboard/ is its own Next.js app with its own lint config.
+  { ignores: ['node_modules/', 'dist/', 'data/', 'spike/', 'src/generated/', 'dashboard/'] },
   js.configs.recommended,
   ...tseslint.configs.strictTypeChecked,
   {

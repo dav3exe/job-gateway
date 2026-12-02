@@ -15,6 +15,14 @@ export function createJobController(jobs: JobQueryService, logger: Logger) {
       }
     },
 
+    summary: async (_req: Request, res: Response): Promise<void> => {
+      try {
+        res.json({ data: await jobs.summary() });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
     get: async (req: Request, res: Response): Promise<void> => {
       try {
         const { id } = idParamSchema.parse(req.params);

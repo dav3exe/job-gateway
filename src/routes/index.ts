@@ -33,6 +33,8 @@ export function createRouter({ chats, events, jobs, messages, session }: Control
   router.get('/messages/:id/media', messages.media);
 
   router.get('/jobs', jobs.list);
+  // Before /jobs/:id, so "summary" is not read as an id.
+  router.get('/jobs/summary', jobs.summary);
   router.get('/jobs/:id', jobs.get);
   router.patch('/jobs/:id', jobs.update);
 

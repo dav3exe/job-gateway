@@ -15,6 +15,8 @@ export interface MessageDto {
   chatId: string;
   /** job_source = posted in the job group; self = sent by the user from their other number. */
   chatRole: string | null;
+  /** The chat's name as WhatsApp shows it (the group subject), when known. */
+  chatName: string | null;
   waMessageId: string;
   type: string;
   text: string | null;
@@ -45,6 +47,7 @@ function toMessageDto(row: MessageRow): MessageDto {
     id: row.id,
     chatId: row.chatId,
     chatRole: row.chat.role,
+    chatName: row.chat.name,
     waMessageId: row.waMessageId,
     type: row.type,
     text: row.text,
@@ -112,7 +115,7 @@ export class MessageService {
   async byIds(ids: string[]): Promise<MessageDto[]> {
     const rows = await this.prisma.message.findMany({
       where: { id: { in: ids }, chat: { monitored: true } },
-      include: { chat: { select: { role: true } } },
+      include: { chat: { select: { role: true, name: true } } },
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return ids.flatMap((id) => {

@@ -96,7 +96,7 @@ export function findMessagesPage(
     },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
-    include: { chat: { select: { role: true } } },
+    include: { chat: { select: { role: true, name: true } } },
   });
 }
 

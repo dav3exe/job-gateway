@@ -331,3 +331,25 @@ describe('jobs API', () => {
     expect(missing.status).toBe(404);
   });
 });
+
+describe('jobs summary and decided order', () => {
+  const fakeOcr: OcrEngine = { recognize: () => Promise.resolve({ text: '', confidence: 0 }), close: () => Promise.resolve() };
+  const summary = z.object({ data: z.record(z.string(), z.number()) });
+  const page = z.object({ data: z.object({ items: z.array(z.looseObject({ id: z.string(), status: z.string() })) }) });
+
+  it('counts jobs per status and lists decided jobs by when they were decided', async () => {
+    const job = (role: string) => `We are hiring a ${role}, 2 years experience. Apply: https://acme.example/jobs/${role.replace(/\s/g, '-')}`;
+    await ingest.ingest([textPost(GROUP, job('Backend Developer'), { id: 'A' }), textPost(GROUP, job('Data Analyst'), { id: 'B' }), textPost(GROUP, job('Product Designer'), { id: 'C' })], 'live');
+    await runPipeline(fakeOcr);
+    const jobs = await db.prisma.jobPost.findMany({ include: { message: true } });
+    const idOf = (wa: string) => jobs.find((entry) => entry.message.waMessageId === wa)?.id ?? '';
+    await request(app).patch(`/api/jobs/${idOf('A')}`).set(AUTH).send({ status: 'skipped' });
+    await request(app).patch(`/api/jobs/${idOf('B')}`).set(AUTH).send({ status: 'applied' });
+
+    const counts = summary.parse((await request(app).get('/api/jobs/summary').set(AUTH)).body).data;
+    const decided = page.parse((await request(app).get('/api/jobs?sort=decided').set(AUTH)).body).data.items;
+
+    expect(counts).toEqual({ new: 1, shortlisted: 0, skipped: 1, applied: 1, duplicate: 0 });
+    expect(decided.map((entry) => entry.id)).toEqual([idOf('B'), idOf('A')]);
+  });
+});

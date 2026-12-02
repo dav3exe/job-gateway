@@ -55,6 +55,8 @@ export const listJobsQuerySchema = z.object({
   /** Without a status, every job except duplicates is listed. */
   status: jobStatusSchema.optional(),
   source: chatRoleSchema.optional(),
+  /** created: newest posts first. decided: most recent status change first (only jobs someone acted on). */
+  sort: z.enum(['created', 'decided']).default('created'),
   ...paginationSchema,
 });
 export type ListJobsQuery = z.infer<typeof listJobsQuerySchema>;
