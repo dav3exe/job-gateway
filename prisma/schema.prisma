@@ -23,6 +23,9 @@ model Chat {
   monitored Boolean   @default(false)
   /// job_source | self, or null for an ordinary chat
   role      String?
+  /// When the gateway last asked the phone to resend this chat's messages to recover missing media references.
+  /// Set after one try; the resend window never moves back, so repeating it would only re-trigger phone syncs.
+  mediaRefreshAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   messages  Message[]

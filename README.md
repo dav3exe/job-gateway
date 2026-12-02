@@ -102,7 +102,7 @@ A message looks like this:
 - **Media.** Images and documents from monitored chats are downloaded to `MEDIA_DIR` (default `data/media`, git-ignored), up to `MEDIA_MAX_MB`. Audio and video are not downloaded. The download key is stored encrypted and never returned.
 - **OCR.** Images are read with local Tesseract (`tesseract.js` with the bundled English model). Nothing is downloaded at runtime and no image leaves the machine. Set `OCR_ENABLED=false` to turn it off.
 - **Jobs.** Posts in the job group, and forwarded posts from the self number, become job entries when their text (caption plus image text) looks like a job: enough job words, or a job word plus a link or email. The filter is deliberately generous; the job session marks non-jobs `skipped`. A repost is marked `duplicate` and points at the original with `duplicateOfId`: the same text after normalising case, spacing and emoji, the same specific apply link (generic home or careers pages don't count), or at least 80% of the same distinct words, compared with jobs from the last 30 days.
-- **Older media.** Messages stored before M4 had no download key. On start, the gateway asks the phone to resend recent messages of monitored chats so their keys can be attached (for 1:1 chats under both identities, which is what made the self chat answer). The newest message of each chat is the anchor and is not resent.
+- **Older media.** Messages stored before M4 had no download key. On start, the gateway asks the phone to resend recent messages of monitored chats so their keys can be attached (for 1:1 chats under both identities, which is what made the self chat answer). The newest message of each chat is the anchor and is not resent. This is asked once per chat (recorded in `Chat.mediaRefreshAt`), because each request makes the phone run an on-demand sync and show a "finished syncing" notice, and a repeat cannot reach older messages. To try a chat again, set its `mediaRefreshAt` back to null.
 
 A job looks like this:
 
@@ -184,7 +184,8 @@ Run `npm.cmd run build` again after pulling changes, since the MCP server runs f
 
 ## Running in the background
 
-A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scriptsun-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
+A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scripts
+un-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
 
 Only one copy may run at a time. Stop the task before running `npm.cmd run dev`.
 
