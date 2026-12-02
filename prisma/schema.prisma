@@ -52,14 +52,51 @@ model Message {
   origin            String
   editedAt          DateTime?
   deletedAt         DateTime?
-  /// { mimetype, fileSize, fileName } only. Media files are not downloaded.
+  /// { mimetype, fileSize, fileName }.
   media             Json?
   /// none | pending | done | failed (used from M4)
   processingStatus  String    @default("none")
+  /// Encrypted download reference (media key + path). Grants access to the file, so never returned by the API.
+  mediaHandle       String?
+  /// none | pending | downloaded | failed | skipped
+  mediaStatus       String    @default("none")
+  /// Path under data/media once downloaded.
+  mediaPath         String?
+  mediaError        String?
+  /// Text read from an image by local OCR.
+  ocrText           String?
+  /// none | pending | done | failed
+  ocrStatus         String    @default("none")
+  job               JobPost?
 
   @@unique([chatId, waMessageId])
   @@index([chatId, sentAt, id])
   @@index([sentAt, id])
+  @@index([mediaStatus])
+  @@index([ocrStatus])
+}
+
+/// One job opening found in a monitored chat. Status is set by the job session, never automatically
+/// (except "duplicate" for reposts of a job already listed).
+model JobPost {
+  id              String    @id @default(cuid())
+  messageId       String    @unique
+  message         Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  /// new | shortlisted | skipped | applied | duplicate
+  status          String    @default("new")
+  /// Apply link, apply email, or a fingerprint of the text: how reposts are recognised.
+  dedupeKey       String
+  duplicateOfId   String?
+  /// Free text from the job session (why skipped, where applied).
+  note            String?
+  /// Fields the job session worked out (role, company, deadline, ...). Stored as given.
+  extracted       Json?
+  statusChangedAt DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([status, createdAt, id])
+  @@index([dedupeKey])
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.

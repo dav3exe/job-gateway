@@ -45,6 +45,35 @@ export class BackfillService {
     return results;
   }
 
+  /**
+   * Messages stored before media references were kept (M2) cannot be downloaded. Asking the phone
+   * for the messages before the newest one resends them with their references, which ingest attaches.
+   */
+  async refreshMissingMedia(pageSize = 50): Promise<number> {
+    const chats = await this.prisma.chat.findMany({
+      where: {
+        monitored: true,
+        messages: { some: { type: { in: ['image', 'document'] }, mediaHandle: null, deletedAt: null } },
+      },
+      select: { id: true, jid: true, altJid: true },
+    });
+    for (const chat of chats) {
+      const newest = await this.prisma.message.findFirst({
+        where: { chatId: chat.id },
+        orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+        select: { waMessageId: true, fromMe: true, sentAt: true },
+      });
+      if (!newest) continue;
+      // A 1:1 chat may only be answered under one of its two identities (LID or phone JID), so ask under both.
+      for (const chatJid of [chat.jid, chat.altJid]) {
+        if (!chatJid) continue;
+        await this.whatsapp.requestOlderMessages({ chatJid, ...newest }, pageSize);
+      }
+      this.logger.info({ chatId: chat.id, identities: chat.altJid ? 2 : 1 }, 'Requested resend of messages missing media references');
+    }
+    return chats.length;
+  }
+
   async backfillChat(chat: { id: string; jid: string }, options: BackfillOptions): Promise<BackfillResult> {
     let added = 0;
     let pages = 0;

@@ -9,7 +9,7 @@ It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unoffic
 | Source | Status | Notes |
 | --- | --- | --- |
 | 1:1 chats | supported | Live, after being offline, and from history. |
-| Groups | supported | Text and image posts. Image files are not downloaded; only captions are stored. |
+| Groups | supported | Text and image posts. Images are downloaded and read with local OCR. |
 | Channels | unverified | Not observed. Do not rely on it. |
 
 Only **monitored** chats have their messages stored. Every other chat is listed (so it can be picked) but its messages are dropped.
@@ -61,7 +61,11 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | PATCH | `/chats/:id` | Body `{ "monitored": bool, "role": "job_source" \| "self" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | DELETE | `/chats/:id/messages?confirm=true` | Delete that chat's stored messages |
-| GET | `/messages` | Messages from all monitored chats. Query: `q`, `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
+| GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
+| GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
+| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`; default: all except duplicates), `source` (`job_source`, `self`), `cursor`, `limit` |
+| GET | `/jobs/:id` | One job post |
+| PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new", "note": string, "extracted": { ... } }` |
 | POST | `/session/logout` | Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
 
 Lists are newest first. `limit` is 1 to 200 (default 50). Pass the returned `nextCursor` as `cursor` for the next page; `null` means the end. `after` and `before` are ISO 8601 times. `q` is a case-insensitive text search (ASCII letters).
@@ -90,7 +94,39 @@ A message looks like this:
 }
 ```
 
-`origin` is `live`, `offline` (caught up after the gateway was off) or `history`. WhatsApp identifiers (phone numbers, JIDs) are not returned.
+`origin` is `live`, `offline` (caught up after the gateway was off) or `history`. WhatsApp identifiers (phone numbers, JIDs) are not returned. Messages also carry `ocrText` (text read from an image), `mediaStatus` and `mediaUrl`.
+
+### Media, OCR and jobs
+
+- **Media.** Images and documents from monitored chats are downloaded to `MEDIA_DIR` (default `data/media`, git-ignored), up to `MEDIA_MAX_MB`. Audio and video are not downloaded. The download key is stored encrypted and never returned.
+- **OCR.** Images are read with local Tesseract (`tesseract.js` with the bundled English model). Nothing is downloaded at runtime and no image leaves the machine. Set `OCR_ENABLED=false` to turn it off.
+- **Jobs.** Posts in the job group, and forwarded posts from the self number, become job entries when their text (caption plus image text) looks like a job: enough job words, or a job word plus a link or email. The filter is deliberately generous; the job session marks non-jobs `skipped`. An exact repost (same text after normalising case, spacing and emoji) is marked `duplicate` and points at the original with `duplicateOfId`. Reworded reposts are not caught.
+- **Older media.** Messages stored before M4 had no download key. On start, the gateway asks the phone to resend recent messages of monitored chats so their keys can be attached (for 1:1 chats under both identities, which is what made the self chat answer). The newest message of each chat is the anchor and is not resent.
+
+A job looks like this:
+
+```json
+{
+  "id": "cmx...",
+  "status": "new",
+  "note": null,
+  "extracted": null,
+  "duplicateOfId": null,
+  "post": {
+    "messageId": "cmx...",
+    "source": "job_source",
+    "type": "image",
+    "text": "caption, if any",
+    "ocrText": "WE ARE HIRING\nBackend Developer ...",
+    "links": [],
+    "emails": ["careers@acme.example"],
+    "isForwarded": false,
+    "sentAt": "2026-12-02T11:19:03.000Z",
+    "deletedAt": null,
+    "mediaUrl": "/api/messages/cmx.../media"
+  }
+}
+```
 
 ### Examples (PowerShell)
 
@@ -114,7 +150,7 @@ Tests run against a temporary copy of the migrated database. `tests/fixtures/` h
 
 ## Security and recovery
 
-- `.env`, `data/` (the database, which holds the encrypted session) and `spike/data/` are git-ignored. Never commit them.
+- `.env`, `data/` (the database with the encrypted session, and downloaded media) and `spike/data/` are git-ignored. Never commit them.
 - The WhatsApp session is encrypted with `AUTH_ENCRYPTION_KEY`. Losing the key means scanning the QR code again.
 - The SQLite file itself is not encrypted. Keep device encryption (BitLocker) on.
 - Logs carry counts and internal ids, not message text or phone numbers. `BAILEYS_LOG_LEVEL` above `silent` can print raw identifiers.

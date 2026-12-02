@@ -43,6 +43,40 @@ export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 
 export const chatMessagesQuerySchema = listMessagesQuerySchema.omit({ chatId: true, role: true });
 
+export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate']);
+
+export const listJobsQuerySchema = z.object({
+  /** Without a status, every job except duplicates is listed. */
+  status: jobStatusSchema.optional(),
+  source: chatRoleSchema.optional(),
+  ...paginationSchema,
+});
+export type ListJobsQuery = z.infer<typeof listJobsQuerySchema>;
+
+const extractedValue = z.union([
+  z.string().max(2000),
+  z.number(),
+  z.boolean(),
+  z.null(),
+  z.array(z.string().max(500)).max(50),
+]);
+
+export const updateJobBodySchema = z
+  .strictObject({
+    // "duplicate" is set by the gateway only.
+    status: jobStatusSchema.exclude(['duplicate']).optional(),
+    note: z.string().trim().max(2000).nullable().optional(),
+    extracted: z
+      .record(z.string().min(1).max(60), extractedValue)
+      .refine((value) => Object.keys(value).length <= 40, { error: 'extracted can have at most 40 fields.' })
+      .nullable()
+      .optional(),
+  })
+  .refine((body) => body.status !== undefined || body.note !== undefined || body.extracted !== undefined, {
+    error: 'Send at least one of: status, note, extracted.',
+  });
+export type UpdateJobBody = z.infer<typeof updateJobBodySchema>;
+
 /** Destructive calls need an explicit confirmation so an agent cannot trigger them by accident. */
 export const purgeQuerySchema = z.object({
   confirm: z.literal('true', { error: 'Add ?confirm=true to delete stored messages.' }),

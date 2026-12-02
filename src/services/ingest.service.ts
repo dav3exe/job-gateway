@@ -3,7 +3,13 @@ import type { Chat } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { createChat, findChatsByJids, updateChat } from '../models/chat.model.js';
 import { applyEdit, applyRevoke, insertMessageOnce } from '../models/message.model.js';
-import type { ChatRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
+import type {
+  ChatRef,
+  MediaKind,
+  MediaRef,
+  MessageOrigin,
+  NormalizedEvent,
+} from '../schemas/normalized-event.schema.js';
 
 export interface IngestRules {
   /** Groups whose name contains this (case-insensitive) become monitored job sources. Empty = none. */
@@ -12,9 +18,19 @@ export interface IngestRules {
   selfMarker: string;
 }
 
+export interface IngestOptions {
+  /** Encrypts a media reference for storage. Without it, media references are not kept. */
+  sealMediaRef?: (ref: MediaRef) => string;
+  /** Media kinds worth downloading (images for OCR, documents for job descriptions). */
+  downloadKinds?: ReadonlySet<MediaKind>;
+}
+
+const DEFAULT_DOWNLOAD_KINDS: ReadonlySet<MediaKind> = new Set(['image', 'document']);
+
 export interface IngestStats {
   stored: number;
   duplicates: number;
+  mediaAttached: number;
   edited: number;
   revoked: number;
   unmonitored: number;
@@ -24,6 +40,7 @@ export interface IngestStats {
 const emptyStats = (): IngestStats => ({
   stored: 0,
   duplicates: 0,
+  mediaAttached: 0,
   edited: 0,
   revoked: 0,
   unmonitored: 0,
@@ -39,6 +56,7 @@ export class IngestService {
     private readonly prisma: PrismaClient,
     private readonly rules: IngestRules,
     private readonly logger: Logger,
+    private readonly options: IngestOptions = {},
   ) {}
 
   /** Records chats from history sync or the group list, applying the target-group rule. */
@@ -62,7 +80,8 @@ export class IngestService {
       }
 
       if (event.kind === 'message') {
-        const created = await insertMessageOnce(this.prisma, {
+        const outcome = await insertMessageOnce(this.prisma, {
+          ...this.mediaFields(event.mediaRef),
           chatId: chat.id,
           waMessageId: event.waMessageId,
           senderJid: event.senderJid,
@@ -76,7 +95,8 @@ export class IngestService {
           origin,
           media: event.media,
         });
-        if (created) stats.stored += 1;
+        if (outcome === 'created') stats.stored += 1;
+        else if (outcome === 'duplicate-media-attached') stats.mediaAttached += 1;
         else stats.duplicates += 1;
       } else if (event.kind === 'edit') {
         const count = await applyEdit(this.prisma, chat.id, event.targetWaMessageId, event.text, event.editedAt);
@@ -89,6 +109,13 @@ export class IngestService {
       }
     }
     return stats;
+  }
+
+  /** Kinds we download are queued ("pending"); others keep their reference but are "skipped". */
+  private mediaFields(ref: MediaRef | undefined): { mediaHandle?: string; mediaStatus?: 'pending' | 'skipped' } {
+    if (!ref || !this.options.sealMediaRef) return {};
+    const kinds = this.options.downloadKinds ?? DEFAULT_DOWNLOAD_KINDS;
+    return { mediaHandle: this.options.sealMediaRef(ref), mediaStatus: kinds.has(ref.kind) ? 'pending' : 'skipped' };
   }
 
   /** Marks the chat for these JIDs (LID and/or phone JID) as the user's own other number. */

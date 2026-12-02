@@ -1,4 +1,4 @@
-import type { ChatRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
+import type { ChatRef, MediaRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
 
 export type ConnectionStatus = 'starting' | 'connecting' | 'open' | 'closed' | 'logged_out';
 
@@ -31,4 +31,6 @@ export interface WhatsappAdapter {
    * Results arrive later through the sink as "history" events.
    */
   requestOlderMessages(anchor: HistoryAnchor, count: number): Promise<void>;
+  /** Downloads and decrypts a media file. Rejects if it is larger than maxBytes or no longer available. */
+  downloadMedia(ref: MediaRef, maxBytes: number): Promise<Buffer>;
 }

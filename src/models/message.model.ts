@@ -15,19 +15,30 @@ export interface NewMessage {
   sentAt: Date;
   origin: MessageOrigin;
   media?: MediaInfo;
+  /** Sealed (encrypted) media reference. */
+  mediaHandle?: string;
+  mediaStatus?: 'none' | 'pending' | 'skipped';
 }
+
+export type InsertOutcome = 'created' | 'duplicate' | 'duplicate-media-attached';
 
 /**
  * Inserts a message once. The (chatId, waMessageId) unique index is the idempotency guard:
- * a repeat of the same event returns false instead of creating a second row.
+ * a repeat of the same event does not create a second row. If the stored row has no media
+ * reference yet and the repeat carries one (a resent history message), it is attached.
  */
-export async function insertMessageOnce(prisma: PrismaClient, message: NewMessage): Promise<boolean> {
+export async function insertMessageOnce(prisma: PrismaClient, message: NewMessage): Promise<InsertOutcome> {
   try {
     await prisma.message.create({ data: message });
-    return true;
+    return 'created';
   } catch (error) {
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') return false;
-    throw error;
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error;
+    if (!message.mediaHandle) return 'duplicate';
+    const attached = await prisma.message.updateMany({
+      where: { chatId: message.chatId, waMessageId: message.waMessageId, mediaHandle: null },
+      data: { mediaHandle: message.mediaHandle, mediaStatus: message.mediaStatus ?? 'none' },
+    });
+    return attached.count > 0 ? 'duplicate-media-attached' : 'duplicate';
   }
 }
 
@@ -71,10 +82,12 @@ export function findMessagesPage(
       ...(filters.chatId ? { chatId: filters.chatId } : {}),
       ...(filters.type ? { type: filters.type } : {}),
       ...(filters.forwarded !== undefined ? { isForwarded: filters.forwarded } : {}),
-      // SQLite LIKE: case-insensitive for ASCII letters.
-      ...(filters.q ? { text: { contains: filters.q } } : {}),
       ...(Object.keys(sentAt).length > 0 ? { sentAt } : {}),
-      ...(cursor ? { OR: [{ sentAt: { lt: cursor.at } }, { sentAt: cursor.at, id: { lt: cursor.id } }] } : {}),
+      AND: [
+        // SQLite LIKE: case-insensitive for ASCII letters. Text read from images is searched too.
+        ...(filters.q ? [{ OR: [{ text: { contains: filters.q } }, { ocrText: { contains: filters.q } }] }] : []),
+        ...(cursor ? [{ OR: [{ sentAt: { lt: cursor.at } }, { sentAt: cursor.at, id: { lt: cursor.id } }] }] : []),
+      ],
     },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
@@ -101,7 +114,8 @@ export async function applyEdit(
 ): Promise<number> {
   const result = await prisma.message.updateMany({
     where: { chatId, waMessageId, deletedAt: null },
-    data: { text, editedAt },
+    // Re-check edited posts for a job, in case the edit turned chatter into a listing.
+    data: { text, editedAt, processingStatus: 'none' },
   });
   return result.count;
 }

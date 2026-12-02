@@ -1,9 +1,12 @@
+import { resolve, sep } from 'node:path';
 import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { notFound } from '../lib/errors.js';
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findChatById } from '../models/chat.model.js';
 import { deleteChatMessages, findMessagesPage, type MessageFilters } from '../models/message.model.js';
+import { mediaInfoSchema } from '../schemas/normalized-event.schema.js';
+import { combinedText } from './job.service.js';
 
 type MessageRow = Awaited<ReturnType<typeof findMessagesPage>>[number];
 
@@ -15,6 +18,12 @@ export interface MessageDto {
   waMessageId: string;
   type: string;
   text: string | null;
+  /** Text read from the image by local OCR, when the message is an image. */
+  ocrText: string | null;
+  /** none | pending | downloaded | failed | skipped */
+  mediaStatus: string;
+  /** Path to fetch the file from this API (same API key), once downloaded. */
+  mediaUrl: string | null;
   links: string[];
   emails: string[];
   isForwarded: boolean;
@@ -37,8 +46,11 @@ function toMessageDto(row: MessageRow): MessageDto {
     waMessageId: row.waMessageId,
     type: row.type,
     text: row.text,
-    links: extractLinks(row.text),
-    emails: extractEmails(row.text),
+    ocrText: row.ocrText,
+    mediaStatus: row.mediaStatus,
+    mediaUrl: row.mediaStatus === 'downloaded' ? `/api/messages/${row.id}/media` : null,
+    links: extractLinks(combinedText(row.text, row.ocrText)),
+    emails: extractEmails(combinedText(row.text, row.ocrText)),
     isForwarded: row.isForwarded,
     fromMe: row.fromMe,
     quotedWaMessageId: row.quotedWaMessageId,
@@ -52,7 +64,25 @@ function toMessageDto(row: MessageRow): MessageDto {
 }
 
 export class MessageService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly mediaDir: string,
+  ) {}
+
+  /** Absolute path and type of a downloaded file, only for messages in monitored chats. */
+  async mediaFile(id: string): Promise<{ path: string; mimetype: string }> {
+    const message = await this.prisma.message.findFirst({
+      where: { id, mediaStatus: 'downloaded', chat: { monitored: true } },
+      select: { mediaPath: true, media: true },
+    });
+    if (!message?.mediaPath) throw notFound('Media');
+    const root = resolve(this.mediaDir);
+    const path = resolve(root, message.mediaPath);
+    // mediaPath is always "<id>.<ext>" written by the gateway; this guards against anything else.
+    if (!path.startsWith(root + sep)) throw notFound('Media');
+    const info = mediaInfoSchema.safeParse(message.media);
+    return { path, mimetype: (info.success ? info.data.mimetype : undefined) ?? 'application/octet-stream' };
+  }
 
   async list(
     filters: MessageFilters & { cursor?: string; limit: number },

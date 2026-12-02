@@ -1,16 +1,18 @@
 import { Router } from 'express';
 import type { createChatController } from '../controllers/chat.controller.js';
+import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
 
 export interface Controllers {
   chats: ReturnType<typeof createChatController>;
+  jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
   session: ReturnType<typeof createSessionController>;
 }
 
 /** Every route here sits behind the API key middleware mounted in app.ts. */
-export function createRouter({ chats, messages, session }: Controllers): Router {
+export function createRouter({ chats, jobs, messages, session }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -24,6 +26,11 @@ export function createRouter({ chats, messages, session }: Controllers): Router 
   router.delete('/chats/:id/messages', chats.purgeMessages);
 
   router.get('/messages', messages.list);
+  router.get('/messages/:id/media', messages.media);
+
+  router.get('/jobs', jobs.list);
+  router.get('/jobs/:id', jobs.get);
+  router.patch('/jobs/:id', jobs.update);
 
   return router;
 }

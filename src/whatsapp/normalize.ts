@@ -14,6 +14,8 @@ import {
   type ChatRef,
   type ChatType,
   type MediaInfo,
+  type MediaKind,
+  type MediaRef,
   type MessageType,
   type NormalizeResult,
 } from '../schemas/normalized-event.schema.js';
@@ -91,6 +93,7 @@ export function normalizeMessage(message: WAMessage): NormalizeResult {
   const contextInfo = contextInfoOf(content);
   const text = textOf(content);
   const media = mediaOf(content);
+  const mediaRef = mediaRefOf(content);
   const event = {
     kind: 'message' as const,
     chat,
@@ -104,8 +107,29 @@ export function normalizeMessage(message: WAMessage): NormalizeResult {
     ...(text ? { text } : {}),
     ...(contextInfo?.stanzaId ? { quotedWaMessageId: contextInfo.stanzaId } : {}),
     ...(media ? { media } : {}),
+    ...(mediaRef ? { mediaRef } : {}),
   };
   return validate(event);
+}
+
+function mediaRefOf(content: Content): MediaRef | undefined {
+  const candidates: [MediaKind, proto.Message.IImageMessage | proto.Message.IVideoMessage | proto.Message.IAudioMessage | proto.Message.IDocumentMessage | proto.Message.IStickerMessage | null | undefined][] = [
+    ['image', content.imageMessage],
+    ['video', content.videoMessage],
+    ['audio', content.audioMessage],
+    ['document', content.documentMessage],
+    ['sticker', content.stickerMessage],
+  ];
+  for (const [kind, media] of candidates) {
+    if (!media?.mediaKey || (!media.directPath && !media.url)) continue;
+    return {
+      kind,
+      mediaKey: Buffer.from(media.mediaKey).toString('base64'),
+      ...(media.directPath ? { directPath: media.directPath } : {}),
+      ...(media.url ? { url: media.url } : {}),
+    };
+  }
+  return undefined;
 }
 
 function normalizeProtocol(content: Content, chat: ChatRef, sentAt: Date): NormalizeResult {

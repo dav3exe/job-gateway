@@ -1,11 +1,17 @@
 import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { z } from 'zod';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
 import { createLogger } from './lib/logger.js';
+import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
 import { BackfillService } from './services/backfill.service.js';
 import { IngestService } from './services/ingest.service.js';
+import { JobService } from './services/job.service.js';
+import { MediaService } from './services/media.service.js';
+import { createTesseractEngine, OcrService } from './services/ocr.service.js';
+import { ProcessingService } from './services/processing.service.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
@@ -15,10 +21,14 @@ async function main(): Promise<void> {
   assertSafeHost(env.HOST, env.ALLOW_REMOTE);
   const logger = createLogger(env.LOG_LEVEL);
   const prisma = createPrismaClient(env.DATABASE_URL);
+  const encryptionKey = Buffer.from(env.AUTH_ENCRYPTION_KEY, 'base64');
+  const mediaDir = resolve(env.MEDIA_DIR);
+
   const ingest = new IngestService(
     prisma,
     { targetGroupName: env.TARGET_GROUP_NAME, selfMarker: env.SELF_MARKER },
     logger,
+    { sealMediaRef: (ref) => sealMediaRef(ref, encryptionKey) },
   );
 
   if (env.SELF_SEED_FILE && existsSync(env.SELF_SEED_FILE)) {
@@ -27,33 +37,37 @@ async function main(): Promise<void> {
   }
 
   let shuttingDown = false;
-  let backfillStarted = false;
-  const startBackfill = (): void => {
-    if (backfillStarted || env.BACKFILL_PAGES === 0) return;
-    backfillStarted = true;
-    // Let the initial history sync land first, so the anchor is the true oldest message.
+  let connectedOnce = false;
+  // Runs once per start, after the initial history sync has had time to land.
+  const afterFirstConnect = (): void => {
+    if (connectedOnce) return;
+    connectedOnce = true;
     setTimeout(() => {
       const backfill = new BackfillService(prisma, adapter, logger);
-      backfill
-        .backfillRole('job_source', {
-          maxPages: env.BACKFILL_PAGES,
-          pageSize: 50,
-          waitMs: 30_000,
-          pollMs: 500,
-          pauseMs: 2_000,
-        })
-        .then((results) => {
-          for (const result of results) logger.info({ ...result }, 'Backfill finished');
-        })
-        .catch((error: unknown) => {
+      void (async () => {
+        try {
+          const refreshed = await backfill.refreshMissingMedia();
+          if (refreshed > 0) logger.info({ chats: refreshed }, 'Asked the phone to resend messages for their media');
+          if (env.BACKFILL_PAGES > 0) {
+            const results = await backfill.backfillRole('job_source', {
+              maxPages: env.BACKFILL_PAGES,
+              pageSize: 50,
+              waitMs: 30_000,
+              pollMs: 500,
+              pauseMs: 2_000,
+            });
+            for (const result of results) logger.info({ ...result }, 'Backfill finished');
+          }
+        } catch (error) {
           logger.error({ err: error }, 'Backfill failed');
-        });
+        }
+      })();
     }, 15_000);
   };
 
   const adapter = new BaileysAdapter({
     prisma,
-    encryptionKey: Buffer.from(env.AUTH_ENCRYPTION_KEY, 'base64'),
+    encryptionKey,
     logger,
     baileysLogLevel: env.BAILEYS_LOG_LEVEL,
     syncFullHistory: env.SYNC_FULL_HISTORY,
@@ -61,11 +75,12 @@ async function main(): Promise<void> {
       onChats: (chats) => ingest.upsertChats(chats),
       onEvents: async (events, origin) => {
         const stats = await ingest.ingest(events, origin);
-        if (stats.stored + stats.edited + stats.revoked + stats.duplicates > 0) {
+        if (stats.stored + stats.mediaAttached + stats.edited + stats.revoked + stats.duplicates > 0) {
           logger.info({ origin, ...stats }, 'Messages ingested');
         }
+        if (stats.stored + stats.mediaAttached + stats.edited > 0) processing.schedule();
       },
-      onConnected: startBackfill,
+      onConnected: afterFirstConnect,
     },
     onFatal: (reason) => {
       logger.error(reason);
@@ -73,7 +88,15 @@ async function main(): Promise<void> {
     },
   });
 
-  const app = createApp({ prisma, whatsapp: adapter, apiKey: env.API_KEY, logger });
+  const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(process.cwd()) : undefined;
+  const processing = new ProcessingService(
+    new MediaService(prisma, adapter, { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
+    ocrEngine ? new OcrService(prisma, ocrEngine, mediaDir, logger) : undefined,
+    new JobService(prisma, logger),
+    logger,
+  );
+
+  const app = createApp({ prisma, whatsapp: adapter, apiKey: env.API_KEY, logger, mediaDir });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT }, 'API listening');
   });
@@ -86,8 +109,10 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info('Shutting down');
-    await new Promise<void>((resolve) => server.close(() => { resolve(); }));
+    processing.stop();
+    await new Promise<void>((done) => server.close(() => { done(); }));
     await adapter.stop();
+    await ocrEngine?.close();
     await prisma.$disconnect();
     process.exit(code);
   }
@@ -95,6 +120,7 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => void shutdown(0));
   process.on('SIGTERM', () => void shutdown(0));
   await adapter.start();
+  processing.start(60_000);
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);

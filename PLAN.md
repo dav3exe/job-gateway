@@ -281,7 +281,20 @@ Do this on a spare number first if you have one, then link the real business num
 
 **Done when:** the handoff's acceptance criteria 1 to 9 are met, with Channels reported honestly.
 
-### M4: AI layer
+### M4 as built (2 Dec 2026): media, local OCR and jobs list
+
+Reshaped from the original AI layer below: the job session is already an AI agent, so the gateway does not call a model. It supplies what the agent cannot get itself.
+
+- [x] Media references kept encrypted (`mediaHandle`); images and documents from monitored chats downloaded to `data/media` (10 MB cap); audio and video skipped.
+- [x] Local OCR with tesseract.js 7.0.0 and the bundled English model (`@tesseract.js-data/eng`), no runtime download.
+- [x] `JobPost` table: generous job filter, exact-repost detection, statuses set by the job session; `GET/PATCH /api/jobs`, `GET /api/messages/:id/media`, `ocrText` on messages and in search.
+- [x] Old media: the phone resends recent messages on request so keys can be attached. The self chat only answered when asked under its phone JID, so 1:1 chats are asked under both identities.
+- [x] Tests: 71 (real OCR on a synthetic flyer, media download with a fake server, detection rules, jobs API). Key rules checked by breaking them.
+- [x] Live (2 Dec): group 9/10 flyers read, self 19/19 images read; 41 new jobs + 1 duplicate.
+- Known gaps: the newest message used as the resend anchor is not resent; reworded reposts are not detected; OCR misreads small details.
+- Deviation from your stack: tesseract.js is a new dependency (local OCR was your choice). Data-fix: one message reset for re-checking after an ordering bug was fixed (backup in `data/gateway.backup-pre-ocr-recheck.db`).
+
+### M4 (original plan, superseded): AI layer
 - [ ] `AiProvider` interface; first provider (cloud or local, your call then).
 - [ ] `ai_jobs` table with an in-process worker; `AiResult` linked to source message ids.
 - [ ] Job post extraction first (see 1b): a `JobPost` table linked to the source message, with a status of `new` → `shortlisted` / `skipped` → `approved` → `applied` (set by a person or an approved agent action, never automatically).

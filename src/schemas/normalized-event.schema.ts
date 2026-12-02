@@ -40,6 +40,21 @@ export const mediaInfoSchema = z.object({
 });
 export type MediaInfo = z.infer<typeof mediaInfoSchema>;
 
+export const mediaKindSchema = z.enum(['image', 'video', 'audio', 'document', 'sticker']);
+export type MediaKind = z.infer<typeof mediaKindSchema>;
+
+/**
+ * What is needed to download and decrypt a media file later. It grants access to the file,
+ * so it is stored encrypted and never returned by the API.
+ */
+export const mediaRefSchema = z.object({
+  kind: mediaKindSchema,
+  mediaKey: z.string().min(1),
+  directPath: z.string().optional(),
+  url: z.string().optional(),
+});
+export type MediaRef = z.infer<typeof mediaRefSchema>;
+
 const messageEventSchema = z.object({
   kind: z.literal('message'),
   chat: chatRefSchema,
@@ -53,6 +68,7 @@ const messageEventSchema = z.object({
   quotedWaMessageId: z.string().optional(),
   sentAt: z.date(),
   media: mediaInfoSchema.optional(),
+  mediaRef: mediaRefSchema.optional(),
 });
 
 const editEventSchema = z.object({

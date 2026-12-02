@@ -7,7 +7,9 @@ import { AppError, sendError } from './lib/errors.js';
 import type { PrismaClient } from './lib/prisma.js';
 import { requireApiKey } from './middleware/api-key.js';
 import { createRouter } from './routes/index.js';
+import { createJobController } from './controllers/job.controller.js';
 import { ChatService } from './services/chat.service.js';
+import { JobQueryService } from './services/job-query.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService } from './services/session.service.js';
 import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
@@ -17,16 +19,19 @@ export interface AppDeps {
   whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>;
   apiKey: string;
   logger: Logger;
+  /** Folder holding downloaded media files. */
+  mediaDir: string;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, apiKey, logger }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, apiKey, logger, mediaDir }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
-  const messages = new MessageService(prisma);
+  const messages = new MessageService(prisma, mediaDir);
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger),
+    jobs: createJobController(new JobQueryService(prisma), logger),
     messages: createMessageController(messages, logger),
     session: createSessionController(new SessionService(prisma, whatsapp), logger),
   });

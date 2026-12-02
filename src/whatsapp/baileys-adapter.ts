@@ -1,6 +1,7 @@
 import makeWASocket, {
   Browsers,
   DisconnectReason,
+  downloadContentFromMessage,
   type BaileysEventMap,
   type WAMessage,
   type WASocket,
@@ -8,7 +9,7 @@ import makeWASocket, {
 import pino, { type Logger } from 'pino';
 import qrcode from 'qrcode-terminal';
 import type { PrismaClient } from '../lib/prisma.js';
-import type { ChatRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
+import type { ChatRef, MediaRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
 import { useDatabaseAuthState } from './baileys-auth-store.js';
 import { chatRefFromHistoryChat, normalizeMessage } from './normalize.js';
 import type { ConnectionStatus, GatewaySink, HistoryAnchor, WhatsappAdapter } from './whatsapp-adapter.js';
@@ -76,6 +77,29 @@ export class BaileysAdapter implements WhatsappAdapter {
       { remoteJid: anchor.chatJid, id: anchor.waMessageId, fromMe: anchor.fromMe },
       anchor.sentAt.getTime(),
     );
+  }
+
+  async downloadMedia(ref: MediaRef, maxBytes: number): Promise<Buffer> {
+    const stream = await downloadContentFromMessage(
+      {
+        mediaKey: Buffer.from(ref.mediaKey, 'base64'),
+        directPath: ref.directPath ?? null,
+        url: ref.url ?? null,
+      },
+      ref.kind,
+    );
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of stream) {
+      const buffer = Buffer.isBuffer(chunk) ? chunk : Buffer.from(String(chunk));
+      size += buffer.length;
+      if (size > maxBytes) {
+        stream.destroy();
+        throw new Error(`File is larger than ${String(Math.round(maxBytes / 1_048_576))} MB.`);
+      }
+      chunks.push(buffer);
+    }
+    return Buffer.concat(chunks);
   }
 
   async logout(): Promise<void> {

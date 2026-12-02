@@ -1,3 +1,5 @@
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -37,6 +39,8 @@ let db: TestDb;
 let app: Express;
 let whatsappStatus: ConnectionStatus;
 const logout = vi.fn(() => Promise.resolve());
+// Not used by these tests; media endpoints are covered in pipeline.test.ts.
+const mediaDir = join(tmpdir(), "wag-api-media-unused");
 
 function post(remoteJid: string, id: string, minutesAgo: number, text: string, extra: { forwarded?: boolean } = {}) {
   const result = normalizeMessage(
@@ -79,6 +83,7 @@ beforeEach(async () => {
     whatsapp: { status: () => whatsappStatus, logout },
     apiKey: API_KEY,
     logger: silentLogger,
+    mediaDir,
   });
 });
 

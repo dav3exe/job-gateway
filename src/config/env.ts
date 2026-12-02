@@ -22,6 +22,11 @@ const envSchema = z.object({
   ALLOW_REMOTE: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   /** Pages of 50 older messages to request per job-source chat after connecting. 0 = off. */
   BACKFILL_PAGES: z.coerce.number().int().min(0).max(100).default(0),
+  /** Where downloaded images and documents from monitored chats are kept. */
+  MEDIA_DIR: z.string().trim().min(1).default('data/media'),
+  MEDIA_MAX_MB: z.coerce.number().int().min(1).max(100).default(10),
+  /** Local Tesseract OCR on downloaded images. */
+  OCR_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   LOG_LEVEL: logLevel.default('info'),
   BAILEYS_LOG_LEVEL: logLevel.default('silent'),
 });
