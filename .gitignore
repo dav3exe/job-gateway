@@ -1,0 +1,23 @@
+# dependencies
+node_modules/
+
+# secrets and local config
+.env
+.env.*
+!.env.example
+
+# WhatsApp session, local databases and captured data
+data/
+*.db
+*.db-journal
+spike/data/
+spike/fixtures/
+
+# build output
+dist/
+
+# logs
+*.log
+
+# generated Prisma client (rebuilt by npm install / npm run build)
+src/generated/

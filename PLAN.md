@@ -1,0 +1,324 @@
+# WhatsApp AI Gateway: revised plan
+
+Reviewed 2 Dec 2026 against the original handoff (`whatsapp_ai_gateway_handoff.md`). Versions below were checked with `npm view` on that date. Nothing has been built or run yet.
+
+## 1. The decision in one paragraph
+
+Build a local Node + TypeScript service on **Baileys 7.0.0 (pinned exactly)** behind a small adapter interface, storing data in **SQLite through Prisma 7.10.1**, and exposing it through an **Express REST API** written in your usual layered style. Baileys is the only route that can even attempt all three sources (1:1 chats, existing groups, Channels) from a local machine. It is unofficial, it can break, and it carries a real risk of the number being restricted, so the first milestone is a throwaway spike that proves or disproves each source before any app code is written. Meta's official route (Cloud API coexistence) stays as a documented fallback for 1:1 chats only.
+
+## 1b. Primary use case (added 2 Dec 2026)
+
+The first real consumer is Tolu's own job search. Job openings are pasted into one WhatsApp group (the "reerac" group). Agents in another session read new posts through this gateway, pick the ones that fit, and help apply. The gateway stays general so other people can use it later.
+
+What this changes:
+- **Groups matter most.** Channels drop to "nice to have". The M0 spike tags the target group and checks that full post text and links arrive.
+- **Monitoring starts with one group.** The allowlist begins with that group only.
+- **The AI layer is a job pipeline, not general summaries:** extract (role, company, location or remote, deadline, how to apply: link or email, requirements) → match against Tolu's profile → shortlist with a reason and a score.
+- **Second source: Tolu's other number ("self" contact).** Tolu forwards jobs found elsewhere, plus personal context, from their second number. It is identified once by a marker message ("testing 1 2 3"), and both its LID and phone JID are kept. In M2 this becomes a `role` on the chat (`job_source` for the group, `self` for the other number) instead of a file.
+- **Scope boundary: the gateway does not apply.** Applying is handled by the other session. This project's job ends at serving clean, structured job details (text, links, emails, forwarded flag, source, time) to that session through the API.
+- **Posts may be image flyers.** If the spike shows many images, media download and OCR/vision move up from M5 into M4.
+- **Duplicates.** The same job is often reposted. Deduplicate extracted jobs by apply link or by company + role.
+- **Agent access.** The other session's agents are the API's first client, so the MCP server (M5) is worth bringing forward once M3 is done.
+
+## 2. What the handoff got right, and what changes
+
+Kept: Baileys spike first, allowlist by default, API before dashboard, pluggable AI, no Redis/Docker/vector DB, no sending in v1, localhost plus auth.
+
+Changed or added:
+
+| # | Handoff says | Change | Why |
+| --- | --- | --- | --- |
+| 1 | "Baileys, subject to validation" | Pin `7.0.0` exactly (no `^`). | 7.0.0 became `latest` on 1 Dec 2026 after a long RC run with breaking changes (LID identity, new auth key types). It is one day old. A caret would pull untested patches into an unofficial protocol client. |
+| 2 | Sender stored as "sender ID" | Store `senderJid`, `senderLid` and `senderPhone` as separate, nullable fields. Never use the phone number as identity. | v7 introduces LIDs. Group senders can arrive as a LID with no phone number. A schema keyed on phone numbers will break or create duplicate people. |
+| 3 | Prisma, version unspecified | Pin `prisma` and `@prisma/client` to `7.10.1`, with `@prisma/adapter-better-sqlite3`. | `npm i prisma` today installs `8.0.0-rc.36` because Prisma tagged an RC as `latest`. Prisma 7 needs a driver adapter for SQLite. |
+| 4 | Official Cloud API "may be preferable" | Fallback only, for 1:1 chats. | Coexistence needs a public HTTPS webhook (breaks "local only" without a tunnel), history sync happens once within 24h of onboarding, and I found no evidence it covers your existing groups or followed Channels. |
+| 5 | Channels "investigate separately" | Make it a pass/fail spike test, reported through a `/api/capabilities` endpoint. | I found no evidence that followed-channel posts arrive on `messages.upsert`. Some Baileys-based projects filter out `@newsletter` JIDs, and one notes there is no retroactive sync. Treat Channels as unsupported until the spike shows otherwise. |
+| 6 | Session state "persisted securely" | DB-backed auth store, encrypted at rest with a key from `.env`. | Confirmed in the 7.0.0 README and type docs: `useMultiFileAuthState` is not endorsed for production, and every key update must be saved. Session keys are full account access. |
+| 7 | Tests for "malformed events" | Capture real, redacted event payloads during the spike and commit them as test fixtures. | Normalization tests should run against real shapes, not invented ones. |
+| 8 | Unmonitored chats unclear | Unmonitored chats are discovered (JID, name, type) but their message content is dropped, not stored. | You need to see a chat to select it, but storing everything and filtering later breaks data minimisation. |
+| 9 | "Processing queue" | No queue until Milestone 4, and then a DB table (`ai_jobs`) polled by an in-process worker. | One process, one machine. A table gives retries and status without Redis. |
+| 10 | REST is the agent interface | Add an MCP server over the same services as a later milestone. | Your consumers are AI agents. MCP lets Claude and other agents call `search_messages` directly. It reuses the service layer, so it costs little once the API exists. |
+
+## 3. Capability matrix (current evidence)
+
+| Source | Baileys 7.0.0 (unofficial) | Cloud API coexistence (official) |
+| --- | --- | --- |
+| Existing 1:1 chats, new messages | Expected to work (core use case). **Verify in spike.** | Supported via webhooks after onboarding. Needs public HTTPS endpoint. |
+| Existing 1:1 history | Partial: whatever history sync delivers on link. **Measure, do not promise.** | One history sync, once, within 24h of onboarding (how far back: check Meta's docs). |
+| Existing groups | Expected to work; senders may be LIDs. **Verify in spike.** | No evidence found for existing groups. Treat as **unsupported, unverified**. |
+| Followed Channels | **Unknown.** No evidence posts arrive as message events. | No evidence found. Treat as **unsupported**. |
+| Edits, deletes, reactions | Events exist in Baileys; reliability **unverified**. | Partial, per webhook type. |
+| Account risk | Real. Unofficial client; number can be restricted. | None (official), but costs and BSP setup apply. |
+| Local-only hosting | Yes. Outbound connection only. | No, without a tunnel. |
+
+Rule for the code: a source is reported as `supported` only after the spike has a captured fixture for it. Everything else is `unverified` or `unsupported`, and the API says so.
+
+## 4. Stack (pinned)
+
+| Layer | Choice | Version guidance |
+| --- | --- | --- |
+| Runtime | Node | 24 (installed: v24.14.0). Baileys needs >= 20. |
+| Language | TypeScript, strict, no `any` | Latest 5.x at setup. |
+| WhatsApp | `@whiskeysockets/baileys` | `7.0.0` exact. The README installs `@whiskeysockets/baileys` (same maintainers as `baileys`). The package is ESM (`"type": "module"`), so the project is ESM too. `printQRInTerminal` is removed; render the QR from `connection.update`. |
+| HTTP | Express | 5.x. |
+| DB | SQLite via Prisma | `prisma` / `@prisma/client` `7.10.1`, `@prisma/adapter-better-sqlite3`. |
+| Validation | Zod | One schema per input, plus one for the normalized event. |
+| Logging | pino with `redact` paths | Local service, so pino is fine here (your serverless rule does not apply). |
+| Tests | Vitest + Supertest | Real SQLite test DB, fake WhatsApp adapter. |
+
+**Deviation from your default backend stack:** SQLite + Prisma instead of MongoDB + Mongoose. Reason: local-first, single file, nothing else to run, easy backup, and you already use Prisma on Ziki. If you would rather stay on Mongo, it works with a local `mongod`, but it adds a server to install and keep running.
+
+**Deviation from your auth rule:** a bearer API key instead of bcrypt + JWT cookie. Reason: the callers are agents and scripts, not browsers, and there are no user accounts. Everything else (`{ data }`, `{ message, code }`, Zod on every input, one error helper) stays as you write it.
+
+## 5. Project structure
+
+Your layered convention (routes, controllers, services, models), with the WhatsApp client as its own adapter folder.
+
+```text
+whatsapp-ai-gateway/
+  spike/                      # Milestone 0 only. Throwaway. Not imported by src/.
+    connect.ts
+    FINDINGS.md
+  prisma/
+    schema.prisma
+    migrations/
+  src/
+    config/
+      env.ts                  # Zod-validated env, fails fast at startup
+    lib/
+      logger.ts               # pino with redaction
+      errors.ts               # AppError + shared error helper
+      crypto.ts               # AES-256-GCM for auth state
+      prisma.ts               # client with better-sqlite3 adapter
+    whatsapp/
+      whatsapp-adapter.ts     # interface: connect, disconnect, logout, onEvent, status
+      baileys-adapter.ts      # the only file that imports Baileys
+      baileys-auth-store.ts   # DB-backed auth state
+      normalize.ts            # Baileys message -> NormalizedEvent
+    schemas/
+      normalized-event.schema.ts
+      chat.schema.ts
+      message.schema.ts
+    models/                   # Prisma data access, nothing else
+      chat.model.ts
+      message.model.ts
+      participant.model.ts
+    services/
+      ingest.service.ts       # allowlist check, idempotent upsert, edits, deletes
+      chat.service.ts
+      message.service.ts
+      session.service.ts      # status, logout/revoke
+    controllers/
+    routes/
+    middleware/
+      api-key.ts
+      validate.ts
+    app.ts                    # Express app (no listen), used by tests
+    server.ts                 # listen on 127.0.0.1, start adapter, graceful shutdown
+  tests/
+    fixtures/                 # redacted real payloads from the spike
+    unit/
+    integration/
+  .env.example
+  .gitignore                  # .env, *.db, data/, spike/auth/
+```
+
+Key boundary: `baileys-adapter.ts` and `normalize.ts` are the only files that know Baileys exists. If Baileys breaks or you move to the official API, only `src/whatsapp/` changes.
+
+## 6. Initial database schema
+
+```prisma
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum ChatType {
+  individual
+  group
+  channel
+}
+
+model Chat {
+  id         String    @id @default(cuid())
+  jid        String    @unique
+  type       ChatType
+  name       String?
+  monitored  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  messages   Message[]
+
+  @@index([monitored])
+}
+
+model Participant {
+  id          String   @id @default(cuid())
+  jid         String   @unique   // primary identity as seen by WhatsApp
+  lid         String?  @unique
+  phone       String?            // only if WhatsApp provides it
+  displayName String?
+  updatedAt   DateTime @updatedAt
+}
+
+model Message {
+  id               String    @id @default(cuid())
+  chatId           String
+  chat             Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  waMessageId      String
+  senderJid        String?
+  senderLid        String?
+  fromMe           Boolean
+  type             String    // text, image, video, audio, document, sticker, reaction, unsupported
+  text             String?   // text or caption
+  quotedWaMessageId String?
+  sentAt           DateTime  // WhatsApp timestamp, UTC
+  receivedAt       DateTime  @default(now())
+  editedAt         DateTime?
+  deletedAt        DateTime? // "deleted for everyone": keep row, clear text
+  media            Json?     // { mimetype, size, fileName } metadata only, no download in v1
+  processingStatus String    @default("none")
+
+  @@unique([chatId, waMessageId])
+  @@index([chatId, sentAt, id])
+  @@index([sentAt, id])
+}
+
+model AuthState {
+  key       String   @id
+  value     String   // encrypted JSON
+  updatedAt DateTime @updatedAt
+}
+```
+
+Notes:
+- `@@unique([chatId, waMessageId])` is the idempotency guard. Ingest uses `upsert`, so a duplicate event is a no-op, not an error.
+- `sentAt + id` gives a stable cursor for pagination.
+- `type` stays a string until the spike tells us which types really arrive, then it becomes an enum.
+- `AiResult` and `AiJob` are added in Milestone 4, not now.
+- Prisma 7 config details (generator name, `prisma.config.ts`, where the URL lives) must be checked against the 7.10.1 docs at setup, not taken from this sketch.
+
+## 7. API contract (v1)
+
+All routes need `Authorization: Bearer <API_KEY>`. Success is `{ data }`. Errors are `{ message, code }`.
+
+| Method | Path | Purpose | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/health` | Process and WhatsApp connection status | `{ status, whatsapp: "connected" \| "connecting" \| "logged_out", lastEventAt }` |
+| GET | `/api/capabilities` | Per-source support status | `individual`, `group`, `channel` each `supported` \| `unverified` \| `unsupported` |
+| GET | `/api/chats` | Known chats | Query: `type`, `monitored`, `cursor`, `limit` (default 50, max 200) |
+| PATCH | `/api/chats/:id` | Turn monitoring on or off | Body: `{ monitored: boolean }` |
+| GET | `/api/chats/:id/messages` | Messages for one chat | `cursor`, `limit`, `before`, `after` |
+| GET | `/api/messages` | Search across monitored chats | `q`, `chatId`, `type`, `after`, `before`, `cursor`, `limit` |
+| DELETE | `/api/chats/:id/messages` | Purge stored messages for a chat | Retention control |
+| POST | `/api/session/logout` | Unlink the device and wipe auth state | Stop-collection switch |
+
+List response: `{ data: { items: [...], nextCursor: string | null } }`. Error codes: `UNAUTHORIZED` (401), `VALIDATION_ERROR` (400), `NOT_FOUND` (404), `WHATSAPP_UNAVAILABLE` (503), `INTERNAL_ERROR` (500).
+
+`/api/messages/latest` from the handoff is dropped: it is `/api/messages` with no filters. `/api/ai/*` comes in Milestone 4.
+
+## 8. Security and privacy model
+
+- **Binding:** `HOST=127.0.0.1` by default. Startup refuses `0.0.0.0` unless `ALLOW_REMOTE=true` is set.
+- **API auth:** one long random key in `.env`, compared with `crypto.timingSafeEqual`. No key, no start.
+- **Session secrets:** Baileys auth state encrypted with AES-256-GCM, key in `.env`. Never logged. `.gitignore` covers `.env`, `*.db`, `data/`, `spike/auth/`.
+- **At rest:** the SQLite file is not encrypted. Rely on Windows BitLocker/device encryption for the disk; note this in the README.
+- **Logs:** pino `redact` on message text, captions, JIDs and phone numbers. Log event type, chat id (internal cuid) and counts only.
+- **Minimisation:** unmonitored chats store metadata only. No media download in v1. Configurable retention (`RETENTION_DAYS`) with a daily purge.
+- **AI:** off by default. When on, only monitored chats, only explicit jobs, and the provider is named in each stored result. Do not send private messages to a cloud model whose retention terms you have not read.
+- **Consent:** tell the people in groups you monitor. This is their data too.
+- **Revoke:** `POST /api/session/logout` plus "Linked devices > Log out" on the phone.
+
+## 9. Milestones
+
+One at a time, with review between each.
+
+### M0: Feasibility spike (1 to 2 days, throwaway code in `spike/`)
+Do this on a spare number first if you have one, then link the real business number.
+- [ ] Install `@whiskeysockets/baileys@7.0.0` exactly. Read the 7.0.0 README and migration notes.
+- [ ] Link with QR or pairing code. Restart the script and confirm the session survives.
+- [ ] Log redacted event names and counts for every event Baileys emits.
+- [ ] Receive a 1:1 message. Save the redacted payload as a fixture.
+- [ ] Receive a group message. Record whether the sender is a LID, a phone JID, or both.
+- [ ] Follow a channel and wait for a post. Record exactly which event (if any) carries it.
+- [ ] Edit, delete and react to a message. Record which events arrive.
+- [ ] Measure what history sync delivers on first link.
+- [ ] Drop the network for 2 minutes, confirm reconnect without relinking.
+- [ ] Leave it running 24 hours.
+
+**Done when:** `spike/FINDINGS.md` answers each item above with yes, no or partial plus evidence, and the capability matrix is updated from it. If 1:1 or groups fail, stop and decide on the fallback before M1.
+
+### M1: Connection service (built together with M2 on 2 Dec 2026)
+- [x] Project setup, strict TS, ESLint, env schema, logger with redaction.
+- [x] `WhatsappAdapter` interface and `BaileysAdapter`.
+- [x] Encrypted DB auth store.
+- [x] Reconnect with backoff; stop on `loggedOut` and report it. (Code written; a real drop is not tested yet.)
+- [x] Graceful shutdown on SIGINT/SIGTERM.
+
+**Done when:** restart keeps the session, a network drop reconnects, logout is detected, logs contain no text or JIDs. `tsc`, lint and build pass.
+
+### M2: Ingestion and storage
+- [x] Prisma schema and first migration (`altJid` and `role` on Chat, `isForwarded` and `origin` on Message; sender is `senderJid`/`senderAltJid` as Baileys gives them).
+- [x] `normalize.ts` with Zod-validated output; unknown types become `unsupported`, never crash.
+- [x] Ingest: discover chat, drop content if unmonitored, insert once if monitored, apply edits and deletes. Accepts live (`notify`), offline (`append`) and history.
+- [x] Target group marked by name from history chats or the group list; self contact by marker or the spike's `targets.json`.
+- [x] Tests: 28 passing (real redacted fixtures plus labelled synthetic ones for edit, delete, reaction, Long timestamps).
+- [x] Live check (2 Dec): linked fresh; history stored 81 messages. Reerac Group 5 (job_source): 44 (33 text, 10 image, 1 unsupported), only 1 to 2 Dec 2026. Self: 37 (5 Nov to 2 Dec, 30 forwarded). 96 chats discovered, 2 monitored, other chats' messages not stored. 4 edits/deletes pointed at messages older than the sync and were counted, not applied.
+- [x] Backfill (`BACKFILL_PAGES`, `BackfillService`, 3 tests). Live run 2 Dec: the phone answered the on-demand request for the group (syncType ON_DEMAND, timestamp sent in milliseconds) with 2 system stubs and 1 empty message, nothing older than 1 Dec 09:26 UTC. So the account's history in that group starts there (likely the join date). Backfill is off by default (`BACKFILL_PAGES=0`).
+- Known gap: if one person ends up as two chat rows (LID and phone JID seen separately before WhatsApp links them), they are not merged automatically; a warning is logged.
+
+**Done when:** replaying every fixture twice gives the same row count; all tests pass.
+
+### M3: REST API (done 2 Dec 2026)
+- [x] Endpoints in section 7 with API key middleware, Zod validation, cursor pagination. Added: `GET /chats/:id`, `role` and `forwarded` filters, `links`/`emails` pulled from text, confirmation required on purge and logout. JIDs are not returned.
+- [x] Integration tests (21 API tests, 52 total): success, bad input, no key, missing chat, oversized limit, pagination with no repeats, monitoring off hides messages. Auth and monitored-filter tests were checked by breaking the code and watching them fail.
+- [x] README: setup, linking, API with examples, limitations, recovery. Handoff for the job session updated with the live API.
+- Not done: rate limiting (local only, single caller) and a restore-from-backup procedure.
+
+**Done when:** the handoff's acceptance criteria 1 to 9 are met, with Channels reported honestly.
+
+### M4: AI layer
+- [ ] `AiProvider` interface; first provider (cloud or local, your call then).
+- [ ] `ai_jobs` table with an in-process worker; `AiResult` linked to source message ids.
+- [ ] Job post extraction first (see 1b): a `JobPost` table linked to the source message, with a status of `new` → `shortlisted` / `skipped` → `approved` → `applied` (set by a person or an approved agent action, never automatically).
+- [ ] Matching against a profile file Tolu keeps locally (skills, roles wanted, locations, salary floor).
+- [ ] `GET /api/jobs?status=`, `PATCH /api/jobs/:id` for status changes. General summaries come after.
+
+### M5: Agent access and extras (pick as needed)
+- MCP server exposing `list_chats`, `search_messages`, `get_messages`, `summarize_chat` over the same services.
+- SSE stream for live messages.
+- Media download with retention, transcription.
+- Embeddings and search, once there is enough data.
+- Dashboard.
+
+## 10. Risks and fallbacks
+
+| Risk | Likelihood | Fallback |
+| --- | --- | --- |
+| WhatsApp restricts the number | Medium, unknown | Test on a spare number first. Receive only, no sending, no bulk activity. |
+| Baileys breaks after a WhatsApp change | High over months | Adapter boundary; pin versions; watch the repo releases before upgrading. |
+| 7.0.0 has fresh bugs (one day old) | Medium | Spike will show it. `6.7.24` (`legacy` tag) exists but lacks the LID handling. |
+| Channels not capturable | High | Report `unsupported`. Possible later workaround: none known; do not fake it. |
+| Group senders only as LIDs | High | Schema already handles it; resolve names from group metadata. |
+| Linked device times out (phone offline too long) | Medium | Health endpoint shows `logged_out`; README has relink steps. |
+
+## 11. Next action
+
+**First task:** Milestone 0, step 1. Create `spike/` with a minimal `connect.ts` that installs `@whiskeysockets/baileys@7.0.0` exactly, links by QR, persists the session to `spike/auth/` (git-ignored), and logs only event names and counts. No database, no Express.
+
+## Sources
+
+- Baileys versions: `npm view @whiskeysockets/baileys` and `npm view baileys` (2 Dec 2026)
+- Prisma versions: `npm view prisma dist-tags` (2 Dec 2026)
+- Baileys v7 release notes (LID, newsletter endpoints): https://newreleases.io/project/github/WhiskeySockets/Baileys/release/v7.0.0-rc10
+- Baileys v7 migration guide: https://www.mintlify.com/whiskeysockets/baileys/migration
+- Baileys newsletter filtering example: https://github.com/WhiskeySockets/Baileys/issues/1879
+- No retroactive channel sync (Evolution API): https://github.com/EvolutionAPI/evolution-api/pull/2296
+- Meta, onboarding WhatsApp Business app users (coexistence): https://developers.facebook.com/documentation/business-messaging/whatsapp/embedded-signup/onboarding-business-app-users
+- 360dialog coexistence webhooks: https://docs.360dialog.com/docs/waba-basics/phone-numbers/coexistence/coexistence-webhooks
+- Meta Groups Management API: https://developers.facebook.com/documentation/business-messaging/whatsapp/reference/whatsapp-business-phone-number/groups-management-api
+- Prisma 7 SQLite: https://www.prisma.io/docs/orm/v7/core-concepts/supported-databases/sqlite
