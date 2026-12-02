@@ -1,0 +1,202 @@
+import makeWASocket, {
+  Browsers,
+  DisconnectReason,
+  type BaileysEventMap,
+  type WAMessage,
+  type WASocket,
+} from '@whiskeysockets/baileys';
+import pino, { type Logger } from 'pino';
+import qrcode from 'qrcode-terminal';
+import type { PrismaClient } from '../lib/prisma.js';
+import type { ChatRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
+import { useDatabaseAuthState } from './baileys-auth-store.js';
+import { chatRefFromHistoryChat, normalizeMessage } from './normalize.js';
+import type { ConnectionStatus, GatewaySink, HistoryAnchor, WhatsappAdapter } from './whatsapp-adapter.js';
+
+export interface BaileysAdapterOptions {
+  prisma: PrismaClient;
+  encryptionKey: Buffer;
+  logger: Logger;
+  baileysLogLevel: string;
+  syncFullHistory: boolean;
+  sink: GatewaySink;
+  /** Called when the session can no longer be used (unlinked, or replaced by another instance). */
+  onFatal: (reason: string) => void;
+}
+
+const MAX_BACKOFF_MS = 30_000;
+
+/** Read-only WhatsApp connection through Baileys. Never sends messages. */
+export class BaileysAdapter implements WhatsappAdapter {
+  private socket: WASocket | undefined;
+  private currentStatus: ConnectionStatus = 'starting';
+  private reconnectAttempt = 0;
+  private stopping = false;
+  /** Serialises all sink calls so history chats are stored before their messages. */
+  private queue: Promise<void> = Promise.resolve();
+  private readonly baileysLogger: Logger;
+
+  constructor(private readonly options: BaileysAdapterOptions) {
+    // Baileys' own logs can contain raw JIDs, so they default to silent.
+    this.baileysLogger = pino({ level: options.baileysLogLevel });
+  }
+
+  status(): ConnectionStatus {
+    return this.currentStatus;
+  }
+
+  async start(): Promise<void> {
+    const { prisma, encryptionKey, logger, syncFullHistory } = this.options;
+    const auth = await useDatabaseAuthState(prisma, encryptionKey, this.baileysLogger);
+    this.currentStatus = 'connecting';
+
+    const socket = makeWASocket({
+      auth: auth.state,
+      logger: this.baileysLogger,
+      browser: Browsers.windows('Desktop'),
+      syncFullHistory,
+      markOnlineOnConnect: false,
+    });
+    this.socket = socket;
+
+    socket.ev.process(async (events) => {
+      if (events['creds.update']) await auth.saveCreds();
+      if (events['connection.update']) await this.handleConnection(events['connection.update'], socket, auth.clear);
+      if (events['messaging-history.set']) this.handleHistory(events['messaging-history.set']);
+      if (events['messages.upsert']) this.handleUpsert(events['messages.upsert']);
+    });
+    logger.info('WhatsApp connection starting');
+  }
+
+  async requestOlderMessages(anchor: HistoryAnchor, count: number): Promise<void> {
+    if (!this.socket || this.currentStatus !== 'open') throw new Error('WhatsApp is not connected.');
+    // The protocol field is oldestMsgTimestampMs, so the anchor time is sent in milliseconds.
+    await this.socket.fetchMessageHistory(
+      count,
+      { remoteJid: anchor.chatJid, id: anchor.waMessageId, fromMe: anchor.fromMe },
+      anchor.sentAt.getTime(),
+    );
+  }
+
+  async logout(): Promise<void> {
+    if (!this.socket) throw new Error('WhatsApp is not connected.');
+    // Triggers a loggedOut close, which clears the stored session and calls onFatal.
+    await this.socket.logout();
+  }
+
+  async stop(): Promise<void> {
+    this.stopping = true;
+    await this.queue;
+    await this.socket?.end(undefined);
+    this.currentStatus = 'closed';
+  }
+
+  private enqueue(task: () => Promise<void>): void {
+    this.queue = this.queue.then(task).catch((error: unknown) => {
+      this.options.logger.error({ err: error }, 'Failed to store WhatsApp data');
+    });
+  }
+
+  private handleUpsert(payload: BaileysEventMap['messages.upsert']): void {
+    // "append" is what WhatsApp hands over after the gateway was offline.
+    const origin: MessageOrigin = payload.type === 'notify' ? 'live' : 'offline';
+    const events = this.normalizeAll(payload.messages);
+    if (events.length === 0) return;
+    this.enqueue(() => this.options.sink.onEvents(events, origin));
+  }
+
+  private handleHistory(payload: BaileysEventMap['messaging-history.set']): void {
+    const chats = payload.chats.flatMap((chat) => chatRefFromHistoryChat(chat) ?? []);
+    const events = this.normalizeAll(payload.messages);
+    this.options.logger.info(
+      { chats: chats.length, messages: payload.messages.length, usable: events.length, syncType: payload.syncType },
+      'History batch received',
+    );
+    this.enqueue(async () => {
+      await this.options.sink.onChats(chats);
+      if (events.length > 0) await this.options.sink.onEvents(events, 'history');
+    });
+  }
+
+  private normalizeAll(messages: WAMessage[]): NormalizedEvent[] {
+    const events: NormalizedEvent[] = [];
+    const skipped: Record<string, number> = {};
+    for (const message of messages) {
+      const result = normalizeMessage(message);
+      if (result.ok) events.push(result.event);
+      else skipped[result.reason] = (skipped[result.reason] ?? 0) + 1;
+    }
+    if (Object.keys(skipped).length > 0) this.options.logger.debug({ skipped }, 'Messages skipped');
+    return events;
+  }
+
+  private async handleConnection(
+    update: BaileysEventMap['connection.update'],
+    socket: WASocket,
+    clearAuth: () => Promise<void>,
+  ): Promise<void> {
+    const { logger } = this.options;
+    if (update.qr) {
+      logger.info('Scan this QR code: WhatsApp > Linked devices > Link a device');
+      qrcode.generate(update.qr, { small: true });
+    }
+
+    if (update.connection === 'open') {
+      this.currentStatus = 'open';
+      this.reconnectAttempt = 0;
+      logger.info({ newLogin: update.isNewLogin === true }, 'WhatsApp connected');
+      this.enqueue(() => this.syncGroups(socket));
+      this.options.sink.onConnected?.();
+      return;
+    }
+    if (update.connection !== 'close' || this.stopping) return;
+
+    this.currentStatus = 'closed';
+    const statusCode = statusCodeOf(update.lastDisconnect?.error);
+    if (statusCode === DisconnectReason.loggedOut) {
+      this.currentStatus = 'logged_out';
+      // The linked device was removed on the phone. The stored keys are now useless.
+      await clearAuth();
+      this.options.onFatal('Logged out: the linked device was removed. Restart to link again.');
+      return;
+    }
+    if (statusCode === DisconnectReason.connectionReplaced) {
+      this.options.onFatal('Another instance connected with this session. Stop it first.');
+      return;
+    }
+
+    // 515 restartRequired is expected once, right after a QR scan.
+    const delay =
+      statusCode === DisconnectReason.restartRequired ? 0 : Math.min(MAX_BACKOFF_MS, 1_000 * 2 ** this.reconnectAttempt);
+    this.reconnectAttempt += 1;
+    logger.warn({ statusCode, delayMs: delay }, 'WhatsApp connection closed, reconnecting');
+    setTimeout(() => {
+      this.start().catch((error: unknown) => {
+        this.options.onFatal(`Reconnect failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+      });
+    }, delay);
+  }
+
+  /** Group names come from here for groups that are not in history. */
+  private async syncGroups(socket: WASocket): Promise<void> {
+    const groups = await socket.groupFetchAllParticipating();
+    const refs: ChatRef[] = Object.values(groups).map((group) => ({ jid: group.id, type: 'group', name: group.subject }));
+    await this.options.sink.onChats(refs);
+    this.options.logger.info({ groups: refs.length }, 'Group list synced');
+  }
+}
+
+function statusCodeOf(error: unknown): number | undefined {
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'output' in error &&
+    typeof error.output === 'object' &&
+    error.output !== null &&
+    'statusCode' in error.output &&
+    typeof error.output.statusCode === 'number'
+  ) {
+    return error.output.statusCode;
+  }
+  return undefined;
+}

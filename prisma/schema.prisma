@@ -1,0 +1,70 @@
+generator client {
+  provider            = "prisma-client"
+  output              = "../src/generated/prisma"
+  runtime             = "nodejs"
+  moduleFormat        = "esm"
+  importFileExtension = "js"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+/// A WhatsApp chat. Unmonitored chats keep metadata only; their messages are never stored.
+model Chat {
+  id        String    @id @default(cuid())
+  /// Primary WhatsApp JID as first seen (often a LID for 1:1 chats).
+  jid       String    @unique
+  /// The other identity WhatsApp gives for the same chat (phone JID for a LID chat, or the reverse).
+  altJid    String?   @unique
+  /// individual | group | channel
+  type      String
+  name      String?
+  monitored Boolean   @default(false)
+  /// job_source | self, or null for an ordinary chat
+  role      String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  messages  Message[]
+
+  @@index([monitored])
+}
+
+model Message {
+  id                String    @id @default(cuid())
+  chatId            String
+  chat              Chat      @relation(fields: [chatId], references: [id], onDelete: Cascade)
+  waMessageId       String
+  /// Group sender as WhatsApp sent it (participant), and its alternative identity (participantAlt).
+  senderJid         String?
+  senderAltJid      String?
+  fromMe            Boolean
+  /// text | image | video | audio | document | sticker | location | contact | poll | unsupported
+  type              String
+  /// Text or caption. Cleared when the sender deletes the message for everyone.
+  text              String?
+  isForwarded       Boolean   @default(false)
+  quotedWaMessageId String?
+  /// WhatsApp's own timestamp (UTC).
+  sentAt            DateTime
+  receivedAt        DateTime  @default(now())
+  /// live | offline | history: how the message reached the gateway.
+  origin            String
+  editedAt          DateTime?
+  deletedAt         DateTime?
+  /// { mimetype, fileSize, fileName } only. Media files are not downloaded.
+  media             Json?
+  /// none | pending | done | failed (used from M4)
+  processingStatus  String    @default("none")
+
+  @@unique([chatId, waMessageId])
+  @@index([chatId, sentAt, id])
+  @@index([sentAt, id])
+}
+
+/// Baileys session state. Values are AES-256-GCM encrypted JSON.
+model AuthState {
+  id        String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}

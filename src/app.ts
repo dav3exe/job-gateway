@@ -1,0 +1,53 @@
+import express, { type ErrorRequestHandler, type Express } from 'express';
+import type { Logger } from 'pino';
+import { createChatController } from './controllers/chat.controller.js';
+import { createMessageController } from './controllers/message.controller.js';
+import { createSessionController } from './controllers/session.controller.js';
+import { AppError, sendError } from './lib/errors.js';
+import type { PrismaClient } from './lib/prisma.js';
+import { requireApiKey } from './middleware/api-key.js';
+import { createRouter } from './routes/index.js';
+import { ChatService } from './services/chat.service.js';
+import { MessageService } from './services/message.service.js';
+import { SessionService } from './services/session.service.js';
+import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
+
+export interface AppDeps {
+  prisma: PrismaClient;
+  whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>;
+  apiKey: string;
+  logger: Logger;
+}
+
+/** The HTTP app without listen(), so tests can drive it directly. */
+export function createApp({ prisma, whatsapp, apiKey, logger }: AppDeps): Express {
+  const app = express();
+  app.disable('x-powered-by');
+
+  const messages = new MessageService(prisma);
+  const router = createRouter({
+    chats: createChatController(new ChatService(prisma), messages, logger),
+    messages: createMessageController(messages, logger),
+    session: createSessionController(new SessionService(prisma, whatsapp), logger),
+  });
+
+  // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
+  app.use('/api', requireApiKey(apiKey), express.json({ limit: '10kb' }), router);
+
+  app.use((_req, res) => {
+    res.status(404).json({ message: 'Route not found.', code: 'NOT_FOUND' });
+  });
+
+  // Body parser failures (bad JSON, body too large) arrive here; everything else is handled in controllers.
+  const handleUncaught: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
+    const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
+    if (status === 400 || status === 413) {
+      sendError(res, new AppError(status, 'VALIDATION_ERROR', 'Request body must be valid JSON under 10 KB.'), logger);
+      return;
+    }
+    sendError(res, error, logger);
+  };
+  app.use(handleUncaught);
+
+  return app;
+}

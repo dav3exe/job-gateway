@@ -1,0 +1,34 @@
+import type { ChatRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
+
+export type ConnectionStatus = 'starting' | 'connecting' | 'open' | 'closed' | 'logged_out';
+
+/** Where the adapter delivers normalized data. Calls are made one at a time, in arrival order. */
+export interface GatewaySink {
+  onChats(chats: ChatRef[]): Promise<void>;
+  onEvents(events: NormalizedEvent[], origin: MessageOrigin): Promise<void>;
+  /** Called each time the connection opens. */
+  onConnected?(): void;
+}
+
+/** The oldest message we already have in a chat; older ones are requested from before it. */
+export interface HistoryAnchor {
+  chatJid: string;
+  waMessageId: string;
+  fromMe: boolean;
+  sentAt: Date;
+}
+
+/** The only boundary the rest of the app knows about. Baileys lives behind it. */
+export interface WhatsappAdapter {
+  start(): Promise<void>;
+  /** Closes the connection. The device stays linked. */
+  stop(): Promise<void>;
+  status(): ConnectionStatus;
+  /** Unlinks this device on WhatsApp's side and wipes the stored session. */
+  logout(): Promise<void>;
+  /**
+   * Asks the phone for up to `count` messages older than the anchor. The phone must be online.
+   * Results arrive later through the sink as "history" events.
+   */
+  requestOlderMessages(anchor: HistoryAnchor, count: number): Promise<void>;
+}

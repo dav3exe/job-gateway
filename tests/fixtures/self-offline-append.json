@@ -1,0 +1,44 @@
+{
+  "key": {
+    "remoteJid": "51779746@lid",
+    "remoteJidAlt": "05d2cd9d@s.whatsapp.net",
+    "fromMe": false,
+    "id": "3AFA39CDA46F173A6F6D",
+    "participant": "",
+    "addressingMode": "lid"
+  },
+  "messageTimestamp": 1796219567,
+  "pushName": "[redacted:8 chars]",
+  "broadcast": false,
+  "message": {
+    "extendedTextMessage": {
+      "endCardTiles": [],
+      "text": "[redacted:23 chars]",
+      "contextInfo": {
+        "mentionedJid": [],
+        "groupMentions": [],
+        "statusAttributions": [],
+        "expiration": 0,
+        "ephemeralSettingTimestamp": 1724061718,
+        "disappearingMode": {
+          "initiator": 0,
+          "trigger": 1,
+          "initiatedByMe": true
+        }
+      }
+    },
+    "messageContextInfo": {
+      "threadId": [],
+      "deviceListMetadata": {
+        "senderKeyIndexes": [],
+        "recipientKeyIndexes": [],
+        "senderKeyHash": "[bytes:10]",
+        "senderTimestamp": 1794987413,
+        "recipientKeyHash": "[bytes:10]",
+        "recipientTimestamp": 1796218639
+      },
+      "deviceListMetadataVersion": 2,
+      "messageSecret": "[bytes:32]"
+    }
+  }
+}

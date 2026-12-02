@@ -1,0 +1,517 @@
+{
+  "chats": [
+    {
+      "participant": [],
+      "id": "934ac5b5@g.us",
+      "unreadCount": 49,
+      "readOnly": false,
+      "ephemeralExpiration": 0,
+      "ephemeralSettingTimestamp": 0,
+      "conversationTimestamp": 1796210343,
+      "name": "[redacted:14 chars]",
+      "pHash": "H0e4kg4h",
+      "notSpam": true,
+      "archived": false,
+      "disappearingMode": {
+        "initiator": 0,
+        "trigger": 1,
+        "initiatedByMe": false
+      },
+      "unreadMentionCount": 0,
+      "suspended": false,
+      "terminated": false,
+      "createdAt": 1791277984,
+      "createdBy": "d71bc964@lid",
+      "description": "[redacted:48 chars]",
+      "support": false,
+      "isDefaultSubgroup": false,
+      "locked": false,
+      "limitSharing": false,
+      "limitSharingSettingTimestamp": 0,
+      "limitSharingTrigger": 0,
+      "limitSharingInitiatedByMe": false,
+      "maibaAiThreadEnabled": false,
+      "messages": [
+        {
+          "message": {
+            "messageStubParameters": [
+              "29432d37@lid"
+            ],
+            "labels": [],
+            "userReceipt": [],
+            "reactions": [],
+            "pollUpdates": [],
+            "eventResponses": [],
+            "statusMentions": [],
+            "messageAddOns": [],
+            "statusMentionSources": [],
+            "supportAiCitations": [],
+            "key": {
+              "remoteJid": "934ac5b5@g.us",
+              "fromMe": false,
+              "id": "2AF738FFD89A8B3C349F",
+              "participant": "e44c5583@lid"
+            },
+            "messageTimestamp": 1796211264,
+            "participant": "e44c5583@lid",
+            "messageStubType": 33,
+            "interactiveMessageAdditionalMetadata": {
+              "isGalaxyFlowCompleted": false
+            }
+          }
+        }
+      ],
+      "lastMessageRecvTimestamp": 1796211264
+    },
+    {
+      "participant": [],
+      "id": "59eb436d@lid",
+      "unreadCount": 0,
+      "readOnly": false,
+      "ephemeralExpiration": 0,
+      "ephemeralSettingTimestamp": 0,
+      "conversationTimestamp": 1796210093,
+      "notSpam": true,
+      "archived": false,
+      "disappearingMode": {
+        "initiator": 0,
+        "trigger": 1,
+        "initiatedByMe": false
+      },
+      "unreadMentionCount": 0,
+      "tcToken": "[bytes:11]",
+      "tcTokenTimestamp": 1795689106,
+      "contactPrimaryIdentityKey": "[bytes:32]",
+      "tcTokenSenderTimestamp": 1795089373,
+      "terminated": false,
+      "isDefaultSubgroup": false,
+      "shareOwnPn": false,
+      "locked": false,
+      "limitSharing": false,
+      "limitSharingSettingTimestamp": 0,
+      "limitSharingTrigger": 0,
+      "limitSharingInitiatedByMe": false,
+      "maibaAiThreadEnabled": false,
+      "messages": [
+        {
+          "message": {
+            "messageStubParameters": [],
+            "labels": [],
+            "userReceipt": [
+              {
+                "pendingDeviceJid": [
+                  "e5652e0b@lid"
+                ],
+                "deliveredDeviceJid": [
+                  "80ad6431@lid",
+                  "77101edf@lid"
+                ],
+                "userJid": "59eb436d@lid",
+                "receiptTimestamp": 1796210095,
+                "readTimestamp": 0,
+                "playedTimestamp": 0
+              }
+            ],
+            "reactions": [
+              {
+                "key": {
+                  "remoteJid": "59eb436d@lid",
+                  "fromMe": false,
+                  "id": "3EB04FF1ED65CDB51F036F"
+                },
+                "text": "[redacted:2 chars]",
+                "senderTimestampMs": 1796210359000
+              }
+            ],
+            "pollUpdates": [],
+            "eventResponses": [],
+            "statusMentions": [],
+            "messageAddOns": [],
+            "statusMentionSources": [],
+            "supportAiCitations": [],
+            "key": {
+              "remoteJid": "59eb436d@lid",
+              "fromMe": true,
+              "id": "2AE90BA840CD50F6EA5D"
+            },
+            "message": {
+              "conversation": "[redacted:18 chars]",
+              "messageContextInfo": {
+                "threadId": [],
+                "messageSecret": "[bytes:32]"
+              }
+            },
+            "messageTimestamp": 1796210093,
+            "status": 3,
+            "messageC2STimestamp": 1796210094,
+            "messageSecret": "[bytes:32]",
+            "originalSelfAuthorUserJidString": "43fce537@lid",
+            "interactiveMessageAdditionalMetadata": {
+              "isGalaxyFlowCompleted": false
+            }
+          }
+        }
+      ],
+      "lastMessageRecvTimestamp": 1796209742
+    },
+    {
+      "participant": [],
+      "id": "05d2cd9d@s.whatsapp.net",
+      "unreadCount": 0,
+      "readOnly": false,
+      "ephemeralExpiration": 0,
+      "ephemeralSettingTimestamp": 1724061718,
+      "conversationTimestamp": 1796209876,
+      "notSpam": true,
+      "archived": false,
+      "disappearingMode": {
+        "initiator": 0,
+        "trigger": 1,
+        "initiatedByMe": true
+      },
+      "unreadMentionCount": 0,
+      "tcToken": "[bytes:11]",
+      "tcTokenTimestamp": 1795701839,
+      "contactPrimaryIdentityKey": "[bytes:32]",
+      "tcTokenSenderTimestamp": 1795096491,
+      "terminated": false,
+      "isDefaultSubgroup": false,
+      "shareOwnPn": false,
+      "locked": false,
+      "accountLid": "51779746@lid",
+      "limitSharing": false,
+      "limitSharingSettingTimestamp": 0,
+      "limitSharingTrigger": 0,
+      "limitSharingInitiatedByMe": false,
+      "maibaAiThreadEnabled": false,
+      "messages": [
+        {
+          "message": {
+            "messageStubParameters": [],
+            "labels": [],
+            "userReceipt": [
+              {
+                "pendingDeviceJid": [],
+                "deliveredDeviceJid": [
+                  "2404dd32@lid",
+                  "abd33961@lid"
+                ],
+                "userJid": "51779746@lid",
+                "receiptTimestamp": 1796209877,
+                "readTimestamp": 0,
+                "playedTimestamp": 0
+              }
+            ],
+            "reactions": [],
+            "pollUpdates": [],
+            "eventResponses": [],
+            "statusMentions": [],
+            "messageAddOns": [],
+            "statusMentionSources": [],
+            "supportAiCitations": [],
+            "key": {
+              "remoteJid": "05d2cd9d@s.whatsapp.net",
+              "fromMe": true,
+              "id": "2A22E4C06CC84CFBC8D6"
+            },
+            "message": {
+              "extendedTextMessage": {
+                "endCardTiles": [],
+                "text": "[redacted:231 chars]",
+                "contextInfo": {
+                  "mentionedJid": [],
+                  "groupMentions": [],
+                  "statusAttributions": [],
+                  "forwardingScore": 1,
+                  "isForwarded": true,
+                  "disappearingMode": {
+                    "initiator": 0,
+                    "trigger": 1,
+                    "initiatedByMe": true
+                  },
+                  "pairedMediaType": 0
+                }
+              },
+              "messageContextInfo": {
+                "threadId": [],
+                "messageSecret": "[bytes:32]"
+              }
+            },
+            "messageTimestamp": 1796209876,
+            "status": 3,
+            "messageC2STimestamp": 1796209877,
+            "messageSecret": "[bytes:32]",
+            "originalSelfAuthorUserJidString": "43fce537@lid",
+            "interactiveMessageAdditionalMetadata": {
+              "isGalaxyFlowCompleted": false
+            }
+          }
+        }
+      ],
+      "lastMessageRecvTimestamp": 1796117134
+    }
+  ],
+  "contacts": [
+    {
+      "id": "934ac5b5@g.us",
+      "name": "[redacted:14 chars]"
+    },
+    {
+      "id": "59eb436d@lid"
+    },
+    {
+      "id": "05d2cd9d@s.whatsapp.net",
+      "lid": "51779746@lid"
+    }
+  ],
+  "messages": [
+    {
+      "messageStubParameters": [
+        "29432d37@lid"
+      ],
+      "labels": [],
+      "userReceipt": [],
+      "reactions": [],
+      "pollUpdates": [],
+      "eventResponses": [],
+      "statusMentions": [],
+      "messageAddOns": [],
+      "statusMentionSources": [],
+      "supportAiCitations": [],
+      "key": {
+        "remoteJid": "934ac5b5@g.us",
+        "fromMe": false,
+        "id": "2AF738FFD89A8B3C349F",
+        "participant": "e44c5583@lid"
+      },
+      "messageTimestamp": 1796211264,
+      "participant": "e44c5583@lid",
+      "messageStubType": 33,
+      "interactiveMessageAdditionalMetadata": {
+        "isGalaxyFlowCompleted": false
+      }
+    },
+    {
+      "messageStubParameters": [],
+      "labels": [],
+      "userReceipt": [],
+      "reactions": [],
+      "pollUpdates": [],
+      "eventResponses": [],
+      "statusMentions": [],
+      "messageAddOns": [],
+      "statusMentionSources": [],
+      "supportAiCitations": [],
+      "key": {
+        "remoteJid": "934ac5b5@g.us",
+        "fromMe": false,
+        "id": "A5F22BAE08ADB312E594C5A09689B516",
+        "participant": "d71bc964@lid"
+      },
+      "message": {
+        "conversation": "[redacted:1908 chars]",
+        "messageContextInfo": {
+          "threadId": [],
+          "messageSecret": "[bytes:32]"
+        }
+      },
+      "messageTimestamp": 1796210343,
+      "participant": "d71bc964@lid",
+      "messageSecret": "[bytes:32]",
+      "reportingTokenInfo": {
+        "reportingTag": "[bytes:20]"
+      },
+      "interactiveMessageAdditionalMetadata": {
+        "isGalaxyFlowCompleted": false
+      }
+    },
+    {
+      "messageStubParameters": [],
+      "labels": [],
+      "userReceipt": [],
+      "reactions": [],
+      "pollUpdates": [],
+      "eventResponses": [],
+      "statusMentions": [],
+      "messageAddOns": [],
+      "statusMentionSources": [],
+      "supportAiCitations": [],
+      "key": {
+        "remoteJid": "934ac5b5@g.us",
+        "fromMe": false,
+        "id": "A56691A981907423CFA390CD2DF5D07C",
+        "participant": "d71bc964@lid"
+      },
+      "message": {
+        "conversation": "[redacted:1532 chars]",
+        "messageContextInfo": {
+          "threadId": [],
+          "messageSecret": "[bytes:32]"
+        }
+      },
+      "messageTimestamp": 1796210308,
+      "participant": "d71bc964@lid",
+      "messageSecret": "[bytes:32]",
+      "reportingTokenInfo": {
+        "reportingTag": "[bytes:20]"
+      },
+      "interactiveMessageAdditionalMetadata": {
+        "isGalaxyFlowCompleted": false
+      }
+    },
+    {
+      "messageStubParameters": [],
+      "labels": [],
+      "userReceipt": [],
+      "reactions": [],
+      "pollUpdates": [],
+      "eventResponses": [],
+      "statusMentions": [],
+      "messageAddOns": [],
+      "statusMentionSources": [],
+      "supportAiCitations": [],
+      "key": {
+        "remoteJid": "934ac5b5@g.us",
+        "fromMe": false,
+        "id": "A58B2675C7D8154705EAB0A3D01A5B59",
+        "participant": "d71bc964@lid"
+      },
+      "message": {
+        "imageMessage": {
+          "interactiveAnnotations": [],
+          "scanLengths": [
+            11493,
+            67161,
+            22378,
+            29124
+          ],
+          "annotations": [],
+          "url": "[redacted:194 chars]",
+          "mimetype": "image/jpeg",
+          "caption": "[redacted:550 chars]",
+          "fileSha256": "[bytes:32]",
+          "fileLength": 130156,
+          "height": 1280,
+          "width": 853,
+          "mediaKey": "[bytes:32]",
+          "fileEncSha256": "[bytes:32]",
+          "directPath": "[redacted:160 chars]",
+          "mediaKeyTimestamp": 1796210273,
+          "contextInfo": {
+            "mentionedJid": [],
+            "groupMentions": [],
+            "statusAttributions": [],
+            "featureEligibilities": {
+              "canBeReshared": true
+            },
+            "pairedMediaType": 0,
+            "statusSourceType": 0
+          },
+          "scansSidecar": "[bytes:40]",
+          "midQualityFileSha256": "[bytes:32]",
+          "imageSourceType": 0
+        },
+        "messageContextInfo": {
+          "threadId": [],
+          "messageSecret": "[bytes:32]"
+        }
+      },
+      "messageTimestamp": 1796210298,
+      "participant": "d71bc964@lid",
+      "messageSecret": "[bytes:32]",
+      "reportingTokenInfo": {
+        "reportingTag": "[bytes:20]"
+      },
+      "interactiveMessageAdditionalMetadata": {
+        "isGalaxyFlowCompleted": false
+      }
+    },
+    {
+      "messageStubParameters": [],
+      "labels": [],
+      "userReceipt": [],
+      "reactions": [],
+      "pollUpdates": [],
+      "eventResponses": [],
+      "statusMentions": [],
+      "messageAddOns": [],
+      "statusMentionSources": [],
+      "supportAiCitations": [],
+      "key": {
+        "remoteJid": "934ac5b5@g.us",
+        "fromMe": false,
+        "id": "A583FF4C4F6772DE8C852E77EF12D95E",
+        "participant": "d71bc964@lid"
+      },
+      "message": {
+        "imageMessage": {
+          "interactiveAnnotations": [],
+          "scanLengths": [
+            10581,
+            57549,
+            18798,
+            24881
+          ],
+          "annotations": [],
+          "url": "[redacted:194 chars]",
+          "mimetype": "image/jpeg",
+          "caption": "[redacted:460 chars]",
+          "fileSha256": "[bytes:32]",
+          "fileLength": 111809,
+          "height": 1280,
+          "width": 853,
+          "mediaKey": "[bytes:32]",
+          "fileEncSha256": "[bytes:32]",
+          "directPath": "[redacted:160 chars]",
+          "mediaKeyTimestamp": 1796210227,
+          "contextInfo": {
+            "mentionedJid": [],
+            "groupMentions": [],
+            "statusAttributions": [],
+            "featureEligibilities": {
+              "canBeReshared": true
+            },
+            "pairedMediaType": 0,
+            "statusSourceType": 0
+          },
+          "scansSidecar": "[bytes:40]",
+          "midQualityFileSha256": "[bytes:32]",
+          "imageSourceType": 0
+        },
+        "messageContextInfo": {
+          "threadId": [],
+          "messageSecret": "[bytes:32]"
+        }
+      },
+      "messageTimestamp": 1796210240,
+      "participant": "d71bc964@lid",
+      "messageSecret": "[bytes:32]",
+      "reportingTokenInfo": {
+        "reportingTag": "[bytes:20]"
+      },
+      "interactiveMessageAdditionalMetadata": {
+        "isGalaxyFlowCompleted": false
+      }
+    }
+  ],
+  "lidPnMappings": [
+    {
+      "lid": "f72fc342@lid",
+      "pn": "6d036354@s.whatsapp.net"
+    },
+    {
+      "lid": "099bf80a@lid",
+      "pn": "73a665ae@s.whatsapp.net"
+    },
+    {
+      "lid": "04248221@lid",
+      "pn": "314406ac@s.whatsapp.net"
+    }
+  ],
+  "pastParticipants": [],
+  "syncType": 0,
+  "progress": 100,
+  "isLatest": false,
+  "chunkOrder": 1,
+  "peerDataRequestSessionId": null
+}

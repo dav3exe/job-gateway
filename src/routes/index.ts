@@ -1,0 +1,29 @@
+import { Router } from 'express';
+import type { createChatController } from '../controllers/chat.controller.js';
+import type { createMessageController } from '../controllers/message.controller.js';
+import type { createSessionController } from '../controllers/session.controller.js';
+
+export interface Controllers {
+  chats: ReturnType<typeof createChatController>;
+  messages: ReturnType<typeof createMessageController>;
+  session: ReturnType<typeof createSessionController>;
+}
+
+/** Every route here sits behind the API key middleware mounted in app.ts. */
+export function createRouter({ chats, messages, session }: Controllers): Router {
+  const router = Router();
+
+  router.get('/health', session.health);
+  router.get('/capabilities', session.capabilities);
+  router.post('/session/logout', session.logout);
+
+  router.get('/chats', chats.list);
+  router.get('/chats/:id', chats.get);
+  router.patch('/chats/:id', chats.update);
+  router.get('/chats/:id/messages', chats.listMessages);
+  router.delete('/chats/:id/messages', chats.purgeMessages);
+
+  router.get('/messages', messages.list);
+
+  return router;
+}

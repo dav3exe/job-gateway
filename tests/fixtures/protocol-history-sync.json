@@ -1,0 +1,38 @@
+{
+  "key": {
+    "remoteJid": "43fce537@lid",
+    "fromMe": true,
+    "id": "2A78572FC6F33C765793",
+    "participant": "",
+    "addressingMode": "lid"
+  },
+  "category": "peer",
+  "messageTimestamp": 1796218646,
+  "broadcast": false,
+  "status": 2,
+  "verifiedBizName": "[redacted:4 chars]",
+  "message": {
+    "protocolMessage": {
+      "type": 5,
+      "historySyncNotification": {
+        "fileSha256": "[bytes:32]",
+        "fileLength": 922,
+        "mediaKey": "[bytes:32]",
+        "fileEncSha256": "[bytes:32]",
+        "directPath": "[redacted:161 chars]",
+        "syncType": 5,
+        "encHandle": "[redacted]"
+      }
+    },
+    "messageContextInfo": {
+      "threadId": [],
+      "deviceListMetadata": {
+        "senderKeyIndexes": [],
+        "recipientKeyIndexes": [],
+        "senderKeyHash": "[bytes:10]",
+        "senderTimestamp": 1796218639
+      },
+      "deviceListMetadataVersion": 2
+    }
+  }
+}
