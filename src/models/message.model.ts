@@ -27,18 +27,21 @@ export type InsertOutcome = 'created' | 'duplicate' | 'duplicate-media-attached'
  * a repeat of the same event does not create a second row. If the stored row has no media
  * reference yet and the repeat carries one (a resent history message), it is attached.
  */
-export async function insertMessageOnce(prisma: PrismaClient, message: NewMessage): Promise<InsertOutcome> {
+export async function insertMessageOnce(
+  prisma: PrismaClient,
+  message: NewMessage,
+): Promise<{ outcome: InsertOutcome; id?: string }> {
   try {
-    await prisma.message.create({ data: message });
-    return 'created';
+    const created = await prisma.message.create({ data: message, select: { id: true } });
+    return { outcome: 'created', id: created.id };
   } catch (error) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error;
-    if (!message.mediaHandle) return 'duplicate';
+    if (!message.mediaHandle) return { outcome: 'duplicate' };
     const attached = await prisma.message.updateMany({
       where: { chatId: message.chatId, waMessageId: message.waMessageId, mediaHandle: null },
       data: { mediaHandle: message.mediaHandle, mediaStatus: message.mediaStatus ?? 'none' },
     });
-    return attached.count > 0 ? 'duplicate-media-attached' : 'duplicate';
+    return { outcome: attached.count > 0 ? 'duplicate-media-attached' : 'duplicate' };
   }
 }
 

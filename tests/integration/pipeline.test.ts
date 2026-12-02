@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../src/app.js';
+import { GatewayEvents } from '../../src/lib/events.js';
 import { openMediaRef, sealMediaRef } from '../../src/lib/media-ref.js';
 import type { MediaRef } from '../../src/schemas/normalized-event.schema.js';
 import { IngestService } from '../../src/services/ingest.service.js';
@@ -106,6 +107,7 @@ beforeEach(async () => {
     apiKey: API_KEY,
     logger: silentLogger,
     mediaDir,
+    events: new GatewayEvents(),
   });
 });
 

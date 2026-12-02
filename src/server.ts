@@ -3,6 +3,7 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
+import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
@@ -24,12 +25,13 @@ async function main(): Promise<void> {
   const prisma = createPrismaClient(env.DATABASE_URL);
   const encryptionKey = Buffer.from(env.AUTH_ENCRYPTION_KEY, 'base64');
   const mediaDir = resolve(env.MEDIA_DIR);
+  const events = new GatewayEvents();
 
   const ingest = new IngestService(
     prisma,
     { targetGroupName: env.TARGET_GROUP_NAME, selfMarker: env.SELF_MARKER },
     logger,
-    { sealMediaRef: (ref) => sealMediaRef(ref, encryptionKey) },
+    { sealMediaRef: (ref) => sealMediaRef(ref, encryptionKey), events },
   );
 
   if (env.SELF_SEED_FILE && existsSync(env.SELF_SEED_FILE)) {
@@ -93,11 +95,11 @@ async function main(): Promise<void> {
   const processing = new ProcessingService(
     new MediaService(prisma, adapter, { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
     ocrEngine ? new OcrService(prisma, ocrEngine, mediaDir, logger) : undefined,
-    new JobService(prisma, logger),
+    new JobService(prisma, logger, events),
     logger,
   );
 
-  const app = createApp({ prisma, whatsapp: adapter, apiKey: env.API_KEY, logger, mediaDir });
+  const app = createApp({ prisma, whatsapp: adapter, apiKey: env.API_KEY, logger, mediaDir, events });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT }, 'API listening');
   });

@@ -1,5 +1,6 @@
 import type { Logger } from 'pino';
 import type { Chat } from '../generated/prisma/client.js';
+import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { createChat, findChatsByJids, mergeChats, updateChat } from '../models/chat.model.js';
 import { applyEdit, applyRevoke, insertMessageOnce } from '../models/message.model.js';
@@ -23,6 +24,8 @@ export interface IngestOptions {
   sealMediaRef?: (ref: MediaRef) => string;
   /** Media kinds worth downloading (images for OCR, documents for job descriptions). */
   downloadKinds?: ReadonlySet<MediaKind>;
+  /** Notified for each newly stored message (live events stream). */
+  events?: GatewayEvents;
 }
 
 const DEFAULT_DOWNLOAD_KINDS: ReadonlySet<MediaKind> = new Set(['image', 'document']);
@@ -80,7 +83,7 @@ export class IngestService {
       }
 
       if (event.kind === 'message') {
-        const outcome = await insertMessageOnce(this.prisma, {
+        const { outcome, id } = await insertMessageOnce(this.prisma, {
           ...this.mediaFields(event.mediaRef),
           chatId: chat.id,
           waMessageId: event.waMessageId,
@@ -95,9 +98,22 @@ export class IngestService {
           origin,
           media: event.media,
         });
-        if (outcome === 'created') stats.stored += 1;
-        else if (outcome === 'duplicate-media-attached') stats.mediaAttached += 1;
-        else stats.duplicates += 1;
+        if (outcome === 'created') {
+          stats.stored += 1;
+          if (id) {
+            this.options.events?.emit('message.stored', {
+              messageId: id,
+              chatId: chat.id,
+              chatRole: chat.role,
+              type: event.type,
+              origin,
+            });
+          }
+        } else if (outcome === 'duplicate-media-attached') {
+          stats.mediaAttached += 1;
+        } else {
+          stats.duplicates += 1;
+        }
       } else if (event.kind === 'edit') {
         const count = await applyEdit(this.prisma, chat.id, event.targetWaMessageId, event.text, event.editedAt);
         if (count > 0) stats.edited += 1;

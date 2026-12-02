@@ -1,22 +1,25 @@
 import { Router } from 'express';
 import type { createChatController } from '../controllers/chat.controller.js';
+import type { createEventsController } from '../controllers/events.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
 
 export interface Controllers {
   chats: ReturnType<typeof createChatController>;
+  events: ReturnType<typeof createEventsController>;
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
   session: ReturnType<typeof createSessionController>;
 }
 
 /** Every route here sits behind the API key middleware mounted in app.ts. */
-export function createRouter({ chats, jobs, messages, session }: Controllers): Router {
+export function createRouter({ chats, events, jobs, messages, session }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
   router.get('/capabilities', session.capabilities);
+  router.get('/events', events.stream);
   router.post('/session/logout', session.logout);
 
   router.get('/chats', chats.list);

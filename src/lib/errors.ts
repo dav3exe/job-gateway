@@ -8,6 +8,7 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'CONFIRMATION_REQUIRED'
   | 'WHATSAPP_UNAVAILABLE'
+  | 'BUSY'
   | 'INTERNAL_ERROR';
 
 /** An error that is safe to show to the API caller. */

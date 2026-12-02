@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import { extractEmails, extractLinks } from '../lib/extract.js';
+import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { jaccard, specificLink, wordSet } from '../lib/similarity.js';
 
@@ -41,6 +42,7 @@ export class JobService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly logger: Logger,
+    private readonly events?: GatewayEvents,
   ) {}
 
   async detectNew(limit = 100): Promise<{ created: number; duplicates: number; notJobs: number }> {
@@ -57,7 +59,7 @@ export class JobService {
       },
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       take: limit,
-      select: { id: true, text: true, ocrText: true },
+      select: { id: true, text: true, ocrText: true, sentAt: true, chat: { select: { role: true } } },
     });
 
     const stats = { created: 0, duplicates: 0, notJobs: 0 };
@@ -71,15 +73,20 @@ export class JobService {
           select: { id: true },
         });
         const original = exact ?? (await this.findSimilarJob(text));
-        await this.prisma.jobPost.create({
+        const job = await this.prisma.jobPost.create({
+          select: { id: true },
           data: {
             messageId: message.id,
             dedupeKey,
             ...(original ? { status: 'duplicate', duplicateOfId: original.id } : {}),
           },
         });
-        if (original) stats.duplicates += 1;
-        else stats.created += 1;
+        if (original) {
+          stats.duplicates += 1;
+        } else {
+          stats.created += 1;
+          this.events?.emit('job.created', { jobId: job.id, messageId: message.id, source: message.chat.role, sentAt: message.sentAt.toISOString() });
+        }
       } else {
         stats.notJobs += 1;
       }

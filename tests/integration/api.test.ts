@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../src/app.js';
+import { GatewayEvents } from '../../src/lib/events.js';
 import { IngestService } from '../../src/services/ingest.service.js';
 import { normalizeMessage } from '../../src/whatsapp/normalize.js';
 import type { ConnectionStatus } from '../../src/whatsapp/whatsapp-adapter.js';
@@ -84,6 +85,7 @@ beforeEach(async () => {
     apiKey: API_KEY,
     logger: silentLogger,
     mediaDir,
+    events: new GatewayEvents(),
   });
 });
 
