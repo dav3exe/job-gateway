@@ -1,0 +1,321 @@
+---
+name: Job gateway
+description: Local job dashboard that puts new jobs, the agent's decisions, search and gateway health on one screen of ruled modules.
+colors:
+  ink: "#111111"
+  red: "#e60012"
+  red-deep: "#b8000e"
+  ground: "#ffffff"
+  paper: "#f2f2f2"
+  line: "#d0d0d6"
+  line-soft: "#e0e0e0"
+  muted: "#6e6e6e"
+  faint: "#8a8a90"
+typography:
+  display:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "1.5rem"
+    fontWeight: 700
+    lineHeight: 1.333
+    fontFeature: "tnum"
+  headline:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "1rem"
+    fontWeight: 700
+    lineHeight: 1.375
+  title:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 700
+    lineHeight: 1.3
+  body:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.875rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  body-dense:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.8125rem"
+    fontWeight: 400
+    lineHeight: 1.5
+  meta:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.75rem"
+    fontWeight: 400
+    lineHeight: 1.333
+  label:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "0.6875rem"
+    fontWeight: 700
+    lineHeight: 1.5
+    letterSpacing: "0.02em"
+rounded:
+  none: "0px"
+  sm: "2px"
+spacing:
+  "1": "4px"
+  "1.5": "6px"
+  "2": "8px"
+  "2.5": "10px"
+  "3": "12px"
+  "4": "16px"
+components:
+  module:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    rounded: "{rounded.none}"
+  module-head:
+    typography: "{typography.title}"
+    padding: "6px 10px"
+  count-module:
+    backgroundColor: "{colors.ground}"
+    typography: "{typography.display}"
+    padding: "8px"
+  button:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    typography: "{typography.title}"
+    rounded: "{rounded.sm}"
+    padding: "6px 14px"
+    height: "36px"
+  button-hover:
+    backgroundColor: "{colors.paper}"
+  button-pressed:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+  button-primary:
+    backgroundColor: "{colors.red}"
+    textColor: "{colors.ground}"
+    typography: "{typography.title}"
+    rounded: "{rounded.sm}"
+    padding: "6px 14px"
+    height: "36px"
+  button-primary-hover:
+    backgroundColor: "{colors.red-deep}"
+  field:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    rounded: "{rounded.sm}"
+    padding: "6px 10px"
+    height: "36px"
+  badge-new:
+    backgroundColor: "{colors.red}"
+    textColor: "{colors.ground}"
+    typography: "{typography.label}"
+    padding: "1px 6px"
+    width: "76px"
+  badge-shortlisted:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    typography: "{typography.label}"
+    padding: "1px 6px"
+    width: "76px"
+  badge-applied:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    typography: "{typography.label}"
+    padding: "1px 6px"
+    width: "76px"
+  badge-skipped:
+    backgroundColor: "{colors.paper}"
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
+    padding: "1px 6px"
+    width: "76px"
+  badge-duplicate:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.muted}"
+    typography: "{typography.label}"
+    padding: "1px 6px"
+    width: "76px"
+  nav-tab:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+    typography: "{typography.body}"
+    padding: "0 10px"
+    height: "40px"
+  nav-tab-active:
+    backgroundColor: "{colors.red}"
+    textColor: "{colors.ground}"
+  filter-tab:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    typography: "{typography.meta}"
+    rounded: "{rounded.none}"
+    padding: "4px 10px"
+  filter-tab-active:
+    backgroundColor: "{colors.ink}"
+    textColor: "{colors.ground}"
+  row-link:
+    backgroundColor: "{colors.ground}"
+    textColor: "{colors.ink}"
+    typography: "{typography.body}"
+    padding: "8px 10px"
+  row-link-hover:
+    backgroundColor: "{colors.paper}"
+  row-link-selected:
+    backgroundColor: "{colors.paper}"
+---
+
+# Design System: Job gateway
+
+## Overview
+
+**Creative North Star: "The Red-Tabbed Module Mosaic"**
+
+The dashboard is one working sheet, not a set of pages with hero areas. Everything Tolu needs for the job hunt (new jobs, the job they are judging, what the agent decided, search, and gateway health) is tiled as hairline-ruled modules on a white ground, each headed by a small red tab. The density is deliberate and borrowed from Japanese high-density web pages: 13 and 14 px text, tight leading, tabular numerals, thin rules instead of cards, and no air spent on decoration. It rejects the airy SaaS dashboard of four stat cards over one table.
+
+Ink carries the structure: the top bar, the pressed state, the selected row's ring, the focus ring, and the border of a module that is in use. Red is a utility signal, never a surface colour; it marks where a module starts, which tab you are on, the one primary action, what is new, and what is broken. Grays fill and rule. Corners are square or nearly square (2 px at most), there are no elevation shadows, and motion is limited to 150 ms colour changes.
+
+**Key Characteristics:**
+- White ground, ink structure, red only as a small signal.
+- Every block of content is a module: 1 px hairline border, a 13 px bold head with a 4 px red tab.
+- 12-column mosaic at desktop width, one column below it.
+- Tabular numerals on every count, time and score.
+- Status always carries its word; colour is never the only cue.
+- Square geometry, no elevation, 150 ms ease-out colour transitions only.
+
+## Colors
+
+A near-monochrome system of ink, white and cool grays, with one saturated utility red used in small, countable places.
+
+### Primary
+- **Signal Red** (red): the module-head tab, the active top-nav tab, the primary button, the NEW badge and NEW count, and the alarm family described below. Also the text-selection highlight.
+- **Pressed Red** (red-deep): hover state of the primary button only.
+
+### Neutral
+- **Ink** (ink): all body text, the top bar, the pressed and selected states, the active filter tab, the focus ring, and the border of an active module.
+- **Ground** (ground): the page and every module surface, and the text colour on ink and red fills.
+- **Paper** (paper): quiet fills: row hover and selected row, the OCR and transcript boxes, code snippets, the skipped badge, button hover, and the sign-in page backdrop.
+- **Rule** (line): module borders, module-head underline, field borders, table header rules.
+- **Soft Rule** (line-soft): row separators inside a module, and the divider above the agent note.
+- **Muted** (muted): secondary text: labels in definition lists, timestamps, meta lines, notes, empty-state copy, placeholders. Passes contrast on both white and paper.
+- **Faint** (faint): only on the ink top bar (the "last message" time and the loading text) and as a non-text stroke (field hover border, the dashed duplicate badge border). Never as text on white.
+
+The top-nav tab hover uses a literal dark gray (#2a2a2a) that is not a token; treat it as part of the nav tab, not as a palette colour.
+
+### Named Rules
+**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, and the alarm family. Nothing else is red: no red links, headings, icons, fills or borders outside this list.
+
+**The Alarm Rule.** Red text means something is broken or needs action, and it always says so in words: WhatsApp not connected (text and the square in the top bar), a capture source that is not working, a deleted post, a form or search error, and the border of an invalid field. It is never used for emphasis or for a merely unusual value.
+
+**The Ink Means In-Use Rule.** Ink, not red, shows what is selected or pressed: the pressed decision button, the active filter tab, the selected row's ring, and the border of the active module.
+
+## Typography
+
+**Body Font:** Noto Sans JP (weights 400, 500, 700, loaded with next/font as `--font-noto-sans-jp`), falling back to Segoe UI, then system-ui.
+
+**Character:** One family at small sizes, with weight doing the hierarchy work. Bold 700 marks titles, labels and counts; 500 marks navigation and quiet links; 400 is reading text.
+
+### Hierarchy
+- **Display** (700, 24 px at 640 px and up, 20 px below, tabular): the count numerals in the count modules only.
+- **Headline** (700, 16 px, 1.375): the selected job's title. The largest text in a module.
+- **Title** (700, 13 px, 1.3): module heads, buttons, and bold row titles.
+- **Body** (400, 14 px, 1.5): the base size set on body; nav tabs (500) and form fields.
+- **Body dense** (400, 13 px, 1.5): definition lists, post text, OCR text, transcripts, table cells, empty states. Most reading text in modules sits here.
+- **Meta** (400, 12 px): timestamps, source lines, table header labels, filter tabs, head links (500), status messages.
+- **Label** (700, 11 px, letter-spacing 0.02em for badges): status badges, the "Read from the image. May contain errors." captions, the "Agent note" label, and the short count labels on phones.
+
+### Named Rules
+**The Tabular Numbers Rule.** Every count, time, date and match score uses tabular numerals (the `num` utility), so columns of numbers line up and do not shift as values change.
+
+**The Honest Caption Rule.** Machine-read text (OCR and voice transcripts) always sits in a paper box under an 11 px bold muted caption that says it may contain errors.
+
+## Layout
+
+The page has an 8 px outer padding and an 8 px gap between modules. Below 1024 px everything stacks in one column; at 1024 px (`lg`) the page becomes a 12-column grid.
+
+- **Jobs (home):** the first row is the count strip (8 columns) beside the Gateway module (4 columns). The count strip is its own 5-column grid at every width (6 px gap on phones, 8 px from 640 px). The second row is the mosaic: the job list (5 columns), the Selected job module (4 columns), and a right column (3 columns) stacking Agent decisions over Search. Each spans two rows.
+- **Gateway:** Connection (5) beside What it can capture (7), then Good to know (12).
+- **Agent:** filter tabs over one full-width module with a table that scrolls sideways when narrow.
+- **Search and Messages:** a single centred column capped at 896 px (max-w-4xl), filter tabs or a search form above the results module.
+- **Sign in:** one module, 384 px wide, centred on a paper ground.
+
+At `lg` the job list and the selected job's body scroll inside their modules (heights tied to 100dvh), so the whole Jobs view fits one screen. Below `lg`, picking a job scrolls the Selected job module into view (smoothly, or instantly under reduced motion).
+
+The top bar is ink. At 640 px and up the brand, nav tabs and connection state sit on one line, with the connection state and Sign out at the right. Below 640 px the brand and connection state share the first line and the nav tabs take one horizontally scrollable row beneath (scrollbar hidden).
+
+Internal rhythm uses 4, 6, 8, 10, 12 and 16 px steps: module heads pad 6 by 10 px, rows 8 by 10 px, module bodies 8 or 12 px.
+
+Loading shows a skeleton of empty modules in the same mosaic shape, so the layout does not jump when data arrives.
+
+### Named Rules
+**The One Screen Rule.** At desktop width the Jobs view fits without page scroll: long content scrolls inside its own module.
+
+## Elevation & Depth
+
+The system is flat. There are no elevation shadows anywhere; depth and grouping come from 1 px hairline borders, paper fills, and the ink border on an active module. The only box-shadow in the build is a 1 px inset ink ring on the selected list row, which acts as a border that does not shift the row's layout.
+
+### Named Rules
+**The Hairline Not Shadow Rule.** Separate things with a 1 px rule (line for module edges, line-soft between rows), never with a drop shadow or a raised card.
+
+## Shapes
+
+Square geometry. Modules, badges, filter tabs, nav tabs, rows and image frames have square corners. Buttons and fields take a 2 px radius, the maximum anywhere. The recurring mark is the 4 by 14 px red bar before each module title; the count modules repeat it as a 4 by 12 px bar (red for New, ink for the other statuses). The connection indicator is an 8 px square, not a dot. Icons are lucide line icons at 1.5 px stroke and 16 px size.
+
+## Components
+
+### Modules
+The dashboard's one container, and its signature.
+- **Shape:** square corners, 1 px line border, ground background, no padding of its own (the body sets 8 or 12 px).
+- **Head:** 13 px bold title with 6 by 10 px padding and a line underline, led by the 4 px red tab. An optional head link (12 px, 500, muted) sits at the far right.
+- **Active:** the border turns ink (150 ms ease-out) when the module is the Selected job module with a job in it, when it is the active count module, or whenever anything inside it has keyboard focus.
+
+### Count modules
+- A module without a head: a short label with its 4 px bar, then a 20 or 24 px bold tabular count. Each is a link that filters the job list; the current filter gets the ink border. The New numeral turns red only when there are new jobs. On phones the labels shorten (Short, Skip, Dupes).
+
+### Buttons
+- **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
+- **Default:** white with ink text; hover fills paper.
+- **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.
+- **Pressed (aria-pressed):** ink fill with white text. The decision buttons show the job's current status as pressed, and a pressed Shortlist drops its red.
+- **Disabled / busy:** 60% opacity with a progress cursor.
+- **Transitions:** background, border and text colour at 150 ms ease-out.
+
+### Inputs / Fields
+- **Style:** 1 px line border, white, 2 px radius, 36 px minimum height, 6 by 10 px padding, inherits the 14 px body font. Placeholder in muted at full opacity.
+- **Hover:** border goes faint.
+- **Focus:** border goes ink and the 2 px ink focus ring sits flush (offset 0).
+- **Error:** `aria-invalid` turns the border red, with the error text in red below.
+
+### Status badges
+- **Style:** 11 px bold, letter-spacing 0.02em, 1 by 6 px padding, 76 px minimum width, centred, square.
+- **New:** red fill, white text. **Shortlisted:** ink fill, white text. **Applied:** ink outline, ink text. **Skipped:** paper fill, muted text. **Duplicate:** dashed faint outline, muted text.
+- **Redundancy:** in a list filtered to one status, a row's badge is hidden when it matches that status.
+
+### Navigation
+- **Top-nav tabs:** white 14 px medium text on the ink bar, 40 px tall, 10 px side padding (14 px from 640 px). Hover darkens to #2a2a2a; the current page (`aria-current="page"`) fills red.
+- **Filter tabs:** 12 px medium, 1 px line border, 4 by 10 px padding, square; the current filter fills ink with white text.
+- **Skip link:** hidden above the viewport, drops in at the top left on focus as a white box with an ink border.
+
+### List rows
+- **Style:** a grid row with 8 by 10 px padding, 10 px column gap and a line-soft bottom rule. Job rows show time (12 px muted, tabular), a bold title over a 12 px muted meta line (both truncated), and a badge when it is not redundant.
+- **Hover:** paper fill.
+- **Selected (`aria-current="true"`):** paper fill plus a 1 px inset ink ring.
+
+### Machine-read text boxes
+- Paper fill, 8 px padding, an 11 px bold muted caption that says the text may contain errors, then 13 px text with preserved line breaks.
+
+### Focus
+- Every focusable element gets a 2 px ink outline at 2 px offset (fields use offset 0). The text selection colour is red with white text.
+
+## Do's and Don'ts
+
+### Do:
+- **Do** put every new block of content in a module: 1 px line border, 13 px bold head with the 4 px red tab.
+- **Do** lay new desktop views on the 12-column grid with 8 px gaps, stacking to one column below 1024 px.
+- **Do** show selection and pressed states in ink (fill, ring or module border), never in red.
+- **Do** use tabular numerals for every count, time, date and score.
+- **Do** pair every status colour with its word, and every red alarm with a sentence that says what is wrong.
+- **Do** keep transitions to colour and border changes at 150 ms ease-out, and zero them under reduced motion.
+- **Do** use lucide line icons at 16 px with a 1.5 px stroke.
+
+### Don't:
+- **Don't** use red outside the Countable Red Rule list: no red links, headings, icons, decorative fills or highlights.
+- **Don't** add more than one primary (red) button to a view.
+- **Don't** use drop shadows or raised cards; the only shadow is the 1 px inset ink ring on a selected row.
+- **Don't** round corners beyond 2 px.
+- **Don't** set faint as text on a white or paper ground.
+- **Don't** add WhatsApp branding or WhatsApp green.
+- **Don't** build the stat-cards-over-one-table dashboard layout.

@@ -1,0 +1,86 @@
+import 'server-only';
+import { z } from 'zod';
+import {
+  capabilitiesSchema,
+  healthSchema,
+  jobSchema,
+  messageSchema,
+  pageOf,
+  searchHitsSchema,
+  summarySchema,
+  type SettableStatus,
+} from '@/schemas/gateway.schema';
+import { connection } from 'next/server';
+import { gatewayEnv } from './env';
+
+/** The gateway could not be reached or answered with an error. `message` is safe to show. */
+export class GatewayError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code: string,
+  ) {
+    super(message);
+  }
+}
+
+const errorBody = z.object({ message: z.string(), code: z.string() });
+
+/** Calls the local gateway API with its key. The key never leaves the server. */
+async function call<T extends z.ZodType>(path: string, schema: T, init: RequestInit = {}): Promise<z.infer<T>> {
+  // Gateway data is live and per-request: never fetch it while prerendering at build time.
+  await connection();
+  const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
+  let response: Response;
+  try {
+    response = await fetch(`${GATEWAY_URL}${path}`, {
+      ...init,
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${GATEWAY_API_KEY}`, 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch {
+    throw new GatewayError('The gateway is not running.', 503, 'GATEWAY_DOWN');
+  }
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) {
+    const parsed = errorBody.safeParse(body);
+    throw new GatewayError(parsed.success ? parsed.data.message : `Gateway error ${String(response.status)}.`, response.status, parsed.success ? parsed.data.code : 'GATEWAY_ERROR');
+  }
+  const envelope = z.object({ data: z.unknown() }).parse(body);
+  return schema.parse(envelope.data);
+}
+
+function query(params: Record<string, string | number | undefined>): string {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') search.set(key, String(value));
+  const text = search.toString();
+  return text ? `?${text}` : '';
+}
+
+export const gateway = {
+  health: () => call('/api/health', healthSchema),
+  capabilities: () => call('/api/capabilities', capabilitiesSchema),
+  summary: () => call('/api/jobs/summary', summarySchema),
+  jobs: (params: { status?: string; source?: string; sort?: 'created' | 'decided'; limit?: number; cursor?: string }) =>
+    call(`/api/jobs${query(params)}`, pageOf(jobSchema)),
+  job: (id: string) => call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema),
+  updateJob: (id: string, body: { status?: SettableStatus; note?: string | null }) =>
+    call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema, { method: 'PATCH', body: JSON.stringify(body) }),
+  messages: (params: { role?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
+    call(`/api/messages${query(params)}`, pageOf(messageSchema)),
+  search: (params: { q: string; role?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
+
+  /** Raw media bytes for the media route; returns null when the gateway has no file for it. */
+  async media(messageId: string): Promise<{ body: ArrayBuffer; contentType: string } | null> {
+    await connection();
+    const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
+    const response = await fetch(`${GATEWAY_URL}/api/messages/${encodeURIComponent(messageId)}/media`, {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${GATEWAY_API_KEY}` },
+      signal: AbortSignal.timeout(15_000),
+    }).catch(() => null);
+    if (!response?.ok) return null;
+    return { body: await response.arrayBuffer(), contentType: response.headers.get('content-type') ?? 'application/octet-stream' };
+  },
+};
