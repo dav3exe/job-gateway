@@ -250,6 +250,34 @@ describe('job detection rules', () => {
   });
 });
 
+describe('reworded reposts', () => {
+  const fakeOcr: OcrEngine = { recognize: () => Promise.resolve({ text: '', confidence: 0 }), close: () => Promise.resolve() };
+
+  it('marks a reworded repost and a post with the same specific apply link as duplicates, but not a different role', async () => {
+    await ingest.ingest(
+      [
+        textPost(GROUP, 'We are hiring a Backend Developer at Acme. Node.js, PostgreSQL, 3 years experience. Lagos or remote. Send CV to hr@acme.example', { id: 'ORIG' }),
+        textPost(GROUP, '🔥 Acme is hiring: Backend Developer. Node.js, PostgreSQL, 3 years experience, Lagos or remote. Send your CV to hr@acme.example', { id: 'REWORDED' }),
+        textPost(GROUP, 'Data analyst role at Beta, full-time. Apply: https://beta.example/jobs/analyst-77?utm_source=wa', { id: 'LINK1' }),
+        textPost(GROUP, 'Beta needs an analyst!! Remote friendly position, apply here https://beta.example/jobs/analyst-77', { id: 'LINK2' }),
+        textPost(GROUP, 'Acme is hiring a Product Designer. Figma, user research, 2 years experience. Send CV to hr@acme.example', { id: 'OTHER_ROLE' }),
+      ],
+      'live',
+    );
+
+    await runPipeline(fakeOcr);
+
+    const jobs = await db.prisma.jobPost.findMany({ include: { message: true }, orderBy: { createdAt: 'asc' } });
+    expect(Object.fromEntries(jobs.map((job) => [job.message.waMessageId, job.status]))).toEqual({
+      ORIG: 'new',
+      REWORDED: 'duplicate',
+      LINK1: 'new',
+      LINK2: 'duplicate',
+      OTHER_ROLE: 'new',
+    });
+  });
+});
+
 describe('jobs API', () => {
   const jobItem = z.looseObject({ id: z.string(), status: z.string(), statusChangedAt: z.string().nullable(), extracted: z.unknown() });
   const jobPage = z.object({ data: z.object({ items: z.array(jobItem), nextCursor: z.string().nullable() }) });
