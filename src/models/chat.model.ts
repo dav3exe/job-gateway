@@ -52,6 +52,34 @@ export function findChatById(prisma: PrismaClient, id: string) {
   return prisma.chat.findUnique({ where: { id }, include: { _count: { select: { messages: true } } } });
 }
 
+/**
+ * Folds `dropId` into `keepId` in one transaction: messages move across (a message both rows
+ * already hold is kept once, on the kept row), settings are combined, and the dropped row's
+ * identity becomes the kept row's alternative identity.
+ */
+export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: string): Promise<Chat> {
+  return prisma.$transaction(async (tx) => {
+    const keep = await tx.chat.findUniqueOrThrow({ where: { id: keepId } });
+    const drop = await tx.chat.findUniqueOrThrow({ where: { id: dropId } });
+    const kept = await tx.message.findMany({ where: { chatId: keepId }, select: { waMessageId: true } });
+    await tx.message.deleteMany({
+      where: { chatId: dropId, waMessageId: { in: kept.map((message) => message.waMessageId) } },
+    });
+    await tx.message.updateMany({ where: { chatId: dropId }, data: { chatId: keepId } });
+    await tx.chat.delete({ where: { id: dropId } });
+    const otherIdentity = [drop.jid, drop.altJid].find((jid) => jid && jid !== keep.jid);
+    return tx.chat.update({
+      where: { id: keepId },
+      data: {
+        monitored: keep.monitored || drop.monitored,
+        role: keep.role ?? drop.role,
+        name: keep.name ?? drop.name,
+        ...(!keep.altJid && otherIdentity ? { altJid: otherIdentity } : {}),
+      },
+    });
+  });
+}
+
 export function updateChat(
   prisma: PrismaClient,
   id: string,

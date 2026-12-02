@@ -1,7 +1,7 @@
 import type { Logger } from 'pino';
 import type { Chat } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
-import { createChat, findChatsByJids, updateChat } from '../models/chat.model.js';
+import { createChat, findChatsByJids, mergeChats, updateChat } from '../models/chat.model.js';
 import { applyEdit, applyRevoke, insertMessageOnce } from '../models/message.model.js';
 import type {
   ChatRef,
@@ -136,7 +136,17 @@ export class IngestService {
    */
   private async resolveChat(ref: ChatRef): Promise<Chat> {
     const jids = ref.altJid ? [ref.jid, ref.altJid] : [ref.jid];
-    const matches = await findChatsByJids(this.prisma, jids);
+    let matches = await findChatsByJids(this.prisma, jids);
+    if (matches.length > 1) {
+      // The same person stored under both identities (LID and phone JID): keep the oldest row.
+      const [keep, ...rest] = matches;
+      if (keep) {
+        let merged = keep;
+        for (const drop of rest) merged = await mergeChats(this.prisma, merged.id, drop.id);
+        this.logger.info({ chatId: merged.id, merged: rest.length }, 'Merged chat stored under two identities');
+        matches = [merged];
+      }
+    }
     const [existing] = matches;
 
     if (!existing) {
@@ -148,11 +158,6 @@ export class IngestService {
         ...(ref.name ? { name: ref.name } : {}),
         ...(monitoredAsTarget ? { monitored: true, role: 'job_source' as const } : {}),
       });
-    }
-
-    if (matches.length > 1) {
-      // Two rows for one person: merging needs a decision about which history wins. Not automatic yet.
-      this.logger.warn({ chatIds: matches.map((chat) => chat.id) }, 'Chat stored under two identities');
     }
 
     const update: { altJid?: string; name?: string; monitored?: boolean; role?: 'job_source' } = {};

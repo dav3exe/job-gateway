@@ -12,6 +12,7 @@ import { JobService } from './services/job.service.js';
 import { MediaService } from './services/media.service.js';
 import { createTesseractEngine, OcrService } from './services/ocr.service.js';
 import { ProcessingService } from './services/processing.service.js';
+import { RetentionService } from './services/retention.service.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
@@ -121,6 +122,17 @@ async function main(): Promise<void> {
   process.on('SIGTERM', () => void shutdown(0));
   await adapter.start();
   processing.start(60_000);
+
+  if (env.RETENTION_DAYS > 0) {
+    const retention = new RetentionService(prisma, mediaDir, logger);
+    const sweep = () => {
+      retention.sweep(env.RETENTION_DAYS).catch((error: unknown) => {
+        logger.error({ err: error }, 'Retention sweep failed');
+      });
+    };
+    setTimeout(sweep, 60_000).unref();
+    setInterval(sweep, 24 * 60 * 60_000).unref();
+  }
 }
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);

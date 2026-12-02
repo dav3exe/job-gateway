@@ -27,6 +27,8 @@ const envSchema = z.object({
   MEDIA_MAX_MB: z.coerce.number().int().min(1).max(100).default(10),
   /** Local Tesseract OCR on downloaded images. */
   OCR_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  /** Delete stored messages and media older than this many days (shortlisted/applied jobs are kept). 0 = keep forever. */
+  RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).default(0),
   LOG_LEVEL: logLevel.default('info'),
   BAILEYS_LOG_LEVEL: logLevel.default('silent'),
 });
