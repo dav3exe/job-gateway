@@ -77,6 +77,7 @@ A message looks like this:
   "id": "cmx...",
   "chatId": "cmx...",
   "chatRole": "job_source",
+  "chatName": "Reerac Group 5",
   "waMessageId": "3A69...",
   "type": "text",
   "text": "Backend Developer at Acme. Apply: https://acme.example/jobs/1",
@@ -94,7 +95,7 @@ A message looks like this:
 }
 ```
 
-`origin` is `live`, `offline` (caught up after the gateway was off) or `history`. WhatsApp identifiers (phone numbers, JIDs) are not returned. Messages also carry `ocrText` (text read from an image), `mediaStatus` and `mediaUrl`.
+`chatName` is the group name as WhatsApp shows it (the name saved on the gateway for 1:1 chats, often `null`). `origin` is `live`, `offline` (caught up after the gateway was off) or `history`. WhatsApp identifiers (phone numbers, JIDs) are not returned. Messages also carry `ocrText` (text read from an image), `mediaStatus` and `mediaUrl`.
 
 ### Media, OCR and jobs
 
@@ -115,6 +116,7 @@ A job looks like this:
   "post": {
     "messageId": "cmx...",
     "source": "job_source",
+    "chatName": "Reerac Group 5",
     "type": "image",
     "text": "caption, if any",
     "ocrText": "WE ARE HIRING\nBackend Developer ...",
@@ -182,7 +184,7 @@ Run `npm.cmd run build` again after pulling changes, since the MCP server runs f
 
 ## Running in the background
 
-A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
+A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scriptsun-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
 
 Only one copy may run at a time. Stop the task before running `npm.cmd run dev`.
 
@@ -213,6 +215,38 @@ After code changes, run `npm.cmd run build`, then stop and start the task.
 ## Retention
 
 `RETENTION_DAYS` (default 0, off) deletes stored messages and their media older than that many days, once a day. Posts of jobs marked `shortlisted` or `applied` are kept as a record. Media files that no message points to are removed in the same sweep.
+
+## Dashboard (`dashboard/`)
+
+A Next.js 16 (App Router) app for you: the jobs list with counts and filters, the selected job with its flyer, image text and the agent's note, one-click Shortlist / Mark applied / Skip / Back to new, the agent's decisions with notes, search by meaning, your messages and voice-note transcripts, and gateway health. It reads everything from the gateway's API on the server side; the gateway API key never reaches the browser.
+
+First time, from the `dashboard` folder:
+
+```powershell
+npm.cmd install
+```
+
+```powershell
+npm.cmd run setup-env
+```
+
+```powershell
+npm.cmd run set-password
+```
+
+`setup-env` writes `dashboard/.env.local` (git-ignored) with the gateway URL and API key from `../.env` and a new session secret. `set-password` asks for a dashboard password twice with hidden typing and stores only its bcrypt hash.
+
+Run it (http://127.0.0.1:4200, this computer only):
+
+```powershell
+npm.cmd run build
+```
+
+```powershell
+npm.cmd start
+```
+
+Use `npm.cmd run dev` while changing it. Sign-in sets a 7-day httpOnly session cookie; five wrong passwords in 15 minutes lock sign-in for the rest of that window. The cookie is not marked `secure` because the dashboard runs over plain http on 127.0.0.1.
 
 ## Development
 

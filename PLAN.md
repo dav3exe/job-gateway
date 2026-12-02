@@ -311,7 +311,8 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - [x] Voice transcription (Whisper tiny.en, q8) and search by meaning (MiniLM-L6-v2, q8), downloaded once with approval on 2 Dec (65 MB). Live: 5 of 6 voice notes transcribed (the 5 Nov one had expired on WhatsApp), 73 of 81 messages indexed. `GET /api/search`, MCP `search_messages`.
 - [x] Download errors no longer carry media URLs into logs or the database (`safeReason`); the one stored error was cleaned. One older log line in `data/logs/gateway.log` still contains a media URL (local, git-ignored).
 - Decision: semantic similarity is not used for duplicate detection (same-template posts for different roles score high, and hiding a real job is worse than showing a repost).
-- [ ] Dashboard.
+- [x] Dashboard (2 Dec): Next.js 16.5 App Router in `dashboard/`, chosen through the impeccable design process (PRODUCT.md, direction roll, decision page; Tolu picked "High-Density Modules" over the assigned Departures Board). Sign-in with bcrypt hash + jose session cookie, proxy.ts plus per-page session checks, server-only gateway client, Server Actions for status. Gateway gained `GET /api/jobs/summary` and `sort=decided`.
+- Fixed 2 Dec: the gateway task stopped with 0xC000013A because Windows Terminal (the default console) ignored `-WindowStyle Hidden` and showed an empty window, which got closed. The task now runs `conhost.exe --headless`, so there is no window. The script path is relative because conhost mangles a doubly quoted path with spaces.
 - Observed: the job session marked 40 jobs `skipped` with notes through the API on 2 Dec (15:35 to 15:41 UTC).
 
 ### M5: Agent access and extras (original list)
@@ -320,6 +321,10 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - Media download with retention, transcription.
 - Embeddings and search, once there is enough data.
 - Dashboard.
+
+### Later: more chats to watch (requested 2 Dec 2026, not started)
+
+Today one group is matched by `TARGET_GROUP_NAME` plus the self chat. The user wants to add more groups or chats from their WhatsApp and have them monitored the same way. Likely shape: list the account's groups (already fetched at connect), pick chats in the dashboard, store `monitored` and `role` per chat instead of one env name, and backfill on add. Jobs and messages already carry `chatName`, so the dashboard labels each post by its group.
 
 ## 10. Risks and fallbacks
 
