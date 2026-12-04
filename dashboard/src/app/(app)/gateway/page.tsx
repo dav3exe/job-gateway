@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Module } from '@/components/module';
-import { formatAgo, formatFull } from '@/lib/format';
+import { TimeAgo } from '@/components/time-ago';
+import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 
 export const metadata: Metadata = { title: 'Gateway · Job gateway' };
@@ -20,7 +21,7 @@ export default async function GatewayPage() {
           <dt className="text-muted">WhatsApp</dt>
           <dd className={connected ? 'font-bold' : 'font-bold text-red'}>{connected ? 'Connected' : health.whatsapp}</dd>
           <dt className="text-muted">Last message</dt>
-          <dd className="num">{health.lastMessageReceivedAt ? `${formatAgo(health.lastMessageReceivedAt)} (${formatFull(health.lastMessageReceivedAt)})` : 'None yet'}</dd>
+          <dd className="num">{health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'None yet'}</dd>
           <dt className="text-muted">Jobs stored</dt>
           <dd className="num">{summary.new + summary.shortlisted + summary.applied + summary.skipped} plus {summary.duplicate} duplicates</dd>
         </dl>

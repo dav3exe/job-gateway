@@ -6,7 +6,8 @@ import { JobDetail } from '@/components/job-detail';
 import { Module } from '@/components/module';
 import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
 import { StatusBadge } from '@/components/status-badge';
-import { formatAgo, formatWhen } from '@/lib/format';
+import { TimeAgo } from '@/components/time-ago';
+import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle, sourceLabel } from '@/lib/job-view';
 import { jobStatusSchema, type Job, type JobStatus } from '@/schemas/gateway.schema';
@@ -79,9 +80,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             </>
           ) : null}
           <dt className="text-muted">Last job found</dt>
-          <dd className="num">{formatAgo(newest.items[0]?.createdAt ?? null)}</dd>
+          <dd className="num"><TimeAgo iso={newest.items[0]?.createdAt ?? null} /></dd>
           <dt className="text-muted">Agent last decided</dt>
-          <dd className="num">{formatAgo(decisions.items[0]?.statusChangedAt ?? null)}</dd>
+          <dd className="num"><TimeAgo iso={decisions.items[0]?.statusChangedAt ?? null} /></dd>
           <dt className="text-muted">Jobs stored</dt>
           <dd className="num">
             {summary.new + summary.shortlisted + summary.applied + summary.skipped} jobs, {summary.duplicate} reposts

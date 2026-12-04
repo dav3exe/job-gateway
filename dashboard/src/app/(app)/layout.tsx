@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
+import { AutoRefresh } from '@/components/auto-refresh';
+import { TimeAgo } from '@/components/time-ago';
 import { TopNav } from '@/components/top-nav';
-import { formatAgo } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { requireSession } from '@/lib/session';
 import { signOut } from './actions';
@@ -16,7 +17,7 @@ async function ConnectionState() {
     <span className="flex items-center gap-1.5" role="status">
       <span aria-hidden className={`inline-block size-2 ${connected ? 'bg-white' : 'bg-red'}`} />
       {state}
-      {health ? <span className="hidden text-faint sm:inline">· last message {formatAgo(health.lastMessageReceivedAt)}</span> : null}
+      {health ? <span className="hidden text-faint sm:inline">· last message <TimeAgo iso={health.lastMessageReceivedAt} /></span> : null}
     </span>
   );
 }
@@ -30,6 +31,7 @@ async function Guarded({ children }: { children: React.ReactNode }) {
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
     <>
+      <AutoRefresh />
       <a href="#main" className="skip-link">
         Skip to content
       </a>

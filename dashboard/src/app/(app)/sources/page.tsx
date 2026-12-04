@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { Module } from '@/components/module';
-import { formatAgo, formatFull } from '@/lib/format';
+import { TimeAgo } from '@/components/time-ago';
 import { gateway } from '@/lib/gateway';
 import { safeHref } from '@/lib/job-view';
 import { JobSiteControls } from './job-site-controls';
@@ -58,8 +58,8 @@ export default async function SourcesPage() {
                       <td className="px-3 py-2">
                         {site.lastCheckedAt ? (
                           <>
-                            <span className="num block" title={formatFull(site.lastCheckedAt)}>
-                              {formatAgo(site.lastCheckedAt)}
+                            <span className="num block">
+                              <TimeAgo iso={site.lastCheckedAt} />
                             </span>
                             {site.lastCheckNote ? <span className="block text-xs text-muted">{site.lastCheckNote}</span> : null}
                           </>
