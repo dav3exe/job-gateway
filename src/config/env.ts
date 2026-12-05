@@ -35,6 +35,23 @@ const envSchema = z.object({
   SEMANTIC_SEARCH_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   /** Delete stored messages and media older than this many days (shortlisted/applied jobs are kept). 0 = keep forever. */
   RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).default(0),
+  /** Read Telegram groups and channels too (log in once with npm run telegram:login). */
+  TELEGRAM_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  /** From https://my.telegram.org, API development tools. Needed when TELEGRAM_ENABLED is true. */
+  TELEGRAM_API_ID: z.union([z.literal('').transform(() => undefined), z.coerce.number().int().positive()]).optional(),
+  TELEGRAM_API_HASH: z.union([z.literal('').transform(() => undefined), z.string().regex(/^[a-f0-9]{32}$/, { error: 'TELEGRAM_API_HASH is 32 hex characters.' })]).optional(),
+  /** Read LinkedIn and Indeed job alert emails over IMAP (an app password, not your normal password). */
+  EMAIL_ALERTS_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  EMAIL_IMAP_HOST: z.string().trim().default('imap.gmail.com'),
+  EMAIL_IMAP_PORT: z.coerce.number().int().min(1).max(65_535).default(993),
+  EMAIL_IMAP_USER: z.string().trim().default(''),
+  EMAIL_IMAP_PASSWORD: z.string().default(''),
+  /** Comma-separated alert senders. Only their emails are read. */
+  EMAIL_ALERT_SENDERS: z
+    .string()
+    .default('jobalerts-noreply@linkedin.com,jobs-listings@linkedin.com,alert@indeed.com')
+    .transform((value) => value.split(',').map((sender) => sender.trim()).filter(Boolean)),
+  EMAIL_CHECK_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   LOG_LEVEL: logLevel.default('info'),
   BAILEYS_LOG_LEVEL: logLevel.default('silent'),
 });

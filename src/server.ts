@@ -8,6 +8,10 @@ import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
 import { BackfillService } from './services/backfill.service.js';
+import { mediaRouter } from './lib/media-router.js';
+import { TelegramAdapter } from './telegram/telegram-adapter.js';
+import { EmailAlertService } from './email/email-alert.service.js';
+import { JobQueryService } from './services/job-query.service.js';
 import { IngestService } from './services/ingest.service.js';
 import { JobService } from './services/job.service.js';
 import { MediaService } from './services/media.service.js';
@@ -93,23 +97,33 @@ async function main(): Promise<void> {
     }, 15_000);
   };
 
+  // WhatsApp and Telegram deliver into the same pipeline.
+  const sink = {
+    onChats: (chats: Parameters<typeof ingest.upsertChats>[0]) => ingest.upsertChats(chats),
+    onEvents: async (events: Parameters<typeof ingest.ingest>[0], origin: Parameters<typeof ingest.ingest>[1]) => {
+      const stats = await ingest.ingest(events, origin);
+      if (stats.stored + stats.mediaAttached + stats.edited + stats.revoked + stats.duplicates > 0) {
+        logger.info({ origin, ...stats }, 'Messages ingested');
+      }
+      if (stats.stored + stats.mediaAttached + stats.edited > 0) processing.schedule();
+    },
+  };
+
+  if (env.TELEGRAM_ENABLED && (!env.TELEGRAM_API_ID || !env.TELEGRAM_API_HASH)) {
+    throw new Error('TELEGRAM_ENABLED is true but TELEGRAM_API_ID or TELEGRAM_API_HASH is missing. See .env.example.');
+  }
+  const telegram =
+    env.TELEGRAM_ENABLED && env.TELEGRAM_API_ID && env.TELEGRAM_API_HASH
+      ? new TelegramAdapter({ prisma, encryptionKey, credentials: { apiId: env.TELEGRAM_API_ID, apiHash: env.TELEGRAM_API_HASH }, sink, logger })
+      : undefined;
+
   const adapter = new BaileysAdapter({
     prisma,
     encryptionKey,
     logger,
     baileysLogLevel: env.BAILEYS_LOG_LEVEL,
     syncFullHistory: env.SYNC_FULL_HISTORY,
-    sink: {
-      onChats: (chats) => ingest.upsertChats(chats),
-      onEvents: async (events, origin) => {
-        const stats = await ingest.ingest(events, origin);
-        if (stats.stored + stats.mediaAttached + stats.edited + stats.revoked + stats.duplicates > 0) {
-          logger.info({ origin, ...stats }, 'Messages ingested');
-        }
-        if (stats.stored + stats.mediaAttached + stats.edited > 0) processing.schedule();
-      },
-      onConnected: afterFirstConnect,
-    },
+    sink: { ...sink, onConnected: afterFirstConnect },
     onFatal: (reason, needsUser) => {
       logger.error(reason);
       // Exit code 3 tells scripts/run-gateway.cmd not to restart: a person has to act first.
@@ -123,7 +137,7 @@ async function main(): Promise<void> {
   const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
     {
-      media: new MediaService(prisma, adapter, { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
+      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
       ...(ocrEngine ? { ocr: new OcrService(prisma, ocrEngine, mediaDir, logger) } : {}),
       ...(transcriber ? { transcription: new TranscriptionService(prisma, transcriber, mediaDir, logger) } : {}),
       ...(embeddings ? { embeddings } : {}),
@@ -157,6 +171,7 @@ async function main(): Promise<void> {
     processing.stop();
     await new Promise<void>((done) => server.close(() => { done(); }));
     await adapter.stop();
+    await telegram?.stop();
     await ocrEngine?.close();
     await transcriber?.close();
     await embedder?.close();
@@ -167,7 +182,30 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => void shutdown(0));
   process.on('SIGTERM', () => void shutdown(0));
   await adapter.start();
+  // A Telegram failure must not take WhatsApp down with it.
+  await telegram?.start().catch((error: unknown) => {
+    logger.error({ err: error }, 'Telegram could not start');
+  });
   processing.start(60_000);
+
+  if (env.EMAIL_ALERTS_ENABLED) {
+    if (!env.EMAIL_IMAP_USER || !env.EMAIL_IMAP_PASSWORD) throw new Error('EMAIL_ALERTS_ENABLED is true but EMAIL_IMAP_USER or EMAIL_IMAP_PASSWORD is missing.');
+    const alerts = new EmailAlertService(
+      prisma,
+      new JobQueryService(prisma, events),
+      { host: env.EMAIL_IMAP_HOST, port: env.EMAIL_IMAP_PORT, user: env.EMAIL_IMAP_USER, password: env.EMAIL_IMAP_PASSWORD, senders: env.EMAIL_ALERT_SENDERS },
+      encryptionKey,
+      logger,
+    );
+    const checkEmail = () => {
+      alerts.check().catch((error: unknown) => {
+        logger.error({ err: error }, 'Job alert email check failed');
+      });
+    };
+    checkEmail();
+    const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);
+    emailTimer.unref();
+  }
 
   if (env.RETENTION_DAYS > 0) {
     const retention = new RetentionService(prisma, mediaDir, logger);

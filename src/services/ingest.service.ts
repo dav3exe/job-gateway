@@ -176,18 +176,14 @@ export class IngestService {
       });
     }
 
-    const update: { altJid?: string; name?: string; monitored?: boolean; role?: 'job_source' } = {};
+    // TARGET_GROUP_NAME only applies when a group is first seen. After that, whether a chat is watched is
+    // the owner's choice (dashboard or PATCH /api/chats/:id), and a later group sync must not undo it.
+    const update: { altJid?: string; name?: string } = {};
     const newAlt = jids.find((jid) => jid !== existing.jid && jid !== existing.altJid);
     if (!existing.altJid && newAlt && matches.length === 1) update.altJid = newAlt;
     if (ref.name && ref.name !== existing.name) update.name = ref.name;
-    if (!existing.role && this.isTargetGroup(existing.type, ref.name ?? existing.name)) {
-      update.monitored = true;
-      update.role = 'job_source';
-    }
     if (Object.keys(update).length === 0) return existing;
-    const updated = await updateChat(this.prisma, existing.id, update);
-    if (update.role) this.logger.info({ chatId: updated.id }, 'Target group marked as job source');
-    return updated;
+    return updateChat(this.prisma, existing.id, update);
   }
 
   private isTargetGroup(type: string, name: string | null | undefined): boolean {

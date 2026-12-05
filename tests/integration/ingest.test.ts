@@ -62,6 +62,16 @@ describe('IngestService', () => {
     ]);
   });
 
+  it('keeps an owner-unwatched target group unwatched when the group list syncs again', async () => {
+    const refs = [{ jid: '934ac5b5@g.us', type: 'group' as const, name: 'Reerac Group 5' }];
+    await ingest.upsertChats(refs);
+    await db.prisma.chat.update({ where: { jid: '934ac5b5@g.us' }, data: { monitored: false, role: null } });
+
+    await ingest.upsertChats(refs);
+
+    expect(await db.prisma.chat.findUniqueOrThrow({ where: { jid: '934ac5b5@g.us' } })).toMatchObject({ monitored: false, role: null });
+  });
+
   it('does not mark groups whose name does not match', async () => {
     const history = historyWithGroupName('Family');
     await ingest.upsertChats(history.chats.flatMap((chat) => chatRefFromHistoryChat(chat) ?? []));

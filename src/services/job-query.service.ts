@@ -108,7 +108,7 @@ export class JobQueryService {
    * returns the stored job with created false. A repost of a job already listed, from a chat or a
    * website, is stored as "duplicate" pointing at the original, whatever status was sent.
    */
-  async create(body: CreateJobBody, caller: Caller): Promise<{ job: JobDto; created: boolean }> {
+  async create(body: CreateJobBody, caller: Caller | 'gateway'): Promise<{ job: JobDto; created: boolean }> {
     const existing = await findJobByUrl(this.prisma, body.url);
     if (existing) return { job: toJobDto(existing), created: false };
     if (body.sourceId && !(await this.prisma.source.findUnique({ where: { id: body.sourceId }, select: { id: true } }))) {

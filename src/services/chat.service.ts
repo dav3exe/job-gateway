@@ -3,11 +3,14 @@ import { notFound } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findChatById, findChatsPage, updateChat } from '../models/chat.model.js';
 import type { ListChatsQuery, UpdateChatBody } from '../schemas/api.schema.js';
+import { isTelegramJid } from '../telegram/normalize.js';
 
 type ChatWithCount = NonNullable<Awaited<ReturnType<typeof findChatById>>>;
 
 export interface ChatDto {
   id: string;
+  /** whatsapp | telegram */
+  platform: string;
   type: string;
   name: string | null;
   monitored: boolean;
@@ -21,6 +24,7 @@ export interface ChatDto {
 function toChatDto(chat: ChatWithCount): ChatDto {
   return {
     id: chat.id,
+    platform: isTelegramJid(chat.jid) ? 'telegram' : 'whatsapp',
     type: chat.type,
     name: chat.name,
     monitored: chat.monitored,
