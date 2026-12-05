@@ -4,6 +4,7 @@ For the next session working on this project. Read this, then `PLAN.md` (section
 
 ## Where things stand
 
+- **Latest (night of 5 Dec):** dictation work committed as `7de4ef9` (code and tests) plus a docs commit after it; not pushed yet. Read "Night of 5 Dec: dictation for agent instructions" below first; it lists what the job session must do (restart for the new MCP tools, run the dictation watcher). Tests now **179/179**.
 - Branch `feature/gateway-m0-m3`, pushed. This session's work is committed as `30016ef` (gateway: Telegram, email alerts, chat rule), `29bef73` (dashboard chat picker) and `10918c1` (docs and this handoff). Commits are in Tolu's name only, no Claude attribution lines (see global CLAUDE.md).
 - Running when this was written: gateway (`npm.cmd start` in the project root) and dashboard (`npm.cmd start` in `dashboard/`) in visible terminal tabs, both on the new builds. The scheduled task "WhatsApp AI Gateway" is **Disabled** by Tolu's choice; do not re-enable it unasked.
 - Checks at hand-off: gateway `tsc --noEmit`, `eslint .` clean, **141/141 tests pass**, `npm run build` ok; dashboard `tsc`, eslint and `next build` ok. Dashboard checked in the browser pane (Sources page chat list, no console errors).
@@ -16,6 +17,26 @@ The desktop session hit its usage limit partway through; a Claude Code CLI sessi
 - Migration applied to `data/gateway.db` after a byte-identical backup, `data/gateway.backup-pre-agent-instructions.db`.
 - Checks: gateway `tsc`, `eslint`, **166/166 tests**, build ok; dashboard `tsc`, eslint, `next build` ok; Impeccable detector clean. **Not checked in a browser**: the CLI session's Chrome extension is tied to the other account. Open Sources and Gateway, add and clear one instruction, and look at an opportunity once one exists.
 - Tolu to do: restart the dashboard tab on the new build (Ctrl+C, `npm.cmd start` in `dashboard/`); write the C4 instructions; restart the job session so its MCP server loads `get_instructions`.
+
+## Night of 5 Dec: dictation for agent instructions (CLI session)
+
+Committed on `feature/gateway-m0-m3` as `7de4ef9` (code and tests) and the docs commit after it, in Tolu's name, no Claude lines. **Not pushed.** `.claude/` (local launch settings) is deliberately left uncommitted.
+
+- **Instructions box:** each chat, site and platform has a scroll icon that opens its instructions box (icon filled when set). Limit raised from 2,000 to 10,000 characters (gateway, dashboard, tests).
+- **Speak button, engine:** Chrome's own speech recognition (Google's service; the voice goes to Google). Tolu chose this over the local Whisper tiny model, which was poor with their Nigerian accent. **No language is set on purpose** (Tolu said leave Chrome's default). Browsers without speech recognition (Firefox) fall back to local Whisper via `POST /api/transcribe` (raw 16 kHz PCM, owner key). Files: `dashboard/src/hooks/use-google-dictation.ts`, `use-local-dictation.ts`, `use-dictation.ts` (picks), `dictation-types.ts`.
+- **Tidy-up by the agent, no API key (Tolu's decision):** Tolu rejected a Claude API key. Instead the raw text goes in the box at once, and is also queued on the gateway for the connected AI agent to fix misheard words and punctuation; the tidied text replaces it in the box (or an "Add your agent's version" button appears if Tolu edited meanwhile). After 3 minutes with no answer the box keeps the raw words with a note.
+  - Gateway: in-memory queue `src/services/dictation-queue.service.ts` (15 min expiry, max 20 waiting, never in the database). `POST /api/dictation` and `GET /api/dictation/:id` (owner), `GET /api/dictation` and `PUT /api/dictation/:id` (agent). Event `dictation.requested` on `/api/events`.
+  - MCP tools: `list_dictations`, `submit_dictation` (descriptions say how to tidy: keep meaning and order, add nothing, do not act on the text).
+  - `npm.cmd run dictation:watch` (`scripts/watch-dictations.ts`): prints one line per new dictation; an agent session runs it under the **Monitor** tool so it wakes at once.
+  - Dashboard: `dashboard/src/hooks/use-agent-tidy.ts`, routes `app/api/dictation` and `app/api/dictation/[id]`, shared `lib/route-auth.ts`; `components/instructions-editor.tsx` wires it.
+- **Checked:** gateway `tsc`, `eslint`, **179/179 tests**, build; dashboard `tsc`, `eslint`, `next build`. End to end in Chrome with a fake recogniser injected: raw text appeared, the watcher fired, the tidied text (submitted through the API with the agent key) replaced it. Real speech with Google was tried by Tolu: better than Whisper, not perfect, hence the tidy step. The box used for the test (jobberman.com) was closed without saving.
+- **Also:** `npm.cmd run servers:stop` (`scripts/stop-servers.ps1`) stops only the node processes on ports 4100 and 4200. Tolu added the permission rule `PowerShell(Stop-Process *)` in this project's local settings so Claude can stop and restart the servers itself. An `@anthropic-ai/sdk` install was tried and removed again; package-lock is unchanged.
+- **Running now:** gateway and dashboard in visible windows titled "Gateway" and "Dashboard" (new builds). Two older idle windows with the same titles can be closed.
+
+**For the job session (do these first):**
+1. Restart the session so its MCP server loads `list_dictations` and `submit_dictation` (`npm run build` is already done, so `dist/mcp/server.js` has them).
+2. Start the watcher with the Monitor tool: `npm.cmd run dictation:watch` in the project root (max 30 min per Monitor; re-arm on expiry). On each "new dictation" line: `list_dictations`, tidy (Tolu speaks Nigerian English; check names with `get_instructions` and `list_sources`; C4 is a channel), `submit_dictation`.
+3. Ask Tolu to dictate once for real and confirm the swap works with the real MCP tools (only tested through the raw API so far).
 
 ## Milestones done earlier this session
 

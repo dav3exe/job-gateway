@@ -83,6 +83,11 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | DELETE | `/sources/:id` | *Owner.* Remove a source; its jobs are kept |
 | GET | `/instructions` | Your instructions for the agent in one read: `platforms` (always `whatsapp`, `telegram`, `web`, `email`), plus the `chats` and `sources` that have their own |
 | PUT | `/instructions/:platform` | *Owner.* `{ "instructions": string \| null }`; empty or null clears them |
+| POST | `/transcribe` | *Owner.* Fallback dictation (browsers without speech recognition): raw 16 kHz mono 16-bit PCM (`application/octet-stream`, up to 3 MB, about 90 s) to `{ text }` with the local Whisper model; the audio is not stored. 503 `FEATURE_UNAVAILABLE` when transcription is off |
+| POST | `/dictation` | *Owner.* `{ text, subject? }`: dictated text for your agent to tidy. Kept in memory only, for 15 minutes |
+| GET | `/dictation` | Dictations waiting to be tidied, oldest first (the agent reads this) |
+| GET | `/dictation/:id` | *Owner.* One dictation: `status` `pending` or `done`, and `tidiedText` |
+| PUT | `/dictation/:id` | `{ text }`: the agent's tidied version |
 | POST | `/session/logout` | *Owner.* Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
 
 Lists are newest first. `limit` is 1 to 200 (default 50). Pass the returned `nextCursor` as `cursor` for the next page; `null` means the end. `after` and `before` are ISO 8601 times. `q` is a case-insensitive text search (ASCII letters).
@@ -191,6 +196,8 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes, or `chatId` for one chat |
 | `search_messages` | Search by meaning across post text, image text and voice transcripts |
 | `get_media` | The original flyer image, returned as an image |
+| `list_dictations` | Instructions you dictated, waiting to be tidied (raw speech-to-text) |
+| `submit_dictation` | Send back the tidied text; it replaces your words in the instructions box |
 
 Build it, then register it with Claude Code for all your sessions:
 
@@ -220,7 +227,9 @@ On the dashboard's Sources page, "Watch for jobs" makes a group a job source and
 
 ## Instructions for the agent
 
-Tell the agent how to treat each source, in your own words: per chat (under each watched chat on the Sources page), per job site (in its row on the Sources page), and per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page). The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 2000 characters each; saving an empty box removes them.
+Tell the agent how to treat each source, in your own words: per chat (under each watched chat on the Sources page), per job site (in its row on the Sources page), and per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page). The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 10,000 characters each; saving an empty box removes them. Each is opened with a small scroll icon next to the chat, site or platform (filled when instructions are set). In the box you can type, or press Speak to dictate. In Chrome (and Edge) dictation uses the browser's own speech recognition, which in Chrome is Google's speech service: **your voice is sent to Google** to be turned into text. It copes with accents far better than the small local model, and no language is set, so the browser's default is used. Browsers without speech recognition (Firefox) fall back to the gateway's local Whisper model (English only), where the audio never leaves the computer.
+
+When you stop speaking, your words go in the box as heard, and are also sent to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed). The agent fixes misheard words and punctuation and sends the text back with `submit_dictation`; the box swaps it in, and you check it before saving. If you edited the box meanwhile, an "Add your agent's version" button appears instead. For the agent to notice at once, its session runs `npm.cmd run dictation:watch` under the Monitor tool: it prints a line for every new dictation. If no agent answers in 3 minutes, the box keeps your words as heard.
 
 A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out to directly, such as a newly launched project whose team is not complete). Opportunities carry a `contact` (X handle, email or site). Example: tell the agent that the C4 channel posts new Web3 launches; it reads that channel with `list_messages` and `chatId`, and records each launch with `report_job` using the post's `messageId`, `kind: "opportunity"` and the project's contact. The dashboard shows them as "Opportunity" with a Contact link.
 
