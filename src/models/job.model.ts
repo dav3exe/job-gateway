@@ -13,7 +13,7 @@ export const jobInclude = {
       sentAt: true,
       deletedAt: true,
       mediaStatus: true,
-      chat: { select: { role: true, name: true, jid: true } },
+      chat: { select: { id: true, role: true, name: true, jid: true } },
     },
   },
   source: { select: { id: true, name: true, url: true } },
@@ -30,6 +30,7 @@ export interface JobFilters {
   platform?: JobPlatformFilter[];
   /** One website's jobs. */
   sourceId?: string;
+  kind?: 'job' | 'opportunity';
   sort?: 'created' | 'decided';
 }
 
@@ -74,6 +75,7 @@ export function findJobsPage(
     where: {
       AND: [visibleJobs(filters.source, filters.sourceId, filters.platform)],
       status: filters.status ?? { not: 'duplicate' },
+      ...(filters.kind ? { kind: filters.kind } : {}),
       ...(decided ? { statusChangedAt: { not: null } } : {}),
       ...(cursor
         ? decided
@@ -89,6 +91,10 @@ export function findJobsPage(
 
 export function findJobById(prisma: PrismaClient, id: string): Promise<JobWithMessage | null> {
   return prisma.jobPost.findUnique({ where: { id }, include: jobInclude });
+}
+
+export function findJobByMessageId(prisma: PrismaClient, messageId: string): Promise<JobWithMessage | null> {
+  return prisma.jobPost.findUnique({ where: { messageId }, include: jobInclude });
 }
 
 export function findJobByUrl(prisma: PrismaClient, url: string): Promise<JobWithMessage | null> {

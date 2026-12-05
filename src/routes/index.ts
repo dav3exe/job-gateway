@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import type { createChatController } from '../controllers/chat.controller.js';
 import type { createEventsController } from '../controllers/events.controller.js';
+import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
@@ -10,6 +11,7 @@ import { ownerOnly } from '../middleware/api-key.js';
 export interface Controllers {
   chats: ReturnType<typeof createChatController>;
   events: ReturnType<typeof createEventsController>;
+  instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
   session: ReturnType<typeof createSessionController>;
@@ -20,7 +22,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, events, jobs, messages, session, sources }: Controllers): Router {
+export function createRouter({ chats, events, instructions, jobs, messages, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -51,6 +53,10 @@ export function createRouter({ chats, events, jobs, messages, session, sources }
   router.patch('/sources/:id', sources.update);
   router.post('/sources/:id/checks', sources.recordCheck);
   router.delete('/sources/:id', ownerOnly, sources.remove);
+
+  // Agents read the owner's instructions; only the owner writes them.
+  router.get('/instructions', instructions.get);
+  router.put('/instructions/:platform', ownerOnly, instructions.setPlatform);
 
   return router;
 }

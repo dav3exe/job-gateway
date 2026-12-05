@@ -15,6 +15,8 @@ export interface ChatDto {
   name: string | null;
   monitored: boolean;
   role: string | null;
+  /** How the agent should treat this chat, in the owner's words. */
+  instructions: string | null;
   messageCount: number;
   createdAt: string;
   updatedAt: string;
@@ -29,6 +31,7 @@ function toChatDto(chat: ChatWithCount): ChatDto {
     name: chat.name,
     monitored: chat.monitored,
     role: chat.role,
+    instructions: chat.instructions,
     messageCount: chat._count.messages,
     createdAt: chat.createdAt.toISOString(),
     updatedAt: chat.updatedAt.toISOString(),
@@ -61,6 +64,7 @@ export class ChatService {
     await updateChat(this.prisma, id, {
       ...(body.monitored !== undefined ? { monitored: body.monitored } : {}),
       ...(body.role !== undefined ? { role: body.role } : {}),
+      ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
     });
     return this.get(id);
   }

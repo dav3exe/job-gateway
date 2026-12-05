@@ -35,13 +35,25 @@ export const listChatsQuerySchema = z.object({
 });
 export type ListChatsQuery = z.infer<typeof listChatsQuerySchema>;
 
+/**
+ * Free-text instructions for the agent, in the owner's words. Trimmed; null or "" clears them.
+ * Only the owner key may set them (chats are owner-only already; sources and platforms check it).
+ */
+export const instructionsSchema = z
+  .string()
+  .trim()
+  .max(2000, { error: 'Keep instructions under 2000 characters.' })
+  .nullable()
+  .transform((value) => value || null);
+
 export const updateChatBodySchema = z
   .strictObject({
     monitored: z.boolean().optional(),
     role: chatRoleSchema.nullable().optional(),
+    instructions: instructionsSchema.optional(),
   })
-  .refine((body) => body.monitored !== undefined || body.role !== undefined, {
-    error: 'Send at least one of: monitored, role.',
+  .refine((body) => body.monitored !== undefined || body.role !== undefined || body.instructions !== undefined, {
+    error: 'Send at least one of: monitored, role, instructions.',
   });
 export type UpdateChatBody = z.infer<typeof updateChatBodySchema>;
 
@@ -70,6 +82,9 @@ export const chatMessagesQuerySchema = listMessagesQuerySchema.omit({ chatId: tr
 
 export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate']);
 
+/** job: a post to apply to. opportunity: a lead to reach out to directly (a newly launched project, a team hiring quietly). */
+export const jobKindSchema = z.enum(['job', 'opportunity']);
+
 /** Where a job came from: the job group, the owner's other number, or a website an agent searched. */
 export const jobSourceSchema = z.enum(['job_source', 'self', 'website']);
 
@@ -81,6 +96,8 @@ export const listJobsQuerySchema = z.object({
   platform: platformList(['whatsapp', 'telegram', 'web', 'email']).optional(),
   /** Jobs from one website source. */
   sourceId: z.string().min(1).max(64).optional(),
+  /** Without a kind, jobs and opportunities are both listed. */
+  kind: jobKindSchema.optional(),
   /** created: newest posts first. decided: most recent status change first (only jobs someone acted on). */
   sort: z.enum(['created', 'decided']).default('created'),
   ...paginationSchema,
@@ -119,27 +136,54 @@ export const updateJobBodySchema = z
       .refine((value) => Object.keys(value).length <= 40, { error: 'extracted can have at most 40 fields.' })
       .nullable()
       .optional(),
+    kind: jobKindSchema.optional(),
+    contact: z.string().trim().min(1).max(500).nullable().optional(),
   })
-  .refine((body) => body.status !== undefined || body.note !== undefined || body.extracted !== undefined, {
-    error: 'Send at least one of: status, note, extracted.',
-  });
+  .refine(
+    (body) => [body.status, body.note, body.extracted, body.kind, body.contact].some((value) => value !== undefined),
+    { error: 'Send at least one of: status, note, extracted, kind, contact.' },
+  );
 export type UpdateJobBody = z.infer<typeof updateJobBodySchema>;
 
-/** A job an agent found on a website. Repeating the same url returns the job already stored. */
-export const createJobBodySchema = z.strictObject({
-  url: webUrlSchema,
-  title: z.string().trim().min(2).max(200),
-  company: z.string().trim().min(1).max(200).optional(),
-  location: z.string().trim().min(1).max(200).optional(),
-  /** The listing text as shown on the site (requirements, how to apply, salary, ...). */
-  description: z.string().trim().min(20).max(20_000),
-  postedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
-  sourceId: z.string().min(1).max(64).optional(),
-  // An agent may report a job it already acted on. "duplicate" is set by the gateway only.
-  status: jobStatusSchema.exclude(['duplicate']).default('new'),
-  note: z.string().trim().max(2000).optional(),
-  extracted: updateJobBodySchema.shape.extracted.unwrap().unwrap().optional(),
-});
+const contactSchema = z.string().trim().min(1).max(500);
+
+/**
+ * A job or opportunity an agent found: either on a website (url and description), or in a stored
+ * chat message (messageId; the message is the post). Repeating the same url or messageId returns
+ * the job already stored, updated with any new kind, contact or extracted fields for a message.
+ */
+export const createJobBodySchema = z
+  .strictObject({
+    url: webUrlSchema.optional(),
+    /** A message from GET /api/messages, in a watched chat. */
+    messageId: z.string().min(1).max(64).optional(),
+    title: z.string().trim().min(2).max(200),
+    company: z.string().trim().min(1).max(200).optional(),
+    location: z.string().trim().min(1).max(200).optional(),
+    /** The listing text as shown on the site (requirements, how to apply, salary, ...). Required with url. */
+    description: z.string().trim().min(20).max(20_000).optional(),
+    postedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+    sourceId: z.string().min(1).max(64).optional(),
+    // No default here: re-reporting a stored message without a kind must not turn an opportunity back into a job.
+    kind: jobKindSchema.optional(),
+    /** For an opportunity: who to reach (X handle, email, site). */
+    contact: contactSchema.optional(),
+    // An agent may report a job it already acted on. "duplicate" is set by the gateway only.
+    status: jobStatusSchema.exclude(['duplicate']).default('new'),
+    note: z.string().trim().max(2000).optional(),
+    extracted: updateJobBodySchema.shape.extracted.unwrap().unwrap().optional(),
+  })
+  .superRefine((body, ctx) => {
+    if ((body.url === undefined) === (body.messageId === undefined)) {
+      ctx.addIssue({ code: 'custom', path: ['url'], message: 'Send either url (a website listing) or messageId (a stored message), not both.' });
+    }
+    if (body.url !== undefined && body.description === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['description'], message: 'description is required with url.' });
+    }
+    if (body.messageId !== undefined && body.sourceId !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['sourceId'], message: 'sourceId is for website listings only.' });
+    }
+  });
 export type CreateJobBody = z.infer<typeof createJobBodySchema>;
 
 export const listSourcesQuerySchema = z.object({
@@ -161,11 +205,22 @@ export const updateSourceBodySchema = z
     name: z.string().trim().min(1).max(100).optional(),
     searchFor: z.string().trim().max(1000).nullable().optional(),
     enabled: z.boolean().optional(),
+    /** Owner key only. */
+    instructions: instructionsSchema.optional(),
   })
-  .refine((body) => body.name !== undefined || body.searchFor !== undefined || body.enabled !== undefined, {
-    error: 'Send at least one of: name, searchFor, enabled.',
-  });
+  .refine(
+    (body) => [body.name, body.searchFor, body.enabled, body.instructions].some((value) => value !== undefined),
+    { error: 'Send at least one of: name, searchFor, enabled, instructions.' },
+  );
 export type UpdateSourceBody = z.infer<typeof updateSourceBodySchema>;
+
+/** Platforms that can carry standing instructions: the two chat apps, websites and job alert emails. */
+export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
+export type InstructionPlatform = z.infer<typeof instructionPlatformSchema>;
+
+export const platformParamSchema = z.object({ platform: instructionPlatformSchema });
+
+export const updatePlatformInstructionsBodySchema = z.strictObject({ instructions: instructionsSchema });
 
 /** An agent reports that it searched a source, with what it found or why it could not. */
 export const sourceCheckBodySchema = z.strictObject({

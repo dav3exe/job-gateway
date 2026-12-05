@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import type { GatewayEvents } from '../lib/events.js';
-import type { PrismaClient } from '../lib/prisma.js';
+import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
 import { jaccard, specificLink, wordSet } from '../lib/similarity.js';
 
 /** Share of distinct words two posts must have in common to count as the same job. */
@@ -107,15 +107,23 @@ export class JobService {
       if (looksLikeJob(text)) {
         const dedupeKey = fingerprint(text);
         const original = await findOriginalJob(this.prisma, text, dedupeKey);
-        const job = await this.prisma.jobPost.create({
-          select: { id: true },
-          data: {
-            messageId: message.id,
-            dedupeKey,
-            ...(original ? { status: 'duplicate', duplicateOfId: original.id } : {}),
-          },
-        });
-        if (original) {
+        const job = await this.prisma.jobPost
+          .create({
+            select: { id: true },
+            data: {
+              messageId: message.id,
+              dedupeKey,
+              ...(original ? { status: 'duplicate', duplicateOfId: original.id } : {}),
+            },
+          })
+          // The agent listed this message (POST /api/jobs with messageId) after the candidates were read: keep its job.
+          .catch((error: unknown) => {
+            if (isUniqueViolation(error)) return null;
+            throw error;
+          });
+        if (!job) {
+          // Already listed by the agent; nothing new to count.
+        } else if (original) {
           stats.duplicates += 1;
         } else {
           stats.created += 1;

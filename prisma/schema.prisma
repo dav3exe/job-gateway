@@ -23,6 +23,8 @@ model Chat {
   monitored Boolean   @default(false)
   /// job_source | self, or null for an ordinary chat
   role      String?
+  /// How the agent should treat this chat, in the owner's words. Set by the owner only.
+  instructions String?
   /// When the gateway last asked the phone to resend this chat's messages to recover missing media references.
   /// Set after one try; the resend window never moves back, so repeating it would only re-trigger phone syncs.
   mediaRefreshAt DateTime?
@@ -101,6 +103,10 @@ model JobPost {
   source          Source?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
   /// gateway (from a chat) | agent | owner
   createdBy       String    @default("gateway")
+  /// job (a post to apply to) | opportunity (a lead to reach out to directly, e.g. a newly launched project)
+  kind            String    @default("job")
+  /// Who to reach for an opportunity: an X handle, an email, a site. Free text from the agent or owner.
+  contact         String?
   /// Listing link for jobs reported by an agent, normalised. Unique, so reporting the same listing twice is safe.
   url             String?   @unique
   /// Listing text reported by an agent. Chat jobs keep their text on the message.
@@ -124,6 +130,7 @@ model JobPost {
   updatedAt       DateTime  @updatedAt
 
   @@index([status, createdAt, id])
+  @@index([kind, status, createdAt])
   @@index([dedupeKey])
   @@index([sourceId])
   @@index([embeddedAt])
@@ -140,6 +147,8 @@ model Source {
   url           String    @unique
   /// What to look for there, in the owner's words (roles, location, remote, ...).
   searchFor     String?
+  /// How the agent should treat this site, in the owner's words. Set by the owner only.
+  instructions  String?
   /// Agents skip disabled sources.
   enabled       Boolean   @default(true)
   /// owner | agent
@@ -152,6 +161,13 @@ model Source {
   jobs          JobPost[]
 
   @@index([enabled, createdAt, id])
+}
+
+/// Standing instructions for the agent about one platform (whatsapp | telegram | web | email), set by the owner.
+model PlatformSetting {
+  platform     String   @id
+  instructions String?
+  updatedAt    DateTime @updatedAt
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.

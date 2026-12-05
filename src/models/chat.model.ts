@@ -79,6 +79,7 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
         monitored: keep.monitored || drop.monitored,
         role: keep.role ?? drop.role,
         name: keep.name ?? drop.name,
+        instructions: keep.instructions ?? drop.instructions,
         ...(!keep.altJid && otherIdentity ? { altJid: otherIdentity } : {}),
       },
     });
@@ -88,7 +89,7 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
 export function updateChat(
   prisma: PrismaClient,
   id: string,
-  data: { altJid?: string; name?: string; monitored?: boolean; role?: ChatRole | null },
+  data: { altJid?: string; name?: string; monitored?: boolean; role?: ChatRole | null; instructions?: string | null },
 ): Promise<Chat> {
   return prisma.chat.update({ where: { id }, data });
 }

@@ -1,6 +1,6 @@
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
-import { sendError } from '../lib/errors.js';
+import { AppError, sendError } from '../lib/errors.js';
 import { callerOf } from '../middleware/api-key.js';
 import {
   createSourceBodySchema,
@@ -44,6 +44,10 @@ export function createSourceController(sources: SourceService, logger: Logger) {
       try {
         const { id } = idParamSchema.parse(req.params);
         const body = updateSourceBodySchema.parse(req.body);
+        // Agents may rename, describe or switch a source, but the instructions they follow are the owner's.
+        if (body.instructions !== undefined && callerOf(res) !== 'owner') {
+          throw new AppError(403, 'FORBIDDEN', 'Only the owner key can change instructions.');
+        }
         res.json({ data: await sources.update(id, body) });
       } catch (error) {
         sendError(res, error, logger);

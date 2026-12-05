@@ -1,11 +1,11 @@
 import { Prisma } from '../generated/prisma/client.js';
 import { decodeCursor, encodeCursor } from '../lib/cursor.js';
-import { notFound } from '../lib/errors.js';
+import { AppError, notFound } from '../lib/errors.js';
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
 import type { GatewayEvents } from '../lib/events.js';
 import type { Caller } from '../middleware/api-key.js';
-import { countJobsByStatus, createJob, findJobById, findJobByUrl, findJobsPage, jobInclude, updateJob, type JobWithMessage } from '../models/job.model.js';
+import { countJobsByStatus, createJob, findJobById, findJobByMessageId, findJobByUrl, findJobsPage, jobInclude, updateJob, type JobWithMessage } from '../models/job.model.js';
 import type { CreateJobBody, ListJobsQuery, UpdateJobBody } from '../schemas/api.schema.js';
 import { combinedText, findOriginalJob, fingerprint } from './job.service.js';
 import { isTelegramJid } from '../telegram/normalize.js';
@@ -18,6 +18,10 @@ export interface JobDto {
   duplicateOfId: string | null;
   /** gateway (found in a chat) | agent | owner */
   createdBy: string;
+  /** job (a post to apply to) | opportunity (a lead to reach out to directly) */
+  kind: string;
+  /** For an opportunity: who to reach (X handle, email, site). */
+  contact: string | null;
   /** The website source an agent found it on, if it said. */
   sourceId: string | null;
   createdAt: string;
@@ -26,6 +30,8 @@ export interface JobDto {
   post: {
     /** null for jobs an agent reported from a website. */
     messageId: string | null;
+    /** The chat it was posted in, for chat jobs; join with GET /api/instructions. */
+    chatId: string | null;
     /** job_source | self for chat jobs, website for jobs an agent reported. */
     source: string | null;
     /** The group's name, or the website source's name (else the listing's host). */
@@ -56,6 +62,7 @@ function toJobDto(job: JobWithMessage): JobDto {
   const post: JobDto['post'] = message
     ? {
         messageId: message.id,
+        chatId: message.chat.id,
         source: message.chat.role,
         chatName: message.chat.name,
         platform: isTelegramJid(message.chat.jid) ? 'telegram' : 'whatsapp',
@@ -72,6 +79,7 @@ function toJobDto(job: JobWithMessage): JobDto {
       }
     : {
         messageId: null,
+        chatId: null,
         source: 'website',
         chatName: job.source?.name ?? (job.url ? hostOf(job.url) : null),
         platform: job.createdBy === 'gateway' ? 'email' : 'web',
@@ -93,6 +101,8 @@ function toJobDto(job: JobWithMessage): JobDto {
     extracted: job.extracted,
     duplicateOfId: job.duplicateOfId,
     createdBy: job.createdBy,
+    kind: job.kind,
+    contact: job.contact,
     sourceId: job.sourceId,
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
@@ -114,13 +124,18 @@ export class JobQueryService {
    * website, is stored as "duplicate" pointing at the original, whatever status was sent.
    */
   async create(body: CreateJobBody, caller: Caller | 'gateway'): Promise<{ job: JobDto; created: boolean }> {
-    const existing = await findJobByUrl(this.prisma, body.url);
+    if (body.messageId !== undefined) return this.createFromMessage(body, body.messageId, caller);
+    // The schema guarantees url and description when messageId is absent.
+    if (body.url === undefined || body.description === undefined) throw new AppError(400, 'VALIDATION_ERROR', 'Send url and description.');
+    const url = body.url;
+    const description = body.description;
+    const existing = await findJobByUrl(this.prisma, url);
     if (existing) return { job: toJobDto(existing), created: false };
     if (body.sourceId && !(await this.prisma.source.findUnique({ where: { id: body.sourceId }, select: { id: true } }))) {
       throw notFound('Source');
     }
 
-    const text = combinedText(body.url, body.description);
+    const text = combinedText(url, description);
     const dedupeKey = fingerprint(text);
     const original = await findOriginalJob(this.prisma, text, dedupeKey);
     const status = original ? 'duplicate' : body.status;
@@ -132,8 +147,10 @@ export class JobQueryService {
     };
     try {
       const job = await createJob(this.prisma, {
-        url: body.url,
-        text: body.description,
+        url,
+        text: description,
+        kind: body.kind ?? 'job',
+        contact: body.contact ?? null,
         postedAt: body.postedAt ?? null,
         sourceId: body.sourceId ?? null,
         createdBy: caller,
@@ -158,7 +175,65 @@ export class JobQueryService {
     } catch (error) {
       // Two reports of the same listing at the same moment: the other one won.
       if (!isUniqueViolation(error)) throw error;
-      const winner = await findJobByUrl(this.prisma, body.url);
+      const winner = await findJobByUrl(this.prisma, url);
+      if (!winner) throw error;
+      return { job: toJobDto(winner), created: false };
+    }
+  }
+
+  /**
+   * A job or opportunity the agent picked out of a stored message in a watched chat. If the gateway
+   * (or an earlier report) already listed that message, it is updated with the kind, contact and
+   * extracted fields sent, and returned with created false.
+   */
+  private async createFromMessage(body: CreateJobBody, messageId: string, caller: Caller | 'gateway'): Promise<{ job: JobDto; created: boolean }> {
+    const message = await this.prisma.message.findFirst({
+      where: { id: messageId, chat: { monitored: true } },
+      select: { id: true, text: true, ocrText: true, transcript: true, sentAt: true, chat: { select: { role: true } } },
+    });
+    if (!message) throw notFound('Message');
+    const extracted = {
+      ...body.extracted,
+      role: body.title,
+      ...(body.company ? { company: body.company } : {}),
+      ...(body.location ? { location: body.location } : {}),
+    };
+    const existing = await findJobByMessageId(this.prisma, messageId);
+    if (existing) {
+      const previous = existing.extracted !== null && typeof existing.extracted === 'object' && !Array.isArray(existing.extracted) ? existing.extracted : {};
+      const job = await updateJob(this.prisma, existing.id, {
+        ...(body.kind !== undefined ? { kind: body.kind } : {}),
+        ...(body.contact !== undefined ? { contact: body.contact } : {}),
+        ...(body.note !== undefined ? { note: body.note } : {}),
+        extracted: { ...previous, ...extracted },
+      });
+      return { job: toJobDto(job), created: false };
+    }
+    const text = combinedText(message.text, message.ocrText, message.transcript, body.description);
+    const dedupeKey = fingerprint(text);
+    const original = await findOriginalJob(this.prisma, text, dedupeKey);
+    const status = original ? 'duplicate' : body.status;
+    try {
+      const job = await createJob(this.prisma, {
+        messageId,
+        createdBy: caller,
+        kind: body.kind ?? 'job',
+        contact: body.contact ?? null,
+        status,
+        duplicateOfId: original?.id ?? null,
+        statusChangedAt: status !== 'new' && status !== 'duplicate' ? new Date() : null,
+        note: body.note ?? null,
+        extracted,
+        dedupeKey,
+      });
+      if (!original) {
+        this.events?.emit('job.created', { jobId: job.id, messageId, sourceId: null, source: message.chat.role, sentAt: message.sentAt.toISOString() });
+      }
+      return { job: toJobDto(job), created: true };
+    } catch (error) {
+      // The gateway's own detection listed the same message at the same moment.
+      if (!isUniqueViolation(error)) throw error;
+      const winner = await findJobByMessageId(this.prisma, messageId);
       if (!winner) throw error;
       return { job: toJobDto(winner), created: false };
     }
@@ -216,6 +291,8 @@ export class JobQueryService {
       ...(statusChanged ? { statusChangedAt: new Date() } : {}),
       ...(body.note !== undefined ? { note: body.note } : {}),
       ...(body.extracted !== undefined ? { extracted: body.extracted ?? Prisma.DbNull } : {}),
+      ...(body.kind !== undefined ? { kind: body.kind } : {}),
+      ...(body.contact !== undefined ? { contact: body.contact } : {}),
     });
     return toJobDto(job);
   }

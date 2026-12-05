@@ -9,6 +9,8 @@ import { requireApiKey } from './middleware/api-key.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
 import { createJobController } from './controllers/job.controller.js';
+import { createInstructionsController } from './controllers/instructions.controller.js';
+import { InstructionsService } from './services/instructions.service.js';
 import type { GatewayEvents } from './lib/events.js';
 import type { EmbeddingService } from './services/embedding.service.js';
 import { ChatService } from './services/chat.service.js';
@@ -47,6 +49,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger),
     events: createEventsController(events, logger),
+    instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, logger),
     messages: createMessageController(messages, logger, search, jobQueries),
     session: createSessionController(new SessionService(prisma, whatsapp, optionalSources), logger),

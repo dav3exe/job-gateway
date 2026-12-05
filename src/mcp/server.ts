@@ -83,12 +83,32 @@ server.registerTool(
 );
 
 server.registerTool(
+  'get_instructions',
+  {
+    title: 'Read Tolu\'s instructions',
+    description:
+      'Everything Tolu told you about how to treat each source, in their own words. Read it before working through jobs or messages, ' +
+      'and follow it. platforms: standing instructions per app (whatsapp, telegram, web = websites you search, email = job alert emails). ' +
+      'chats: instructions for one group or channel; match on a job\'s post.chatId or a message\'s chatId. sources: instructions for one ' +
+      'website; match on a job\'s sourceId or a source\'s id. Where a chat or website has its own instructions, they are more specific ' +
+      'than the platform ones. You cannot change instructions; only Tolu can.',
+    annotations: { readOnlyHint: true },
+  },
+  async () => {
+    const result = await callApi('/api/instructions');
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
+server.registerTool(
   'list_jobs',
   {
     title: 'List job posts',
     description:
-      'Job posts found in the job WhatsApp group (source "job_source"), jobs Tolu forwarded from their other number (source "self"), ' +
-      'and jobs agents reported from websites (source "website", with post.url and sourceId). ' +
+      'Job posts found in watched WhatsApp and Telegram groups and channels (source "job_source"), jobs Tolu forwarded or saved ' +
+      '(source "self"), and jobs reported from websites or alert emails (source "website", with post.url and sourceId). ' +
+      'kind "job" is a post to apply to; kind "opportunity" is a lead to reach out to directly (contact says who). ' +
+      'Check get_instructions for what Tolu said about the job\'s chat (post.chatId) or website (sourceId). ' +
       'Newest first. Without a status, every job except duplicates is listed; use status "new" for jobs not handled yet. ' +
       'Each job has the post text, text read from its image (ocrText), extracted links and emails, and a mediaUrl if there is an image.',
     inputSchema: {
@@ -96,13 +116,14 @@ server.registerTool(
       source: z.enum(['job_source', 'self', 'website']).optional(),
       sourceId: z.string().optional().describe('only jobs reported from this website source'),
       platform: z.enum(['whatsapp', 'telegram', 'web', 'email']).optional().describe('only jobs from this app; web = websites agents reported, email = job alert emails'),
+      kind: z.enum(['job', 'opportunity']).optional().describe('without it, both are listed'),
       limit: z.number().int().min(1).max(200).optional(),
       cursor: z.string().optional().describe('nextCursor from the previous page'),
     },
     annotations: { readOnlyHint: true },
   },
-  async ({ status, source, sourceId, platform, limit, cursor }) => {
-    const result = await callApi(`/api/jobs${query({ status, source, sourceId, platform, limit, cursor })}`);
+  async ({ status, source, sourceId, platform, kind, limit, cursor }) => {
+    const result = await callApi(`/api/jobs${query({ status, source, sourceId, platform, kind, limit, cursor })}`);
     return result.ok ? textResult(result.data) : result.result;
   },
 );
@@ -127,7 +148,8 @@ server.registerTool(
     title: 'Update a job post',
     description:
       'Record what was done with a job so it is not offered again: status (shortlisted, skipped, applied, or back to new), ' +
-      'a note (why skipped, where applied), and extracted fields you worked out (role, company, deadline, ...).',
+      'a note (why skipped, where applied), and extracted fields you worked out (role, company, deadline, ...). ' +
+      'Set kind "opportunity" with a contact (X handle, email, site) when a post is a lead to reach out to rather than a job to apply to.',
     inputSchema: {
       id: z.string().min(1),
       status: z.enum(['new', 'shortlisted', 'skipped', 'applied']).optional(),
@@ -136,6 +158,8 @@ server.registerTool(
         .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.string())]))
         .nullable()
         .optional(),
+      kind: z.enum(['job', 'opportunity']).optional(),
+      contact: z.string().min(1).max(500).nullable().optional().describe('for an opportunity: who to reach (X handle, email, site)'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
@@ -152,21 +176,29 @@ const extractedSchema = z
 server.registerTool(
   'report_job',
   {
-    title: 'Report a job found on a website',
+    title: 'Report a job or opportunity',
     description:
-      'Records a job listing you found on a website (Indeed, LinkedIn, a company careers page, ...) so it shows on Tolu\'s dashboard. ' +
-      'Send the listing\'s own page as url, its title, and the listing text as description. Pass sourceId when you were searching a ' +
-      'source from list_sources. Safe to repeat: the same url returns the job already stored instead of a new one. ' +
+      'Records a job or opportunity so it shows on Tolu\'s dashboard, from one of two places. ' +
+      'A website listing (Indeed, LinkedIn, a careers page, ...): send the listing\'s own page as url, its title, and the listing text ' +
+      'as description; pass sourceId when you were searching a source from list_sources. ' +
+      'A message in a watched chat that the gateway did not list as a job (for example a new project launch in a channel Tolu told you ' +
+      'to read): send its messageId (the id from list_messages) and a title, and no url or description. ' +
+      'Use kind "opportunity" with a contact (X handle, email, site) for a lead Tolu should reach out to directly. ' +
+      'Safe to repeat: the same url or messageId returns the job already stored instead of a new one; for a message, ' +
+      'the kind, contact, note and extracted fields you send are added to it, but its status is not changed, so use update_job for that. ' +
       'If it is a repost of a job already listed (from WhatsApp or another site), it is stored as "duplicate" with duplicateOfId; ' +
       'record what you did on that original with update_job. You may send status "applied" or "skipped" with a note when you already acted.',
     inputSchema: {
-      url: z.string().min(1).max(2000).describe('the listing page, http or https'),
-      title: z.string().min(2).max(200),
+      url: z.string().min(1).max(2000).optional().describe('the listing page, http or https; not with messageId'),
+      messageId: z.string().min(1).max(64).optional().describe('a message id from list_messages, in a watched chat; not with url'),
+      title: z.string().min(2).max(200).describe('the role, or the project\'s name for an opportunity'),
       company: z.string().max(200).optional(),
       location: z.string().max(200).optional(),
-      description: z.string().min(20).max(20000).describe('the listing text as shown on the site'),
+      description: z.string().min(20).max(20000).optional().describe('the listing text as shown on the site; required with url'),
       postedAt: z.string().optional().describe('ISO 8601 time the listing says it was posted'),
-      sourceId: z.string().optional(),
+      sourceId: z.string().optional().describe('website listings only'),
+      kind: z.enum(['job', 'opportunity']).optional().describe('job (default) or opportunity'),
+      contact: z.string().min(1).max(500).optional().describe('for an opportunity: who to reach (X handle, email, site)'),
       status: z.enum(['new', 'shortlisted', 'skipped', 'applied']).optional(),
       note: z.string().max(2000).optional(),
       extracted: extractedSchema.describe('other fields you worked out (deadline, salary, remote, ...)'),
@@ -185,7 +217,8 @@ server.registerTool(
     title: 'List job websites to search',
     description:
       'Websites Tolu (or an agent) added as places to look for jobs, with what to search for there (searchFor), whether they are ' +
-      'enabled, and when one was last searched. Search the enabled ones, report each job with report_job (with the sourceId), ' +
+      'enabled, when one was last searched, and Tolu\'s instructions for it (instructions; follow them). Search the enabled ones, ' +
+      'report each job with report_job (with the sourceId), ' +
       'then call report_source_check. Do not create accounts, accept terms or solve CAPTCHAs on a site: if it needs a login, ' +
       'stop and ask Tolu to sign in, and say so in report_source_check.',
     inputSchema: {
@@ -242,11 +275,13 @@ server.registerTool(
 server.registerTool(
   'list_messages',
   {
-    title: 'List stored WhatsApp messages',
+    title: 'List stored messages',
     description:
       'Raw messages from the monitored WhatsApp and Telegram chats (platform filters by app). role "self" with forwarded false gives Tolu\'s own notes and preferences; ' +
-      'role "job_source" gives every group post (including chatter). q searches text and image text.',
+      'role "job_source" gives every group post (including chatter). q searches text and image text. chatId gives one chat\'s messages, ' +
+      'for example a channel get_instructions says to read in full; record what you pick out with report_job and its messageId.',
     inputSchema: {
+      chatId: z.string().min(1).max(64).optional().describe('one chat, from get_instructions or a job\'s post.chatId'),
       role: z.enum(['job_source', 'self']).optional(),
       platform: z.enum(['whatsapp', 'telegram']).optional(),
       q: z.string().min(1).max(200).optional(),
