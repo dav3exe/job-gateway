@@ -17,6 +17,8 @@ export interface ChatDto {
   role: string | null;
   /** How the agent should treat this chat, in the owner's words. */
   instructions: string | null;
+  /** draft | send, or null to follow the platform's and then the general setting. */
+  sendPolicy: string | null;
   messageCount: number;
   createdAt: string;
   updatedAt: string;
@@ -32,6 +34,7 @@ function toChatDto(chat: ChatWithCount): ChatDto {
     monitored: chat.monitored,
     role: chat.role,
     instructions: chat.instructions,
+    sendPolicy: chat.sendPolicy,
     messageCount: chat._count.messages,
     createdAt: chat.createdAt.toISOString(),
     updatedAt: chat.updatedAt.toISOString(),
@@ -65,6 +68,7 @@ export class ChatService {
       ...(body.monitored !== undefined ? { monitored: body.monitored } : {}),
       ...(body.role !== undefined ? { role: body.role } : {}),
       ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
+      ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
     });
     return this.get(id);
   }

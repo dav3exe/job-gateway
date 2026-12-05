@@ -65,7 +65,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/capabilities` | Support status per source type |
 | GET | `/chats` | Chats. Query: `type`, `role` (`job_source`, `self`, `none`), `monitored`, `cursor`, `limit` |
 | GET | `/chats/:id` | One chat |
-| PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null }` |
+| PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null, "sendPolicy": "draft" \| "send" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
@@ -78,11 +78,11 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/sources` | Job websites for agents to search. Query: `enabled`, `cursor`, `limit` |
 | POST | `/sources` | Add a website: `{ url, name?, searchFor? }`. 409 if it is already a source |
 | GET | `/sources/:id` | One source, with `jobCount` |
-| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled?, instructions? }`; `instructions` needs the owner key (403 otherwise) |
+| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled?, instructions?, sendPolicy? }`; `instructions` and `sendPolicy` need the owner key (403 otherwise) |
 | POST | `/sources/:id/checks` | An agent searched it: `{ note }` (sets `lastCheckedAt` and `lastCheckNote`) |
 | DELETE | `/sources/:id` | *Owner.* Remove a source; its jobs are kept |
-| GET | `/instructions` | Your instructions for the agent in one read: `platforms` (always `whatsapp`, `telegram`, `web`, `email`), plus the `chats` and `sources` that have their own |
-| PUT | `/instructions/:platform` | *Owner.* `{ "instructions": string \| null }`; empty or null clears them |
+| GET | `/instructions` | Your instructions for the agent in one read, general to specific: `general`, `platforms` (always `whatsapp`, `telegram`, `web`, `email`), plus the `chats` and `sources` that have their own instructions or send setting. Every level has `sendPolicy` (yours, or null) and `effectiveSendPolicy` (worked out from the levels above; `draft` when nothing is set) |
+| PUT | `/instructions/:platform` | *Owner.* `:platform` is `general` or a platform. `{ "instructions": string \| null, "sendPolicy"?: "draft" \| "send" \| null }`; empty or null clears the text, an omitted `sendPolicy` stays as it is |
 | POST | `/transcribe` | *Owner.* Fallback dictation (browsers without speech recognition): raw 16 kHz mono 16-bit PCM (`application/octet-stream`, up to 3 MB, about 90 s) to `{ text }` with the local Whisper model; the audio is not stored. 503 `FEATURE_UNAVAILABLE` when transcription is off |
 | POST | `/dictation` | *Owner.* `{ text, subject? }`: dictated text for your agent to tidy. Kept in memory only, for 15 minutes |
 | GET | `/dictation` | Dictations waiting to be tidied, oldest first (the agent reads this) |
@@ -190,7 +190,7 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | --- | --- |
 | `get_guide` | The full agent guide |
 | `gateway_status` | Is the gateway up, which apps are connected, and live job counts per status |
-| `get_instructions` | Your instructions per platform, chat and website; the agent reads them first and cannot change them |
+| `get_instructions` | Your general instructions, then per platform, chat and website, with the send setting at each level; the agent reads them first and cannot change them |
 | `list_jobs` | Jobs by `status` / `source` / `platform` / `kind`, paginated |
 | `get_job` | One job with its full text and image text |
 | `update_job` | Set `status`, `note`, `extracted`, `kind`, `contact` |
@@ -232,7 +232,7 @@ On the dashboard's Sources page, "Watch for jobs" makes a group a job source and
 
 ## Instructions for the agent
 
-Tell the agent how to treat each source, in your own words: per chat (under each watched chat on the Sources page), per job site (in its row on the Sources page), and per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page). The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 10,000 characters each; saving an empty box removes them. Each is opened with a small scroll icon next to the chat, site or platform (filled when instructions are set). In the box you can type, or press Speak to dictate. In Chrome (and Edge) dictation uses the browser's own speech recognition, which in Chrome is Google's speech service: **your voice is sent to Google** to be turned into text. It copes with accents far better than the small local model, and no language is set, so the browser's default is used. Browsers without speech recognition (Firefox) fall back to the gateway's local Whisper model (English only), where the audio never leaves the computer.
+Tell the agent how to work, in your own words, from general to specific: **General** (everything: the roles you want, what to avoid, how to work; first row on the Gateway page), per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page), per chat (under each watched chat on the Sources page) and per job site (in its row on the Sources page). Each box also has **Sending**: "Draft only, I approve" (the agent writes applications and messages and asks you first), "Agent may send", or "Follow" the level above. A chat or site follows its app, an app follows General, and General is draft until you choose otherwise; the gateway itself never sends. The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 10,000 characters each; saving an empty box removes them. Each is opened with a small scroll icon next to the chat, site or platform (filled when instructions are set). In the box you can type, or press Speak to dictate. In Chrome (and Edge) dictation uses the browser's own speech recognition, which in Chrome is Google's speech service: **your voice is sent to Google** to be turned into text. It copes with accents far better than the small local model, and no language is set, so the browser's default is used. Browsers without speech recognition (Firefox) fall back to the gateway's local Whisper model (English only), where the audio never leaves the computer.
 
 When you stop speaking, your words go in the box as heard, and are also sent to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed). The agent fixes misheard words and punctuation and sends the text back with `submit_dictation`; the box swaps it in, and you check it before saving. If you edited the box meanwhile, an "Add your agent's version" button appears instead. For the agent to notice at once, its session runs `npm.cmd run agent:watch` (or `dictation:watch`) under the Monitor tool: it prints a line for every new dictation. If no agent answers in 3 minutes, the box keeps your words as heard.
 

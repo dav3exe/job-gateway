@@ -371,6 +371,15 @@ Why: the job session, started without hints, did not find the new MCP tools or t
 - Tests: `tests/integration/agent-guide.test.ts`: the route, the MCP handshake carries instructions and `get_guide` works without the gateway, and the guide names every MCP tool and every API route (fails when one is added without docs).
 - Next (milestone B, agreed order): a General instructions box returned first by `get_instructions`, and an explicit setting for whether the agent may send or must draft for approval. Later: a documents store (CV versions, pitch) the agent can fetch by name.
 
+### General instructions and the send setting (milestone B, 5 Dec 2026)
+
+- General instructions live in the `PlatformSetting` row `general` (no new table); `PUT /api/instructions/general`; `GET /api/instructions` returns `general` first, then platforms, chats, sources.
+- `sendPolicy` (`draft` | `send` | null) on Chat, Source and PlatformSetting (migration `20261205233000_general_instructions_send_policy`, columns only; backup `data/gateway.backup-pre-send-policy.db`). Null follows the level above: chat or site, then its platform (sites follow `web`), then general, then `draft`. Every level in the response carries `effectiveSendPolicy`, so agents need not work it out. Owner key only (403 for the agent key on chats, sources and platforms). Chats and sites with only a send setting are listed too, so their `instructions` can be null.
+- MCP server instructions, `get_instructions` description and the guide tell agents to read general first and to send only where `effectiveSendPolicy` is `send`; otherwise draft and ask.
+- Dashboard: a General row on the Gateway page; every instructions box has a Sending choice (Follow the level above, Draft only I approve, Agent may send; General has no Follow). Rows show "agent drafts for you" or "may send".
+- Tests: 4 new in `tests/integration/agent-instructions.test.ts` (inheritance at every level, keep-or-clear on save, agent key refused, bad value 400); the MCP handshake test checks the new rules are in the server instructions. 189/189.
+- Not done: saving from the dashboard was not clicked in the live app (it would change Tolu's real settings); the API paths it calls are covered by tests.
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |

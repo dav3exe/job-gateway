@@ -45,8 +45,8 @@ export function createSourceController(sources: SourceService, logger: Logger) {
         const { id } = idParamSchema.parse(req.params);
         const body = updateSourceBodySchema.parse(req.body);
         // Agents may rename, describe or switch a source, but the instructions they follow are the owner's.
-        if (body.instructions !== undefined && callerOf(res) !== 'owner') {
-          throw new AppError(403, 'FORBIDDEN', 'Only the owner key can change instructions.');
+        if ((body.instructions !== undefined || body.sendPolicy !== undefined) && callerOf(res) !== 'owner') {
+          throw new AppError(403, 'FORBIDDEN', 'Only the owner key can change instructions or the send setting.');
         }
         res.json({ data: await sources.update(id, body) });
       } catch (error) {

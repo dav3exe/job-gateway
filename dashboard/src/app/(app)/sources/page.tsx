@@ -38,7 +38,13 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
   const apps = parseSources(parsed.app, ['whatsapp', 'telegram'] as const);
   const app = apps.length === 1 ? apps[0] : undefined;
   const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
-  const [sites, watched, groups, channels] = await Promise.all([gateway.jobSites(), gateway.watchedChats(), gateway.groupChats(chatFilter), gateway.channelChats(chatFilter)]);
+  const [sites, watched, groups, channels, instructions] = await Promise.all([gateway.jobSites(), gateway.watchedChats(), gateway.groupChats(chatFilter), gateway.channelChats(chatFilter), gateway.instructions()]);
+  // What each app's send setting resolves to, for the "Follow" choice in a chat's or site's box.
+  const platformPolicy = new Map(instructions.platforms.map((platform) => [platform.platform, platform.effectiveSendPolicy]));
+  const inheritsFrom = (platform: 'whatsapp' | 'telegram' | 'web', label: string) => ({
+    label,
+    policy: platformPolicy.get(platform) ?? instructions.general.effectiveSendPolicy,
+  });
   // WhatsApp channels cannot be read, so only Telegram channels are offered.
   const offered = [...groups.items, ...channels.items.filter((chat) => chat.platform === 'telegram')];
   // Your own chats (WhatsApp second number, Telegram Saved Messages) are pinned first: they are always watched.
@@ -91,7 +97,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                         <div className="flex flex-wrap items-center gap-1.5 font-bold">
                           <SourceIcon platform="web" />
                           {site.name}
-                          <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} save={saveSiteInstructions.bind(null, site.id)} />
+                          <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} sendPolicy={site.sendPolicy} inherits={inheritsFrom('web', 'Job sites')} save={saveSiteInstructions.bind(null, site.id)} />
                         </div>
                         {href ? (
                           <a href={href} target="_blank" rel="noreferrer noopener" className="block max-w-[16rem] truncate text-xs text-muted underline" title={site.url}>
@@ -148,7 +154,14 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                 <span className="font-bold">{name}</span>
                 <SourceTag platform={platformOf(chat.platform)} kind={KIND_WORDS[chat.type] ?? chat.type} />
                 <span className="text-xs text-muted">· watching · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
-                <InstructionsEditor id={`chat-instructions-${chat.id}`} subject={name} instructions={chat.instructions} save={saveChatInstructions.bind(null, chat.id)} />
+                <InstructionsEditor
+                  id={`chat-instructions-${chat.id}`}
+                  subject={name}
+                  instructions={chat.instructions}
+                  sendPolicy={chat.sendPolicy}
+                  inherits={chat.platform === 'telegram' ? inheritsFrom('telegram', 'Telegram') : inheritsFrom('whatsapp', 'WhatsApp')}
+                  save={saveChatInstructions.bind(null, chat.id)}
+                />
                 <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
                 {chat.role === 'self' ? null : <ChatWatchButton id={chat.id} name={name} watched />}
               </li>

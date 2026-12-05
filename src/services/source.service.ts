@@ -22,6 +22,8 @@ export interface SourceDto {
   searchFor: string | null;
   /** How the agent should treat this site, in the owner's words. */
   instructions: string | null;
+  /** draft | send, or null to follow the Websites platform setting and then the general one. */
+  sendPolicy: string | null;
   /** Agents skip disabled sources. */
   enabled: boolean;
   /** owner | agent */
@@ -42,6 +44,7 @@ function toSourceDto(source: SourceWithCount): SourceDto {
     url: source.url,
     searchFor: source.searchFor,
     instructions: source.instructions,
+    sendPolicy: source.sendPolicy,
     enabled: source.enabled,
     createdBy: source.createdBy,
     lastCheckedAt: source.lastCheckedAt?.toISOString() ?? null,
@@ -95,6 +98,7 @@ export class SourceService {
       ...(body.searchFor !== undefined ? { searchFor: body.searchFor || null } : {}),
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
+      ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
     });
     return toSourceDto(source);
   }

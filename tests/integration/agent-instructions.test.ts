@@ -22,13 +22,24 @@ const OTHER_GROUP = '77d0be21@g.us';
 
 /** Response contracts: parsing every body also checks the documented shape. */
 const errorBody = z.object({ message: z.string(), code: z.string() });
+const policy = z.enum(['draft', 'send']);
+const sendFields = { sendPolicy: policy.nullable(), effectiveSendPolicy: policy };
 const instructionsBody = z.object({
   data: z.object({
-    platforms: z.array(z.object({ platform: z.string(), instructions: z.string().nullable(), updatedAt: z.string().nullable() })),
+    general: z.object({ instructions: z.string().nullable(), ...sendFields, updatedAt: z.string().nullable() }),
+    platforms: z.array(z.object({ platform: z.string(), instructions: z.string().nullable(), ...sendFields, updatedAt: z.string().nullable() })),
     chats: z.array(
-      z.object({ id: z.string(), name: z.string().nullable(), platform: z.string(), type: z.string(), monitored: z.boolean(), instructions: z.string() }),
+      z.object({
+        id: z.string(),
+        name: z.string().nullable(),
+        platform: z.string(),
+        type: z.string(),
+        monitored: z.boolean(),
+        instructions: z.string().nullable(),
+        ...sendFields,
+      }),
     ),
-    sources: z.array(z.object({ id: z.string(), name: z.string(), url: z.string(), enabled: z.boolean(), instructions: z.string() })),
+    sources: z.array(z.object({ id: z.string(), name: z.string(), url: z.string(), enabled: z.boolean(), instructions: z.string().nullable(), ...sendFields })),
   }),
 });
 const jobItem = z.object({
@@ -92,17 +103,14 @@ afterEach(async () => {
 });
 
 describe('GET /api/instructions', () => {
-  it('lists all four platforms with null instructions before any are written', async () => {
+  it('lists general and all four platforms with nothing set, and the agent drafts by default', async () => {
     const res = await request(app).get('/api/instructions').set(AGENT);
 
     expect(res.status).toBe(200);
     const data = instructionsBody.parse(res.body).data;
-    expect(data.platforms).toEqual([
-      { platform: 'whatsapp', instructions: null, updatedAt: null },
-      { platform: 'telegram', instructions: null, updatedAt: null },
-      { platform: 'web', instructions: null, updatedAt: null },
-      { platform: 'email', instructions: null, updatedAt: null },
-    ]);
+    const unset = { instructions: null, sendPolicy: null, effectiveSendPolicy: 'draft', updatedAt: null };
+    expect(data.general).toEqual(unset);
+    expect(data.platforms).toEqual(['whatsapp', 'telegram', 'web', 'email'].map((platform) => ({ platform, ...unset })));
     expect(data.chats).toEqual([]);
     expect(data.sources).toEqual([]);
   });
@@ -127,10 +135,12 @@ describe('GET /api/instructions', () => {
         type: 'group',
         monitored: true,
         instructions: 'New project launches: record them as opportunities.',
+        sendPolicy: null,
+        effectiveSendPolicy: 'draft',
       },
     ]);
     expect(data.sources).toEqual([
-      { id: source.id, name: 'Web3 jobs', url: 'https://web3.career/', enabled: true, instructions: 'Remote roles only.' },
+      { id: source.id, name: 'Web3 jobs', url: 'https://web3.career/', enabled: true, instructions: 'Remote roles only.', sendPolicy: null, effectiveSendPolicy: 'draft' },
     ]);
   });
 
@@ -305,5 +315,71 @@ describe('job kind on lists and updates', () => {
     const res = await request(app).get('/api/jobs?kind=lead').set(AGENT);
 
     expect(res.status).toBe(400);
+  });
+});
+
+describe('general instructions and the send setting', () => {
+  it('saves general instructions, returned first, and only the owner key may write them', async () => {
+    const refused = await request(app).put('/api/instructions/general').set(AGENT).send({ instructions: 'Apply everywhere.', sendPolicy: 'send' });
+    const saved = await request(app).put('/api/instructions/general').set(OWNER).send({ instructions: '  Backend and full-stack roles only.  ' });
+
+    expect(refused.status).toBe(403);
+    expect(saved.status).toBe(200);
+    const data = instructionsBody.parse((await request(app).get('/api/instructions').set(AGENT)).body).data;
+    expect(Object.keys(data)[0]).toBe('general');
+    expect(data.general).toMatchObject({ instructions: 'Backend and full-stack roles only.', sendPolicy: null, effectiveSendPolicy: 'draft' });
+  });
+
+  it('works out the send setting from chat or site, then platform, then general, then draft', async () => {
+    const launchId = await chatId(LAUNCH_GROUP);
+    const jobGroupId = await chatId(JOB_GROUP);
+    const quiet = await db.prisma.source.create({ data: { name: 'Quiet board', url: 'https://quiet.example/', createdBy: 'owner', instructions: 'Read only.' } });
+    const careful = await db.prisma.source.create({ data: { name: 'Careful board', url: 'https://careful.example/', createdBy: 'owner' } });
+
+    await request(app).put('/api/instructions/general').set(OWNER).send({ instructions: null, sendPolicy: 'send' }).expect(200);
+    await request(app).put('/api/instructions/whatsapp').set(OWNER).send({ instructions: null, sendPolicy: 'draft' }).expect(200);
+    // A chat with only a send setting (no instructions) is still listed.
+    await request(app).patch(`/api/chats/${launchId}`).set(OWNER).send({ sendPolicy: 'send' }).expect(200);
+    await request(app).patch(`/api/chats/${jobGroupId}`).set(OWNER).send({ instructions: 'Only remote roles.' }).expect(200);
+    await request(app).patch(`/api/sources/${careful.id}`).set(OWNER).send({ sendPolicy: 'draft' }).expect(200);
+
+    const data = instructionsBody.parse((await request(app).get('/api/instructions').set(AGENT)).body).data;
+    expect(data.general.effectiveSendPolicy).toBe('send');
+    expect(data.platforms.map((platform) => [platform.platform, platform.sendPolicy, platform.effectiveSendPolicy])).toEqual([
+      ['whatsapp', 'draft', 'draft'],
+      ['telegram', null, 'send'],
+      ['web', null, 'send'],
+      ['email', null, 'send'],
+    ]);
+    const chats = new Map(data.chats.map((chat) => [chat.id, chat]));
+    expect(chats.get(launchId)).toMatchObject({ instructions: null, sendPolicy: 'send', effectiveSendPolicy: 'send' });
+    expect(chats.get(jobGroupId)).toMatchObject({ instructions: 'Only remote roles.', sendPolicy: null, effectiveSendPolicy: 'draft' });
+    const sources = new Map(data.sources.map((source) => [source.id, source]));
+    expect(sources.get(quiet.id)).toMatchObject({ sendPolicy: null, effectiveSendPolicy: 'send' });
+    expect(sources.get(careful.id)).toMatchObject({ instructions: null, sendPolicy: 'draft', effectiveSendPolicy: 'draft' });
+  });
+
+  it('keeps the send setting when only instructions are saved, and clears it with null', async () => {
+    await request(app).put('/api/instructions/telegram').set(OWNER).send({ instructions: 'Channels first.', sendPolicy: 'send' }).expect(200);
+    await request(app).put('/api/instructions/telegram').set(OWNER).send({ instructions: 'Channels first, then groups.' }).expect(200);
+    const kept = await db.prisma.platformSetting.findUniqueOrThrow({ where: { platform: 'telegram' } });
+    await request(app).put('/api/instructions/telegram').set(OWNER).send({ instructions: 'Channels first, then groups.', sendPolicy: null }).expect(200);
+    const cleared = await db.prisma.platformSetting.findUniqueOrThrow({ where: { platform: 'telegram' } });
+
+    expect([kept.instructions, kept.sendPolicy]).toEqual(['Channels first, then groups.', 'send']);
+    expect(cleared.sendPolicy).toBeNull();
+  });
+
+  it('refuses the agent key a send setting on a chat or website, and rejects unknown values', async () => {
+    const launchId = await chatId(LAUNCH_GROUP);
+    const source = await db.prisma.source.create({ data: { name: 'Web3 jobs', url: 'https://web3.career/', createdBy: 'owner' } });
+
+    const chat = await request(app).patch(`/api/chats/${launchId}`).set(AGENT).send({ sendPolicy: 'send' });
+    const site = await request(app).patch(`/api/sources/${source.id}`).set(AGENT).send({ sendPolicy: 'send' });
+    const bad = await request(app).patch(`/api/chats/${launchId}`).set(OWNER).send({ sendPolicy: 'always' });
+
+    expect([chat.status, site.status, bad.status]).toEqual([403, 403, 400]);
+    expect((await db.prisma.chat.findUniqueOrThrow({ where: { id: launchId } })).sendPolicy).toBeNull();
+    expect((await db.prisma.source.findUniqueOrThrow({ where: { id: source.id } })).sendPolicy).toBeNull();
   });
 });

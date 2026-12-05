@@ -19,7 +19,7 @@ export function createInstructionsController(instructions: InstructionsService, 
       try {
         const { platform } = platformParamSchema.parse(req.params);
         const body = updatePlatformInstructionsBodySchema.parse(req.body);
-        res.json({ data: await instructions.setPlatform(platform, body.instructions) });
+        res.json({ data: await instructions.setPlatform(platform, body.instructions, body.sendPolicy) });
       } catch (error) {
         sendError(res, error, logger);
       }

@@ -8,6 +8,7 @@ import { FormField } from '@/components/form-field';
 import { ScrollTextIcon } from '@/components/icons/scroll-text-icon';
 import { useAgentTidy } from '@/hooks/use-agent-tidy';
 import { useDictation } from '@/hooks/use-dictation';
+import type { SendPolicy } from '@/schemas/gateway.schema';
 import { instructionsFormSchema, type InstructionsFormInput } from '@/schemas/instructions.schema';
 
 type SaveResult = { ok: boolean; message: string };
@@ -18,6 +19,13 @@ interface InstructionsEditorProps {
   /** What the instructions are about ("C4", "Telegram"), for the box's label. */
   subject: string;
   instructions: string | null;
+  /** This level's own send setting; null follows the level above. */
+  sendPolicy: SendPolicy | null;
+  /**
+   * The level above and what it resolves to, for the "Follow" choice ("Telegram", draft). Null for
+   * general instructions, which have no level above: there the choice is draft or send only.
+   */
+  inherits: { label: string; policy: SendPolicy } | null;
   /** A server action bound to the chat, site or platform. */
   save: (input: InstructionsFormInput) => Promise<SaveResult>;
   /**
@@ -27,6 +35,8 @@ interface InstructionsEditorProps {
   panelClassName?: string;
 }
 
+const POLICY_WORDS: Record<SendPolicy, string> = { draft: 'drafts for you to approve', send: 'may send' };
+
 const clock = (seconds: number) => `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')}`;
 
 /**
@@ -34,7 +44,11 @@ const clock = (seconds: number) => `${String(Math.floor(seconds / 60))}:${String
  * row (filled when instructions are set); it opens the box, where you can type or dictate. Only the
  * dashboard (owner key) can save them; the agent reads them and cannot change them.
  */
-export function InstructionsEditor({ id, subject, instructions, save, panelClassName = 'order-last basis-full -mt-1' }: InstructionsEditorProps) {
+export function InstructionsEditor({ id, subject, instructions, sendPolicy, inherits, save, panelClassName = 'order-last basis-full -mt-1' }: InstructionsEditorProps) {
+  const savedPolicy: InstructionsFormInput['sendPolicy'] = sendPolicy ?? (inherits ? 'inherit' : 'draft');
+  const savedValues: InstructionsFormInput = { instructions: instructions ?? '', sendPolicy: savedPolicy };
+  const effectivePolicy = sendPolicy ?? inherits?.policy ?? 'draft';
+  const isSet = Boolean(instructions) || sendPolicy !== null;
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<SaveResult | null>(null);
   const [pending, startTransition] = useTransition();
@@ -50,7 +64,7 @@ export function InstructionsEditor({ id, subject, instructions, save, panelClass
     setValue,
     control,
     formState: { errors },
-  } = useForm<InstructionsFormInput>({ resolver: zodResolver(instructionsFormSchema), defaultValues: { instructions: instructions ?? '' } });
+  } = useForm<InstructionsFormInput>({ resolver: zodResolver(instructionsFormSchema), defaultValues: savedValues });
 
   const agentTidy = useAgentTidy();
   const tidyWithAgent = agentTidy.tidy;
@@ -95,7 +109,7 @@ export function InstructionsEditor({ id, subject, instructions, save, panelClass
   }, [open, setFocus]);
 
   const show = () => {
-    reset({ instructions: instructions ?? '' });
+    reset(savedValues);
     setStatus(null);
     setAgentVersion(null);
     setTidied(false);
@@ -143,8 +157,8 @@ export function InstructionsEditor({ id, subject, instructions, save, panelClass
         aria-expanded={open}
         aria-controls={panelId}
         aria-describedby={stateId}
-        data-active={instructions ? 'true' : undefined}
-        title={instructions ? `Agent instructions: ${instructions}` : 'Agent instructions: none yet'}
+        data-active={isSet ? 'true' : undefined}
+        title={`${instructions ? `Agent instructions: ${instructions}` : 'Agent instructions: none yet'}\nSending: the agent ${POLICY_WORDS[effectivePolicy]}${sendPolicy === null && inherits ? ` (following ${inherits.label})` : ''}`}
         onClick={() => {
           if (open) close();
           else show();
@@ -154,7 +168,7 @@ export function InstructionsEditor({ id, subject, instructions, save, panelClass
         <ScrollTextIcon strokeWidth={2} />
       </button>
       <span id={stateId} className="sr-only">
-        {instructions ? 'Instructions set' : 'No instructions yet'}
+        {`${instructions ? 'Instructions set' : 'No instructions yet'}. The agent ${POLICY_WORDS[effectivePolicy]}.`}
       </span>
       {!open && status ? (
         <span role="status" className={`text-xs ${status.ok ? 'text-muted' : 'text-red'}`}>
@@ -195,6 +209,26 @@ export function InstructionsEditor({ id, subject, instructions, save, panelClass
                 </>
               )}
             </FormField>
+            <fieldset className="flex flex-col gap-1" disabled={pending}>
+              <legend className="text-[0.8125rem] font-bold">Sending</legend>
+              <p className="text-xs text-muted">Applications, emails and messages about {subject}. The gateway itself never sends.</p>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]">
+                {inherits ? (
+                  <label className="flex items-center gap-1.5">
+                    <input type="radio" value="inherit" className="size-4 accent-ink" {...register('sendPolicy')} />
+                    Follow {inherits.label} (agent {POLICY_WORDS[inherits.policy]})
+                  </label>
+                ) : null}
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" value="draft" className="size-4 accent-ink" {...register('sendPolicy')} />
+                  Draft only, I approve{inherits ? '' : ' (default)'}
+                </label>
+                <label className="flex items-center gap-1.5">
+                  <input type="radio" value="send" className="size-4 accent-ink" {...register('sendPolicy')} />
+                  Agent may send
+                </label>
+              </div>
+            </fieldset>
             <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"

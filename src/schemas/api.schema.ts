@@ -46,14 +46,23 @@ export const instructionsSchema = z
   .nullable()
   .transform((value) => value || null);
 
+/**
+ * Whether the agent may send applications and messages itself (send) or must draft them for the owner
+ * to approve (draft). Null clears it, so the level above applies: chat or site, then platform, then
+ * general, then draft. Owner key only.
+ */
+export const sendPolicySchema = z.enum(['draft', 'send']);
+export type SendPolicy = z.infer<typeof sendPolicySchema>;
+
 export const updateChatBodySchema = z
   .strictObject({
     monitored: z.boolean().optional(),
     role: chatRoleSchema.nullable().optional(),
     instructions: instructionsSchema.optional(),
+    sendPolicy: sendPolicySchema.nullable().optional(),
   })
-  .refine((body) => body.monitored !== undefined || body.role !== undefined || body.instructions !== undefined, {
-    error: 'Send at least one of: monitored, role, instructions.',
+  .refine((body) => [body.monitored, body.role, body.instructions, body.sendPolicy].some((value) => value !== undefined), {
+    error: 'Send at least one of: monitored, role, instructions, sendPolicy.',
   });
 export type UpdateChatBody = z.infer<typeof updateChatBodySchema>;
 
@@ -207,10 +216,12 @@ export const updateSourceBodySchema = z
     enabled: z.boolean().optional(),
     /** Owner key only. */
     instructions: instructionsSchema.optional(),
+    /** Owner key only. */
+    sendPolicy: sendPolicySchema.nullable().optional(),
   })
   .refine(
-    (body) => [body.name, body.searchFor, body.enabled, body.instructions].some((value) => value !== undefined),
-    { error: 'Send at least one of: name, searchFor, enabled, instructions.' },
+    (body) => [body.name, body.searchFor, body.enabled, body.instructions, body.sendPolicy].some((value) => value !== undefined),
+    { error: 'Send at least one of: name, searchFor, enabled, instructions, sendPolicy.' },
   );
 export type UpdateSourceBody = z.infer<typeof updateSourceBodySchema>;
 
@@ -218,9 +229,17 @@ export type UpdateSourceBody = z.infer<typeof updateSourceBodySchema>;
 export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
 export type InstructionPlatform = z.infer<typeof instructionPlatformSchema>;
 
-export const platformParamSchema = z.object({ platform: instructionPlatformSchema });
+/** "general" holds the owner's instructions for everything; the agent reads it first. */
+export const instructionTargetSchema = z.enum(['general', 'whatsapp', 'telegram', 'web', 'email']);
+export type InstructionTarget = z.infer<typeof instructionTargetSchema>;
 
-export const updatePlatformInstructionsBodySchema = z.strictObject({ instructions: instructionsSchema });
+export const platformParamSchema = z.object({ platform: instructionTargetSchema });
+
+/** sendPolicy is left as it is when omitted; null clears it. */
+export const updatePlatformInstructionsBodySchema = z.strictObject({
+  instructions: instructionsSchema,
+  sendPolicy: sendPolicySchema.nullable().optional(),
+});
 
 const dictatedText = z.string().trim().min(1, { error: 'Send the text.' }).max(10_000, { error: 'Keep the text under 10,000 characters.' });
 

@@ -25,6 +25,8 @@ model Chat {
   role      String?
   /// How the agent should treat this chat, in the owner's words. Set by the owner only.
   instructions String?
+  /// draft (agent drafts, owner approves) | send (agent may send itself) | null (follow the platform, then general).
+  sendPolicy   String?
   /// When the gateway last asked the phone to resend this chat's messages to recover missing media references.
   /// Set after one try; the resend window never moves back, so repeating it would only re-trigger phone syncs.
   mediaRefreshAt DateTime?
@@ -149,6 +151,8 @@ model Source {
   searchFor     String?
   /// How the agent should treat this site, in the owner's words. Set by the owner only.
   instructions  String?
+  /// draft | send | null (follow the Websites platform setting, then general).
+  sendPolicy    String?
   /// Agents skip disabled sources.
   enabled       Boolean   @default(true)
   /// owner | agent
@@ -163,10 +167,13 @@ model Source {
   @@index([enabled, createdAt, id])
 }
 
-/// Standing instructions for the agent about one platform (whatsapp | telegram | web | email), set by the owner.
+/// Standing instructions for the agent, set by the owner: "general" (applies to everything, read first) or one
+/// platform (whatsapp | telegram | web | email).
 model PlatformSetting {
   platform     String   @id
   instructions String?
+  /// draft | send | null (follow general; general null means draft).
+  sendPolicy   String?
   updatedAt    DateTime @updatedAt
 }
 

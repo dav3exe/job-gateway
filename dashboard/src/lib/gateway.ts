@@ -10,10 +10,11 @@ import {
   jobSchema,
   messageSchema,
   pageOf,
-  platformInstructionsSchema,
+  savedInstructionsSchema,
   searchHitsSchema,
   summarySchema,
-  type InstructionPlatform,
+  type InstructionTarget,
+  type SendPolicy,
   type SettableStatus,
 } from '@/schemas/gateway.schema';
 import { connection } from 'next/server';
@@ -79,16 +80,17 @@ export const gateway = {
   watchedChats: () => call('/api/chats?monitored=true&limit=200', pageOf(chatSchema)),
   groupChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'group', limit: 200, ...params })}`, pageOf(chatSchema)),
   channelChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'channel', limit: 200, ...params })}`, pageOf(chatSchema)),
-  updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null; instructions?: string | null }) =>
+  updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>
     call(`/api/chats/${encodeURIComponent(id)}`, chatSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   jobSites: () => call('/api/sources?limit=200', pageOf(jobSiteSchema)),
   addJobSite: (body: { url: string; searchFor?: string }) =>
     call('/api/sources', jobSiteSchema, { method: 'POST', body: JSON.stringify(body) }),
-  updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null }) =>
+  updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>
     call(`/api/sources/${encodeURIComponent(id)}`, jobSiteSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   instructions: () => call('/api/instructions', instructionsSchema),
-  setPlatformInstructions: (platform: InstructionPlatform, instructions: string | null) =>
-    call(`/api/instructions/${platform}`, platformInstructionsSchema, { method: 'PUT', body: JSON.stringify({ instructions }) }),
+  /** General instructions or one platform's, with the send setting (null follows the level above). */
+  setPlatformInstructions: (target: InstructionTarget, instructions: string | null, sendPolicy: SendPolicy | null) =>
+    call(`/api/instructions/${target}`, savedInstructionsSchema, { method: 'PUT', body: JSON.stringify({ instructions, sendPolicy }) }),
   /** Queues dictated text for the owner's agent to tidy. */
   queueDictation: (body: { text: string; subject?: string }) => call('/api/dictation', dictationSchema, { method: 'POST', body: JSON.stringify(body) }),
   dictation: (id: string) => call(`/api/dictation/${encodeURIComponent(id)}`, dictationSchema),

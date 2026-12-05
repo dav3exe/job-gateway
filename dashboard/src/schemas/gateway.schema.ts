@@ -81,6 +81,8 @@ export const jobSiteSchema = z.object({
   searchFor: z.string().nullable(),
   /** How the agent should treat this site, in your words. */
   instructions: z.string().nullable().catch(null),
+  /** draft | send, or null to follow the Job sites setting. */
+  sendPolicy: z.enum(['draft', 'send']).nullable().catch(null),
   enabled: z.boolean(),
   createdBy: z.string(),
   lastCheckedAt: z.string().nullable(),
@@ -101,6 +103,8 @@ export const chatSchema = z.object({
   role: z.string().nullable(),
   /** How the agent should treat this chat, in your words. */
   instructions: z.string().nullable().catch(null),
+  /** draft | send, or null to follow its app's setting. */
+  sendPolicy: z.enum(['draft', 'send']).nullable().catch(null),
   messageCount: z.number(),
 });
 export type Chat = z.infer<typeof chatSchema>;
@@ -138,22 +142,39 @@ export const searchHitsSchema = z.object({
 });
 export type SearchHit = z.infer<typeof searchHitsSchema>['items'][number];
 
-/** Platforms that carry standing instructions for the agent. */
-export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
+/** draft: the agent drafts, you approve. send: the agent may send itself. Mirrors the gateway. */
+export const sendPolicySchema = z.enum(['draft', 'send']);
+export type SendPolicy = z.infer<typeof sendPolicySchema>;
+
+/** Where standing instructions live: general (everything) or one platform. */
+export const instructionTargetSchema = z.enum(['general', 'whatsapp', 'telegram', 'web', 'email']);
+export type InstructionTarget = z.infer<typeof instructionTargetSchema>;
+export const instructionPlatformSchema = instructionTargetSchema.exclude(['general']);
 export type InstructionPlatform = z.infer<typeof instructionPlatformSchema>;
 
-export const platformInstructionsSchema = z.object({
-  platform: instructionPlatformSchema,
+/** PUT /api/instructions/:target answers with the saved row. */
+export const savedInstructionsSchema = z.object({
+  platform: instructionTargetSchema,
   instructions: z.string().nullable(),
+  sendPolicy: sendPolicySchema.nullable(),
   updatedAt: z.string().nullable(),
 });
 
-/** GET /api/instructions: per platform, plus the chats and sites that have their own. */
+const levelFields = {
+  instructions: z.string().nullable(),
+  sendPolicy: sendPolicySchema.nullable(),
+  /** What applies after following the levels above: the agent sends or drafts. */
+  effectiveSendPolicy: sendPolicySchema,
+};
+
+/** GET /api/instructions: general, per platform, plus the chats and sites that have their own. */
 export const instructionsSchema = z.object({
-  platforms: z.array(platformInstructionsSchema),
-  chats: z.array(z.object({ id: z.string(), instructions: z.string() })),
-  sources: z.array(z.object({ id: z.string(), instructions: z.string() })),
+  general: z.object({ ...levelFields, updatedAt: z.string().nullable() }),
+  platforms: z.array(z.object({ platform: instructionPlatformSchema, ...levelFields, updatedAt: z.string().nullable() })),
+  chats: z.array(z.object({ id: z.string(), ...levelFields })),
+  sources: z.array(z.object({ id: z.string(), ...levelFields })),
 });
+export type Instructions = z.infer<typeof instructionsSchema>;
 
 /** Dictated text the owner's agent tidies; mirrors the gateway's Dictation. */
 export const dictationSchema = z.object({
