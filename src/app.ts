@@ -10,6 +10,7 @@ import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
+import { createGuideController } from './controllers/guide.controller.js';
 import { createDictationController } from './controllers/dictation.controller.js';
 import { InstructionsService } from './services/instructions.service.js';
 import type { GatewayEvents } from './lib/events.js';
@@ -61,6 +62,9 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     session: createSessionController(new SessionService(prisma, whatsapp, optionalSources), logger),
     sources: createSourceController(new SourceService(prisma), logger),
   });
+
+  // The agent guide is open without a key: it explains how to get one and holds no secrets or data.
+  app.get('/api/guide', createGuideController(logger).get);
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).

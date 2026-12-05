@@ -182,9 +182,14 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 
 `dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `AGENT_API_KEY` (or `API_KEY` when no agent key is set), `HOST` and `PORT` from this project's `.env`, and needs the gateway running. An agent session picks up a new key or new tools only after its MCP server restarts (restart the session).
 
+**Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
+
+**Watcher.** `npm.cmd run agent:watch` prints one line per thing to do: each dictation waiting to be tidied, and new jobs grouped every 30 seconds. `dictation:watch` and `jobs:watch` print only one kind. An agent that can be woken by a background command's output (Claude Code's Monitor tool, for example) runs it that way.
+
 | Tool | What it does |
 | --- | --- |
-| `gateway_status` | Is the gateway up and WhatsApp connected |
+| `get_guide` | The full agent guide |
+| `gateway_status` | Is the gateway up, which apps are connected, and live job counts per status |
 | `get_instructions` | Your instructions per platform, chat and website; the agent reads them first and cannot change them |
 | `list_jobs` | Jobs by `status` / `source` / `platform` / `kind`, paginated |
 | `get_job` | One job with its full text and image text |
@@ -229,7 +234,7 @@ On the dashboard's Sources page, "Watch for jobs" makes a group a job source and
 
 Tell the agent how to treat each source, in your own words: per chat (under each watched chat on the Sources page), per job site (in its row on the Sources page), and per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page). The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 10,000 characters each; saving an empty box removes them. Each is opened with a small scroll icon next to the chat, site or platform (filled when instructions are set). In the box you can type, or press Speak to dictate. In Chrome (and Edge) dictation uses the browser's own speech recognition, which in Chrome is Google's speech service: **your voice is sent to Google** to be turned into text. It copes with accents far better than the small local model, and no language is set, so the browser's default is used. Browsers without speech recognition (Firefox) fall back to the gateway's local Whisper model (English only), where the audio never leaves the computer.
 
-When you stop speaking, your words go in the box as heard, and are also sent to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed). The agent fixes misheard words and punctuation and sends the text back with `submit_dictation`; the box swaps it in, and you check it before saving. If you edited the box meanwhile, an "Add your agent's version" button appears instead. For the agent to notice at once, its session runs `npm.cmd run dictation:watch` under the Monitor tool: it prints a line for every new dictation. If no agent answers in 3 minutes, the box keeps your words as heard.
+When you stop speaking, your words go in the box as heard, and are also sent to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed). The agent fixes misheard words and punctuation and sends the text back with `submit_dictation`; the box swaps it in, and you check it before saving. If you edited the box meanwhile, an "Add your agent's version" button appears instead. For the agent to notice at once, its session runs `npm.cmd run agent:watch` (or `dictation:watch`) under the Monitor tool: it prints a line for every new dictation. If no agent answers in 3 minutes, the box keeps your words as heard.
 
 A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out to directly, such as a newly launched project whose team is not complete). Opportunities carry a `contact` (X handle, email or site). Example: tell the agent that the C4 channel posts new Web3 launches; it reads that channel with `list_messages` and `chatId`, and records each launch with `report_job` using the post's `messageId`, `kind: "opportunity"` and the project's contact. The dashboard shows them as "Opportunity" with a Contact link.
 

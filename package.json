@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Local, read-only WhatsApp gateway that stores selected chats for AI agents.",
+  "description": "Local job gateway: reads chosen WhatsApp and Telegram chats, website sources and job alert emails, and serves one jobs list to AI agents over a REST API and an MCP server. Agents start at AGENTS.md.",
   "engines": {
     "node": ">=20"
   },
@@ -13,7 +13,9 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "chats": "node --env-file-if-exists=.env --import tsx scripts/list-chats.ts",
     "telegram:login": "node --env-file-if-exists=.env --import tsx scripts/telegram-login.ts",
-    "dictation:watch": "node --env-file-if-exists=.env --import tsx scripts/watch-dictations.ts",
+    "agent:watch": "node --env-file-if-exists=.env --import tsx scripts/watch-gateway.ts",
+    "dictation:watch": "node --env-file-if-exists=.env --import tsx scripts/watch-gateway.ts --only dictation",
+    "jobs:watch": "node --env-file-if-exists=.env --import tsx scripts/watch-gateway.ts --only jobs",
     "servers:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-servers.ps1",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",

@@ -358,6 +358,19 @@ As built (5 Dec 2026):
 - Tests: `tests/integration/agent-instructions.test.ts` (19).
 - Not done: the agent following instructions in practice (needs the job session restarted so its MCP server loads `get_instructions`); a jobs filter for kind on the dashboard; instructions for unwatched chats are not shown (they are only offered on watched ones).
 
+### Agent onboarding (milestone A, 5 Dec 2026)
+
+Why: the job session, started without hints, did not find the new MCP tools or the dictation duty by itself. Any agent, on any model or tool, should learn how to connect and what to do as soon as it connects.
+
+- One guide, `docs/agent-guide.md`, written for any agent and owner-neutral: connecting (generic MCP stdio config, Claude Code as one example, HTTP), what to do every run, duties (new jobs, opportunities, website sources, dictations within 3 minutes, the owner's notes), events and their payloads, every MCP tool and HTTP endpoint, rules (no accounts or CAPTCHAs; send only when the owner's instructions allow, otherwise draft and ask).
+- Served three ways: MCP server `instructions` on connect (a short version that works without the guide), MCP tool `get_guide` (reads the file, so it works with the gateway stopped), and `GET /api/guide` (`{ data: { format: "markdown", guide } }`). Root `AGENTS.md` routes agents that open this folder (using vs developing).
+- `gateway_status` now includes live job counts per status, so no counts need to be written into docs, and the project folder (`project.folder`), which the server instructions also name, so an agent working elsewhere can run the watcher.
+- Cold tests by the job session (HTTP, then MCP, fresh Sonnet sessions, neutral prompt): both found the guide and duties unprompted. Fixes from them: `GET /api/guide` open without a key; package description; the project folder above; the guide explains leads inside digest posts (one `report_job` per lead with `url`, since a `messageId` carries one record).
+- `scripts/watch-gateway.ts`: `agent:watch` (dictations and new jobs), `dictation:watch`, `jobs:watch`. New jobs are grouped into one line per 30 seconds; on start and reconnect it reports what is already waiting.
+- MCP tool texts say "the owner" instead of Tolu's name; Tolu-specific notes (accent, C4, paths) live in the local `HANDOFF-for-job-session.md`.
+- Tests: `tests/integration/agent-guide.test.ts`: the route, the MCP handshake carries instructions and `get_guide` works without the gateway, and the guide names every MCP tool and every API route (fails when one is added without docs).
+- Next (milestone B, agreed order): a General instructions box returned first by `get_instructions`, and an explicit setting for whether the agent may send or must draft for approval. Later: a documents store (CV versions, pitch) the agent can fetch by name.
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |
