@@ -12,6 +12,13 @@ export type Source = z.infer<typeof sourceSchema>;
 export const healthSchema = z.object({
   status: z.literal('ok'),
   whatsapp: z.string(),
+  /** off | open (older gateways do not send it) */
+  telegram: z.string().catch('off'),
+  /** Chats being watched on each app. */
+  watching: z.object({ whatsapp: z.number(), telegram: z.number() }).catch({ whatsapp: 0, telegram: 0 }),
+  emailAlerts: z
+    .object({ enabled: z.boolean(), lastCheckedAt: z.string().nullable(), lastError: z.string().nullable() })
+    .catch({ enabled: false, lastCheckedAt: null, lastError: null }),
   lastMessageReceivedAt: z.string().nullable(),
 });
 export type Health = z.infer<typeof healthSchema>;
@@ -46,7 +53,7 @@ export const jobSchema = z.object({
     source: z.string().nullable(),
     chatName: z.string().nullish(),
     /** whatsapp | telegram | web (older gateways do not send it) */
-    platform: z.enum(['whatsapp', 'telegram', 'web']).catch('whatsapp'),
+    platform: z.enum(['whatsapp', 'telegram', 'web', 'email']).catch('whatsapp'),
     type: z.string(),
     text: z.string().nullable(),
     ocrText: z.string().nullable(),

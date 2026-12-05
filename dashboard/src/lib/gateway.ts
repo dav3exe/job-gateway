@@ -64,17 +64,17 @@ export const gateway = {
   health: () => call('/api/health', healthSchema),
   capabilities: () => call('/api/capabilities', capabilitiesSchema),
   summary: () => call('/api/jobs/summary', summarySchema),
-  jobs: (params: { status?: string; source?: string; sort?: 'created' | 'decided'; limit?: number; cursor?: string }) =>
+  jobs: (params: { status?: string; source?: string; platform?: string; sort?: 'created' | 'decided'; limit?: number; cursor?: string }) =>
     call(`/api/jobs${query(params)}`, pageOf(jobSchema)),
   job: (id: string) => call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema),
   updateJob: (id: string, body: { status?: SettableStatus; note?: string | null }) =>
     call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema, { method: 'PATCH', body: JSON.stringify(body) }),
-  messages: (params: { role?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
+  messages: (params: { role?: string; platform?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
     call(`/api/messages${query(params)}`, pageOf(messageSchema)),
-  search: (params: { q: string; role?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
+  search: (params: { q: string; role?: string; platform?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
   watchedChats: () => call('/api/chats?monitored=true&limit=200', pageOf(chatSchema)),
-  groupChats: () => call('/api/chats?type=group&limit=200', pageOf(chatSchema)),
-  channelChats: () => call('/api/chats?type=channel&limit=200', pageOf(chatSchema)),
+  groupChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'group', limit: 200, ...params })}`, pageOf(chatSchema)),
+  channelChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'channel', limit: 200, ...params })}`, pageOf(chatSchema)),
   updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null }) =>
     call(`/api/chats/${encodeURIComponent(id)}`, chatSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   jobSites: () => call('/api/sources?limit=200', pageOf(jobSiteSchema)),

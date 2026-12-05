@@ -1,25 +1,46 @@
 import type { Metadata } from 'next';
 import { Module } from '@/components/module';
+import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
 import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 
 export const metadata: Metadata = { title: 'Gateway · Job gateway' };
 
-const SOURCE_LABELS: Record<string, string> = { individual: 'One-to-one chats', group: 'Groups', channel: 'Channels' };
+const SOURCE_LABELS: Record<string, { platform: SourcePlatform; label: string }> = {
+  individual: { platform: 'whatsapp', label: 'One-to-one chats' },
+  group: { platform: 'whatsapp', label: 'Groups' },
+  channel: { platform: 'whatsapp', label: 'Channels' },
+  telegram_group: { platform: 'telegram', label: 'Groups' },
+  telegram_channel: { platform: 'telegram', label: 'Channels' },
+  telegram_saved: { platform: 'telegram', label: 'Saved Messages' },
+  email_alerts: { platform: 'email', label: 'Job alert emails' },
+};
 const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified: 'Not verified', unsupported: 'Not supported' };
 
 export default async function GatewayPage() {
   const [health, capabilities, summary] = await Promise.all([gateway.health(), gateway.capabilities(), gateway.summary()]);
   const connected = health.whatsapp === 'open';
+  const telegramOn = health.telegram === 'open';
+  const email = health.emailAlerts;
 
   return (
     <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
       <h1 className="sr-only">Gateway</h1>
       <Module title="Connection" className="lg:col-span-5">
         <dl className="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-1 p-3 text-[0.8125rem]">
-          <dt className="text-muted">WhatsApp</dt>
-          <dd className={connected ? 'font-bold' : 'font-bold text-red'}>{connected ? 'Connected' : health.whatsapp}</dd>
+          <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="whatsapp" /> WhatsApp</dt>
+          <dd className={connected ? 'font-bold' : 'font-bold text-red'}>
+            {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : health.whatsapp.replace('_', ' ')}
+          </dd>
+          <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="telegram" /> Telegram</dt>
+          <dd className={telegramOn ? 'font-bold' : 'text-muted'}>
+            {telegramOn ? `Connected · watching ${String(health.watching.telegram)}` : 'Off (see README: Telegram)'}
+          </dd>
+          <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="email" /> Alert emails</dt>
+          <dd className={email.lastError ? 'font-bold text-red' : email.enabled ? 'font-bold' : 'text-muted'}>
+            {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
+          </dd>
           <dt className="text-muted">Last message</dt>
           <dd className="num">{health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'None yet'}</dd>
           <dt className="text-muted">Jobs stored</dt>
@@ -44,7 +65,12 @@ export default async function GatewayPage() {
           <tbody>
             {Object.entries(capabilities).map(([source, capability]) => (
               <tr key={source} className="border-b border-line-soft align-top last:border-b-0">
-                <th scope="row" className="px-3 py-2 text-left font-bold">{SOURCE_LABELS[source] ?? source}</th>
+                <th scope="row" className="px-3 py-2 text-left font-bold">
+                  <span className="flex items-center gap-1.5">
+                    <SourceIcon platform={SOURCE_LABELS[source]?.platform ?? 'web'} />
+                    {SOURCE_LABELS[source]?.label ?? source}
+                  </span>
+                </th>
                 <td className={`px-3 py-2 ${capability.status === 'supported' ? '' : 'font-bold text-red'}`}>{STATUS_WORDS[capability.status] ?? capability.status}</td>
                 <td className="px-3 py-2 text-muted">{capability.note}</td>
               </tr>
@@ -55,7 +81,8 @@ export default async function GatewayPage() {
 
       <Module title="Good to know" className="lg:col-span-12">
         <ul className="list-disc space-y-1 py-3 pr-3 pl-8 text-[0.8125rem]">
-          <li>The gateway only reads. It never sends WhatsApp messages; your agent session does the applying.</li>
+          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread; your agent session does the applying.</li>
+          <li>On Telegram, only groups and channels you choose plus your own Saved Messages are stored. Other people&apos;s DMs never are.</li>
           <li>Text read from flyers and voice note transcripts are made on this computer and can contain mistakes. Check names, emails and links against the original.</li>
           <li>It uses an unofficial WhatsApp Web library, not a Meta product, and is not affiliated with WhatsApp.</li>
         </ul>

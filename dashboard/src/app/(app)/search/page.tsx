@@ -1,3 +1,5 @@
+import { SourceMultiSelect } from '@/components/source-multi-select';
+import { parseSources } from '@/lib/sources';
 import type { Metadata } from 'next';
 import { z } from 'zod';
 import { MessageItem } from '@/components/message-item';
@@ -9,16 +11,19 @@ export const metadata: Metadata = { title: 'Search · Job gateway' };
 const paramsSchema = z.object({
   q: z.string().trim().max(300).optional().catch(undefined),
   role: z.enum(['job_source', 'self']).optional().catch(undefined),
+  app: z.string().max(60).optional().catch(undefined),
 });
 
 export default async function SearchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { q, role } = paramsSchema.parse(await searchParams);
+  const parsed = paramsSchema.parse(await searchParams);
+  const { q, role } = parsed;
+  const apps = parseSources(parsed.app, ['whatsapp', 'telegram'] as const);
   const query = q && q.length >= 2 ? q : undefined;
   let hits: Awaited<ReturnType<typeof gateway.search>>['items'] = [];
   let problem: string | null = null;
   if (query) {
     try {
-      hits = (await gateway.search({ q: query, role, limit: 25 })).items;
+      hits = (await gateway.search({ q: query, role, ...(apps.length > 0 ? { platform: apps.join(',') } : {}), limit: 25 })).items;
     } catch (error) {
       if (!(error instanceof GatewayError) || error.code !== 'FEATURE_UNAVAILABLE') throw error;
       problem = 'Search by meaning is off on the gateway. Run npm run models:download in the gateway folder, then restart it.';
@@ -42,9 +47,15 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
             </label>
             <select id="role" name="role" defaultValue={role ?? ''} className="field mt-1">
               <option value="">Everything</option>
-              <option value="job_source">The job group</option>
-              <option value="self">Your other number</option>
+              <option value="job_source">Job groups and channels</option>
+              <option value="self">Your forwards and notes</option>
             </select>
+          </div>
+          <div className="min-w-56">
+            <span className="text-xs font-bold">Sources</span>
+            <div className="mt-1">
+              <SourceMultiSelect options={['whatsapp', 'telegram']} selected={apps} name="app" mode="form" />
+            </div>
           </div>
           <button type="submit" className="btn btn-primary">
             Search

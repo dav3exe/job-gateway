@@ -5,6 +5,11 @@ import { z } from 'zod';
 import { JobDetail } from '@/components/job-detail';
 import { Module } from '@/components/module';
 import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
+import { SourceMultiSelect } from '@/components/source-multi-select';
+import { parseSources } from '@/lib/sources';
+import type { SourcePlatform } from '@/components/source-icon';
+import { Pager } from '@/components/pager';
+import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import { SourceIcon } from '@/components/source-icon';
 import { StatusBadge } from '@/components/status-badge';
 import { TimeAgo } from '@/components/time-ago';
@@ -18,7 +23,12 @@ export const metadata: Metadata = { title: 'Jobs · Job gateway' };
 const paramsSchema = z.object({
   status: jobStatusSchema.catch('new').default('new'),
   job: z.string().max(64).optional().catch(undefined),
+  from: z.string().max(60).optional().catch(undefined),
+  ...pagingParamsSchema,
 });
+
+/** Jobs per page: short enough that the Selected job panel stays close below on a phone. */
+const PAGE_SIZE = 15;
 
 const COUNTS: { status: JobStatus; label: string; short: string }[] = [
   { status: 'new', label: 'New', short: 'New' },
@@ -28,19 +38,26 @@ const COUNTS: { status: JobStatus; label: string; short: string }[] = [
   { status: 'duplicate', label: 'Duplicates', short: 'Dupes' },
 ];
 
-function href(status: JobStatus, job?: string): string {
+const JOB_SOURCES = ['whatsapp', 'telegram', 'web', 'email'] as const;
+
+function href(status: JobStatus, job?: string, from: SourcePlatform[] = [], paging: Paging = { trail: [] }): string {
   const params = new URLSearchParams();
+  setPaging(params, paging);
   if (status !== 'new') params.set('status', status);
+  if (from.length > 0) params.set('from', from.join(','));
   if (job) params.set('job', job);
   const text = params.toString();
   return text ? `/?${text}` : '/';
 }
 
 export default async function JobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const { status, job: selectedId } = paramsSchema.parse(await searchParams);
+  const parsed = paramsSchema.parse(await searchParams);
+  const { status, job: selectedId } = parsed;
+  const from = parseSources(parsed.from, JOB_SOURCES);
+  const paging = readPaging(parsed);
   const [summary, list, decisions, health, newest] = await Promise.all([
     gateway.summary(),
-    gateway.jobs({ status, limit: 100 }),
+    gateway.jobs({ status, limit: PAGE_SIZE, ...(paging.cursor ? { cursor: paging.cursor } : {}), ...(from.length > 0 ? { platform: from.join(',') } : {}) }),
     gateway.jobs({ sort: 'decided', limit: 8 }),
     gateway.health().catch(() => null),
     gateway.jobs({ limit: 1 }),
@@ -58,7 +75,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         {COUNTS.map((count) => (
           <Link
             key={count.status}
-            href={href(count.status)}
+            href={href(count.status, undefined, from)}
             aria-current={status === count.status ? 'page' : undefined}
             className={`module block p-1.5 no-underline sm:p-2 ${status === count.status ? 'is-active' : ''}`}
           >
@@ -92,6 +109,9 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
       </Module>
 
       <Module title={`${COUNTS.find((count) => count.status === status)?.label ?? 'New'} jobs`} className="lg:col-span-5 lg:row-span-2">
+        <div className="border-b border-line-soft px-2.5 py-1.5">
+          <SourceMultiSelect options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
+        </div>
         {list.items.length === 0 ? (
           <p className="p-3 text-[0.8125rem] text-muted">
             {status === 'new'
@@ -102,7 +122,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
           <ul className="scroll-panel lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto">
             {list.items.map((item) => (
               <li key={item.id}>
-                <Link href={href(status, item.id)} scroll={false} aria-current={selected?.id === item.id ? 'true' : undefined} className="row-link grid-cols-[3rem_1fr_auto]">
+                <Link href={href(status, item.id, from, paging)} scroll={false} aria-current={selected?.id === item.id ? 'true' : undefined} className="row-link grid-cols-[3rem_1fr_auto]">
                   <span className="num pt-0.5 text-xs text-muted">{formatWhen(item.post.sentAt)}</span>
                   <span className="min-w-0">
                     <span className="block truncate font-bold">{jobTitle(item)}</span>
@@ -122,6 +142,15 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
             ))}
           </ul>
         )}
+        <Pager
+          label="Job pages"
+          page={paging.trail.length + 1}
+          newerHref={(() => {
+            const newer = newerPage(paging);
+            return newer ? href(status, selectedId, from, newer) : null;
+          })()}
+          olderHref={list.nextCursor ? href(status, selectedId, from, olderPage(paging, list.nextCursor)) : null}
+        />
       </Module>
 
       <Module id="selected-job" title="Selected job" className={`scroll-mt-2 lg:col-span-4 lg:row-span-2 ${selected ? 'is-active' : ''}`}>

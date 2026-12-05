@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { AutoRefresh } from '@/components/auto-refresh';
+import { SourceIcon } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
 import { TopNav } from '@/components/top-nav';
 import { gateway } from '@/lib/gateway';
@@ -7,17 +8,50 @@ import { requireSession } from '@/lib/session';
 import { signOut } from './actions';
 import Loading from './loading';
 
+/**
+ * One connected app: its icon and how many chats are watched there. When it is not connected the
+ * count is replaced by a red square and the word, so a problem is never colour alone.
+ */
+function AppState({ platform, name, state, watching }: { platform: 'whatsapp' | 'telegram'; name: string; state: string; watching: number }) {
+  const connected = state === 'open';
+  const words = connected ? `${name} connected, watching ${String(watching)} chat${watching === 1 ? '' : 's'}` : `${name} ${state.replace('_', ' ')}`;
+  return (
+    <span className="flex items-center gap-1" title={words}>
+      <SourceIcon platform={platform} tone="light" className="size-4" />
+      {connected ? (
+        <span className="num" aria-hidden>
+          {watching}
+        </span>
+      ) : (
+        <>
+          <span aria-hidden className="inline-block size-2 bg-red" />
+          <span aria-hidden>{state === 'logged_out' ? 'logged out' : 'off'}</span>
+        </>
+      )}
+      <span className="sr-only">{words}</span>
+    </span>
+  );
+}
+
 /** Live connection state: request-time data, so it streams in after the shell. */
 async function ConnectionState() {
   await requireSession();
   const health = await gateway.health().catch(() => null);
-  const connected = health?.whatsapp === 'open';
-  const state = !health ? 'Gateway not running' : connected ? 'WhatsApp connected' : `WhatsApp ${health.whatsapp.replace('_', ' ')}`;
+  if (!health) {
+    return (
+      <span className="flex items-center gap-1.5" role="status">
+        <span aria-hidden className="inline-block size-2 bg-red" />
+        Gateway not running
+      </span>
+    );
+  }
   return (
-    <span className="flex items-center gap-1.5" role="status">
-      <span aria-hidden className={`inline-block size-2 ${connected ? 'bg-white' : 'bg-red'}`} />
-      {state}
-      {health ? <span className="hidden text-faint sm:inline">· last message <TimeAgo iso={health.lastMessageReceivedAt} /></span> : null}
+    <span className="flex items-center gap-3" role="status">
+      <AppState platform="whatsapp" name="WhatsApp" state={health.whatsapp} watching={health.watching.whatsapp} />
+      {health.telegram !== 'off' ? <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} /> : null}
+      <span className="hidden text-faint sm:inline">
+        last message <TimeAgo iso={health.lastMessageReceivedAt} />
+      </span>
     </span>
   );
 }

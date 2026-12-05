@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
+import { z } from 'zod';
 import { gateway } from '@/lib/gateway';
 import { safeHref } from '@/lib/job-view';
 import { SourceIcon, SourceTag } from '@/components/source-icon';
+import { Pager } from '@/components/pager';
+import { SourceMultiSelect } from '@/components/source-multi-select';
+import { parseSources } from '@/lib/sources';
 import { ChatWatchButton } from './chat-watch-button';
 import { JobSiteControls } from './job-site-controls';
 import { JobSiteForm } from './job-site-form';
@@ -15,12 +19,34 @@ const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Fo
 const KIND_WORDS: Record<string, string> = { group: 'group', channel: 'channel', individual: 'contact' };
 const platformOf = (platform: string) => (platform === 'telegram' ? 'telegram' : 'whatsapp');
 
-export default async function SourcesPage() {
-  const [sites, watched, groups, channels] = await Promise.all([gateway.jobSites(), gateway.watchedChats(), gateway.groupChats(), gateway.channelChats()]);
+const paramsSchema = z.object({
+  q: z.string().trim().max(100).optional().catch(undefined),
+  app: z.string().max(60).optional().catch(undefined),
+  page: z.coerce.number().int().min(1).max(1000).catch(1).default(1),
+});
+
+/** Unwatched chats per page; watched ones are always listed. */
+const CHATS_PER_PAGE = 25;
+
+export default async function SourcesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const parsed = paramsSchema.parse(await searchParams);
+  const { q, page } = parsed;
+  const apps = parseSources(parsed.app, ['whatsapp', 'telegram'] as const);
+  const app = apps.length === 1 ? apps[0] : undefined;
+  const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
+  const [sites, watched, groups, channels] = await Promise.all([gateway.jobSites(), gateway.watchedChats(), gateway.groupChats(chatFilter), gateway.channelChats(chatFilter)]);
   // WhatsApp channels cannot be read, so only Telegram channels are offered.
   const offered = [...groups.items, ...channels.items.filter((chat) => chat.platform === 'telegram')];
   // Your own chats (WhatsApp second number, Telegram Saved Messages) are pinned first: they are always watched.
   const watchedChats = [...watched.items].sort((a, b) => Number(b.role === 'self') - Number(a.role === 'self') || a.platform.localeCompare(b.platform));
+  const chatPageHref = (to: number) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (app) params.set('app', app);
+    if (to > 1) params.set('page', String(to));
+    const text = params.toString();
+    return text ? `/sources?${text}` : '/sources';
+  };
   const otherGroups = offered
     .filter((chat) => !chat.monitored)
     .sort((a, b) => a.platform.localeCompare(b.platform) || (a.name ?? '').localeCompare(b.name ?? ''));
@@ -96,6 +122,19 @@ export default async function SourcesPage() {
       </Module>
 
       <Module title="Chats" className="lg:col-span-12">
+        <form action="/sources" role="search" className="flex flex-wrap items-end gap-2 border-b border-line-soft p-3">
+          <div className="min-w-48 flex-1">
+            <label htmlFor="chat-q" className="text-xs font-bold">Find a chat</label>
+            <input id="chat-q" name="q" type="search" defaultValue={q ?? ''} placeholder="Group or channel name" className="field mt-1" />
+          </div>
+          <div className="min-w-56">
+            <span className="text-xs font-bold">Apps</span>
+            <div className="mt-1">
+              <SourceMultiSelect options={['whatsapp', 'telegram']} selected={apps} name="app" mode="form" />
+            </div>
+          </div>
+          <button type="submit" className="btn">Filter</button>
+        </form>
         <ul>
           {watchedChats.map((chat) => {
             const name = chat.role === 'self' && chat.platform !== 'telegram' ? 'Your second number' : (chat.name ?? 'Unnamed group');
@@ -109,7 +148,7 @@ export default async function SourcesPage() {
               </li>
             );
           })}
-          {otherGroups.map((group) => {
+          {otherGroups.slice((page - 1) * CHATS_PER_PAGE, page * CHATS_PER_PAGE).map((group) => {
             const name = group.name ?? 'Unnamed group';
             return (
               <li key={group.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] text-muted">
@@ -125,6 +164,12 @@ export default async function SourcesPage() {
         {watched.items.length === 0 && otherGroups.length === 0 ? (
           <p className="p-3 text-[0.8125rem] text-muted">No groups found yet. They appear once the gateway has connected.</p>
         ) : null}
+        <Pager
+          label="Chat pages"
+          page={page}
+          newerHref={page > 1 ? chatPageHref(page - 1) : null}
+          olderHref={page * CHATS_PER_PAGE < otherGroups.length ? chatPageHref(page + 1) : null}
+        />
         <p className="p-3 text-xs text-muted">
           A red Stop watching button means it is being watched. Watching a group captures its posts from now on; earlier WhatsApp posts are not fetched.
           Your WhatsApp second number and your Telegram Saved Messages are always watched as your forwards and notes. Only you see
