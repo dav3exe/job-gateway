@@ -43,11 +43,12 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   app.disable('x-powered-by');
 
   const messages = new MessageService(prisma, mediaDir);
+  const jobQueries = new JobQueryService(prisma, events);
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger),
     events: createEventsController(events, logger),
-    jobs: createJobController(new JobQueryService(prisma, events), logger),
-    messages: createMessageController(messages, logger, search),
+    jobs: createJobController(jobQueries, logger),
+    messages: createMessageController(messages, logger, search, jobQueries),
     session: createSessionController(new SessionService(prisma, whatsapp, optionalSources), logger),
     sources: createSourceController(new SourceService(prisma), logger),
   });

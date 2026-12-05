@@ -53,10 +53,11 @@ export function cosine(a: Float32Array, b: Float32Array): number {
   return sum;
 }
 
-export interface SearchHit {
-  messageId: string;
-  score: number;
-}
+/** A search result: a stored message, or a job from a website or alert email (those have no message). */
+export type SearchHit = { kind: 'message'; id: string; score: number } | { kind: 'job'; id: string; score: number };
+
+/** Sources a search can cover: the two chat apps, plus website and email jobs. */
+export type SearchPlatform = ChatPlatform | 'web' | 'email';
 
 /** Computes embeddings for stored messages and answers meaning-based searches. */
 export class EmbeddingService {
@@ -79,7 +80,8 @@ export class EmbeddingService {
       take: limit,
       select: { id: true, text: true, ocrText: true, transcript: true },
     });
-    if (rows.length === 0) return { embedded: 0 };
+    // Website and email jobs are indexed even when no message is waiting.
+    if (rows.length === 0) return { embedded: await this.processPendingJobs(limit) };
     const texts = rows.map((row) => combinedText(row.text, row.ocrText, row.transcript).slice(0, MAX_CHARS));
     const usable = rows.flatMap((row, index) => ((texts[index] ?? '').trim().length >= MIN_CHARS ? [index] : []));
     const vectors = await this.embedder.embed(usable.map((index) => texts[index] ?? ''));
@@ -92,26 +94,71 @@ export class EmbeddingService {
         data: { embeddedAt: now, embedding: vector ? toBytes(vector) : null },
       });
     }
-    return { embedded: rows.length };
+    return { embedded: rows.length + (await this.processPendingJobs(limit)) };
   }
 
-  /** Messages closest in meaning to the query, best first. Only monitored chats are searched. */
-  async search(query: string, options: { role?: 'job_source' | 'self'; platform?: ChatPlatform[]; limit: number }): Promise<SearchHit[]> {
+  /** Website and email jobs have no message, so they carry their own vector. */
+  private async processPendingJobs(limit: number): Promise<number> {
+    const jobs = await this.prisma.jobPost.findMany({
+      where: { messageId: null, embeddedAt: null },
+      take: limit,
+      select: { id: true, text: true },
+    });
+    if (jobs.length === 0) return 0;
+    const texts = jobs.map((job) => (job.text ?? '').slice(0, MAX_CHARS));
+    const usable = jobs.flatMap((_, index) => ((texts[index] ?? '').trim().length >= MIN_CHARS ? [index] : []));
+    const vectors = await this.embedder.embed(usable.map((index) => texts[index] ?? ''));
+    const byIndex = new Map(usable.map((index, position) => [index, vectors[position]]));
+    const now = new Date();
+    for (const [index, job] of jobs.entries()) {
+      const vector = byIndex.get(index);
+      await this.prisma.jobPost.update({ where: { id: job.id }, data: { embeddedAt: now, embedding: vector ? toBytes(vector) : null } });
+    }
+    return jobs.length;
+  }
+
+  /**
+   * Messages and website or email jobs closest in meaning to the query, best first, ranked together.
+   * Only monitored chats are searched. `platform` limits which sources are searched (none = all);
+   * `role: "self"` (your own notes) has no website or email jobs.
+   */
+  async search(query: string, options: { role?: 'job_source' | 'self'; platform?: SearchPlatform[]; limit: number }): Promise<SearchHit[]> {
     const [queryVector] = await this.embedder.embed([query.slice(0, MAX_CHARS)]);
     if (!queryVector) return [];
-    const rows = await this.prisma.message.findMany({
-      where: {
-        embedding: { not: null },
-        deletedAt: null,
-        chat: { monitored: true, ...(options.role ? { role: options.role } : {}), ...chatPlatformWhere(options.platform) },
-      },
-      select: { id: true, embedding: true },
-    });
-    const hits = rows.flatMap((row) =>
-      row.embedding ? [{ messageId: row.id, score: cosine(queryVector, fromBytes(row.embedding)) }] : [],
-    );
+    const wanted = options.platform && options.platform.length > 0 ? options.platform : undefined;
+    const chatApps = wanted?.filter((platform): platform is ChatPlatform => platform === 'whatsapp' || platform === 'telegram');
+    const jobKinds = (wanted ?? ['web', 'email']).filter((platform) => platform === 'web' || platform === 'email');
+
+    const messageRows =
+      wanted && chatApps?.length === 0
+        ? []
+        : await this.prisma.message.findMany({
+            where: {
+              embedding: { not: null },
+              deletedAt: null,
+              chat: { monitored: true, ...(options.role ? { role: options.role } : {}), ...chatPlatformWhere(chatApps) },
+            },
+            select: { id: true, embedding: true },
+          });
+    const jobRows =
+      options.role === 'self' || jobKinds.length === 0
+        ? []
+        : await this.prisma.jobPost.findMany({
+            where: {
+              messageId: null,
+              embedding: { not: null },
+              // Alert-email jobs are created by the gateway itself; website jobs by an agent or the owner.
+              ...(jobKinds.length === 1 ? (jobKinds[0] === 'email' ? { createdBy: 'gateway' } : { NOT: { createdBy: 'gateway' } }) : {}),
+            },
+            select: { id: true, embedding: true },
+          });
+
+    const hits: SearchHit[] = [
+      ...messageRows.flatMap((row) => (row.embedding ? [{ kind: 'message' as const, id: row.id, score: cosine(queryVector, fromBytes(row.embedding)) }] : [])),
+      ...jobRows.flatMap((row) => (row.embedding ? [{ kind: 'job' as const, id: row.id, score: cosine(queryVector, fromBytes(row.embedding)) }] : [])),
+    ];
     hits.sort((a, b) => b.score - a.score);
-    this.logger.debug({ candidates: rows.length }, 'Semantic search');
+    this.logger.debug({ messages: messageRows.length, jobs: jobRows.length }, 'Semantic search');
     return hits.slice(0, options.limit);
   }
 }

@@ -3,12 +3,18 @@ import type { Logger } from 'pino';
 import { AppError, sendError } from '../lib/errors.js';
 import { idParamSchema, listMessagesQuerySchema, searchQuerySchema } from '../schemas/api.schema.js';
 import type { EmbeddingService } from '../services/embedding.service.js';
-import type { MessageService } from '../services/message.service.js';
+import type { JobQueryService } from '../services/job-query.service.js';
+import type { JobDto } from '../services/job-query.service.js';
+import type { MessageDto, MessageService } from '../services/message.service.js';
+
+/** One search result: a message, or a website or email job. */
+type SearchItem = { score: number; message: MessageDto } | { score: number; job: JobDto };
 
 export function createMessageController(
   messages: MessageService,
   logger: Logger,
   search?: Pick<EmbeddingService, 'search'>,
+  jobs?: Pick<JobQueryService, 'byIds'>,
 ) {
   return {
     search: async (req: Request, res: Response): Promise<void> => {
@@ -18,9 +24,25 @@ export function createMessageController(
           throw new AppError(503, 'FEATURE_UNAVAILABLE', 'Semantic search is off or its model is not downloaded (npm run models:download).');
         }
         const hits = await search.search(query.q, { limit: query.limit, ...(query.role ? { role: query.role } : {}), ...(query.platform ? { platform: query.platform } : {}) });
-        const found = await messages.byIds(hits.map((hit) => hit.messageId));
-        const scores = new Map(hits.map((hit) => [hit.messageId, hit.score]));
-        res.json({ data: { items: found.map((message) => ({ score: Number((scores.get(message.id) ?? 0).toFixed(4)), message })) } });
+        // Messages and website or email jobs, ranked together; each item carries one of them.
+        const messageHits = hits.filter((hit) => hit.kind === 'message');
+        const jobHits = hits.filter((hit) => hit.kind === 'job');
+        const [foundMessages, foundJobs] = await Promise.all([
+          messages.byIds(messageHits.map((hit) => hit.id)),
+          jobs ? jobs.byIds(jobHits.map((hit) => hit.id)) : Promise.resolve([]),
+        ]);
+        const messageById = new Map(foundMessages.map((message) => [message.id, message]));
+        const jobById = new Map(foundJobs.map((job) => [job.id, job]));
+        const items = hits.flatMap((hit): SearchItem[] => {
+          const score = Number(hit.score.toFixed(4));
+          if (hit.kind === 'message') {
+            const message = messageById.get(hit.id);
+            return message ? [{ score, message }] : [];
+          }
+          const job = jobById.get(hit.id);
+          return job ? [{ score, job }] : [];
+        });
+        res.json({ data: { items } });
       } catch (error) {
         sendError(res, error, logger);
       }

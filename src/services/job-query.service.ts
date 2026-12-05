@@ -5,7 +5,7 @@ import { extractEmails, extractLinks } from '../lib/extract.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
 import type { GatewayEvents } from '../lib/events.js';
 import type { Caller } from '../middleware/api-key.js';
-import { countJobsByStatus, createJob, findJobById, findJobByUrl, findJobsPage, updateJob, type JobWithMessage } from '../models/job.model.js';
+import { countJobsByStatus, createJob, findJobById, findJobByUrl, findJobsPage, jobInclude, updateJob, type JobWithMessage } from '../models/job.model.js';
 import type { CreateJobBody, ListJobsQuery, UpdateJobBody } from '../schemas/api.schema.js';
 import { combinedText, findOriginalJob, fingerprint } from './job.service.js';
 import { isTelegramJid } from '../telegram/normalize.js';
@@ -188,6 +188,17 @@ export class JobQueryService {
       applied: counts.applied ?? 0,
       duplicate: counts.duplicate ?? 0,
     };
+  }
+
+  /** Jobs by id in the given order (used to return search hits); unknown ids are left out. */
+  async byIds(ids: string[]): Promise<JobDto[]> {
+    if (ids.length === 0) return [];
+    const rows = await this.prisma.jobPost.findMany({ where: { id: { in: ids } }, include: jobInclude });
+    const byId = new Map(rows.map((row) => [row.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [toJobDto(row)] : [];
+    });
   }
 
   async get(id: string): Promise<JobDto> {

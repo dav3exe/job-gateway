@@ -61,7 +61,8 @@ export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 export const searchQuerySchema = z.object({
   q: z.string().trim().min(2).max(300),
   role: chatRoleSchema.optional(),
-  platform: chatPlatformSchema.optional(),
+  /** whatsapp, telegram, web (website jobs) and email (alert-email jobs); one or several. */
+  platform: platformList(['whatsapp', 'telegram', 'web', 'email']).optional(),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 

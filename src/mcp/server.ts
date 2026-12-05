@@ -270,11 +270,11 @@ server.registerTool(
     title: 'Search by meaning',
     description:
       'Finds stored messages closest in meaning to a query, for example "remote backend roles" or "what salary does Tolu want". ' +
-      'Covers post text, text read from images and voice note transcripts. Returns the best matches with a score from -1 to 1.',
+      'Covers post text, text read from images, voice note transcripts, and jobs from websites and alert emails (returned as job items). Returns the best matches with a score from -1 to 1.',
     inputSchema: {
       query: z.string().min(2).max(300),
       role: z.enum(['job_source', 'self']).optional(),
-      platform: z.enum(['whatsapp', 'telegram']).optional(),
+      platform: z.string().max(60).optional().describe('one or several of whatsapp, telegram, web, email, comma-separated'),
       limit: z.number().int().min(1).max(50).optional(),
     },
     annotations: { readOnlyHint: true },

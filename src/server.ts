@@ -29,7 +29,7 @@ const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) })
 async function main(): Promise<void> {
   const env = loadEnv();
   assertSafeHost(env.HOST, env.ALLOW_REMOTE);
-  const logger = createLogger(env.LOG_LEVEL);
+  const logger = createLogger(env.LOG_LEVEL, env.LOG_FORMAT);
   const prisma = createPrismaClient(env.DATABASE_URL);
   const encryptionKey = Buffer.from(env.AUTH_ENCRYPTION_KEY, 'base64');
   const mediaDir = resolve(env.MEDIA_DIR);
@@ -201,6 +201,22 @@ async function main(): Promise<void> {
     logger.error({ err: error }, 'Telegram could not start');
   });
   processing.start(60_000);
+
+  // One line saying what this run is watching, so the terminal answers "is it reading my chats?" at a glance.
+  const [watchedTotal, watchedTelegram] = await Promise.all([
+    prisma.chat.count({ where: { monitored: true } }),
+    prisma.chat.count({ where: { monitored: true, jid: { startsWith: 'tg:' } } }),
+  ]);
+  logger.info(
+    {
+      whatsappChats: watchedTotal - watchedTelegram,
+      telegramChats: watchedTelegram,
+      telegram: telegram ? telegram.status() : 'off',
+      alertEmails: env.EMAIL_ALERTS_ENABLED ? `every ${String(env.EMAIL_CHECK_MINUTES)} min` : 'off',
+      dashboardApi: `http://${env.HOST}:${String(env.PORT)}`,
+    },
+    'Watching',
+  );
 
   if (alerts) {
     const checkEmail = () => {

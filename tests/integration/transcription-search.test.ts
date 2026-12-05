@@ -7,6 +7,8 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../src/app.js';
+import { createJobBodySchema } from '../../src/schemas/api.schema.js';
+import { JobQueryService } from '../../src/services/job-query.service.js';
 import { GatewayEvents } from '../../src/lib/events.js';
 import { sealMediaRef } from '../../src/lib/media-ref.js';
 import { configureModels, isModelDownloaded, MODELS } from '../../src/lib/models.js';
@@ -130,6 +132,7 @@ describe('voice note transcription', () => {
 describe.skipIf(!embeddingsModelHere)('meaning-based search with the real MiniLM model', () => {
   let embedder: Embedder;
   let app: Express;
+  let service: EmbeddingService;
 
   beforeAll(() => {
     configureModels(root, false);
@@ -153,7 +156,7 @@ describe.skipIf(!embeddingsModelHere)('meaning-based search with the real MiniLM
       ],
       'live',
     );
-    const service = new EmbeddingService(db.prisma, embedder, silentLogger);
+    service = new EmbeddingService(db.prisma, embedder, silentLogger);
     await service.processPending();
     await db.prisma.chat.update({ where: { jid: '999@g.us' }, data: { monitored: false } });
     expect(await db.prisma.message.count({ where: { waMessageId: 'FAMILY', embedding: { not: null } } })).toBe(1);
@@ -167,6 +170,31 @@ describe.skipIf(!embeddingsModelHere)('meaning-based search with the real MiniLM
       search: service,
     });
   });
+
+  it('indexes website jobs and finds them with messages, keeping or leaving them out by source', async () => {
+    await new JobQueryService(db.prisma).create(
+      createJobBodySchema.parse({
+        url: 'https://jobs.example/golang-backend',
+        title: 'Golang backend engineer',
+        description: 'Golang backend engineer, remote. Build REST APIs and microservices with PostgreSQL.',
+      }),
+      'agent',
+    );
+    await service.processPending();
+    const kinds = async (query: string) => {
+      const res = await request(app).get(`/api/search?q=remote%20backend%20engineer${query}`).set(AUTH);
+      expect(res.status).toBe(200);
+      return z
+        .object({ data: z.object({ items: z.array(z.object({ score: z.number(), message: z.unknown().optional(), job: z.unknown().optional() })) }) })
+        .parse(res.body)
+        .data.items.map((item) => (item.job ? 'job' : 'message'));
+    };
+
+    expect((await kinds('')).slice(0, 2)).toContain('job');
+    expect(await kinds('&platform=web')).toEqual(['job']);
+    expect(await kinds('&platform=email')).toEqual([]);
+    expect(await kinds('&platform=whatsapp')).not.toContain('job');
+  }, 30_000);
 
   const hits = z.object({
     data: z.object({ items: z.array(z.object({ score: z.number(), message: z.looseObject({ waMessageId: z.string() }) })) }),

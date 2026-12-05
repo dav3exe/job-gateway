@@ -117,12 +117,16 @@ model JobPost {
   /// Fields the job session worked out (role, company, deadline, ...). Stored as given.
   extracted       Json?
   statusChangedAt DateTime?
+  /// Meaning vector (MiniLM, like Message.embedding) for jobs without a message: website and email jobs.
+  embedding       Bytes?
+  embeddedAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@index([status, createdAt, id])
   @@index([dedupeKey])
   @@index([sourceId])
+  @@index([embeddedAt])
 }
 
 /// A website agents search for jobs, added by the owner (pasted in the dashboard) or by an agent.

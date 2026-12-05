@@ -2,7 +2,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
 
-const jobInclude = {
+export const jobInclude = {
   message: {
     select: {
       id: true,

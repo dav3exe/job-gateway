@@ -53,6 +53,8 @@ const envSchema = z.object({
     .transform((value) => value.split(',').map((sender) => sender.trim()).filter(Boolean)),
   EMAIL_CHECK_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   LOG_LEVEL: logLevel.default('info'),
+  /** pretty: readable lines with local time (default). json: raw pino JSON, for log tools. */
+  LOG_FORMAT: z.enum(['pretty', 'json']).default('pretty'),
   BAILEYS_LOG_LEVEL: logLevel.default('silent'),
 });
 
