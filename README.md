@@ -1,21 +1,26 @@
 # WhatsApp AI Gateway
 
-A local, read-only service that links to a WhatsApp account as a linked device, stores messages from chosen chats in SQLite, and serves them to AI agents through a local API. It never sends messages.
+A local, read-only service that collects job posts for an AI job-application agent. It reads chosen **WhatsApp** and **Telegram** chats as your own linked account, takes jobs agents report from **websites**, and can read **LinkedIn and Indeed alert emails**. Everything is stored in SQLite on this computer, images are read with local OCR, voice notes are transcribed locally, and it all becomes one jobs list served to agents through a local API and MCP server, with a dashboard for you. It never sends messages and never applies to anything.
 
-It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted. It is not a Meta product.
+It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted. It is not a Meta product. Telegram is read through `@mtcute/node`, a user client, which Telegram allows with your own API id.
 
 ## What it captures
 
 | Source | Status | Notes |
 | --- | --- | --- |
-| 1:1 chats | supported | Live, after being offline, and from history. |
-| Groups | supported | Text and image posts. Images are downloaded and read with local OCR. |
-| Channels | unverified | Not observed. Do not rely on it. |
+| WhatsApp 1:1 chats | supported | Your second number (forwards and notes). Live, after being offline, and from history. |
+| WhatsApp groups | supported | Text, image flyers (local OCR), documents, voice notes (local transcription). |
+| WhatsApp channels | unverified | Not observed. Do not rely on it. |
+| Telegram groups and channels | supported | The ones you choose. Catch-up on start verified. |
+| Telegram Saved Messages | supported | Always watched as your forwards and notes. Other people's DMs are never stored. |
+| Websites | supported | Jobs your agent reports (`POST /api/jobs`), from sites you list on the dashboard. |
+| Job alert emails | unverified | LinkedIn and Indeed alerts over IMAP. Off until set up; tested only on sample emails. |
 
-Only **monitored** chats have their messages stored. Every other chat is listed (so it can be picked) but its messages are dropped.
+Only **watched** (monitored) chats have their messages stored. Every other chat is listed (so it can be picked on the dashboard's Sources page) but its messages are dropped.
 
-- A group whose name contains `TARGET_GROUP_NAME` is monitored automatically with role `job_source`.
-- Your other number is monitored with role `self`, either from `SELF_SEED_FILE` or when it sends the `SELF_MARKER` phrase ("testing 1 2 3").
+- Choose chats on the dashboard's **Sources** page ("Watch for jobs" / "Stop watching").
+- A WhatsApp group whose name contains `TARGET_GROUP_NAME` is watched automatically when it is first seen, with role `job_source`. After that your choice on the dashboard wins.
+- Your other WhatsApp number is watched with role `self`, either from `SELF_SEED_FILE` or when it sends the `SELF_MARKER` phrase ("testing 1 2 3"). Telegram Saved Messages is always watched with role `self`.
 
 ## Setup (Windows, PowerShell)
 
@@ -158,7 +163,7 @@ npm.cmd run models:download
 ```
 
 - **Voice notes** (`TRANSCRIPTION_ENABLED`): Ogg/Opus voice notes from monitored chats are downloaded and transcribed with Whisper tiny.en. The text is in `transcript` on messages, counts toward job detection and is searchable. English only. On silence or noise Whisper can invent a word or two. Voice notes older than a few weeks may no longer be downloadable from WhatsApp.
-- **Search by meaning** (`SEMANTIC_SEARCH_ENABLED`): every message's text (caption, image text and transcript) is turned into a MiniLM vector. `GET /api/search?q=...&role=...&limit=...` returns the closest messages with a `score` from -1 to 1 (about 0.3 and up is related). If the model is missing, it answers 503 `FEATURE_UNAVAILABLE`. Semantic similarity is not used for duplicate detection, because posts built from the same template for different roles score high too.
+- **Search by meaning** (`SEMANTIC_SEARCH_ENABLED`): every message's text (caption, image text and transcript), and every website or alert-email job's listing text, is turned into a MiniLM vector. `GET /api/search?q=...&role=...&platform=...&limit=...` returns the closest results, ranked together, each with a `score` from -1 to 1 (about 0.3 and up is related) and either a `message` or a `job`. `platform` is one or several of `whatsapp`, `telegram`, `web`, `email`. If the model is missing, it answers 503 `FEATURE_UNAVAILABLE`. Semantic similarity is not used for duplicate detection, because posts built from the same template for different roles score high too.
 
 If a model is missing, the gateway logs a warning and runs without that feature.
 
@@ -220,10 +225,25 @@ The gateway can read LinkedIn and Indeed job alert emails and add each listed jo
 
 The parser has only been tested on synthetic emails so far. If real alerts produce no jobs, the link format differs from `linkedin.com/jobs/view/<id>` or `indeed.com/...?jk=<id>`; see `src/email/alert-parser.ts`.
 
-## Running in the background
+## Running it
 
-A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scripts
-un-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
+**In terminal tabs (the current setup).** The gateway in the project folder, the dashboard in `dashboard/`, each in its own terminal so you can see what they do:
+
+```powershell
+npm.cmd start
+```
+
+Run `npm.cmd run build` first after code changes. Only one gateway may run at a time: two copies fight over the WhatsApp link, and one shuts down with "Another instance connected". Before starting another, check none is left running:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*dist*server.js*' } | Select-Object ProcessId, CreationDate
+```
+
+**Logs** are readable lines with your local time, for example `Sat 5 Dec 16:29:57  INFO   WhatsApp connected  newLogin=false`, and on start a `Watching` line says how many WhatsApp and Telegram chats are watched and whether alert emails are on. Set `LOG_FORMAT=json` for raw JSON lines (for log tools).
+
+### In the background
+
+A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scripts\run-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
 
 Only one copy may run at a time. Stop the task before running `npm.cmd run dev`.
 
@@ -257,7 +277,17 @@ After code changes, run `npm.cmd run build`, then stop and start the task.
 
 ## Dashboard (`dashboard/`)
 
-A Next.js 16 (App Router) app for you: the jobs list with counts and filters, the selected job with its flyer, image text and the agent's note, one-click Shortlist / Mark applied / Skip / Back to new, the agent's decisions with notes, search by meaning, your messages and voice-note transcripts, and gateway health. It reads everything from the gateway's API on the server side; the gateway API key never reaches the browser.
+A Next.js 16 (App Router) app for you, at http://127.0.0.1:4200. It reads everything from the gateway's API on the server side; the gateway API key never reaches the browser.
+
+- **Top bar:** the icon of each connected app (WhatsApp, Telegram) with how many chats are watched there; a red square and "off" when one is disconnected.
+- **Jobs:** counts per status, the list (15 per page, Newer / Older), filtered by source (a multi-select: WhatsApp, Telegram, Websites, Email), the selected job with its flyer, image text and the agent's note, and one-click Shortlist / Mark applied / Skip / Back to new. Each job shows its source as an icon (WhatsApp, Telegram, a globe for websites, an envelope for alert emails) and "found by agent" where it applies.
+- **Agent:** what the agent decided, with its notes.
+- **Search:** by meaning, across WhatsApp and Telegram posts, flyer text, voice transcripts, and website and email jobs, filtered by source.
+- **Messages:** your notes, forwards, voice notes, and groups and channels, filtered by app, 20 per page. Voice notes play inline; a player docked at the bottom keeps playing across pages and its title links back to the note. Images show as a thumbnail and open full size over the page; documents show as a file tile and open in a viewer (PDF and text) or offer a download. Viewers close with Esc, a click outside or Close, and lock the page behind them.
+- **Sources:** paste a job website (with what to look for) for your agent to search, turn sites on or off, and choose which WhatsApp and Telegram chats are watched (search and filter, 25 per page; your own chats pinned first; a red "Stop watching" marks what is watched).
+- **Gateway:** WhatsApp, Telegram and alert-email status, what each source can capture, and good-to-know notes.
+
+Times such as "3 min ago" update by themselves, and each page re-fetches its data every minute while the tab is visible.
 
 First time, from the `dashboard` folder:
 
@@ -285,7 +315,7 @@ npm.cmd run build
 npm.cmd start
 ```
 
-Use `npm.cmd run dev` while changing it. Sign-in sets a 7-day httpOnly session cookie; five wrong passwords in 15 minutes lock sign-in for the rest of that window. The cookie is not marked `secure` because the dashboard runs over plain http on 127.0.0.1.
+Use `npm.cmd run dev` while changing it: saved changes show in the browser within a second or two, without a rebuild (first visits to a page are slower while it compiles). Sign-in sets a 7-day httpOnly session cookie; five wrong passwords in 15 minutes lock sign-in for the rest of that window. The cookie is not marked `secure` because the dashboard runs over plain http on 127.0.0.1.
 
 ## Development
 

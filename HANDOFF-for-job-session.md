@@ -1,101 +1,72 @@
 # Context for the job-application session
 
-From the WhatsApp AI Gateway session. Updated 2 Dec 2026 for Milestone 4 (jobs list, image text, media files). Read this to know where job posts come from and how to work through them.
+From the WhatsApp AI Gateway session. **Updated 5 Dec 2026.** The gateway now reads WhatsApp and Telegram, takes jobs agents report from websites, and can read job alert emails. Read this to know where jobs come from, how to work through them, and what you may and may not do.
 
 ## What the gateway is
 
-A local service on Tolu's Windows PC (`C:\Users\PC\Documents\WEB DEV\PERSONAL PROJECTS\whatsapp-ai-gateway`). It is linked to Tolu's main WhatsApp number as a linked device and only reads. It never sends messages and does not apply to jobs. Applying is your job, done the way Tolu has already told you.
+A local service on Tolu's Windows PC (`C:\Users\PC\Documents\WEB DEV\PERSONAL PROJECTS\whatsapp-ai-gateway`). It reads Tolu's chats as Tolu's own linked account and **never sends anything**: no WhatsApp or Telegram messages, and alert emails stay unread. It does not apply to jobs. Applying is your job, done the way Tolu has told you. Tolu watches and steers your work on a local dashboard (http://127.0.0.1:4200).
 
-## The two sources
+## Where jobs come from
 
-1. **The job group, "Reerac Group 5"** (`source: "job_source"`). People paste job openings there, as text or as image flyers. Third-party listings.
-2. **Tolu's own second number** (`source: "self"`). From it Tolu forwards jobs found elsewhere (`isForwarded: true`) and sends personal context (notes, preferences). Treat `self` messages as Tolu speaking directly.
+Every job has `post.platform` and `post.source`:
 
-## Easiest: the MCP tools
+| `post.platform` | `post.source` | What it is |
+| --- | --- | --- |
+| `whatsapp` | `job_source` | Posts in watched WhatsApp groups (today: "Reerac Group 5"). Third-party listings, text or image flyers. |
+| `whatsapp` | `self` | Tolu's second number: forwards (`isForwarded: true`) and notes. Treat `self` as Tolu speaking directly. |
+| `telegram` | `job_source` | Posts in watched Telegram groups and channels (today: 10, mostly Web3 and remote job channels). |
+| `telegram` | `self` | Tolu's Telegram **Saved Messages**: forwards and notes, like the WhatsApp second number. |
+| `web` | `website` | Jobs **you** (or Tolu) reported from a website, with `post.url` and often a `sourceId`. |
+| `email` | `website` | Jobs read from LinkedIn or Indeed **alert emails** (off until Tolu sets it up). |
 
-If the `whatsapp-gateway` MCP server is registered (see the project README), use its tools instead of HTTP:
+`post.chatName` names the group, channel or site. Other people's Telegram DMs are never stored.
 
-- `list_jobs` with `status: "new"` for jobs you have not handled yet
-- `get_job` for one job
-- `get_media` with a job's `post.messageId` to see the original flyer image yourself
-- `update_job` to record `status`, `note` and `extracted`
-- `list_messages` with `role: "self", forwarded: false` for Tolu's own notes
-- `search_messages` to search by meaning, for example "remote backend roles" with `role: "job_source"`, or "what salary does Tolu want" with `role: "self"`
-- `gateway_status` to check it is up
+**As of 5 Dec 2026:** 322 `new` jobs (nearly all from Telegram channels), 79 skipped, 1 shortlisted, 254 reposts marked `duplicate` and hidden by default. Expect many Telegram jobs per day.
 
-Voice notes are transcribed locally: their text is in `transcript` (English, can be imperfect).
+## Use the MCP tools
 
-The HTTP details below are the same thing underneath.
+The `whatsapp-gateway` MCP server (see the project README) wraps the API. It reads `AGENT_API_KEY` from the project's `.env`, so everything you create is recorded as `createdBy: "agent"`. **If you do not see the tools below, restart your session** so the MCP server reloads.
 
-## Connecting
+| Tool | Use |
+| --- | --- |
+| `gateway_status` | Is the gateway up, which apps are connected |
+| `list_jobs` | Jobs by `status` (`new` = not handled yet), `source`, `platform` (`whatsapp`, `telegram`, `web`, `email`; one or several, comma-separated), `sourceId`; paginated with `cursor` |
+| `get_job` | One job with its full text and image text |
+| `update_job` | Record `status` (`shortlisted`, `skipped`, `applied`, or back to `new`), `note`, `extracted` |
+| `report_job` | Record a job you found on a **website**: `url`, `title`, `description` (the listing text), optional `company`, `location`, `postedAt`, `sourceId`, `status`, `note`, `extracted`. Safe to repeat: the same listing url returns the stored job. A repost of a job already listed comes back as `duplicate` with `duplicateOfId`; record your action on that original with `update_job`. |
+| `list_sources` | Websites to search, each with `searchFor` (what Tolu wants there), `enabled`, and when it was last searched |
+| `add_source` | Add a job website (fails with CONFLICT if it exists) |
+| `report_source_check` | After searching a source: a short note (how many jobs reported, or why you could not) |
+| `list_messages` | Raw messages; `role: "self", forwarded: false` gives Tolu's own notes; filter with `platform` |
+| `search_messages` | Search by meaning across WhatsApp and Telegram posts, flyer text, voice transcripts **and website and email jobs** (job results come back as `job` items). Filter with `role` and `platform` (one or several of `whatsapp`, `telegram`, `web`, `email`). |
+| `get_media` | The original flyer image of a post (`post.messageId`), when the image text is unclear |
 
-The gateway runs in the background (Windows scheduled task "WhatsApp AI Gateway", started at logon). If a request cannot connect, ask Tolu to start it (`Start-ScheduledTask -TaskName 'WhatsApp AI Gateway'`).
+## Workflow
 
-- Base URL: `http://127.0.0.1:4100/api` (this machine only)
-- Header: `Authorization: Bearer <API_KEY>`. The key is the `API_KEY` line in the project's `.env`. Read it from there; do not print it or copy it elsewhere.
-- Success is `{ "data": ... }`; errors are `{ "message", "code" }`. Lists return `{ items, nextCursor }`; pass `&cursor=<nextCursor>` for the next page until it is `null`.
+1. **Chat jobs:** `list_jobs` with `status: "new"` (filter by `platform` if you like). Read `post.text` and `post.ocrText` together; image text comes from local OCR and can have small errors, so check names, emails and links (use `get_media` when it matters). Voice notes are transcribed locally (`transcript`, English, can be imperfect). Then `update_job` with what you did and why.
+2. **Website sources:** `list_sources`, then for each enabled source search the site for what `searchFor` says, `report_job` each fitting listing with that `sourceId`, and finish with `report_source_check`.
+3. **Tolu's own context:** `list_messages` with `role: "self", forwarded: false` (WhatsApp notes and Telegram Saved Messages), or `search_messages` with `role: "self"`, for example "what salary does Tolu want".
 
-## The workflow
+## Rules
 
-**1. Get the jobs you have not handled yet:**
+- **Never create accounts, accept terms or solve CAPTCHAs** on a website. If a site needs a login, stop, ask Tolu to sign in, and say so in `report_source_check`.
+- Before applying, compare company plus role with jobs already `applied`: reposts are caught when the text is the same, the specific apply link is the same, or about 80% of the words match, but heavily reworded ones can slip through.
+- The job filter is deliberately generous: chatter, adverts and courses end up as jobs too. Mark those `skipped` with a short note.
+- Some Telegram channels are not job boards. **C4** posts newly launched Web3 projects rather than job posts. Tolu treats a new project as an opportunity (its team is not complete yet) and reaches out directly (email, X) rather than applying. Until per-source instructions exist in the gateway, for C4 posts: note the project, its X account or email in `extracted`, and mark it `shortlisted` with a note "new project, reach out" instead of skipping it.
+- Your key cannot unlink devices, delete stored messages, remove sources or change which chats are watched. Those are Tolu's.
+- No phone numbers or chat identifiers are returned, on purpose.
 
-```
-GET /api/jobs?status=new&limit=200
-```
+## HTTP (same thing underneath)
 
-Each item:
+- Base URL `http://127.0.0.1:4100/api`, header `Authorization: Bearer <AGENT_API_KEY>` from the project's `.env`. Read it there; never print it or copy it elsewhere.
+- Success is `{ "data": ... }`; errors are `{ "message", "code" }`. Lists return `{ items, nextCursor }`; pass `cursor` for the next page until it is `null`.
+- `GET /api/jobs?status=new&platform=telegram`, `PATCH /api/jobs/<id>`, `POST /api/jobs`, `GET /api/sources`, `POST /api/sources/<id>/checks`, `GET /api/search?q=...&platform=web,email`.
+- `GET /api/events` streams `job.created` events (ids only) for a long-running watcher.
 
-```json
-{
-  "id": "job id, use it in PATCH",
-  "status": "new",
-  "note": null,
-  "extracted": null,
-  "post": {
-    "source": "job_source | self",
-    "type": "text | image | ...",
-    "text": "post text or image caption",
-    "ocrText": "text read from the image flyer, or null",
-    "links": ["https://..."],
-    "emails": ["jobs@example.com"],
-    "isForwarded": false,
-    "sentAt": "2026-12-02T11:19:03.000Z",
-    "deletedAt": null,
-    "mediaUrl": "/api/messages/<id>/media, or null"
-  }
-}
-```
+## Running
 
-- Read `text` and `ocrText` together. Image text comes from local OCR and can have small errors (for example "Node. js"); check names, emails and links carefully before using them.
-- If `mediaUrl` is set, you can fetch the original image or document with the same auth header (`GET http://127.0.0.1:4100<mediaUrl>`) and look at it yourself. Do this when the OCR text looks garbled or a detail matters.
-- `links` and `emails` are pulled from both texts automatically.
-- If `deletedAt` is set, the poster deleted it; skip it.
+The gateway and dashboard run in terminal tabs Tolu starts (`npm.cmd start` in the project folder and in `dashboard/`). The background scheduled task is currently **disabled** by Tolu's choice. If a call cannot connect, ask Tolu to start the gateway.
 
-**2. Record what you did, so the gateway never offers it again:**
+## Coming next (not built yet)
 
-```
-PATCH /api/jobs/<id>
-{ "status": "applied", "note": "Applied via company site", "extracted": { "role": "...", "company": "...", "deadline": "2026-12-15" } }
-```
-
-- `status`: `shortlisted`, `skipped`, `applied`, or back to `new`.
-- `note`: free text, up to 2000 characters (why skipped, where applied).
-- `extracted`: what you worked out, as flat fields (strings, numbers, booleans, null, or lists of strings; up to 40 fields). Stored as given.
-
-**3. Tolu's own context:**
-
-```
-GET /api/messages?role=self&forwarded=false&limit=200
-```
-
-## What to know (as of 2 Dec 2026)
-
-- **41 new jobs**: 40 from the group (31 text posts, 9 flyers read with OCR) and 1 forwarded from the self number. 1 exact repost is marked `duplicate` and hidden from the default list (`GET /api/jobs?status=duplicate` shows it).
-- The job filter is deliberately generous: some entries may be chatter or adverts. Mark those `skipped`.
-- Reposts are marked `duplicate` when the text is the same, the specific apply link is the same, or at least 80% of the words match. Heavily reworded reposts can still slip through; compare company plus role before applying twice.
-- For a long-running watcher, `GET /api/events` streams `job.created` events (ids only); otherwise just check `status=new` when you start.
-- Tolu's history in the group starts on 1 Dec 2026; there is nothing older to fetch.
-- The self number's older forwarded images (November) were read but contain no job words, links or emails, so they are not in the jobs list. They are available through `GET /api/messages?role=self&type=image` with their `ocrText` and `mediaUrl` if Tolu says one of them matters.
-- One group image (the newest post as of the last restart) has no image text yet; it will be read once the gateway gets its download key.
-- New posts are processed within seconds while the gateway runs. Posts sent while it was off are caught up on restart.
-- No phone numbers or WhatsApp identifiers are returned, on purpose.
+Per-source and per-platform **instructions for you**, written by Tolu on the dashboard (for example the C4 rule above, or "only index WhatsApp at night"), delivered through the API and MCP.

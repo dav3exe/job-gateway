@@ -341,6 +341,15 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - `EmailAlertService` reads alert mail over IMAP (app password), only from `EMAIL_ALERT_SENDERS`, with BODY.PEEK; `alert-parser.ts` maps LinkedIn `/jobs/view/<id>` and Indeed `?jk=` links to one job each, titled by link text; jobs go through `JobQueryService.create` with `createdBy: "gateway"`. Last read UID kept encrypted in AuthState; first run looks back 14 days.
 - Not done: tested only on synthetic emails (no real alert email was read); default sender addresses are a best guess and must be checked; UIDVALIDITY changes are not handled (would re-read recent mail; harmless because create is idempotent per url).
 
+### Next milestone: agent instructions per source and per platform (requested 5 Dec 2026, not started)
+
+Tolu wants to tell the agent how to treat each source, in their own words, and have the agent follow it.
+
+- **Per chat or channel** (WhatsApp group, Telegram channel or group, Saved Messages) and **per website source**: an optional free-text "Instructions for the agent". Example from Tolu: Telegram channel "C4" posts new Web3 project launches, not job posts; a new project is still a job opportunity (its team is not full yet), so the agent should read every message there, pick out newly launched projects, and record them as opportunities (with the project's X account or email) for Tolu to reach out to directly, rather than as applications.
+- **Per platform** (WhatsApp, Telegram, Websites, Email) on the Gateway page: optional standing instructions, e.g. "only index WhatsApp jobs at night".
+- Shape: `instructions` (nullable text) on Chat and Source, plus a small `PlatformSettings` table (platform, instructions); owner edits them in the dashboard (RHF + Zod); agents read them through the API and MCP (`list_sources`, `list_messages`/`list_jobs` items carry their source's instructions, and a `get_instructions` tool returns platform-wide ones). Agents may not edit them.
+- Likely also needs a job kind beyond "job post", e.g. `kind: opportunity` with a contact (X handle, email), so leads like C4's show apart from applications.
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |
