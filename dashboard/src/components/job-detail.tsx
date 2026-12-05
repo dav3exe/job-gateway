@@ -1,6 +1,6 @@
 import Image from 'next/image';
 import { formatFull } from '@/lib/format';
-import { applyRoute, jobCompany, jobTitle, safeHref, sourceLabel } from '@/lib/job-view';
+import { applyRoute, contactHref, jobCompany, jobTitle, safeHref, sourceLabel } from '@/lib/job-view';
 import type { Job } from '@/schemas/gateway.schema';
 import { JobActions } from './job-actions';
 import { SourceIcon } from './source-icon';
@@ -12,6 +12,7 @@ export function JobDetail({ job }: { job: Job }) {
   const href = route.kind === 'link' ? safeHref(route.value) : route.kind === 'email' ? `mailto:${route.value}` : null;
   const company = jobCompany(job);
   const deadline = typeof job.extracted?.deadline === 'string' ? job.extracted.deadline : null;
+  const contactLink = job.contact ? contactHref(job.contact) : null;
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -23,6 +24,20 @@ export function JobDetail({ job }: { job: Job }) {
       </div>
 
       <dl className="grid grid-cols-[6.5rem_1fr] gap-x-2 gap-y-1 text-[0.8125rem]">
+        {job.kind === 'opportunity' ? (
+          <>
+            <dt className="text-muted">Kind</dt>
+            <dd className="font-bold">Opportunity: reach out directly</dd>
+            <dt className="text-muted">Contact</dt>
+            <dd className="break-all">
+              {contactLink ? (
+                <a href={contactLink} target="_blank" rel="noreferrer noopener" className="underline">{job.contact}</a>
+              ) : (
+                (job.contact ?? <span className="text-muted">Not found yet</span>)
+              )}
+            </dd>
+          </>
+        ) : null}
         {company ? (
           <>
             <dt className="text-muted">Company</dt>

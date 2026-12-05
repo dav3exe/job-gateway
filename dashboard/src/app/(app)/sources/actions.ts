@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { gateway, GatewayError } from '@/lib/gateway';
 import { requireSession } from '@/lib/session';
 import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
+import { instructionsFormSchema, type InstructionsFormInput } from '@/schemas/instructions.schema';
 import type { ActionResult } from '../actions';
 
 const idSchema = z.string().min(1).max(64);
@@ -79,5 +80,37 @@ export async function removeJobSite(id: string): Promise<ActionResult> {
     return { ok: true, message: 'Removed. Its jobs are still on the Jobs page.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not remove the site.') };
+  }
+}
+
+/** Saves your instructions for the agent about one chat; empty removes them. */
+export async function saveChatInstructions(id: string, input: InstructionsFormInput): Promise<ActionResult> {
+  await requireSession();
+  const parsedId = idSchema.safeParse(id);
+  const parsed = instructionsFormSchema.safeParse(input);
+  if (!parsedId.success) return { ok: false, message: 'Unknown chat.' };
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the instructions.' };
+  try {
+    const chat = await gateway.updateChat(parsedId.data, { instructions: parsed.data.instructions || null });
+    revalidatePath('/sources');
+    return { ok: true, message: chat.instructions ? 'Saved. The agent follows them from its next run.' : 'Instructions removed.' };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save the instructions.') };
+  }
+}
+
+/** Saves your instructions for the agent about one job site; empty removes them. */
+export async function saveSiteInstructions(id: string, input: InstructionsFormInput): Promise<ActionResult> {
+  await requireSession();
+  const parsedId = idSchema.safeParse(id);
+  const parsed = instructionsFormSchema.safeParse(input);
+  if (!parsedId.success) return { ok: false, message: 'Unknown site.' };
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the instructions.' };
+  try {
+    const site = await gateway.updateJobSite(parsedId.data, { instructions: parsed.data.instructions || null });
+    revalidatePath('/sources');
+    return { ok: true, message: site.instructions ? 'Saved. The agent follows them from its next search.' : 'Instructions removed.' };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save the instructions.') };
   }
 }

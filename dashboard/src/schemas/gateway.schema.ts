@@ -43,6 +43,10 @@ export const jobSchema = z.object({
   duplicateOfId: z.string().nullable(),
   /** gateway (found in a chat) | agent | owner */
   createdBy: z.string(),
+  /** job (apply to it) | opportunity (a lead to reach out to directly). Older gateways do not send it. */
+  kind: z.enum(['job', 'opportunity']).catch('job'),
+  /** For an opportunity: who to reach (X handle, email, site). */
+  contact: z.string().nullable().catch(null),
   sourceId: z.string().nullable(),
   createdAt: z.string(),
   updatedAt: z.string(),
@@ -75,6 +79,8 @@ export const jobSiteSchema = z.object({
   name: z.string(),
   url: z.string(),
   searchFor: z.string().nullable(),
+  /** How the agent should treat this site, in your words. */
+  instructions: z.string().nullable().catch(null),
   enabled: z.boolean(),
   createdBy: z.string(),
   lastCheckedAt: z.string().nullable(),
@@ -93,6 +99,8 @@ export const chatSchema = z.object({
   name: z.string().nullable(),
   monitored: z.boolean(),
   role: z.string().nullable(),
+  /** How the agent should treat this chat, in your words. */
+  instructions: z.string().nullable().catch(null),
   messageCount: z.number(),
 });
 export type Chat = z.infer<typeof chatSchema>;
@@ -129,3 +137,20 @@ export const searchHitsSchema = z.object({
   items: z.array(z.union([z.object({ score: z.number(), message: messageSchema }), z.object({ score: z.number(), job: jobSchema })])),
 });
 export type SearchHit = z.infer<typeof searchHitsSchema>['items'][number];
+
+/** Platforms that carry standing instructions for the agent. */
+export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
+export type InstructionPlatform = z.infer<typeof instructionPlatformSchema>;
+
+export const platformInstructionsSchema = z.object({
+  platform: instructionPlatformSchema,
+  instructions: z.string().nullable(),
+  updatedAt: z.string().nullable(),
+});
+
+/** GET /api/instructions: per platform, plus the chats and sites that have their own. */
+export const instructionsSchema = z.object({
+  platforms: z.array(platformInstructionsSchema),
+  chats: z.array(z.object({ id: z.string(), instructions: z.string() })),
+  sources: z.array(z.object({ id: z.string(), instructions: z.string() })),
+});

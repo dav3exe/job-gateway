@@ -10,6 +10,8 @@ import { SourceIcon, SourceTag } from '@/components/source-icon';
 import { Pager } from '@/components/pager';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { parseSources } from '@/lib/sources';
+import { InstructionsEditor } from '@/components/instructions-editor';
+import { saveChatInstructions, saveSiteInstructions } from './actions';
 import { ChatWatchButton } from './chat-watch-button';
 import { JobSiteControls } from './job-site-controls';
 import { JobSiteForm } from './job-site-form';
@@ -97,7 +99,12 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                         ) : null}
                         {site.createdBy === 'agent' ? <span className="block text-xs text-muted">Added by agent</span> : null}
                       </th>
-                      <td className="px-3 py-2">{site.searchFor ?? <span className="text-muted">Anything that fits you</span>}</td>
+                      <td className="px-3 py-2">
+                        <span className="block">{site.searchFor ?? <span className="text-muted">Anything that fits you</span>}</span>
+                        <div className="mt-2">
+                          <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} save={saveSiteInstructions.bind(null, site.id)} />
+                        </div>
+                      </td>
                       <td className="px-3 py-2">
                         {site.lastCheckedAt ? (
                           <>
@@ -147,6 +154,9 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                 <span className="text-xs text-muted">· watching · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
                 <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
                 {chat.role === 'self' ? null : <ChatWatchButton id={chat.id} name={name} watched />}
+                <div className="basis-full pt-1">
+                  <InstructionsEditor id={`chat-instructions-${chat.id}`} subject={name} instructions={chat.instructions} save={saveChatInstructions.bind(null, chat.id)} />
+                </div>
               </li>
             );
           })}
@@ -176,8 +186,9 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         />
         <p className="p-3 text-xs text-muted">
           A red Stop watching button means it is being watched. Watching a group captures its posts from now on; earlier WhatsApp posts are not fetched.
-          Your WhatsApp second number and your Telegram Saved Messages are always watched as your forwards and notes. Only you see
-          these controls; agents cannot change which chats are watched.
+          Your WhatsApp second number and your Telegram Saved Messages are always watched as your forwards and notes. Instructions tell
+          the agent how to treat a chat, for example that a channel posts new project launches to reach out to rather than jobs. Only you
+          see these controls; agents cannot change which chats are watched or what the instructions say.
         </p>
       </Module>
     </div>

@@ -35,10 +35,20 @@ export function originLabel(origin: { role: string | null; chatName?: string | n
   return origin.chatName?.trim() || 'Group';
 }
 
+/** Where a post came from, led by "Opportunity" for a lead to reach out to rather than apply to. */
 export function sourceLabel(job: Job): string {
   const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
-  if (job.createdBy === 'agent') return `${where} · found by agent`;
-  return job.post.type === 'image' ? `${where} · flyer` : where;
+  const label = job.createdBy === 'agent' ? `${where} · found by agent` : job.post.type === 'image' ? `${where} · flyer` : where;
+  return job.kind === 'opportunity' ? `Opportunity · ${label}` : label;
+}
+
+/** A link for an opportunity's contact: an email, an X handle (@name) or a site. Anything else stays text. */
+export function contactHref(contact: string): string | null {
+  const value = contact.trim();
+  if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return `mailto:${value}`;
+  const handle = /^@([A-Za-z0-9_]{1,15})$/.exec(value);
+  if (handle) return `https://x.com/${handle[1] ?? ''}`;
+  return value.includes('.') && !/\s/.test(value) ? safeHref(value) : null;
 }
 
 /** Only http(s) links become anchors; anything else stays text. */

@@ -6,6 +6,8 @@ import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
 import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
+import { InstructionsEditor } from '@/components/instructions-editor';
+import { savePlatformInstructions } from './actions';
 
 export const metadata: Metadata = { title: 'Gateway · Job gateway' };
 
@@ -18,10 +20,11 @@ const SOURCE_LABELS: Record<string, { platform: SourcePlatform; label: string }>
   telegram_saved: { platform: 'telegram', label: 'Saved Messages' },
   email_alerts: { platform: 'email', label: 'Job alert emails' },
 };
+const PLATFORM_NAMES: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Job sites', email: 'Alert emails' };
 const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified: 'Not verified', unsupported: 'Not supported' };
 
 async function GatewayContent() {
-  const [health, capabilities, summary] = await Promise.all([gateway.health(), gateway.capabilities(), gateway.summary()]);
+  const [health, capabilities, summary, instructions] = await Promise.all([gateway.health(), gateway.capabilities(), gateway.summary(), gateway.instructions()]);
   const connected = health.whatsapp === 'open';
   const telegramOn = health.telegram === 'open';
   const email = health.emailAlerts;
@@ -79,6 +82,32 @@ async function GatewayContent() {
             ))}
           </tbody>
         </table>
+      </Module>
+
+      <Module title="Instructions for your agent" className="lg:col-span-12">
+        <p className="border-b border-line-soft p-3 text-xs text-muted">
+          Standing instructions for everything from one app, like &ldquo;only index WhatsApp jobs at night&rdquo;. A chat or job site can have its own
+          on the Sources page; those are more specific. The agent reads them before it works and cannot change them.
+        </p>
+        <ul>
+          {instructions.platforms.map((setting) => {
+            const name = PLATFORM_NAMES[setting.platform] ?? setting.platform;
+            return (
+              <li key={setting.platform} className="grid grid-cols-1 gap-x-3 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] last:border-b-0 sm:grid-cols-[9rem_1fr]">
+                <span className="flex items-center gap-1.5 pt-2 font-bold">
+                  <SourceIcon platform={setting.platform} />
+                  {name}
+                </span>
+                <InstructionsEditor
+                  id={`platform-instructions-${setting.platform}`}
+                  subject={name}
+                  instructions={setting.instructions}
+                  save={savePlatformInstructions.bind(null, setting.platform)}
+                />
+              </li>
+            );
+          })}
+        </ul>
       </Module>
 
       <Module title="Good to know" className="lg:col-span-12">
