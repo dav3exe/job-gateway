@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { formatFull } from '@/lib/format';
 import { originLabel } from '@/lib/job-view';
+import { SourceIcon } from './source-icon';
 import type { Message } from '@/schemas/gateway.schema';
 
 const TYPE_LABELS: Record<string, string> = { text: 'Text', image: 'Image', audio: 'Voice note', video: 'Video', document: 'Document' };
@@ -12,7 +13,9 @@ export function MessageItem({ message, score }: { message: Message; score?: numb
     <article className="border-b border-line-soft px-3 py-2.5 last:border-b-0">
       <div className="flex flex-wrap items-center gap-x-2 text-xs text-muted">
         <span className="num">{formatFull(message.sentAt)}</span>
-        <span>· {where}</span>
+        <span className="inline-flex items-center gap-1">
+          · <SourceIcon platform={message.platform} className="size-3" /> {where}
+        </span>
         <span>· {TYPE_LABELS[message.type] ?? message.type}</span>
         {score !== undefined ? <span className="num ml-auto font-bold text-ink">match {score.toFixed(2)}</span> : null}
       </div>

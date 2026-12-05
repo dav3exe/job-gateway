@@ -43,7 +43,7 @@ export async function setJobSiteEnabled(id: string, enabled: boolean): Promise<A
   try {
     const site = await gateway.updateJobSite(parsed.data, { enabled });
     revalidatePath('/sources');
-    return { ok: true, message: enabled ? `${site.name} is on.` : `${site.name} is off. The agent skips it.` };
+    return { ok: true, message: enabled ? `Watching ${site.name}.` : `Stopped watching ${site.name}. It stays on the list; the agent skips it.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };
   }

@@ -21,15 +21,14 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
       <div className="flex flex-wrap gap-1.5" aria-busy={pending}>
         <button
           type="button"
-          className="btn"
-          aria-pressed={enabled}
-          aria-label={`Agent searches ${name}`}
+          className={`btn ${enabled ? 'btn-primary' : ''}`}
+          aria-label={enabled ? `Stop watching ${name}` : `Watch ${name}`}
           disabled={pending}
           onClick={() => {
             run(() => setJobSiteEnabled(id, !enabled));
           }}
         >
-          {enabled ? 'On' : 'Off'}
+          {enabled ? 'Stop watching' : 'Watch'}
         </button>
         {confirming ? (
           <>

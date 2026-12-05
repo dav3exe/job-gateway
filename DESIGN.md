@@ -196,11 +196,14 @@ A near-monochrome system of ink, white and cool grays, with one saturated utilit
 The top-nav tab hover uses a literal dark gray (#2a2a2a) that is not a token; treat it as part of the nav tab, not as a palette colour.
 
 ### Named Rules
-**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, and the alarm family. Nothing else is red: no red links, headings, icons, fills or borders outside this list.
+**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, the Stop watching button of every watched chat or job site on the Sources page (red means watched; Tolu's choice on 5 Dec 2026, names stay ink), and the alarm family. Nothing else is red: no red links, headings, icons, fills or borders outside this list.
 
 **The Alarm Rule.** Red text means something is broken or needs action, and it always says so in words: WhatsApp not connected (text and the square in the top bar), a capture source that is not working, a deleted post, a form or search error, and the border of an invalid field. It is never used for emphasis or for a merely unusual value.
 
 **The Ink Means In-Use Rule.** Ink, not red, shows what is selected or pressed: the pressed decision button, the active filter tab, the selected row's ring, and the border of the active module.
+
+### Source icons
+Each chat, job and message shows where it came from with a small ink glyph (14 px, 12 px in dense rows): WhatsApp and Telegram marks from Simple Icons (CC0), filled ink with the white ground showing through, and lucide's Globe for websites. They label the source only and never brand the dashboard. Next to the glyph, one word says the kind: group, channel or contact.
 
 ## Typography
 

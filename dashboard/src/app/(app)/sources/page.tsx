@@ -3,6 +3,7 @@ import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
 import { gateway } from '@/lib/gateway';
 import { safeHref } from '@/lib/job-view';
+import { SourceIcon, SourceTag } from '@/components/source-icon';
 import { ChatWatchButton } from './chat-watch-button';
 import { JobSiteControls } from './job-site-controls';
 import { JobSiteForm } from './job-site-form';
@@ -11,17 +12,15 @@ export const metadata: Metadata = { title: 'Sources · Job gateway' };
 
 const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Forwards and notes' };
 
-function platformLabel(platform: string, type: string): string {
-  const app = platform === 'telegram' ? 'Telegram' : 'WhatsApp';
-  if (type === 'channel') return `${app} channel`;
-  if (type === 'group') return `${app} group`;
-  return app;
-}
+const KIND_WORDS: Record<string, string> = { group: 'group', channel: 'channel', individual: 'contact' };
+const platformOf = (platform: string) => (platform === 'telegram' ? 'telegram' : 'whatsapp');
 
 export default async function SourcesPage() {
   const [sites, watched, groups, channels] = await Promise.all([gateway.jobSites(), gateway.watchedChats(), gateway.groupChats(), gateway.channelChats()]);
   // WhatsApp channels cannot be read, so only Telegram channels are offered.
   const offered = [...groups.items, ...channels.items.filter((chat) => chat.platform === 'telegram')];
+  // Your own chats (WhatsApp second number, Telegram Saved Messages) are pinned first: they are always watched.
+  const watchedChats = [...watched.items].sort((a, b) => Number(b.role === 'self') - Number(a.role === 'self') || a.platform.localeCompare(b.platform));
   const otherGroups = offered
     .filter((chat) => !chat.monitored)
     .sort((a, b) => a.platform.localeCompare(b.platform) || (a.name ?? '').localeCompare(b.name ?? ''));
@@ -59,7 +58,10 @@ export default async function SourcesPage() {
                   return (
                     <tr key={site.id} className={`border-b border-line-soft align-top last:border-b-0 ${site.enabled ? '' : 'text-muted'}`}>
                       <th scope="row" className="px-3 py-2 text-left font-normal">
-                        <span className="block font-bold">{site.name}</span>
+                        <span className="flex items-center gap-1.5 font-bold">
+                          <SourceIcon platform="web" />
+                          {site.name}
+                        </span>
                         {href ? (
                           <a href={href} target="_blank" rel="noreferrer noopener" className="block max-w-[16rem] truncate text-xs text-muted underline" title={site.url}>
                             {site.url}
@@ -95,12 +97,13 @@ export default async function SourcesPage() {
 
       <Module title="Chats" className="lg:col-span-12">
         <ul>
-          {watched.items.map((chat) => {
-            const name = chat.role === 'self' ? 'Your second number' : (chat.name ?? 'Unnamed group');
+          {watchedChats.map((chat) => {
+            const name = chat.role === 'self' && chat.platform !== 'telegram' ? 'Your second number' : (chat.name ?? 'Unnamed group');
             return (
               <li key={chat.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem]">
                 <span className="font-bold">{name}</span>
-                <span className="text-xs text-muted">{platformLabel(chat.platform, chat.type)} · watched · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
+                <SourceTag platform={platformOf(chat.platform)} kind={KIND_WORDS[chat.type] ?? chat.type} />
+                <span className="text-xs text-muted">· watching · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
                 <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
                 {chat.role === 'self' ? null : <ChatWatchButton id={chat.id} name={name} watched />}
               </li>
@@ -111,7 +114,7 @@ export default async function SourcesPage() {
             return (
               <li key={group.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] text-muted">
                 <span className="font-bold text-ink">{name}</span>
-                <span className="text-xs">{platformLabel(group.platform, group.type)} · not watched</span>
+                <SourceTag platform={platformOf(group.platform)} kind={KIND_WORDS[group.type] ?? group.type} />
                 <span className="ml-auto">
                   <ChatWatchButton id={group.id} name={name} watched={false} />
                 </span>
@@ -123,8 +126,9 @@ export default async function SourcesPage() {
           <p className="p-3 text-[0.8125rem] text-muted">No groups found yet. They appear once the gateway has connected.</p>
         ) : null}
         <p className="p-3 text-xs text-muted">
-          Watching a group captures its posts from now on; earlier posts are not fetched. Your second number is watched through its
-          marker message, so it is not switched here. Only you see these controls; agents cannot change which chats are watched.
+          A red Stop watching button means it is being watched. Watching a group captures its posts from now on; earlier WhatsApp posts are not fetched.
+          Your WhatsApp second number and your Telegram Saved Messages are always watched as your forwards and notes. Only you see
+          these controls; agents cannot change which chats are watched.
         </p>
       </Module>
     </div>

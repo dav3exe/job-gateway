@@ -5,6 +5,7 @@ import { z } from 'zod';
 import { JobDetail } from '@/components/job-detail';
 import { Module } from '@/components/module';
 import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
+import { SourceIcon } from '@/components/source-icon';
 import { StatusBadge } from '@/components/status-badge';
 import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
@@ -105,7 +106,8 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
                   <span className="num pt-0.5 text-xs text-muted">{formatWhen(item.post.sentAt)}</span>
                   <span className="min-w-0">
                     <span className="block truncate font-bold">{jobTitle(item)}</span>
-                    <span className="block truncate text-xs text-muted">
+                    <span className="flex items-center gap-1 truncate text-xs text-muted">
+                      <SourceIcon platform={item.post.platform} className="size-3" />
                       {[jobCompany(item), sourceLabel(item), item.post.emails[0] ?? (item.post.links.length > 0 ? 'link' : null)].filter(Boolean).join(' · ')}
                     </span>
                   </span>

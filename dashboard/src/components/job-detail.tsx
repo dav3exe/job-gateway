@@ -3,6 +3,7 @@ import { formatFull } from '@/lib/format';
 import { applyRoute, jobCompany, jobTitle, safeHref, sourceLabel } from '@/lib/job-view';
 import type { Job } from '@/schemas/gateway.schema';
 import { JobActions } from './job-actions';
+import { SourceIcon } from './source-icon';
 import { StatusBadge } from './status-badge';
 
 /** Everything needed to judge one job: its facts, the flyer, the text read from it, the agent's note, the actions. */
@@ -37,7 +38,10 @@ export function JobDetail({ job }: { job: Job }) {
           </>
         ) : null}
         <dt className="text-muted">Source</dt>
-        <dd>{sourceLabel(job)}</dd>
+        <dd className="flex items-center gap-1.5">
+          <SourceIcon platform={job.post.platform} />
+          {sourceLabel(job)}
+        </dd>
         <dt className="text-muted">Posted</dt>
         <dd className="num">{formatFull(job.post.sentAt)}</dd>
       </dl>

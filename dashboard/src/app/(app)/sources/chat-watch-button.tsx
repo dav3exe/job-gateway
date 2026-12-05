@@ -12,7 +12,7 @@ export function ChatWatchButton({ id, name, watched }: { id: string; name: strin
     <div className="flex flex-col items-end gap-1">
       <button
         type="button"
-        className="btn"
+        className={`btn ${watched ? 'btn-primary' : ''}`}
         aria-label={watched ? `Stop watching ${name}` : `Watch ${name} for jobs`}
         disabled={pending}
         aria-busy={pending}

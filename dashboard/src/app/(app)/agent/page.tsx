@@ -5,6 +5,7 @@ import { Module } from '@/components/module';
 import { StatusBadge } from '@/components/status-badge';
 import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
+import { SourceIcon } from '@/components/source-icon';
 import { jobTitle, sourceLabel } from '@/lib/job-view';
 
 export const metadata: Metadata = { title: 'Agent decisions · Job gateway' };
@@ -54,7 +55,7 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
                       <Link href={`/?status=${job.status}&job=${job.id}`} className="font-bold">
                         {jobTitle(job)}
                       </Link>
-                      <span className="block text-xs text-muted">{sourceLabel(job)}</span>
+                      <span className="flex items-center gap-1 text-xs text-muted"><SourceIcon platform={job.post.platform} className="size-3" />{sourceLabel(job)}</span>
                     </td>
                     <td className="px-2.5 py-2">
                       <StatusBadge status={job.status} />

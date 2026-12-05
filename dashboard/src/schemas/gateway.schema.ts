@@ -45,6 +45,8 @@ export const jobSchema = z.object({
     messageId: z.string().nullable(),
     source: z.string().nullable(),
     chatName: z.string().nullish(),
+    /** whatsapp | telegram | web (older gateways do not send it) */
+    platform: z.enum(['whatsapp', 'telegram', 'web']).catch('whatsapp'),
     type: z.string(),
     text: z.string().nullable(),
     ocrText: z.string().nullable(),
@@ -93,6 +95,7 @@ export const messageSchema = z.object({
   chatId: z.string(),
   chatRole: z.string().nullable(),
   chatName: z.string().nullish(),
+  platform: z.enum(['whatsapp', 'telegram']).catch('whatsapp'),
   type: z.string(),
   text: z.string().nullable(),
   ocrText: z.string().nullable(),
