@@ -88,10 +88,11 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                   return (
                     <tr key={site.id} className={`border-b border-line-soft align-top last:border-b-0 ${site.enabled ? '' : 'text-muted'}`}>
                       <th scope="row" className="px-3 py-2 text-left font-normal">
-                        <span className="flex items-center gap-1.5 font-bold">
+                        <div className="flex flex-wrap items-center gap-1.5 font-bold">
                           <SourceIcon platform="web" />
                           {site.name}
-                        </span>
+                          <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} save={saveSiteInstructions.bind(null, site.id)} />
+                        </div>
                         {href ? (
                           <a href={href} target="_blank" rel="noreferrer noopener" className="block max-w-[16rem] truncate text-xs text-muted underline" title={site.url}>
                             {site.url}
@@ -99,12 +100,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                         ) : null}
                         {site.createdBy === 'agent' ? <span className="block text-xs text-muted">Added by agent</span> : null}
                       </th>
-                      <td className="px-3 py-2">
-                        <span className="block">{site.searchFor ?? <span className="text-muted">Anything that fits you</span>}</span>
-                        <div className="mt-2">
-                          <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} save={saveSiteInstructions.bind(null, site.id)} />
-                        </div>
-                      </td>
+                      <td className="px-3 py-2">{site.searchFor ?? <span className="text-muted">Anything that fits you</span>}</td>
                       <td className="px-3 py-2">
                         {site.lastCheckedAt ? (
                           <>
@@ -152,11 +148,9 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                 <span className="font-bold">{name}</span>
                 <SourceTag platform={platformOf(chat.platform)} kind={KIND_WORDS[chat.type] ?? chat.type} />
                 <span className="text-xs text-muted">· watching · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
+                <InstructionsEditor id={`chat-instructions-${chat.id}`} subject={name} instructions={chat.instructions} save={saveChatInstructions.bind(null, chat.id)} />
                 <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
                 {chat.role === 'self' ? null : <ChatWatchButton id={chat.id} name={name} watched />}
-                <div className="basis-full pt-1">
-                  <InstructionsEditor id={`chat-instructions-${chat.id}`} subject={name} instructions={chat.instructions} save={saveChatInstructions.bind(null, chat.id)} />
-                </div>
               </li>
             );
           })}
@@ -186,8 +180,8 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         />
         <p className="p-3 text-xs text-muted">
           A red Stop watching button means it is being watched. Watching a group captures its posts from now on; earlier WhatsApp posts are not fetched.
-          Your WhatsApp second number and your Telegram Saved Messages are always watched as your forwards and notes. Instructions tell
-          the agent how to treat a chat, for example that a channel posts new project launches to reach out to rather than jobs. Only you
+          Your WhatsApp second number and your Telegram Saved Messages are always watched as your forwards and notes. The scroll icon holds
+          your instructions for the agent (filled when set): how to treat a chat, for example that a channel posts new project launches to reach out to rather than jobs. Only you
           see these controls; agents cannot change which chats are watched or what the instructions say.
         </p>
       </Module>

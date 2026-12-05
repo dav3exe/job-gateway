@@ -1,5 +1,6 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import type { createChatController } from '../controllers/chat.controller.js';
+import type { createDictationController } from '../controllers/dictation.controller.js';
 import type { createEventsController } from '../controllers/events.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
@@ -10,6 +11,7 @@ import { ownerOnly } from '../middleware/api-key.js';
 
 export interface Controllers {
   chats: ReturnType<typeof createChatController>;
+  dictation: ReturnType<typeof createDictationController>;
   events: ReturnType<typeof createEventsController>;
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
@@ -22,7 +24,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, events, instructions, jobs, messages, session, sources }: Controllers): Router {
+export function createRouter({ chats, dictation, events, instructions, jobs, messages, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -57,6 +59,15 @@ export function createRouter({ chats, events, instructions, jobs, messages, sess
   // Agents read the owner's instructions; only the owner writes them.
   router.get('/instructions', instructions.get);
   router.put('/instructions/:platform', ownerOnly, instructions.setPlatform);
+
+  // Dashboard dictation: raw 16 kHz mono 16-bit audio, about 90 seconds at most.
+  router.post('/transcribe', ownerOnly, express.raw({ type: 'application/octet-stream', limit: '3mb' }), dictation.transcribe);
+  // Dictated instructions the owner's agent tidies (misheard words, punctuation): the dashboard
+  // queues and checks them, the agent lists and completes them. Kept in memory only.
+  router.post('/dictation', ownerOnly, dictation.create);
+  router.get('/dictation', dictation.listPending);
+  router.get('/dictation/:id', ownerOnly, dictation.get);
+  router.put('/dictation/:id', dictation.complete);
 
   return router;
 }

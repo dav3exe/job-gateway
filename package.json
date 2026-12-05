@@ -13,6 +13,8 @@
     "start": "node --env-file-if-exists=.env dist/server.js",
     "chats": "node --env-file-if-exists=.env --import tsx scripts/list-chats.ts",
     "telegram:login": "node --env-file-if-exists=.env --import tsx scripts/telegram-login.ts",
+    "dictation:watch": "node --env-file-if-exists=.env --import tsx scripts/watch-dictations.ts",
+    "servers:stop": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/stop-servers.ps1",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test": "vitest run",

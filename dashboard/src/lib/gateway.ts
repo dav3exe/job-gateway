@@ -3,6 +3,7 @@ import { z } from 'zod';
 import {
   capabilitiesSchema,
   chatSchema,
+  dictationSchema,
   healthSchema,
   instructionsSchema,
   jobSiteSchema,
@@ -88,6 +89,9 @@ export const gateway = {
   instructions: () => call('/api/instructions', instructionsSchema),
   setPlatformInstructions: (platform: InstructionPlatform, instructions: string | null) =>
     call(`/api/instructions/${platform}`, platformInstructionsSchema, { method: 'PUT', body: JSON.stringify({ instructions }) }),
+  /** Queues dictated text for the owner's agent to tidy. */
+  queueDictation: (body: { text: string; subject?: string }) => call('/api/dictation', dictationSchema, { method: 'POST', body: JSON.stringify(body) }),
+  dictation: (id: string) => call(`/api/dictation/${encodeURIComponent(id)}`, dictationSchema),
   /** The gateway answers 204 with no body, so this does not go through call(). */
   async removeJobSite(id: string): Promise<void> {
     await connection();
@@ -103,6 +107,29 @@ export const gateway = {
       const parsed = errorBody.safeParse(await response.json().catch(() => null));
       throw new GatewayError(parsed.success ? parsed.data.message : `Gateway error ${String(response.status)}.`, response.status, parsed.success ? parsed.data.code : 'GATEWAY_ERROR');
     }
+  },
+
+  /**
+   * Dictation: 16 kHz mono 16-bit audio to text, by the gateway's local Whisper model. Own fetch
+   * because the body is binary and the first call loads the model, which takes longer than 10 s.
+   */
+  async transcribe(audio: ArrayBuffer): Promise<string> {
+    await connection();
+    const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
+    const response = await fetch(`${GATEWAY_URL}/api/transcribe`, {
+      method: 'POST',
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${GATEWAY_API_KEY}`, 'Content-Type': 'application/octet-stream' },
+      body: audio,
+      signal: AbortSignal.timeout(120_000),
+    }).catch(() => null);
+    if (!response) throw new GatewayError('The gateway is not running, or took too long to transcribe.', 503, 'GATEWAY_DOWN');
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) {
+      const parsed = errorBody.safeParse(body);
+      throw new GatewayError(parsed.success ? parsed.data.message : `Gateway error ${String(response.status)}.`, response.status, parsed.success ? parsed.data.code : 'GATEWAY_ERROR');
+    }
+    return z.object({ data: z.object({ text: z.string() }) }).parse(body).data.text;
   },
 
   /** Raw media bytes for the media route; returns null when the gateway has no file for it. */

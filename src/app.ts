@@ -10,9 +10,12 @@ import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
+import { createDictationController } from './controllers/dictation.controller.js';
 import { InstructionsService } from './services/instructions.service.js';
 import type { GatewayEvents } from './lib/events.js';
 import type { EmbeddingService } from './services/embedding.service.js';
+import type { SpeechToText } from './services/transcription.service.js';
+import { DictationQueueService } from './services/dictation-queue.service.js';
 import { ChatService } from './services/chat.service.js';
 import { JobQueryService } from './services/job-query.service.js';
 import { createSourceController } from './controllers/source.controller.js';
@@ -37,10 +40,12 @@ export interface AppDeps {
   events: GatewayEvents;
   /** Meaning-based search; absent when the embeddings model is off or not downloaded. */
   search?: Pick<EmbeddingService, 'search'>;
+  /** Local speech to text for dashboard dictation; absent when transcription is off or its model is missing. */
+  speech?: SpeechToText;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -48,6 +53,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const jobQueries = new JobQueryService(prisma, events);
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger),
+    dictation: createDictationController(speech, new DictationQueueService(events), logger),
     events: createEventsController(events, logger),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, logger),
@@ -57,7 +63,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   });
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
-  // 64 KB fits a full job listing an agent reports; nothing else sends large bodies.
+  // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).
   app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }), express.json({ limit: '64kb' }), router);
 
   app.use((_req, res) => {
@@ -68,7 +74,8 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const handleUncaught: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
     const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
     if (status === 400 || status === 413) {
-      sendError(res, new AppError(status, 'VALIDATION_ERROR', 'Request body must be valid JSON under 64 KB.'), logger);
+      const message = status === 413 ? 'Request body is too large (64 KB for JSON, 3 MB for dictation audio).' : 'Request body must be valid JSON.';
+      sendError(res, new AppError(status, 'VALIDATION_ERROR', message), logger);
       return;
     }
     sendError(res, error, logger);

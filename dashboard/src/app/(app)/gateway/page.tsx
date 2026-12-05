@@ -87,17 +87,18 @@ async function GatewayContent() {
       <Module title="Instructions for your agent" className="lg:col-span-12">
         <p className="border-b border-line-soft p-3 text-xs text-muted">
           Standing instructions for everything from one app, like &ldquo;only index WhatsApp jobs at night&rdquo;. A chat or job site can have its own
-          on the Sources page; those are more specific. The agent reads them before it works and cannot change them.
+          on the Sources page; those are more specific. Open one with its scroll icon (filled when set). The agent reads them before it works and cannot change them.
         </p>
         <ul>
           {instructions.platforms.map((setting) => {
             const name = PLATFORM_NAMES[setting.platform] ?? setting.platform;
             return (
-              <li key={setting.platform} className="grid grid-cols-1 gap-x-3 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] last:border-b-0 sm:grid-cols-[9rem_1fr]">
-                <span className="flex items-center gap-1.5 pt-2 font-bold">
+              <li key={setting.platform} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] last:border-b-0">
+                <span className="flex items-center gap-1.5 font-bold">
                   <SourceIcon platform={setting.platform} />
                   {name}
                 </span>
+                <span className="text-xs text-muted">{setting.instructions ? '· instructions set' : '· none yet'}</span>
                 <InstructionsEditor
                   id={`platform-instructions-${setting.platform}`}
                   subject={name}

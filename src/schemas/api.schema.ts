@@ -42,7 +42,7 @@ export type ListChatsQuery = z.infer<typeof listChatsQuerySchema>;
 export const instructionsSchema = z
   .string()
   .trim()
-  .max(2000, { error: 'Keep instructions under 2000 characters.' })
+  .max(10_000, { error: 'Keep instructions under 10,000 characters.' })
   .nullable()
   .transform((value) => value || null);
 
@@ -221,6 +221,19 @@ export type InstructionPlatform = z.infer<typeof instructionPlatformSchema>;
 export const platformParamSchema = z.object({ platform: instructionPlatformSchema });
 
 export const updatePlatformInstructionsBodySchema = z.strictObject({ instructions: instructionsSchema });
+
+const dictatedText = z.string().trim().min(1, { error: 'Send the text.' }).max(10_000, { error: 'Keep the text under 10,000 characters.' });
+
+/** The owner's raw dictated text, for the agent to tidy; the same limit as instructions. */
+export const createDictationBodySchema = z.strictObject({
+  text: dictatedText,
+  subject: z.string().trim().max(200).optional(),
+});
+
+/** The agent's tidied version of a dictation. */
+export const completeDictationBodySchema = z.strictObject({ text: dictatedText });
+
+export const dictationParamSchema = z.object({ id: z.uuid({ error: 'Not a dictation id.' }) });
 
 /** An agent reports that it searched a source, with what it found or why it could not. */
 export const sourceCheckBodySchema = z.strictObject({

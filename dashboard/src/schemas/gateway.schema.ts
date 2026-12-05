@@ -154,3 +154,14 @@ export const instructionsSchema = z.object({
   chats: z.array(z.object({ id: z.string(), instructions: z.string() })),
   sources: z.array(z.object({ id: z.string(), instructions: z.string() })),
 });
+
+/** Dictated text the owner's agent tidies; mirrors the gateway's Dictation. */
+export const dictationSchema = z.object({
+  id: z.string(),
+  text: z.string(),
+  subject: z.string().nullable(),
+  status: z.enum(['pending', 'done']),
+  tidiedText: z.string().nullable(),
+  createdAt: z.string(),
+});
+export type Dictation = z.infer<typeof dictationSchema>;

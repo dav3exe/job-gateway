@@ -181,10 +181,10 @@ describe('who may write instructions', () => {
     expect(errorBody.parse(res.body).code).toBe('VALIDATION_ERROR');
   });
 
-  it('rejects instructions over 2000 characters and a body without instructions', async () => {
-    const tooLong = await request(app).put('/api/instructions/web').set(OWNER).send({ instructions: 'a'.repeat(2001) });
+  it('rejects instructions over 10,000 characters and a body without instructions', async () => {
+    const tooLong = await request(app).put('/api/instructions/web').set(OWNER).send({ instructions: 'a'.repeat(10_001) });
     const missing = await request(app).put('/api/instructions/web').set(OWNER).send({});
-    const atLimit = await request(app).put('/api/instructions/web').set(OWNER).send({ instructions: 'a'.repeat(2000) });
+    const atLimit = await request(app).put('/api/instructions/web').set(OWNER).send({ instructions: 'a'.repeat(10_000) });
 
     expect([tooLong.status, missing.status, atLimit.status]).toEqual([400, 400, 200]);
   });

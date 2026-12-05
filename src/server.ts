@@ -169,6 +169,7 @@ async function main(): Promise<void> {
     mediaDir,
     events,
     ...(embeddings ? { search: embeddings } : {}),
+    ...(transcriber ? { speech: transcriber } : {}),
   });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT }, 'API listening');

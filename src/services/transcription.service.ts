@@ -43,25 +43,54 @@ function textOfPart(part: unknown): string {
   return typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string' ? part.text : '';
 }
 
-/** Local Whisper tiny.en. WhatsApp voice notes are Ogg/Opus; other formats are rejected. */
-export function createWhisperTranscriber(): Transcriber {
+/** Speech to text for audio that is already decoded: 16 kHz mono samples (dictation from the dashboard). */
+export interface SpeechToText {
+  transcribePcm(samples: Float32Array): Promise<string>;
+}
+
+/** 16-bit little-endian PCM to floats in -1..1. An odd byte count is not 16-bit audio. */
+export function pcm16ToFloat32(bytes: Uint8Array): Float32Array {
+  if (bytes.length % 2 !== 0) throw new RangeError('16-bit audio needs an even number of bytes.');
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const out = new Float32Array(bytes.length / 2);
+  for (let i = 0; i < out.length; i += 1) out[i] = view.getInt16(i * 2, true) / 32_768;
+  return out;
+}
+
+/**
+ * Local Whisper tiny.en. Voice notes arrive as Ogg/Opus files (other formats are rejected);
+ * dictation arrives already decoded. One model is shared, and runs one clip at a time, so a
+ * dictation and a voice note never load it twice or compete for it.
+ */
+export function createWhisperTranscriber(): Transcriber & SpeechToText {
   let asr: Promise<AutomaticSpeechRecognitionPipeline> | undefined;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  const run = (audio: Float32Array): Promise<string> => {
+    const next = queue.then(async () => {
+      asr ??= pipeline('automatic-speech-recognition', MODELS.transcription, { dtype: MODEL_DTYPE });
+      // Clips over 30 s are transcribed in overlapping 30 s chunks.
+      const result: unknown = await (await asr)(audio, { chunk_length_s: 30, stride_length_s: 5 });
+      const parts: unknown[] = Array.isArray(result) ? result : [result];
+      return parts.map(textOfPart).join(' ').trim();
+    });
+    // A failed clip must not block the ones after it.
+    queue = next.catch(() => undefined);
+    return next;
+  };
+
   return {
     async transcribe(filePath) {
       const decoder = new OggOpusDecoder();
       await decoder.ready;
       try {
         const decoded = await decoder.decodeFile(new Uint8Array(await readFile(filePath)));
-        const audio = resampleTo16k(toMono(decoded.channelData), decoded.sampleRate);
-        asr ??= pipeline('automatic-speech-recognition', MODELS.transcription, { dtype: MODEL_DTYPE });
-        // Voice notes over 30 s are transcribed in overlapping 30 s chunks.
-        const result: unknown = await (await asr)(audio, { chunk_length_s: 30, stride_length_s: 5 });
-        const parts: unknown[] = Array.isArray(result) ? result : [result];
-        return parts.map(textOfPart).join(' ').trim();
+        return await run(resampleTo16k(toMono(decoded.channelData), decoded.sampleRate));
       } finally {
         decoder.free();
       }
     },
+    transcribePcm: run,
     async close() {
       if (asr) await (await asr).dispose();
       asr = undefined;
