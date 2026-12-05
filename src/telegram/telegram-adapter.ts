@@ -72,6 +72,8 @@ export function toMessageLike(message: Message): TelegramMessageLike {
  */
 export class TelegramAdapter {
   private client: TelegramClient | null = null;
+  /** Live messages are stored strictly one after another. */
+  private queue: Promise<void> = Promise.resolve();
 
   constructor(
     private readonly options: {
@@ -120,9 +122,13 @@ export class TelegramAdapter {
     client.onNewMessage.add((message) => {
       const normalized = normalizeTelegramMessage(toMessageLike(message));
       if (!normalized) return;
-      sink.onEvents([normalized], 'live').catch((error: unknown) => {
-        logger.error({ err: error }, 'Telegram message could not be stored');
-      });
+      // The sink expects one call at a time (like WhatsApp delivers): two messages from a chat seen for
+      // the first time would otherwise both try to create it.
+      this.queue = this.queue
+        .then(() => sink.onEvents([normalized], 'live'))
+        .catch((error: unknown) => {
+          logger.error({ err: error }, 'Telegram message could not be stored');
+        });
     });
     await client.startUpdatesLoop();
     await this.catchUp();

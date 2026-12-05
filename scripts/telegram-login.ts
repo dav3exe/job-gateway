@@ -1,13 +1,16 @@
 /**
  * Logs the gateway in to Telegram as you (a user client) and stores the session encrypted in the
- * database, like the WhatsApp session. Asks for your phone number, the login code Telegram sends
- * you and, if you use one, your two-step verification password. None of them are stored or
- * printed: only the resulting session is kept, encrypted with AUTH_ENCRYPTION_KEY.
+ * database, like the WhatsApp session. By default it shows a QR code: in the Telegram app open
+ * Settings > Devices > Link Desktop Device and scan it. With `-- --phone` it asks for your phone
+ * number and the login code Telegram sends into your app instead. Either way it then asks for your
+ * two-step verification password if you use one. None of these are stored or printed: only the
+ * resulting session is kept, encrypted with AUTH_ENCRYPTION_KEY.
  *
  * Needs TELEGRAM_API_ID and TELEGRAM_API_HASH in .env (create them at https://my.telegram.org,
  * "API development tools"). Run with the gateway stopped: npm.cmd run telegram:login
  */
 import { createInterface } from 'node:readline/promises';
+import qrcode from 'qrcode-terminal';
 import { stdin, stdout } from 'node:process';
 import { loadEnv } from '../src/config/env.js';
 import { createPrismaClient } from '../src/lib/prisma.js';
@@ -52,9 +55,20 @@ const key = Buffer.from(env.AUTH_ENCRYPTION_KEY, 'base64');
 const client = telegramClient({ apiId: env.TELEGRAM_API_ID, apiHash: env.TELEGRAM_API_HASH });
 
 try {
+  const usePhone = process.argv.includes('--phone');
   const me = await client.start({
-    phone: () => rl.question('Phone number with country code (e.g. +234...): '),
-    code: () => rl.question('Login code Telegram just sent you: '),
+    ...(usePhone
+      ? {
+          phone: () => rl.question('Phone number with country code (e.g. +234...): '),
+          code: () => rl.question('Login code Telegram just sent into your Telegram app: '),
+        }
+      : {
+          // Telegram refreshes the QR about every 30 s; each new one is printed below the last.
+          qrCodeHandler: (url: string) => {
+            console.log('\nIn Telegram on your phone: Settings > Devices > Link Desktop Device, then scan this code:\n');
+            qrcode.generate(url, { small: true });
+          },
+        }),
     password: () => askHidden('Two-step verification password (typing is hidden): '),
     invalidCodeCallback: (type) => {
       console.error(type === 'code' ? 'That code was not accepted. Try again.' : 'That password was not accepted. Try again.');

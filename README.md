@@ -201,7 +201,7 @@ Run `npm.cmd run build` again after pulling changes, since the MCP server runs f
 The gateway can also read Telegram groups and channels you are in, as your own account (a user client; Telegram allows this with your own API id). It only reads. Private one-to-one chats are skipped entirely and never stored. Library: `@mtcute/node` 0.32.8, pinned (GramJS, the older choice, is archived).
 
 1. Create an app at https://my.telegram.org under "API development tools" and put its id and hash in `.env` as `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`.
-2. With the gateway stopped, run `npm.cmd run telegram:login`. It asks for your phone number, the code Telegram sends you, and your two-step password if you have one. Only the resulting session is kept, encrypted in the database with `AUTH_ENCRYPTION_KEY`; nothing is written to a plain session file.
+2. With the gateway stopped, run `npm.cmd run telegram:login`. It shows a QR code: in Telegram on your phone open Settings > Devices > Link Desktop Device and scan it, then type your two-step password if you have one. (`npm.cmd run telegram:login -- --phone` uses your phone number and a code Telegram sends into your Telegram app instead; it never uses SMS.) Only the resulting session is kept, encrypted in the database with `AUTH_ENCRYPTION_KEY`; nothing is written to a plain session file.
 3. Set `TELEGRAM_ENABLED=true` and start the gateway. Your groups and channels appear on the dashboard's Sources page; choose which to watch.
 
 Watched Telegram chats go through the same pipeline as WhatsApp (storage, OCR, voice notes, job detection, reposts, API, MCP). Chat ids start with `tg:` and chats carry `platform: "telegram"`. Messages missed while the gateway was off are fetched on start (up to 100 per watched chat).
