@@ -341,7 +341,7 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - `EmailAlertService` reads alert mail over IMAP (app password), only from `EMAIL_ALERT_SENDERS`, with BODY.PEEK; `alert-parser.ts` maps LinkedIn `/jobs/view/<id>` and Indeed `?jk=` links to one job each, titled by link text; jobs go through `JobQueryService.create` with `createdBy: "gateway"`. Last read UID kept encrypted in AuthState; first run looks back 14 days.
 - Not done: tested only on synthetic emails (no real alert email was read); default sender addresses are a best guess and must be checked; UIDVALIDITY changes are not handled (would re-read recent mail; harmless because create is idempotent per url).
 
-### Next milestone: agent instructions per source and per platform (requested 5 Dec 2026, not started)
+### Agent instructions per source and per platform (requested and built 5 Dec 2026)
 
 Tolu wants to tell the agent how to treat each source, in their own words, and have the agent follow it.
 
@@ -349,6 +349,14 @@ Tolu wants to tell the agent how to treat each source, in their own words, and h
 - **Per platform** (WhatsApp, Telegram, Websites, Email) on the Gateway page: optional standing instructions, e.g. "only index WhatsApp jobs at night".
 - Shape: `instructions` (nullable text) on Chat and Source, plus a small `PlatformSettings` table (platform, instructions); owner edits them in the dashboard (RHF + Zod); agents read them through the API and MCP (`list_sources`, `list_messages`/`list_jobs` items carry their source's instructions, and a `get_instructions` tool returns platform-wide ones). Agents may not edit them.
 - Likely also needs a job kind beyond "job post", e.g. `kind: opportunity` with a contact (X handle, email), so leads like C4's show apart from applications.
+
+As built (5 Dec 2026):
+- `instructions` on Chat and Source, `PlatformSetting` (platform, instructions), `JobPost.kind` (`job` | `opportunity`, default `job`) and `JobPost.contact`; migration `20261205200000_agent_instructions` (adds columns only; backup `data/gateway.backup-pre-agent-instructions.db`).
+- Agents read everything in one call, `GET /api/instructions` (MCP `get_instructions`), and join on a job's new `post.chatId` or its `sourceId`, instead of instructions being repeated on every job and message. Owner writes: `PATCH /api/chats/:id`, `PATCH /api/sources/:id` (403 for the agent key when `instructions` is sent), `PUT /api/instructions/:platform`.
+- `POST /api/jobs` also takes `messageId` (a message in a watched chat), so the agent can record a C4 launch the job filter did not pick up; repeating it updates kind, contact, note and extracted, never status. `GET /api/jobs?kind=`, `PATCH /api/jobs/:id` takes `kind` and `contact`. MCP `list_messages` takes `chatId`.
+- Dashboard: one `InstructionsEditor` (RHF + Zod) under each watched chat and in each job site row (Sources), and per platform (Gateway); opportunities read "Opportunity" in their source line and show Kind and a Contact link on the selected job.
+- Tests: `tests/integration/agent-instructions.test.ts` (19).
+- Not done: the agent following instructions in practice (needs the job session restarted so its MCP server loads `get_instructions`); a jobs filter for kind on the dashboard; instructions for unwatched chats are not shown (they are only offered on watched ones).
 
 ## 10. Risks and fallbacks
 
@@ -363,7 +371,7 @@ Tolu wants to tell the agent how to treat each source, in their own words, and h
 
 ## 11. Next action
 
-See `HANDOFF.md` (5 Dec 2026): try Telegram and real alert emails with Tolu present.
+See `HANDOFF.md` (5 Dec 2026): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
 
 ## Sources
 

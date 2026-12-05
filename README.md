@@ -65,22 +65,24 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/capabilities` | Support status per source type |
 | GET | `/chats` | Chats. Query: `type`, `role` (`job_source`, `self`, `none`), `monitored`, `cursor`, `limit` |
 | GET | `/chats/:id` | One chat |
-| PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null }` |
+| PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
-| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`; default: all except duplicates), `source` (`job_source`, `self`, `website`), `sourceId`, `sort` (`created`, `decided`), `cursor`, `limit` |
-| POST | `/jobs` | Report a job found on a website: `{ url, title, description, company?, location?, postedAt?, sourceId?, status?, note?, extracted? }`. 201 with the job, or 200 with the stored job when the same listing url was reported before |
+| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`; default: all except duplicates), `source` (`job_source`, `self`, `website`), `sourceId`, `kind` (`job`, `opportunity`; default both), `sort` (`created`, `decided`), `cursor`, `limit` |
+| POST | `/jobs` | Report a job or opportunity. From a website: `{ url, title, description, ... }`. From a stored message in a watched chat: `{ messageId, title, ... }` (not both). Optional: `company`, `location`, `postedAt`, `sourceId` (websites only), `kind`, `contact`, `status`, `note`, `extracted`. 201 with the job, or 200 with the stored job when the same url or message was reported before (for a message, the kind, contact, note and extracted fields sent are added to it; its status is not changed) |
 | GET | `/jobs/summary` | Job counts per status |
 | GET | `/jobs/:id` | One job post |
-| PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new", "note": string, "extracted": { ... } }` |
+| PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new", "note": string, "extracted": { ... }, "kind": "job" \| "opportunity", "contact": string \| null }` |
 | GET | `/sources` | Job websites for agents to search. Query: `enabled`, `cursor`, `limit` |
 | POST | `/sources` | Add a website: `{ url, name?, searchFor? }`. 409 if it is already a source |
 | GET | `/sources/:id` | One source, with `jobCount` |
-| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled? }` |
+| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled?, instructions? }`; `instructions` needs the owner key (403 otherwise) |
 | POST | `/sources/:id/checks` | An agent searched it: `{ note }` (sets `lastCheckedAt` and `lastCheckNote`) |
 | DELETE | `/sources/:id` | *Owner.* Remove a source; its jobs are kept |
+| GET | `/instructions` | Your instructions for the agent in one read: `platforms` (always `whatsapp`, `telegram`, `web`, `email`), plus the `chats` and `sources` that have their own |
+| PUT | `/instructions/:platform` | *Owner.* `{ "instructions": string \| null }`; empty or null clears them |
 | POST | `/session/logout` | *Owner.* Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
 
 Lists are newest first. `limit` is 1 to 200 (default 50). Pass the returned `nextCursor` as `cursor` for the next page; `null` means the end. `after` and `before` are ISO 8601 times. `q` is a case-insensitive text search (ASCII letters).
@@ -178,14 +180,15 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | Tool | What it does |
 | --- | --- |
 | `gateway_status` | Is the gateway up and WhatsApp connected |
-| `list_jobs` | Jobs by `status` / `source`, paginated |
+| `get_instructions` | Your instructions per platform, chat and website; the agent reads them first and cannot change them |
+| `list_jobs` | Jobs by `status` / `source` / `platform` / `kind`, paginated |
 | `get_job` | One job with its full text and image text |
-| `update_job` | Set `status`, `note`, `extracted` |
-| `report_job` | Record a job found on a website (safe to repeat for the same listing url) |
-| `list_sources` | Job websites to search, with what to look for there |
+| `update_job` | Set `status`, `note`, `extracted`, `kind`, `contact` |
+| `report_job` | Record a job or opportunity from a website (`url`) or from a stored message (`messageId`); safe to repeat |
+| `list_sources` | Job websites to search, with what to look for there and your instructions |
 | `add_source` | Add a job website |
 | `report_source_check` | Record that a website was searched, with a short note |
-| `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes |
+| `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes, or `chatId` for one chat |
 | `search_messages` | Search by meaning across post text, image text and voice transcripts |
 | `get_media` | The original flyer image, returned as an image |
 
@@ -214,6 +217,12 @@ Watched Telegram chats go through the same pipeline as WhatsApp (storage, OCR, v
 ## Choosing chats to watch
 
 On the dashboard's Sources page, "Watch for jobs" makes a group a job source and "Stop watching" stops capturing it (stored messages stay). Watching starts from that moment: earlier posts of a newly watched WhatsApp group are not fetched. `TARGET_GROUP_NAME` only applies when a group is first seen, so it never overrides your choice.
+
+## Instructions for the agent
+
+Tell the agent how to treat each source, in your own words: per chat (under each watched chat on the Sources page), per job site (in its row on the Sources page), and per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page). The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 2000 characters each; saving an empty box removes them.
+
+A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out to directly, such as a newly launched project whose team is not complete). Opportunities carry a `contact` (X handle, email or site). Example: tell the agent that the C4 channel posts new Web3 launches; it reads that channel with `list_messages` and `chatId`, and records each launch with `report_job` using the post's `messageId`, `kind: "opportunity"` and the project's contact. The dashboard shows them as "Opportunity" with a Contact link.
 
 ## Job alert emails (optional)
 
