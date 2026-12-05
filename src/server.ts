@@ -146,9 +146,23 @@ async function main(): Promise<void> {
     logger,
   );
 
+  if (env.EMAIL_ALERTS_ENABLED && (!env.EMAIL_IMAP_USER || !env.EMAIL_IMAP_PASSWORD)) {
+    throw new Error('EMAIL_ALERTS_ENABLED is true but EMAIL_IMAP_USER or EMAIL_IMAP_PASSWORD is missing.');
+  }
+  const alerts = env.EMAIL_ALERTS_ENABLED
+    ? new EmailAlertService(
+        prisma,
+        new JobQueryService(prisma, events),
+        { host: env.EMAIL_IMAP_HOST, port: env.EMAIL_IMAP_PORT, user: env.EMAIL_IMAP_USER, password: env.EMAIL_IMAP_PASSWORD, senders: env.EMAIL_ALERT_SENDERS },
+        encryptionKey,
+        logger,
+      )
+    : undefined;
+
   const app = createApp({
     prisma,
     whatsapp: adapter,
+    optionalSources: { ...(telegram ? { telegram } : {}), ...(alerts ? { emailAlerts: alerts } : {}) },
     apiKey: env.API_KEY,
     agentApiKey: env.AGENT_API_KEY,
     logger,
@@ -188,15 +202,7 @@ async function main(): Promise<void> {
   });
   processing.start(60_000);
 
-  if (env.EMAIL_ALERTS_ENABLED) {
-    if (!env.EMAIL_IMAP_USER || !env.EMAIL_IMAP_PASSWORD) throw new Error('EMAIL_ALERTS_ENABLED is true but EMAIL_IMAP_USER or EMAIL_IMAP_PASSWORD is missing.');
-    const alerts = new EmailAlertService(
-      prisma,
-      new JobQueryService(prisma, events),
-      { host: env.EMAIL_IMAP_HOST, port: env.EMAIL_IMAP_PORT, user: env.EMAIL_IMAP_USER, password: env.EMAIL_IMAP_PASSWORD, senders: env.EMAIL_ALERT_SENDERS },
-      encryptionKey,
-      logger,
-    );
+  if (alerts) {
     const checkEmail = () => {
       alerts.check().catch((error: unknown) => {
         logger.error({ err: error }, 'Job alert email check failed');

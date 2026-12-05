@@ -1,3 +1,4 @@
+import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import { pipeline, type FeatureExtractionPipeline } from '@huggingface/transformers';
 import type { Logger } from 'pino';
 import { MODEL_DTYPE, MODELS } from '../lib/models.js';
@@ -95,14 +96,14 @@ export class EmbeddingService {
   }
 
   /** Messages closest in meaning to the query, best first. Only monitored chats are searched. */
-  async search(query: string, options: { role?: 'job_source' | 'self'; limit: number }): Promise<SearchHit[]> {
+  async search(query: string, options: { role?: 'job_source' | 'self'; platform?: ChatPlatform[]; limit: number }): Promise<SearchHit[]> {
     const [queryVector] = await this.embedder.embed([query.slice(0, MAX_CHARS)]);
     if (!queryVector) return [];
     const rows = await this.prisma.message.findMany({
       where: {
         embedding: { not: null },
         deletedAt: null,
-        chat: { monitored: true, ...(options.role ? { role: options.role } : {}) },
+        chat: { monitored: true, ...(options.role ? { role: options.role } : {}), ...chatPlatformWhere(options.platform) },
       },
       select: { id: true, embedding: true },
     });

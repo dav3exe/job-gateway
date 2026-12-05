@@ -95,13 +95,14 @@ server.registerTool(
       status: z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate']).optional(),
       source: z.enum(['job_source', 'self', 'website']).optional(),
       sourceId: z.string().optional().describe('only jobs reported from this website source'),
+      platform: z.enum(['whatsapp', 'telegram', 'web', 'email']).optional().describe('only jobs from this app; web = websites agents reported, email = job alert emails'),
       limit: z.number().int().min(1).max(200).optional(),
       cursor: z.string().optional().describe('nextCursor from the previous page'),
     },
     annotations: { readOnlyHint: true },
   },
-  async ({ status, source, sourceId, limit, cursor }) => {
-    const result = await callApi(`/api/jobs${query({ status, source, sourceId, limit, cursor })}`);
+  async ({ status, source, sourceId, platform, limit, cursor }) => {
+    const result = await callApi(`/api/jobs${query({ status, source, sourceId, platform, limit, cursor })}`);
     return result.ok ? textResult(result.data) : result.result;
   },
 );
@@ -243,10 +244,11 @@ server.registerTool(
   {
     title: 'List stored WhatsApp messages',
     description:
-      'Raw messages from the monitored chats. role "self" with forwarded false gives Tolu\'s own notes and preferences; ' +
+      'Raw messages from the monitored WhatsApp and Telegram chats (platform filters by app). role "self" with forwarded false gives Tolu\'s own notes and preferences; ' +
       'role "job_source" gives every group post (including chatter). q searches text and image text.',
     inputSchema: {
       role: z.enum(['job_source', 'self']).optional(),
+      platform: z.enum(['whatsapp', 'telegram']).optional(),
       q: z.string().min(1).max(200).optional(),
       forwarded: z.boolean().optional(),
       type: z.enum(['text', 'image', 'video', 'audio', 'document', 'sticker', 'location', 'contact', 'poll', 'unsupported']).optional(),
@@ -272,12 +274,13 @@ server.registerTool(
     inputSchema: {
       query: z.string().min(2).max(300),
       role: z.enum(['job_source', 'self']).optional(),
+      platform: z.enum(['whatsapp', 'telegram']).optional(),
       limit: z.number().int().min(1).max(50).optional(),
     },
     annotations: { readOnlyHint: true },
   },
-  async ({ query: q, role, limit }) => {
-    const result = await callApi(`/api/search${query({ q, role, limit })}`);
+  async ({ query: q, role, platform, limit }) => {
+    const result = await callApi(`/api/search${query({ q, role, platform, limit })}`);
     return result.ok ? textResult(result.data) : result.result;
   },
 );

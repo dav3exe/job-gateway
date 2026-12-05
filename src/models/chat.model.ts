@@ -1,4 +1,5 @@
 import type { Chat } from '../generated/prisma/client.js';
+import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { ChatType } from '../schemas/normalized-event.schema.js';
 
@@ -24,6 +25,8 @@ export interface ChatFilters {
   /** "none" selects chats without a role. */
   role?: ChatRole | 'none';
   monitored?: boolean;
+  platform?: ChatPlatform[];
+  q?: string;
 }
 
 /** Newest first, by creation time then id. Returns one extra row so the caller can tell if more exist. */
@@ -38,6 +41,8 @@ export function findChatsPage(
       ...(filters.type ? { type: filters.type } : {}),
       ...(filters.role ? { role: filters.role === 'none' ? null : filters.role } : {}),
       ...(filters.monitored !== undefined ? { monitored: filters.monitored } : {}),
+      ...chatPlatformWhere(filters.platform),
+      ...(filters.q ? { name: { contains: filters.q } } : {}),
       ...(cursor
         ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] }
         : {}),

@@ -2,6 +2,7 @@ import { ImapFlow, type SearchObject } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import type { Logger } from 'pino';
 import { decrypt, encrypt } from '../lib/crypto.js';
+import { safeReason } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { createJobBodySchema } from '../schemas/api.schema.js';
 import type { JobQueryService } from '../services/job-query.service.js';
@@ -28,6 +29,9 @@ export interface EmailAlertConfig {
  * with BODY.PEEK, so they stay unread in your inbox. Nothing is sent or deleted.
  */
 export class EmailAlertService {
+  private lastCheckedAt: Date | null = null;
+  private lastError: string | null = null;
+
   constructor(
     private readonly prisma: PrismaClient,
     private readonly jobs: JobQueryService,
@@ -46,7 +50,25 @@ export class EmailAlertService {
     await this.prisma.authState.upsert({ where: { id: CURSOR_ID }, create: { id: CURSOR_ID, value }, update: { value } });
   }
 
+  /** For the health check: when mail was last read, and the last failure (cleared by a good check). */
+  status(): { lastCheckedAt: string | null; lastError: string | null } {
+    return { lastCheckedAt: this.lastCheckedAt?.toISOString() ?? null, lastError: this.lastError };
+  }
+
+  /** One check, remembering its outcome for status(). Errors are recorded and thrown again. */
   async check(): Promise<{ emails: number; listed: number; created: number }> {
+    try {
+      const stats = await this.readNewAlerts();
+      this.lastCheckedAt = new Date();
+      this.lastError = null;
+      return stats;
+    } catch (error) {
+      this.lastError = safeReason(error);
+      throw error;
+    }
+  }
+
+  private async readNewAlerts(): Promise<{ emails: number; listed: number; created: number }> {
     const stats = { emails: 0, listed: 0, created: 0 };
     const client = new ImapFlow({
       host: this.config.host,

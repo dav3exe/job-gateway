@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
+import { chatPlatformWhere } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
 
 const jobInclude = {
@@ -21,10 +22,12 @@ const jobInclude = {
 export type JobWithMessage = Prisma.JobPostGetPayload<{ include: typeof jobInclude }>;
 
 export type JobSourceFilter = 'job_source' | 'self' | 'website';
+export type JobPlatformFilter = 'whatsapp' | 'telegram' | 'web' | 'email';
 
 export interface JobFilters {
   status?: string;
   source?: JobSourceFilter;
+  platform?: JobPlatformFilter[];
   /** One website's jobs. */
   sourceId?: string;
   sort?: 'created' | 'decided';
@@ -34,9 +37,17 @@ export interface JobFilters {
  * Which jobs are visible: chat jobs only while their chat is monitored (like its messages), and
  * every job an agent reported from a website. Relation filters fail silently, so this lives in one place.
  */
-function visibleJobs(source?: JobSourceFilter, sourceId?: string): Prisma.JobPostWhereInput {
+function onePlatform(platform: JobPlatformFilter, source?: JobSourceFilter): Prisma.JobPostWhereInput {
+  // Jobs without a message come from websites (reported by an agent or the owner) or from alert emails (the gateway).
+  if (platform === 'email') return { messageId: null, createdBy: 'gateway' };
+  if (platform === 'web') return { messageId: null, NOT: { createdBy: 'gateway' } };
+  return { message: { chat: { monitored: true, ...(source ? { role: source } : {}), ...chatPlatformWhere(platform) } } };
+}
+
+function visibleJobs(source?: JobSourceFilter, sourceId?: string, platforms?: JobPlatformFilter[]): Prisma.JobPostWhereInput {
   if (sourceId) return { messageId: null, sourceId };
   if (source === 'website') return { messageId: null };
+  if (platforms && platforms.length > 0) return { OR: platforms.map((platform) => onePlatform(platform, source)) };
   if (source) return { message: { chat: { monitored: true, role: source } } };
   return { OR: [{ messageId: null }, { message: { chat: { monitored: true } } }] };
 }
@@ -61,7 +72,7 @@ export function findJobsPage(
   const decided = filters.sort === 'decided';
   return prisma.jobPost.findMany({
     where: {
-      AND: [visibleJobs(filters.source, filters.sourceId)],
+      AND: [visibleJobs(filters.source, filters.sourceId, filters.platform)],
       status: filters.status ?? { not: 'duplicate' },
       ...(decided ? { statusChangedAt: { not: null } } : {}),
       ...(cursor

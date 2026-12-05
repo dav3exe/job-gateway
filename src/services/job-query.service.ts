@@ -30,7 +30,7 @@ export interface JobDto {
     source: string | null;
     /** The group's name, or the website source's name (else the listing's host). */
     chatName: string | null;
-    /** whatsapp | telegram | web */
+    /** whatsapp | telegram | web (an agent's website report) | email (a job alert email) */
     platform: string;
     type: string;
     text: string | null;
@@ -74,7 +74,7 @@ function toJobDto(job: JobWithMessage): JobDto {
         messageId: null,
         source: 'website',
         chatName: job.source?.name ?? (job.url ? hostOf(job.url) : null),
-        platform: 'web',
+        platform: job.createdBy === 'gateway' ? 'email' : 'web',
         type: 'text',
         text: job.text,
         ocrText: null,

@@ -1,3 +1,4 @@
+import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { MediaInfo, MessageOrigin, MessageType } from '../schemas/normalized-event.schema.js';
@@ -61,6 +62,7 @@ export interface MessageFilters {
   q?: string;
   chatId?: string;
   role?: 'job_source' | 'self';
+  platform?: ChatPlatform[];
   type?: MessageType;
   forwarded?: boolean;
   after?: Date;
@@ -81,7 +83,7 @@ export function findMessagesPage(
   return prisma.message.findMany({
     where: {
       // Only monitored chats are ever readable, even if rows remain from before monitoring was turned off.
-      chat: { monitored: true, ...(filters.role ? { role: filters.role } : {}) },
+      chat: { monitored: true, ...(filters.role ? { role: filters.role } : {}), ...chatPlatformWhere(filters.platform) },
       ...(filters.chatId ? { chatId: filters.chatId } : {}),
       ...(filters.type ? { type: filters.type } : {}),
       ...(filters.forwarded !== undefined ? { isForwarded: filters.forwarded } : {}),

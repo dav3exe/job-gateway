@@ -131,6 +131,19 @@ describe('GET /api/health and /api/capabilities', () => {
     expect(typeof data.lastMessageReceivedAt).toBe('string');
   });
 
+  it('reports Telegram and email alerts as off when not set up, and how many chats are watched per app', async () => {
+    const res = await request(app).get('/api/health').set(AUTH);
+
+    expect(res.body).toMatchObject({
+      data: {
+        telegram: 'off',
+        emailAlerts: { enabled: false, lastCheckedAt: null, lastError: null },
+        // The job group and the self contact; the Family group is not watched.
+        watching: { whatsapp: 2, telegram: 0 },
+      },
+    });
+  });
+
   it('says channels are unverified, not supported', async () => {
     const res = await request(app).get('/api/capabilities').set(AUTH);
 

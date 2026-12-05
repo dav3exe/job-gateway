@@ -16,12 +16,14 @@ import { JobQueryService } from './services/job-query.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { SourceService } from './services/source.service.js';
 import { MessageService } from './services/message.service.js';
-import { SessionService } from './services/session.service.js';
+import { SessionService, type OptionalSources } from './services/session.service.js';
 import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
 
 export interface AppDeps {
   prisma: PrismaClient;
   whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>;
+  /** Telegram and email alerts, when turned on; reported by GET /api/health. */
+  optionalSources?: OptionalSources;
   /** Owner key: the dashboard and scripts. */
   apiKey: string;
   /** Agent key: may read, and create or update jobs and sources, but not unlink, delete or change monitoring. */
@@ -36,7 +38,7 @@ export interface AppDeps {
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, apiKey, agentApiKey, logger, mediaDir, events, search }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -46,7 +48,7 @@ export function createApp({ prisma, whatsapp, apiKey, agentApiKey, logger, media
     events: createEventsController(events, logger),
     jobs: createJobController(new JobQueryService(prisma, events), logger),
     messages: createMessageController(messages, logger, search),
-    session: createSessionController(new SessionService(prisma, whatsapp), logger),
+    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources), logger),
     sources: createSourceController(new SourceService(prisma), logger),
   });
 

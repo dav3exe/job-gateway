@@ -8,6 +8,8 @@ import { createApp } from '../../src/app.js';
 import { GatewayEvents } from '../../src/lib/events.js';
 import { IngestService } from '../../src/services/ingest.service.js';
 import { JobService } from '../../src/services/job.service.js';
+import { JobQueryService } from '../../src/services/job-query.service.js';
+import { createJobBodySchema } from '../../src/schemas/api.schema.js';
 import { normalizeMessage } from '../../src/whatsapp/normalize.js';
 import { silentLogger, syntheticMessage } from '../helpers/fixtures.js';
 import { createTestDb, type TestDb } from '../helpers/test-db.js';
@@ -182,6 +184,23 @@ describe('POST /api/jobs (agent reports a website job)', () => {
     expect(web.map((job) => job.post.url)).toEqual([NORMALIZED_URL]);
     expect(group.map((job) => job.post.chatName)).toEqual(['Reerac Group 5']);
     expect(summary.data.new).toBe(2);
+
+    const byPlatform = async (platform: string) =>
+      jobPage.parse((await request(app).get(`/api/jobs?platform=${platform}`).set(OWNER)).body).data.items.map((job) => job.post.platform);
+    expect(await byPlatform('web')).toEqual(['web']);
+    expect(await byPlatform('whatsapp')).toEqual(['whatsapp']);
+    expect(await byPlatform('telegram')).toEqual([]);
+
+    // A job read from an alert email is created by the gateway itself and reports platform "email".
+    await new JobQueryService(db.prisma).create(
+      createJobBodySchema.parse({ url: 'https://www.linkedin.com/jobs/view/42', title: 'Data Engineer', description: 'Data Engineer. From a LinkedIn job alert email.' }),
+      'gateway',
+    );
+    expect(await byPlatform('email')).toEqual(['email']);
+    expect(await byPlatform('web')).toEqual(['web']);
+    // Several sources at once.
+    expect((await byPlatform('whatsapp,email')).sort()).toEqual(['email', 'whatsapp']);
+    expect((await request(app).get('/api/jobs?platform=fax').set(OWNER)).status).toBe(400);
   });
 });
 

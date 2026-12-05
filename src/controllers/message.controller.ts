@@ -17,7 +17,7 @@ export function createMessageController(
         if (!search) {
           throw new AppError(503, 'FEATURE_UNAVAILABLE', 'Semantic search is off or its model is not downloaded (npm run models:download).');
         }
-        const hits = await search.search(query.q, { limit: query.limit, ...(query.role ? { role: query.role } : {}) });
+        const hits = await search.search(query.q, { limit: query.limit, ...(query.role ? { role: query.role } : {}), ...(query.platform ? { platform: query.platform } : {}) });
         const found = await messages.byIds(hits.map((hit) => hit.messageId));
         const scores = new Map(hits.map((hit) => [hit.messageId, hit.score]));
         res.json({ data: { items: found.map((message) => ({ score: Number((scores.get(message.id) ?? 0).toFixed(4)), message })) } });

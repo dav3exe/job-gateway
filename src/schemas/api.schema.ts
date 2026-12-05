@@ -5,6 +5,18 @@ import { chatTypeSchema, messageTypeSchema } from './normalized-event.schema.js'
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 export const chatRoleSchema = z.enum(['job_source', 'self']);
 
+/** One or more apps, as `platform=whatsapp` or `platform=whatsapp,telegram`. */
+function platformList<T extends string>(values: readonly [T, ...T[]]) {
+  return z
+    .string()
+    .max(100)
+    .transform((value) => [...new Set(value.split(',').map((part) => part.trim()).filter(Boolean))])
+    .pipe(z.array(z.enum(values)).min(1));
+}
+
+/** Which app a chat or message is from. */
+export const chatPlatformSchema = platformList(['whatsapp', 'telegram']);
+
 export const idParamSchema = z.object({ id: z.string().min(1).max(64) });
 
 const paginationSchema = {
@@ -16,6 +28,9 @@ export const listChatsQuerySchema = z.object({
   type: chatTypeSchema.optional(),
   role: z.enum(['job_source', 'self', 'none']).optional(),
   monitored: booleanString.optional(),
+  platform: chatPlatformSchema.optional(),
+  /** Part of the chat's name, case-insensitive for ASCII. */
+  q: z.string().trim().min(1).max(100).optional(),
   ...paginationSchema,
 });
 export type ListChatsQuery = z.infer<typeof listChatsQuerySchema>;
@@ -34,6 +49,7 @@ export const listMessagesQuerySchema = z.object({
   q: z.string().trim().min(1).max(200).optional(),
   chatId: z.string().min(1).max(64).optional(),
   role: chatRoleSchema.optional(),
+  platform: chatPlatformSchema.optional(),
   type: messageTypeSchema.optional(),
   forwarded: booleanString.optional(),
   after: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
@@ -45,6 +61,7 @@ export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 export const searchQuerySchema = z.object({
   q: z.string().trim().min(2).max(300),
   role: chatRoleSchema.optional(),
+  platform: chatPlatformSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).default(10),
 });
 
@@ -59,6 +76,8 @@ export const listJobsQuerySchema = z.object({
   /** Without a status, every job except duplicates is listed. */
   status: jobStatusSchema.optional(),
   source: jobSourceSchema.optional(),
+  /** whatsapp | telegram | web: where the job came from. */
+  platform: platformList(['whatsapp', 'telegram', 'web', 'email']).optional(),
   /** Jobs from one website source. */
   sourceId: z.string().min(1).max(64).optional(),
   /** created: newest posts first. decided: most recent status change first (only jobs someone acted on). */
