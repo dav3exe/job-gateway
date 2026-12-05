@@ -196,6 +196,30 @@ claude mcp add --scope user whatsapp-gateway -- node "C:\Users\PC\Documents\WEB 
 
 Run `npm.cmd run build` again after pulling changes, since the MCP server runs from `dist`.
 
+## Telegram (optional)
+
+The gateway can also read Telegram groups and channels you are in, as your own account (a user client; Telegram allows this with your own API id). It only reads. Private one-to-one chats are skipped entirely and never stored. Library: `@mtcute/node` 0.32.8, pinned (GramJS, the older choice, is archived).
+
+1. Create an app at https://my.telegram.org under "API development tools" and put its id and hash in `.env` as `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`.
+2. With the gateway stopped, run `npm.cmd run telegram:login`. It asks for your phone number, the code Telegram sends you, and your two-step password if you have one. Only the resulting session is kept, encrypted in the database with `AUTH_ENCRYPTION_KEY`; nothing is written to a plain session file.
+3. Set `TELEGRAM_ENABLED=true` and start the gateway. Your groups and channels appear on the dashboard's Sources page; choose which to watch.
+
+Watched Telegram chats go through the same pipeline as WhatsApp (storage, OCR, voice notes, job detection, reposts, API, MCP). Chat ids start with `tg:` and chats carry `platform: "telegram"`. Messages missed while the gateway was off are fetched on start (up to 100 per watched chat).
+
+## Choosing chats to watch
+
+On the dashboard's Sources page, "Watch for jobs" makes a group a job source and "Stop watching" stops capturing it (stored messages stay). Watching starts from that moment: earlier posts of a newly watched WhatsApp group are not fetched. `TARGET_GROUP_NAME` only applies when a group is first seen, so it never overrides your choice.
+
+## Job alert emails (optional)
+
+The gateway can read LinkedIn and Indeed job alert emails and add each listed job (code, no AI: every link to a single job page becomes a job titled by its link text). Only mail from `EMAIL_ALERT_SENDERS` is fetched, over IMAP with `BODY.PEEK`, so it stays unread; nothing is sent, moved or deleted. Jobs land like agent reports: safe to repeat per listing url, and reposts of jobs already listed become duplicates. Libraries: `imapflow` 2.12.2 and `mailparser` 3.15.0 (both by the Nodemailer author), pinned.
+
+1. Gmail: turn on 2-step verification, then create an app password (Google Account, Security, App passwords). Never use your normal password.
+2. In `.env` set `EMAIL_ALERTS_ENABLED=true`, `EMAIL_IMAP_USER` (your address) and `EMAIL_IMAP_PASSWORD` (the app password). Check `EMAIL_ALERT_SENDERS` against the sender of your alert emails and add any that differ.
+3. Restart the gateway. The first check reads alerts from the last 14 days; after that it checks every `EMAIL_CHECK_MINUTES` (default 30) and only reads newer mail.
+
+The parser has only been tested on synthetic emails so far. If real alerts produce no jobs, the link format differs from `linkedin.com/jobs/view/<id>` or `indeed.com/...?jk=<id>`; see `src/email/alert-parser.ts`.
+
 ## Running in the background
 
 A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scripts

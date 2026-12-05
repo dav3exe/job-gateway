@@ -330,9 +330,16 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - Dashboard: Sources page (paste a site, turn it on or off, remove it, see watched chats); website jobs show the site name and "found by agent".
 - Not covered yet: search by meaning does not include website jobs (embeddings live on messages). Telegram, choosing chats in the dashboard and job alert emails are the next milestones.
 
-### Later: more chats to watch (requested 2 Dec 2026, not started)
+### Chat picker and Telegram (5 Dec 2026)
 
-Today one group is matched by `TARGET_GROUP_NAME` plus the self chat. The user wants to add more groups or chats from their WhatsApp and have them monitored the same way. Likely shape: list the account's groups (already fetched at connect), pick chats in the dashboard, store `monitored` and `role` per chat instead of one env name, and backfill on add. Jobs and messages already carry `chatName`, so the dashboard labels each post by its group.
+- Sources page lists watched chats and other groups (WhatsApp and Telegram) with Watch / Stop watching (owner key only). `TARGET_GROUP_NAME` now applies only on first discovery, so it no longer re-watches a group you stopped.
+- Telegram via `@mtcute/node` 0.32.8 (GramJS is archived; its fork teleproto was judged too new for account access). Session encrypted in AuthState, memory storage only; groups and channels only, private chats never stored; catch-up via history on start; media through `mediaRouter`.
+- Not done: backfilling a newly watched WhatsApp group (needs an anchor message, none is stored for unwatched chats); Telegram edits and deletes are not captured; Telegram has not been tried against a real account yet (needs Tolu's API id and login).
+
+### Job alert emails (5 Dec 2026)
+
+- `EmailAlertService` reads alert mail over IMAP (app password), only from `EMAIL_ALERT_SENDERS`, with BODY.PEEK; `alert-parser.ts` maps LinkedIn `/jobs/view/<id>` and Indeed `?jk=` links to one job each, titled by link text; jobs go through `JobQueryService.create` with `createdBy: "gateway"`. Last read UID kept encrypted in AuthState; first run looks back 14 days.
+- Not done: tested only on synthetic emails (no real alert email was read); default sender addresses are a best guess and must be checked; UIDVALIDITY changes are not handled (would re-read recent mail; harmless because create is idempotent per url).
 
 ## 10. Risks and fallbacks
 
@@ -347,7 +354,7 @@ Today one group is matched by `TARGET_GROUP_NAME` plus the self chat. The user w
 
 ## 11. Next action
 
-**First task:** Milestone 0, step 1. Create `spike/` with a minimal `connect.ts` that installs `@whiskeysockets/baileys@7.0.0` exactly, links by QR, persists the session to `spike/auth/` (git-ignored), and logs only event names and counts. No database, no Express.
+See `HANDOFF.md` (5 Dec 2026): commit the chat picker, Telegram and email alert work with Tolu's OK, then try Telegram and real alert emails with Tolu present.
 
 ## Sources
 
