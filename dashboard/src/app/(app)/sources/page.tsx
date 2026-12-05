@@ -168,6 +168,8 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         ) : null}
         <Pager
           label="Chat pages"
+          backLabel="Previous"
+          forwardLabel="More"
           page={page}
           newerHref={page > 1 ? chatPageHref(page - 1) : null}
           olderHref={page * CHATS_PER_PAGE < otherGroups.length ? chatPageHref(page + 1) : null}

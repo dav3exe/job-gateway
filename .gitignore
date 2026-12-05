@@ -21,3 +21,6 @@ dist/
 
 # generated Prisma client (rebuilt by npm install / npm run build)
 src/generated/
+
+# Personal guide for Tolu's job-application session; stays on this computer only.
+HANDOFF-for-job-session.md
