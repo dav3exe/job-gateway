@@ -354,7 +354,7 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 
 ## 11. Next action
 
-See `HANDOFF.md` (5 Dec 2026): commit the chat picker, Telegram and email alert work with Tolu's OK, then try Telegram and real alert emails with Tolu present.
+See `HANDOFF.md` (5 Dec 2026): try Telegram and real alert emails with Tolu present.
 
 ## Sources
 

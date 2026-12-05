@@ -4,8 +4,7 @@ For the next session working on this project. Read this, then `PLAN.md` (section
 
 ## Where things stand
 
-- Branch `feature/gateway-m0-m3`. Last pushed commit: `e074d29` (live times on the dashboard).
-- **This session's work is NOT committed.** Tolu has not yet said to commit it. It covers three milestones (below). Ask before committing; commits are in Tolu's name only, no Claude attribution lines (see global CLAUDE.md).
+- Branch `feature/gateway-m0-m3`, pushed. This session's work is committed as `30016ef` (gateway: Telegram, email alerts, chat rule), `29bef73` (dashboard chat picker) and `10918c1` (docs and this handoff). Commits are in Tolu's name only, no Claude attribution lines (see global CLAUDE.md).
 - Running when this was written: gateway (`npm.cmd start` in the project root) and dashboard (`npm.cmd start` in `dashboard/`) in visible terminal tabs, both on the new builds. The scheduled task "WhatsApp AI Gateway" is **Disabled** by Tolu's choice; do not re-enable it unasked.
 - Checks at hand-off: gateway `tsc --noEmit`, `eslint .` clean, **141/141 tests pass**, `npm run build` ok; dashboard `tsc`, eslint and `next build` ok. Dashboard checked in the browser pane (Sources page chat list, no console errors).
 
@@ -23,10 +22,9 @@ For the next session working on this project. Read this, then `PLAN.md` (section
 
 ## Next steps (in order)
 
-1. Ask Tolu to commit (and push) this session's work; suggested commits: chat picker; Telegram; email alerts; docs.
-2. With Tolu present: log in to Telegram and watch one group; confirm messages, photos and catch-up arrive. Read one real LinkedIn and one Indeed alert email (with Tolu's OK) and adjust `alert-parser.ts` and the default senders.
-3. Smaller open items: backfill when a WhatsApp group is newly watched (needs an anchor message id stored for unwatched chats); search by meaning over website and email jobs (embeddings live on `Message`); push new jobs live via SSE instead of the 60 s refresh; Telegram edits/deletes; the dashboard Messages page has no Telegram-specific filter.
-4. Pre-existing: `npm audit` reports 3 high (Prisma's `effect` dependency); the suggested fix downgrades Prisma to 6, so it was left alone.
+1. With Tolu present: log in to Telegram and watch one group; confirm messages, photos and catch-up arrive. Read one real LinkedIn and one Indeed alert email (with Tolu's OK) and adjust `alert-parser.ts` and the default senders.
+2. Smaller open items: backfill when a WhatsApp group is newly watched (needs an anchor message id stored for unwatched chats); search by meaning over website and email jobs (embeddings live on `Message`); push new jobs live via SSE instead of the 60 s refresh; Telegram edits/deletes; the dashboard Messages page has no Telegram-specific filter.
+3. Pre-existing: `npm audit` reports 3 high (Prisma's `effect` dependency); the suggested fix downgrades Prisma to 6, so it was left alone.
 
 ## Working rules Tolu set (also saved in project memory)
 
