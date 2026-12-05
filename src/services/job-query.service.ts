@@ -8,6 +8,7 @@ import type { Caller } from '../middleware/api-key.js';
 import { countJobsByStatus, createJob, findJobById, findJobByUrl, findJobsPage, updateJob, type JobWithMessage } from '../models/job.model.js';
 import type { CreateJobBody, ListJobsQuery, UpdateJobBody } from '../schemas/api.schema.js';
 import { combinedText, findOriginalJob, fingerprint } from './job.service.js';
+import { isTelegramJid } from '../telegram/normalize.js';
 
 export interface JobDto {
   id: string;
@@ -29,6 +30,8 @@ export interface JobDto {
     source: string | null;
     /** The group's name, or the website source's name (else the listing's host). */
     chatName: string | null;
+    /** whatsapp | telegram | web */
+    platform: string;
     type: string;
     text: string | null;
     ocrText: string | null;
@@ -55,6 +58,7 @@ function toJobDto(job: JobWithMessage): JobDto {
         messageId: message.id,
         source: message.chat.role,
         chatName: message.chat.name,
+        platform: isTelegramJid(message.chat.jid) ? 'telegram' : 'whatsapp',
         type: message.type,
         text: message.text,
         ocrText: message.ocrText,
@@ -70,6 +74,7 @@ function toJobDto(job: JobWithMessage): JobDto {
         messageId: null,
         source: 'website',
         chatName: job.source?.name ?? (job.url ? hostOf(job.url) : null),
+        platform: 'web',
         type: 'text',
         text: job.text,
         ocrText: null,

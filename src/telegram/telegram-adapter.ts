@@ -4,7 +4,7 @@ import { decrypt, encrypt } from '../lib/crypto.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { MediaRef } from '../schemas/normalized-event.schema.js';
 import type { GatewaySink } from '../whatsapp/whatsapp-adapter.js';
-import { normalizeTelegramMessage, telegramChatRef, TELEGRAM_PREFIX, type TelegramMessageLike } from './normalize.js';
+import { normalizeTelegramMessage, SAVED_MESSAGES_NAME, telegramChatJid, telegramChatRef, TELEGRAM_PREFIX, type TelegramMessageLike } from './normalize.js';
 
 /** Row in AuthState holding the encrypted Telegram session string. */
 export const TELEGRAM_SESSION_ID = 'telegram:session';
@@ -39,8 +39,8 @@ function chatKindOf(peer: Peer): TelegramMessageLike['chatKind'] {
   return peer.chatType === 'channel' ? 'channel' : 'group';
 }
 
-/** The plain fields the gateway uses, read off an mtcute message. */
-export function toMessageLike(message: Message): TelegramMessageLike {
+/** The plain fields the gateway uses, read off an mtcute message. `meId` marks your Saved Messages. */
+export function toMessageLike(message: Message, meId: number): TelegramMessageLike {
   const peer = message.chat;
   const media = message.media;
   let mapped: TelegramMessageLike['media'];
@@ -55,6 +55,7 @@ export function toMessageLike(message: Message): TelegramMessageLike {
     chatId: String(peer.id),
     chatKind: chatKindOf(peer),
     chatTitle: peer.type === 'chat' ? peer.title : undefined,
+    isSaved: peer.type === 'user' && peer.id === meId,
     id: message.id,
     date: Math.floor(message.date.getTime() / 1000),
     text: message.text,
@@ -72,6 +73,8 @@ export function toMessageLike(message: Message): TelegramMessageLike {
  */
 export class TelegramAdapter {
   private client: TelegramClient | null = null;
+  /** Your own Telegram user id; its private chat is Saved Messages. */
+  private meId = 0;
   /** Live messages are stored strictly one after another. */
   private queue: Promise<void> = Promise.resolve();
 
@@ -100,7 +103,7 @@ export class TelegramAdapter {
     const client = telegramClient(credentials);
     await client.importSession(session);
     try {
-      await client.getMe();
+      this.meId = (await client.getMe()).id;
     } catch (error) {
       logger.error({ err: error }, 'The saved Telegram session no longer works. Run: npm.cmd run telegram:login');
       await client.destroy();
@@ -116,11 +119,15 @@ export class TelegramAdapter {
         refs.push(telegramChatRef({ chatId: String(dialog.peer.id), chatKind: kind, chatTitle: dialog.peer.title }));
       }
     }
+    // Saved Messages is always watched, as your own forwards and notes (like the WhatsApp second number).
+    const savedJid = telegramChatJid(String(this.meId));
+    refs.push(telegramChatRef({ chatId: String(this.meId), chatKind: 'individual', chatTitle: SAVED_MESSAGES_NAME }));
     await sink.onChats(refs);
+    await prisma.chat.updateMany({ where: { jid: savedJid, OR: [{ role: null }, { monitored: false }] }, data: { role: 'self', monitored: true } });
     logger.info({ chats: refs.length }, 'Telegram chats synced');
 
     client.onNewMessage.add((message) => {
-      const normalized = normalizeTelegramMessage(toMessageLike(message));
+      const normalized = normalizeTelegramMessage(toMessageLike(message, this.meId));
       if (!normalized) return;
       // The sink expects one call at a time (like WhatsApp delivers): two messages from a chat seen for
       // the first time would otherwise both try to create it.
@@ -146,7 +153,7 @@ export class TelegramAdapter {
       const minId = newest ? Number(newest.waMessageId) : 0;
       try {
         const messages = await this.client.getHistory(Number(chat.jid.slice(TELEGRAM_PREFIX.length)), { limit: CATCH_UP_LIMIT, minId });
-        const events = messages.flatMap((message) => normalizeTelegramMessage(toMessageLike(message)) ?? []);
+        const events = messages.flatMap((message) => normalizeTelegramMessage(toMessageLike(message, this.meId)) ?? []);
         if (events.length > 0) await sink.onEvents(events, 'offline');
       } catch (error) {
         logger.warn({ err: error, chatId: chat.id }, 'Telegram catch-up failed for a chat');

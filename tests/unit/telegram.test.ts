@@ -33,8 +33,18 @@ describe('normalizeTelegramMessage', () => {
     });
   });
 
-  it('never keeps private chats', () => {
+  it('never keeps other people\'s private chats', () => {
     expect(normalizeTelegramMessage(message({ chatKind: 'private', chatTitle: undefined }))).toBeNull();
+  });
+
+  it('keeps your own Saved Messages as an individual chat, forwards included', () => {
+    const event = normalizeTelegramMessage(message({ chatId: '555', chatKind: 'private', chatTitle: undefined, isSaved: true, out: true, forwarded: true }));
+
+    expect(event).toMatchObject({
+      chat: { jid: 'tg:555', type: 'individual', name: 'Saved Messages' },
+      fromMe: true,
+      isForwarded: true,
+    });
   });
 
   it('marks a photo as an image with a Telegram media reference', () => {

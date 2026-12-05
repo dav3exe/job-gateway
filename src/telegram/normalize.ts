@@ -8,15 +8,21 @@ export const TELEGRAM_MEDIA_KEY = 'telegram';
 export const telegramChatJid = (chatId: string): string => `${TELEGRAM_PREFIX}${chatId}`;
 export const isTelegramJid = (jid: string): boolean => jid.startsWith(TELEGRAM_PREFIX);
 
+/** Name shown for your own Telegram "Saved Messages" chat. */
+export const SAVED_MESSAGES_NAME = 'Saved Messages';
+
 /**
- * The parts of a Telegram message the gateway uses, taken off GramJS objects by the adapter so this
- * mapping stays plain and testable. Private chats are left out on purpose: only groups and channels
- * are offered for watching, so DMs and their senders are never stored.
+ * The parts of a Telegram message the gateway uses, taken off mtcute objects by the adapter so this
+ * mapping stays plain and testable. Private chats are left out on purpose, so other people's DMs and
+ * their names are never stored. The one exception is your own Saved Messages (isSaved), which works
+ * like the WhatsApp second number: forwards and notes you send yourself.
  */
 export interface TelegramMessageLike {
   chatId: string;
   chatKind: 'group' | 'channel' | 'private';
   chatTitle?: string | undefined;
+  /** True for the private chat with yourself (Saved Messages). */
+  isSaved?: boolean | undefined;
   id: number;
   /** Unix seconds, as Telegram sends it. */
   date: number;
@@ -31,7 +37,7 @@ export interface TelegramMessageLike {
     | undefined;
 }
 
-export function telegramChatRef(chat: { chatId: string; chatKind: 'group' | 'channel'; chatTitle?: string | undefined }): ChatRef {
+export function telegramChatRef(chat: { chatId: string; chatKind: 'group' | 'channel' | 'individual'; chatTitle?: string | undefined }): ChatRef {
   return {
     jid: telegramChatJid(chat.chatId),
     type: chat.chatKind,
@@ -49,8 +55,11 @@ function documentType(mimeType: string | undefined): MessageType {
 
 /** One Telegram message as the gateway's own event, or null for messages it does not keep. */
 export function normalizeTelegramMessage(message: TelegramMessageLike): NormalizedEvent | null {
-  if (message.chatKind === 'private') return null;
-  const chat = telegramChatRef({ chatId: message.chatId, chatKind: message.chatKind, chatTitle: message.chatTitle });
+  if (message.chatKind === 'private' && !message.isSaved) return null;
+  const chat =
+    message.chatKind === 'private'
+      ? telegramChatRef({ chatId: message.chatId, chatKind: 'individual', chatTitle: SAVED_MESSAGES_NAME })
+      : telegramChatRef({ chatId: message.chatId, chatKind: message.chatKind, chatTitle: message.chatTitle });
   const ref = (kind: MediaRef['kind']): MediaRef => ({
     kind,
     mediaKey: TELEGRAM_MEDIA_KEY,

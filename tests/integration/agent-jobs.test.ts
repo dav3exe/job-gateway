@@ -35,6 +35,7 @@ const jobItem = z.object({
     messageId: z.string().nullable(),
     source: z.string().nullable(),
     chatName: z.string().nullable(),
+    platform: z.string(),
     type: z.string(),
     text: z.string().nullable(),
     ocrText: z.string().nullable(),

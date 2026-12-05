@@ -7,6 +7,7 @@ import { findChatById } from '../models/chat.model.js';
 import { deleteChatMessages, findMessagesPage, type MessageFilters } from '../models/message.model.js';
 import { mediaInfoSchema } from '../schemas/normalized-event.schema.js';
 import { combinedText } from './job.service.js';
+import { isTelegramJid } from '../telegram/normalize.js';
 
 type MessageRow = Awaited<ReturnType<typeof findMessagesPage>>[number];
 
@@ -17,6 +18,8 @@ export interface MessageDto {
   chatRole: string | null;
   /** The chat's name as WhatsApp shows it (the group subject), when known. */
   chatName: string | null;
+  /** whatsapp | telegram */
+  platform: string;
   waMessageId: string;
   type: string;
   text: string | null;
@@ -48,6 +51,7 @@ function toMessageDto(row: MessageRow): MessageDto {
     chatId: row.chatId,
     chatRole: row.chat.role,
     chatName: row.chat.name,
+    platform: isTelegramJid(row.chat.jid) ? 'telegram' : 'whatsapp',
     waMessageId: row.waMessageId,
     type: row.type,
     text: row.text,
@@ -115,7 +119,7 @@ export class MessageService {
   async byIds(ids: string[]): Promise<MessageDto[]> {
     const rows = await this.prisma.message.findMany({
       where: { id: { in: ids }, chat: { monitored: true } },
-      include: { chat: { select: { role: true, name: true } } },
+      include: { chat: { select: { role: true, name: true, jid: true } } },
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return ids.flatMap((id) => {

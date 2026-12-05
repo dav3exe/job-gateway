@@ -12,7 +12,7 @@ const jobInclude = {
       sentAt: true,
       deletedAt: true,
       mediaStatus: true,
-      chat: { select: { role: true, name: true } },
+      chat: { select: { role: true, name: true, jid: true } },
     },
   },
   source: { select: { id: true, name: true, url: true } },
