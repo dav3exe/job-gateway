@@ -109,6 +109,8 @@ export const messageSchema = z.object({
   transcript: z.string().nullable(),
   mediaStatus: z.string(),
   mediaUrl: z.string().nullable(),
+  /** File type and name as sent (e.g. an image sent as a document). */
+  media: z.object({ mimetype: z.string().optional(), fileName: z.string().optional(), fileSize: z.number().optional() }).nullish().catch(null),
   links: z.array(z.string()),
   emails: z.array(z.string()),
   isForwarded: z.boolean(),
@@ -122,5 +124,8 @@ export type Message = z.infer<typeof messageSchema>;
 
 export const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });
 
-export const searchHitsSchema = z.object({ items: z.array(z.object({ score: z.number(), message: messageSchema })) });
+/** A search result: a message, or (from website and alert-email sources) a job. */
+export const searchHitsSchema = z.object({
+  items: z.array(z.union([z.object({ score: z.number(), message: messageSchema }), z.object({ score: z.number(), job: jobSchema })])),
+});
 export type SearchHit = z.infer<typeof searchHitsSchema>['items'][number];

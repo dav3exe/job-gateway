@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import Loading from '../loading';
 import type { Metadata } from 'next';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
@@ -28,7 +30,7 @@ const paramsSchema = z.object({
 /** Unwatched chats per page; watched ones are always listed. */
 const CHATS_PER_PAGE = 25;
 
-export default async function SourcesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function SourcesContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
   const { q, page } = parsed;
   const apps = parseSources(parsed.app, ['whatsapp', 'telegram'] as const);
@@ -177,5 +179,17 @@ export default async function SourcesPage({ searchParams }: { searchParams: Prom
         </p>
       </Module>
     </div>
+  );
+}
+
+/**
+ * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
+ * filter or page shows the skeleton instead of waiting with nothing on screen.
+ */
+export default function SourcesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <SourcesContent searchParams={searchParams} />
+    </Suspense>
   );
 }

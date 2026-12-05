@@ -2,7 +2,7 @@
 
 import { ChevronDown } from 'lucide-react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SourceIcon, type SourcePlatform } from './source-icon';
 
 const LABELS: Record<SourcePlatform, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Websites', email: 'Email' };
@@ -25,6 +25,22 @@ export function SourceMultiSelect({ options, selected, name, mode }: Props) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const [chosen, setChosen] = useState<SourcePlatform[]>(selected);
+  const details = useRef<HTMLDetailsElement>(null);
+
+  // Clicking anywhere outside the dropdown, or pressing Esc, closes it.
+  useEffect(() => {
+    const close = (event: PointerEvent | KeyboardEvent) => {
+      const element = details.current;
+      if (!element?.open) return;
+      if (event instanceof KeyboardEvent ? event.key === 'Escape' : !element.contains(event.target as Node)) element.open = false;
+    };
+    document.addEventListener('pointerdown', close);
+    document.addEventListener('keydown', close);
+    return () => {
+      document.removeEventListener('pointerdown', close);
+      document.removeEventListener('keydown', close);
+    };
+  }, []);
   const all = chosen.length === 0 || chosen.length === options.length;
   const summary = all ? 'All sources' : chosen.map((option) => LABELS[option]).join(', ');
   const value = all ? '' : chosen.join(',');
@@ -40,11 +56,12 @@ export function SourceMultiSelect({ options, selected, name, mode }: Props) {
     // A new filter starts again from the first page.
     for (const key of ['cursor', 'trail', 'page', 'job']) params.delete(key);
     const text = params.toString();
+    if (details.current) details.current.open = false;
     router.push(text ? `${pathname}?${text}` : pathname, { scroll: false });
   };
 
   return (
-    <details className="relative">
+    <details ref={details} className="relative">
       <summary className="field flex min-h-9 cursor-pointer list-none items-center gap-2 text-[0.8125rem]">
         <span className="text-xs text-muted">From</span>
         <span className="truncate font-bold">{summary}</span>

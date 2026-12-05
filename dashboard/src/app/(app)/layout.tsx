@@ -1,4 +1,5 @@
 import { Suspense } from 'react';
+import { AudioPlayerProvider } from '@/components/audio-player';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { SourceIcon } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
@@ -64,7 +65,7 @@ async function Guarded({ children }: { children: React.ReactNode }) {
 
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <>
+    <AudioPlayerProvider>
       <AutoRefresh />
       <a href="#main" className="skip-link">
         Skip to content
@@ -86,11 +87,12 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
           </form>
         </div>
       </header>
-      <main id="main" tabIndex={-1} className="p-2 outline-none">
+      {/* Bottom padding leaves room for the docked voice note player. */}
+      <main id="main" tabIndex={-1} className="p-2 pb-16 outline-none">
         <Suspense fallback={<Loading />}>
           <Guarded>{children}</Guarded>
         </Suspense>
       </main>
-    </>
+    </AudioPlayerProvider>
   );
 }

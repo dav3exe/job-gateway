@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import Loading from '../loading';
 import type { Metadata } from 'next';
 import { Module } from '@/components/module';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
@@ -18,7 +20,7 @@ const SOURCE_LABELS: Record<string, { platform: SourcePlatform; label: string }>
 };
 const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified: 'Not verified', unsupported: 'Not supported' };
 
-export default async function GatewayPage() {
+async function GatewayContent() {
   const [health, capabilities, summary] = await Promise.all([gateway.health(), gateway.capabilities(), gateway.summary()]);
   const connected = health.whatsapp === 'open';
   const telegramOn = health.telegram === 'open';
@@ -88,5 +90,14 @@ export default async function GatewayPage() {
         </ul>
       </Module>
     </div>
+  );
+}
+
+/** The page frame shows at once; its gateway data streams in behind this boundary. */
+export default function GatewayPage() {
+  return (
+    <Suspense fallback={<Loading />}>
+      <GatewayContent />
+    </Suspense>
   );
 }

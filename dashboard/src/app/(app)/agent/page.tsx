@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import Loading from '../loading';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { z } from 'zod';
@@ -19,7 +21,7 @@ const FILTERS = [
 
 const paramsSchema = z.object({ status: z.enum(['applied', 'shortlisted', 'skipped']).optional().catch(undefined) });
 
-export default async function AgentPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function AgentContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const { status } = paramsSchema.parse(await searchParams);
   const decided = await gateway.jobs({ sort: 'decided', status, limit: 200 });
 
@@ -69,5 +71,17 @@ export default async function AgentPage({ searchParams }: { searchParams: Promis
         )}
       </Module>
     </div>
+  );
+}
+
+/**
+ * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
+ * filter or page shows the skeleton instead of waiting with nothing on screen.
+ */
+export default function AgentPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <AgentContent searchParams={searchParams} />
+    </Suspense>
   );
 }

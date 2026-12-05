@@ -1,0 +1,160 @@
+'use client';
+
+import { Pause, Play, X } from 'lucide-react';
+import Link from 'next/link';
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+
+interface Track {
+  src: string;
+  title: string;
+  /** Where the voice note is listed (page, filters and list page) plus its anchor, to go back to it. */
+  href?: string | undefined;
+}
+
+interface AudioState {
+  track: Track | null;
+  playing: boolean;
+  time: number;
+  duration: number;
+  /** Starts this track (or resumes it when it is already loaded). */
+  play: (track: Track) => void;
+  pause: () => void;
+  seek: (seconds: number) => void;
+  /** Stops and unloads the current track. */
+  stop: () => void;
+}
+
+const AudioContext = createContext<AudioState | null>(null);
+
+export function formatSeconds(total: number): string {
+  if (!Number.isFinite(total) || total < 0) return '0:00';
+  const minutes = Math.floor(total / 60);
+  const seconds = Math.floor(total % 60);
+  return `${String(minutes)}:${String(seconds).padStart(2, '0')}`;
+}
+
+/**
+ * One audio element for the whole signed-in app. It lives in the shared layout, which stays mounted
+ * between pages, so a voice note keeps playing while you move around until you pause or stop it.
+ */
+export function AudioPlayerProvider({ children }: { children: ReactNode }) {
+  const audio = useRef<HTMLAudioElement | null>(null);
+  const [track, setTrack] = useState<Track | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+
+  const play = useCallback((next: Track) => {
+    const element = audio.current;
+    if (!element) return;
+    if (element.getAttribute('src') !== next.src) {
+      element.src = next.src;
+      setTime(0);
+      setDuration(0);
+    }
+    setTrack(next);
+    void element.play().catch(() => {
+      setPlaying(false);
+    });
+  }, []);
+  const pause = useCallback(() => {
+    audio.current?.pause();
+  }, []);
+  const seek = useCallback((seconds: number) => {
+    if (audio.current) audio.current.currentTime = seconds;
+  }, []);
+  const stop = useCallback(() => {
+    const element = audio.current;
+    if (element) {
+      element.pause();
+      element.removeAttribute('src');
+      element.load();
+    }
+    setTrack(null);
+    setPlaying(false);
+    setTime(0);
+  }, []);
+
+  const value = useMemo(() => ({ track, playing, time, duration, play, pause, seek, stop }), [track, playing, time, duration, play, pause, seek, stop]);
+
+  return (
+    <AudioContext.Provider value={value}>
+      {children}
+      <audio
+        ref={audio}
+        preload="metadata"
+        onPlay={() => { setPlaying(true); }}
+        onPause={() => { setPlaying(false); }}
+        onEnded={() => { setPlaying(false); }}
+        onTimeUpdate={(event) => { setTime(event.currentTarget.currentTime); }}
+        onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration); }}
+        className="hidden"
+      />
+      <DockedPlayer />
+    </AudioContext.Provider>
+  );
+}
+
+export function useAudio(): AudioState {
+  const state = useContext(AudioContext);
+  if (!state) throw new Error('useAudio must be used inside AudioPlayerProvider');
+  return state;
+}
+
+/** Play or pause, a seek bar and the times, in the dashboard's ink-and-hairline style. */
+export function PlayerControls({ track, label }: { track: Track; label: string }) {
+  const { track: current, playing, time, duration, play, pause, seek } = useAudio();
+  const isThis = current?.src === track.src;
+  const thisPlaying = isThis && playing;
+  return (
+    <div className="flex items-center gap-2">
+      <button
+        type="button"
+        className="btn size-9 shrink-0 p-0"
+        aria-label={thisPlaying ? `Pause ${label}` : `Play ${label}`}
+        onClick={() => { if (thisPlaying) pause(); else play(track); }}
+      >
+        {thisPlaying ? <Pause aria-hidden className="size-4" strokeWidth={1.75} /> : <Play aria-hidden className="size-4" strokeWidth={1.75} />}
+      </button>
+      <input
+        type="range"
+        min={0}
+        max={isThis && duration > 0 ? duration : 0}
+        step={0.1}
+        value={isThis ? time : 0}
+        disabled={!isThis || duration === 0}
+        onChange={(event) => { seek(Number(event.target.value)); }}
+        aria-label={`Position in ${label}`}
+        className="h-1 min-w-0 flex-1 cursor-pointer accent-red disabled:cursor-default"
+      />
+      <span className="num shrink-0 text-xs text-muted">
+        {formatSeconds(isThis ? time : 0)} / {formatSeconds(isThis ? duration : 0)}
+      </span>
+    </div>
+  );
+}
+
+/** A slim bar at the bottom of every page while a voice note is loaded, so it can be paused or stopped anywhere. */
+function DockedPlayer() {
+  const { track, stop } = useAudio();
+  if (!track) return null;
+  return (
+    <div role="region" aria-label="Now playing" className="fixed inset-x-0 bottom-0 z-20 border-t border-ink bg-white px-3 py-2">
+      <div className="mx-auto flex max-w-4xl items-center gap-3">
+        {track.href ? (
+          <Link href={track.href} className="max-w-[9rem] truncate text-xs font-bold underline sm:max-w-[14rem]" title="Go to this voice note">
+            {track.title}
+          </Link>
+        ) : (
+          <span className="max-w-[9rem] truncate text-xs font-bold sm:max-w-[14rem]">{track.title}</span>
+        )}
+        <div className="min-w-0 flex-1">
+          <PlayerControls track={track} label={track.title} />
+        </div>
+        <button type="button" className="btn size-9 shrink-0 p-0" aria-label="Stop and close the player" onClick={stop}>
+          <X aria-hidden className="size-4" strokeWidth={1.75} />
+        </button>
+      </div>
+    </div>
+  );
+}

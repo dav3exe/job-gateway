@@ -1,7 +1,10 @@
+import { Suspense } from 'react';
+import Loading from '../loading';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { parseSources } from '@/lib/sources';
 import type { Metadata } from 'next';
 import { z } from 'zod';
+import { JobHit } from '@/components/job-hit';
 import { MessageItem } from '@/components/message-item';
 import { Module } from '@/components/module';
 import { gateway, GatewayError } from '@/lib/gateway';
@@ -14,10 +17,10 @@ const paramsSchema = z.object({
   app: z.string().max(60).optional().catch(undefined),
 });
 
-export default async function SearchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function SearchContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
   const { q, role } = parsed;
-  const apps = parseSources(parsed.app, ['whatsapp', 'telegram'] as const);
+  const apps = parseSources(parsed.app, ['whatsapp', 'telegram', 'web', 'email'] as const);
   const query = q && q.length >= 2 ? q : undefined;
   let hits: Awaited<ReturnType<typeof gateway.search>>['items'] = [];
   let problem: string | null = null;
@@ -54,14 +57,14 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           <div className="min-w-56">
             <span className="text-xs font-bold">Sources</span>
             <div className="mt-1">
-              <SourceMultiSelect options={['whatsapp', 'telegram']} selected={apps} name="app" mode="form" />
+              <SourceMultiSelect options={['whatsapp', 'telegram', 'web', 'email']} selected={apps} name="app" mode="form" />
             </div>
           </div>
           <button type="submit" className="btn btn-primary">
             Search
           </button>
         </form>
-        <p className="px-3 pb-3 text-xs text-muted">Finds posts with a similar meaning, even when the words differ. Covers post text, text read from flyers, and voice note transcripts.</p>
+        <p className="px-3 pb-3 text-xs text-muted">Finds posts with a similar meaning, even when the words differ. Covers WhatsApp and Telegram posts (text, text read from flyers, voice note transcripts) and jobs from websites and alert emails.</p>
       </Module>
 
       {problem ? <p className="module p-3 text-[0.8125rem] text-red">{problem}</p> : null}
@@ -71,10 +74,22 @@ export default async function SearchPage({ searchParams }: { searchParams: Promi
           {hits.length === 0 ? (
             <p className="p-3 text-[0.8125rem] text-muted">Nothing stored yet to search.</p>
           ) : (
-            hits.map((hit) => <MessageItem key={hit.message.id} message={hit.message} score={hit.score} />)
+            hits.map((hit) => ('job' in hit ? <JobHit key={hit.job.id} job={hit.job} score={hit.score} /> : <MessageItem key={hit.message.id} message={hit.message} score={hit.score} />))
           )}
         </Module>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
+ * filter or page shows the skeleton instead of waiting with nothing on screen.
+ */
+export default function SearchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <SearchContent searchParams={searchParams} />
+    </Suspense>
   );
 }

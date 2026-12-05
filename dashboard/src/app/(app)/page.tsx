@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import Loading from './loading';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
@@ -50,7 +52,7 @@ function href(status: JobStatus, job?: string, from: SourcePlatform[] = [], pagi
   return text ? `/?${text}` : '/';
 }
 
-export default async function JobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function JobsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
   const { status, job: selectedId } = parsed;
   const from = parseSources(parsed.from, JOB_SOURCES);
@@ -119,7 +121,7 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
               : 'No jobs with this status yet.'}
           </p>
         ) : (
-          <ul className="scroll-panel lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto">
+          <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto">
             {list.items.map((item) => (
               <li key={item.id}>
                 <Link href={href(status, item.id, from, paging)} scroll={false} aria-current={selected?.id === item.id ? 'true' : undefined} className="row-link grid-cols-[3rem_1fr_auto]">
@@ -195,5 +197,17 @@ export default async function JobsPage({ searchParams }: { searchParams: Promise
         </Module>
       </div>
     </div>
+  );
+}
+
+/**
+ * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
+ * filter or page shows the skeleton instead of waiting with nothing on screen.
+ */
+export default function JobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <JobsContent searchParams={searchParams} />
+    </Suspense>
   );
 }

@@ -1,3 +1,5 @@
+import { Suspense } from 'react';
+import Loading from '../loading';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { z } from 'zod';
@@ -24,7 +26,7 @@ const paramsSchema = z.object({
   from: z.string().max(60).optional().catch(undefined),
 });
 
-export default async function MessagesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+async function MessagesContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
   const { view } = parsed;
   const from = parseSources(parsed.from, ['whatsapp', 'telegram'] as const).join(',');
@@ -68,5 +70,17 @@ export default async function MessagesPage({ searchParams }: { searchParams: Pro
         olderHref={page.nextCursor ? viewHref(view, from, olderPage(paging, page.nextCursor)) : null}
       />
     </div>
+  );
+}
+
+/**
+ * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
+ * filter or page shows the skeleton instead of waiting with nothing on screen.
+ */
+export default function MessagesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return (
+    <Suspense fallback={<Loading />}>
+      <MessagesContent searchParams={searchParams} />
+    </Suspense>
   );
 }
