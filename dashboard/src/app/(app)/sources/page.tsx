@@ -3,6 +3,7 @@ import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
 import { gateway } from '@/lib/gateway';
 import { safeHref } from '@/lib/job-view';
+import { ChatWatchButton } from './chat-watch-button';
 import { JobSiteControls } from './job-site-controls';
 import { JobSiteForm } from './job-site-form';
 
@@ -10,8 +11,20 @@ export const metadata: Metadata = { title: 'Sources · Job gateway' };
 
 const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Forwards and notes' };
 
+function platformLabel(platform: string, type: string): string {
+  const app = platform === 'telegram' ? 'Telegram' : 'WhatsApp';
+  if (type === 'channel') return `${app} channel`;
+  if (type === 'group') return `${app} group`;
+  return app;
+}
+
 export default async function SourcesPage() {
-  const [sites, chats] = await Promise.all([gateway.jobSites(), gateway.watchedChats()]);
+  const [sites, watched, groups, channels] = await Promise.all([gateway.jobSites(), gateway.watchedChats(), gateway.groupChats(), gateway.channelChats()]);
+  // WhatsApp channels cannot be read, so only Telegram channels are offered.
+  const offered = [...groups.items, ...channels.items.filter((chat) => chat.platform === 'telegram')];
+  const otherGroups = offered
+    .filter((chat) => !chat.monitored)
+    .sort((a, b) => a.platform.localeCompare(b.platform) || (a.name ?? '').localeCompare(b.name ?? ''));
 
   return (
     <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
@@ -80,21 +93,39 @@ export default async function SourcesPage() {
         )}
       </Module>
 
-      <Module title="Chats being watched" className="lg:col-span-12">
-        {chats.items.length === 0 ? (
-          <p className="p-3 text-[0.8125rem] text-muted">No chats are being watched.</p>
-        ) : (
-          <ul>
-            {chats.items.map((chat) => (
-              <li key={chat.id} className="flex flex-wrap items-baseline gap-x-2 border-b border-line-soft px-3 py-2 text-[0.8125rem] last:border-b-0">
-                <span className="font-bold">{chat.role === 'self' ? 'Your second number' : (chat.name ?? 'Unnamed group')}</span>
-                <span className="text-xs text-muted">WhatsApp · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Watched'}</span>
+      <Module title="Chats" className="lg:col-span-12">
+        <ul>
+          {watched.items.map((chat) => {
+            const name = chat.role === 'self' ? 'Your second number' : (chat.name ?? 'Unnamed group');
+            return (
+              <li key={chat.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem]">
+                <span className="font-bold">{name}</span>
+                <span className="text-xs text-muted">{platformLabel(chat.platform, chat.type)} · watched · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
                 <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
+                {chat.role === 'self' ? null : <ChatWatchButton id={chat.id} name={name} watched />}
               </li>
-            ))}
-          </ul>
-        )}
-        <p className="border-t border-line-soft p-3 text-xs text-muted">Which WhatsApp chats are watched is set in the gateway for now.</p>
+            );
+          })}
+          {otherGroups.map((group) => {
+            const name = group.name ?? 'Unnamed group';
+            return (
+              <li key={group.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] text-muted">
+                <span className="font-bold text-ink">{name}</span>
+                <span className="text-xs">{platformLabel(group.platform, group.type)} · not watched</span>
+                <span className="ml-auto">
+                  <ChatWatchButton id={group.id} name={name} watched={false} />
+                </span>
+              </li>
+            );
+          })}
+        </ul>
+        {watched.items.length === 0 && otherGroups.length === 0 ? (
+          <p className="p-3 text-[0.8125rem] text-muted">No groups found yet. They appear once the gateway has connected.</p>
+        ) : null}
+        <p className="p-3 text-xs text-muted">
+          Watching a group captures its posts from now on; earlier posts are not fetched. Your second number is watched through its
+          marker message, so it is not switched here. Only you see these controls; agents cannot change which chats are watched.
+        </p>
       </Module>
     </div>
   );

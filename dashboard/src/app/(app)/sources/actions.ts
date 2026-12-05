@@ -49,6 +49,25 @@ export async function setJobSiteEnabled(id: string, enabled: boolean): Promise<A
   }
 }
 
+/**
+ * Starts or stops watching a WhatsApp chat. A newly watched group is a job source; stopping keeps
+ * what was already stored. Watching starts from now: earlier posts in that chat are not fetched.
+ */
+export async function setChatWatched(id: string, watched: boolean): Promise<ActionResult> {
+  await requireSession();
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, message: 'Unknown chat.' };
+  try {
+    const chat = await gateway.updateChat(parsed.data, watched ? { monitored: true, role: 'job_source' } : { monitored: false });
+    revalidatePath('/sources');
+    revalidatePath('/');
+    const name = chat.name ?? 'That chat';
+    return { ok: true, message: watched ? `Watching ${name}. New posts there are captured from now on.` : `Stopped watching ${name}.` };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save the change.') };
+  }
+}
+
 /** Removes a site from the list. Jobs already found there stay on the Jobs page. */
 export async function removeJobSite(id: string): Promise<ActionResult> {
   await requireSession();

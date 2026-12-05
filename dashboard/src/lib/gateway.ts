@@ -73,6 +73,10 @@ export const gateway = {
     call(`/api/messages${query(params)}`, pageOf(messageSchema)),
   search: (params: { q: string; role?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
   watchedChats: () => call('/api/chats?monitored=true&limit=200', pageOf(chatSchema)),
+  groupChats: () => call('/api/chats?type=group&limit=200', pageOf(chatSchema)),
+  channelChats: () => call('/api/chats?type=channel&limit=200', pageOf(chatSchema)),
+  updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null }) =>
+    call(`/api/chats/${encodeURIComponent(id)}`, chatSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   jobSites: () => call('/api/sources?limit=200', pageOf(jobSiteSchema)),
   addJobSite: (body: { url: string; searchFor?: string }) =>
     call('/api/sources', jobSiteSchema, { method: 'POST', body: JSON.stringify(body) }),

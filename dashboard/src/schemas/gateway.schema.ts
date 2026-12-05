@@ -78,6 +78,8 @@ export type JobSite = z.infer<typeof jobSiteSchema>;
 
 export const chatSchema = z.object({
   id: z.string(),
+  /** whatsapp | telegram (older gateways do not send it) */
+  platform: z.string().default('whatsapp'),
   type: z.string(),
   name: z.string().nullable(),
   monitored: z.boolean(),
