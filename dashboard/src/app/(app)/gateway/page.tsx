@@ -47,44 +47,49 @@ async function GatewayContent() {
     <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
       <h1 className="sr-only">Gateway</h1>
       <Module title="Connection" className="lg:col-span-5">
-        <dl className="grid grid-cols-[9rem_1fr] gap-x-2 gap-y-1 p-3 text-[0.8125rem]">
-          <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="whatsapp" /> WhatsApp</dt>
-          <dd className={connected ? 'font-bold' : 'font-bold text-red'}>
-            {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : health.whatsapp.replace('_', ' ')}
-          </dd>
-          <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="telegram" /> Telegram</dt>
-          <dd className={telegramOn ? 'font-bold' : 'text-muted'}>
-            {telegramOn ? `Connected · watching ${String(health.watching.telegram)}` : 'Off (see README: Telegram)'}
-          </dd>
-          <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="email" /> Alert emails</dt>
-          {inboxes ? (
-            <dd>
-              {inboxes.items.length === 0 ? (
-                <span className="text-muted">
-                  No inboxes. <Link href="/sources" className="underline">Add one on Sources</Link>
-                </span>
-              ) : (
-                <ul>
-                  {inboxes.items.map((inbox) => (
-                    <li key={inbox.id} className={!inbox.enabled ? 'text-muted' : inbox.lastError ? 'font-bold text-red' : 'font-bold'}>
-                      <span className="break-all">{inbox.address}</span>
-                      {' · '}
-                      {!inbox.enabled ? 'Off' : inbox.lastError ? `Failing: ${inbox.lastError}` : inbox.lastCheckedAt ? <>Checked <TimeAgo iso={inbox.lastCheckedAt} /></> : 'First check pending'}
-                    </li>
-                  ))}
-                </ul>
-              )}
+        {/* A size container: under 28 rem each label sits above its value, so long inbox addresses get the full width. */}
+        <div className="@container">
+          <dl className="grid grid-cols-1 gap-x-2 gap-y-1 p-3 text-[0.8125rem] @md:grid-cols-[9rem_1fr] [&>dd]:mb-1 @md:[&>dd]:mb-0">
+            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="whatsapp" /> WhatsApp</dt>
+            <dd className={connected ? 'font-bold' : 'font-bold text-red'}>
+              {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : health.whatsapp.replace('_', ' ')}
             </dd>
-          ) : (
-            <dd className={email.lastError ? 'font-bold text-red' : email.enabled ? 'font-bold' : 'text-muted'}>
-              {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
+            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="telegram" /> Telegram</dt>
+            <dd className={telegramOn ? 'font-bold' : 'text-muted'}>
+              {telegramOn ? `Connected · watching ${String(health.watching.telegram)}` : 'Off (see README: Telegram)'}
             </dd>
-          )}
-          <dt className="text-muted">Last message</dt>
-          <dd className="num">{health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'None yet'}</dd>
-          <dt className="text-muted">Jobs stored</dt>
-          <dd className="num">{summary.new + summary.shortlisted + summary.applied + summary.skipped + summary.contacted + summary.replied} plus {summary.duplicate} duplicates</dd>
-        </dl>
+            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="email" /> Alert emails</dt>
+            {inboxes ? (
+              <dd>
+                {inboxes.items.length === 0 ? (
+                  <span className="text-muted">
+                    No inboxes. <Link href="/sources" className="underline">Add one on Sources</Link>
+                  </span>
+                ) : (
+                  <ul>
+                    {inboxes.items.map((inbox) => (
+                      // Address (bold) and status (plain) wrap as two pieces, so a narrow screen puts the status under the whole address.
+                      <li key={inbox.id} className={`flex flex-wrap gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
+                        <span className="font-bold [overflow-wrap:anywhere]">{inbox.address}</span>
+                        <span className={inbox.enabled && inbox.lastError ? 'font-bold' : 'text-muted'}>
+                          {!inbox.enabled ? 'Off' : inbox.lastError ? `Failing: ${inbox.lastError}` : inbox.lastCheckedAt ? <>Checked <TimeAgo iso={inbox.lastCheckedAt} /></> : 'First check pending'}
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </dd>
+            ) : (
+              <dd className={email.lastError ? 'font-bold text-red' : email.enabled ? 'font-bold' : 'text-muted'}>
+                {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
+              </dd>
+            )}
+            <dt className="text-muted">Last message</dt>
+            <dd className="num">{health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'None yet'}</dd>
+            <dt className="text-muted">Jobs stored</dt>
+            <dd className="num">{summary.new + summary.shortlisted + summary.applied + summary.skipped + summary.contacted + summary.replied} plus {summary.duplicate} duplicates</dd>
+          </dl>
+        </div>
         {!connected ? (
           <p className="border-t border-line-soft p-3 text-[0.8125rem]">
             If it says logged out, the device was unlinked on your phone: start the gateway by hand (<code className="bg-paper px-1">npm.cmd run dev</code>) and scan the new QR code.
@@ -93,29 +98,41 @@ async function GatewayContent() {
       </Module>
 
       <Module title="What it can capture" className="lg:col-span-7">
-        <table className="w-full border-collapse text-[0.8125rem]">
-          <thead>
-            <tr className="border-b border-line text-left text-xs text-muted">
-              <th scope="col" className="px-3 py-1.5 font-bold">Source</th>
-              <th scope="col" className="px-3 py-1.5 font-bold">Status</th>
-              <th scope="col" className="px-3 py-1.5 font-bold">Note</th>
-            </tr>
-          </thead>
-          <tbody>
-            {Object.entries(capabilities).map(([source, capability]) => (
-              <tr key={source} className="border-b border-line-soft align-top last:border-b-0">
-                <th scope="row" className="px-3 py-2 text-left font-bold">
-                  <span className="flex items-center gap-1.5">
-                    <SourceIcon platform={SOURCE_LABELS[source]?.platform ?? 'web'} />
-                    {SOURCE_LABELS[source]?.label ?? source}
-                  </span>
-                </th>
-                <td className={`px-3 py-2 ${capability.status === 'supported' ? '' : 'font-bold text-red'}`}>{STATUS_WORDS[capability.status] ?? capability.status}</td>
-                <td className="px-3 py-2 text-muted">{capability.note}</td>
+        {/*
+          A size container: the table needs about 36 rem (source, status and a readable note side by side).
+          Narrower, each source stacks: icon and name, status at the top right, then the note. Names and
+          statuses never wrap, so every icon sits on one line beside its name.
+        */}
+        <div className="@container">
+          <table className="w-full border-collapse text-[0.8125rem] @max-xl:block">
+            <thead className="@max-xl:hidden">
+              <tr className="border-b border-line text-left text-xs text-muted">
+                <th scope="col" className="px-3 py-1.5 font-bold">Source</th>
+                <th scope="col" className="px-3 py-1.5 font-bold">Status</th>
+                <th scope="col" className="px-3 py-1.5 font-bold">Note</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody className="@max-xl:block">
+              {Object.entries(capabilities).map(([source, capability]) => (
+                <tr
+                  key={source}
+                  className="border-b border-line-soft align-top last:border-b-0 @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:gap-x-2 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2"
+                >
+                  <th scope="row" className="px-3 py-2 text-left font-bold whitespace-nowrap @max-xl:p-0">
+                    <span className="flex items-center gap-1.5">
+                      <SourceIcon platform={SOURCE_LABELS[source]?.platform ?? 'web'} />
+                      {SOURCE_LABELS[source]?.label ?? source}
+                    </span>
+                  </th>
+                  <td className={`px-3 py-2 whitespace-nowrap @max-xl:p-0 @max-xl:text-right ${capability.status === 'supported' ? '' : 'font-bold text-red'}`}>
+                    {STATUS_WORDS[capability.status] ?? capability.status}
+                  </td>
+                  <td className="px-3 py-2 text-muted @max-xl:col-span-2 @max-xl:p-0">{capability.note}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       </Module>
 
       <Module title="Instructions for your agent" className="lg:col-span-12">
@@ -163,7 +180,11 @@ async function GatewayContent() {
 
       <Module title="Good to know" className="lg:col-span-12">
         <ul className="list-disc space-y-1 py-3 pr-3 pl-8 text-[0.8125rem]">
-          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread; your agent session does the applying.</li>
+          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your agent does the applying and the outreach; unless you choose otherwise, it drafts each message for you to approve first.</li>
+          <li>
+            Alert emails come from the inboxes on the <Link href="/sources" className="underline">Sources</Link> page, checked every 30 minutes unless set otherwise: only mail from each inbox&apos;s
+            senders is read. LinkedIn, Indeed and The HR Hub alerts become jobs. App passwords stay encrypted on this computer and agents never see them.
+          </li>
           <li>On Telegram, only groups and channels you choose plus your own Saved Messages are stored. Other people&apos;s DMs never are.</li>
           <li>Text read from flyers and voice note transcripts are made on this computer and can contain mistakes. Check names, emails and links against the original.</li>
           <li>It uses an unofficial WhatsApp Web library, not a Meta product, and is not affiliated with WhatsApp.</li>
