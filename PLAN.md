@@ -380,6 +380,51 @@ Why: the job session, started without hints, did not find the new MCP tools or t
 - Tests: 4 new in `tests/integration/agent-instructions.test.ts` (inheritance at every level, keep-or-clear on save, agent key refused, bad value 400); the MCP handshake test checks the new rules are in the server instructions. 189/189.
 - Not done: saving from the dashboard was not clicked in the live app (it would change Tolu's real settings); the API paths it calls are covered by tests.
 
+### Opportunities flow (6 Dec 2026)
+
+Why: opportunities could be recorded, but a draft (the default send setting) had nowhere to go, there were no outreach statuses, no Opportunities view, and leads from a digest lost their chat.
+
+- Statuses `contacted` and `replied` (opportunities only, 400 on a job; a kind change back to job is refused while one is set). `GET /api/jobs/summary?kind=` counts one kind and adds `drafts: { pending, approved }`.
+- One draft per job (fields on JobPost: channel, to, subject, text, status, note, version and times; migration `20261206010000_opportunity_outreach`, columns only; backup `data/gateway.backup-pre-outreach.db`). `PUT /api/jobs/:id/draft` (both keys; resets any approval, raises the version), `POST .../draft/approve` and `.../draft/changes` (owner only, version-checked in one statement, 409 when stale; edited text becomes the text to send), `POST .../draft/sent` (version-checked). Events `draft.approved` and `draft.changes_requested`; `agent:watch` prints them and catches up on reconnect.
+- `report_job` takes `fromMessageId` with `url`: a lead from one line of a digest keeps the digest's chat (name, platform filter, send setting); several leads share one message.
+- Each job carries `effectiveSendPolicy`, resolved by one shared function (`src/lib/send-policy.ts`) also used by `GET /api/instructions`: a digest lead follows its chat, a website job its source.
+- MCP: `save_draft`, `mark_draft_sent`, `list_jobs` `draft` filter, new statuses; server instructions and the guide describe the draft and approve flow.
+- Dashboard: Jobs / Opportunities switch with per-kind counts, "Drafts to approve" in the Gateway box (links to a list of drafts waiting), a draft panel on the selected job (Approve, Edit then approve, Send back with a note; one primary button per view), outreach buttons for opportunities, Contacted and Replied badges.
+- Tests: `tests/integration/opportunities.test.ts` (13: digest leads, send setting per job, outreach statuses, the whole draft flow, agent key refused, stale approval 409, re-save resets approval, edits kept, send back, sent records). 202/202.
+- Not done: no real opportunity or draft exists yet, so the draft panel has not been seen with live data; the acceptance test is the job session recording real C4 leads and drafting one for Tolu to approve. Optional and not built (Tolu's call): refusing an agent's `contacted` or `applied` when the setting is draft and no approved draft exists.
+
+### shadcn/ui components (planned and built 6 Dec 2026)
+
+Why: the dashboard's controls are hand-built, so keyboard, focus, touch and hover behaviour depend on someone remembering to ask for them. shadcn/ui (Tolu's default stack) brings that behaviour with the component. **The dashboard must look exactly as it does now**: shadcn components are copied into `dashboard/src/components/ui/` and restyled to the existing tokens (square corners up to 2px, ink, no shadows, red only where DESIGN.md allows it).
+
+**What changes (inventory, 6 Dec 2026):**
+- Hover hints, today the browser's `title` text (no touch or keyboard): connection status icons in the top bar, truncated site links (Sources), the instructions icon, the polish wand, full dates on relative times, the voice note link. Become **Tooltip** (shows on hover and keyboard focus). Hints that carry information also stay available as screen-reader text, since a tooltip does not open on tap.
+- The "From" source picker (custom popover with checkboxes) becomes **Popover** + **Checkbox**.
+- The image and document viewer (custom overlay with its own scroll lock, Esc and outside click) becomes **Dialog** (focus trap, scroll lock, Esc and return of focus built in).
+- The Sending choice (native radios) becomes **RadioGroup**; the Search page's role picker (native select) becomes **Select**.
+- `.btn` / `.btn-primary` / pressed buttons (17 files) become a **Button** with variants that reproduce today's styles exactly; `.field` inputs and textareas (9 files) become **Input** / **Textarea**; **Label** for form labels. The existing `FormField` component keeps its job and uses them.
+- Not changing: page layouts, the Module frames, colours and type, icons (lucide, already in use), React Hook Form + Zod, server actions, the gateway.
+
+**Packages** (each vetted before install: name, repository, maintainers, age, deprecated, audit, install scripts; exact versions pinned):
+- Only the Radix primitives used, not the all-in-one `radix-ui` package (55 sub-packages): `@radix-ui/react-tooltip` 1.4.1, `react-popover` 1.3.1, `react-dialog` 1.3.1, `react-radio-group` 1.5.1, `react-select` 2.4.1, `react-checkbox` 1.4.1, `react-slot` 1.5.0 (all released 12 Oct 2026; the newest Radix release is 2 days old, so not used).
+- `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1 (19 Nov 2026; newer ones are under 2 weeks old), `tw-animate-css` 1.4.0.
+- The `shadcn` CLI 4.23.0 (27 Oct 2026) runs once with npx to set up `components.json` and copy components; it is not a dependency of the app. If it rewrites files it should not (globals.css, layout), those edits are reverted by hand.
+
+**Steps** (each reviewed by Tolu on the dev server before the next):
+1. Setup and the parts with the biggest gain: `components.json`, `lib/utils.ts` (`cn`), theme variables mapped onto the existing colour tokens in `globals.css`, then **Tooltip** (with its provider in the app layout), **Popover + Checkbox** (source picker) and **Dialog** (media viewer).
+2. **Button**, **Input**, **Textarea**, **Label**, **RadioGroup**, **Select** across every page.
+3. Clean-up: remove the old hand-written CSS classes and overlay code nothing uses any more; update DESIGN.md (component list) and README.
+
+**Checking:** every page compared with how it looks today, at desktop and phone width, by keyboard (Tab, Enter, Space, Esc, arrows in the radio group and select), and on touch width for tooltips; Impeccable's detector on the changed files. Full checks (gateway and dashboard tsc, eslint, tests, both builds) once Tolu is satisfied with each step.
+
+**Cost:** about one milestone in three reviewable steps; roughly 25 files touched in `dashboard/` and none in the gateway. Risk is mainly small visual differences (spacing, focus rings), which show up on the dev server.
+
+As built (6 Dec 2026, each step done by a Sonnet subagent and reviewed here, then tried by Tolu on the dev server):
+- Step 1: setup, Tooltip (connection icons, cut-off links, the voice note link, the instructions icon, the polish wand, every relative time), Popover + Checkbox (the "From" picker), Dialog (media viewer). Review found the viewer no longer returned focus to its opener (it is opened by our own button, not a Radix trigger); fixed by remembering the focused element on open.
+- Step 2: Button (16 files), Input / Textarea / Label, RadioGroup (Sending, through an RHF Controller), Select (Search "In", with a hidden field so `role=` is still submitted). Fixed the clipped focus edge on fields: the 2 px outline was drawn outside the field and the instructions editor's slide-open wrapper (`overflow: hidden`) cut off its left and right; it is now drawn inside (offset -1 px).
+- Step 3: the old `.btn` and `.field` CSS removed (the last two `.field` users, the live dictation box and the "From" trigger, moved to the shared field classes); no dead code found; `.icon-btn` kept for the instructions toggle. The radio's focus ring is drawn inside it for the same reason as the fields; the checkbox needed no change (its popover does not clip).
+- Packages, all pinned and vetted: `@radix-ui/react-tooltip` 1.4.1, `-popover` 1.3.1, `-dialog` 1.3.1, `-checkbox` 1.4.1, `-slot` 1.5.0, `-radio-group` 1.5.1, `-select` 2.4.1, `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1. `npm audit --omit=dev`: 0 before and after each step.
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |

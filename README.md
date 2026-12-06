@@ -14,7 +14,7 @@ It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unoffic
 | Telegram groups and channels | supported | The ones you choose. Catch-up on start verified. |
 | Telegram Saved Messages | supported | Always watched as your forwards and notes. Other people's DMs are never stored. |
 | Websites | supported | Jobs your agent reports (`POST /api/jobs`), from sites you list on the dashboard. |
-| Job alert emails | unverified | LinkedIn and Indeed alerts over IMAP. Off until set up; tested only on sample emails. |
+| Job alert emails | unverified | LinkedIn, Indeed and The HR Hub over IMAP. Off until set up; tested only on sample emails. |
 
 Only **watched** (monitored) chats have their messages stored. Every other chat is listed (so it can be picked on the dashboard's Sources page) but its messages are dropped.
 
@@ -70,11 +70,15 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
-| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`; default: all except duplicates), `source` (`job_source`, `self`, `website`), `sourceId`, `kind` (`job`, `opportunity`; default both), `sort` (`created`, `decided`), `cursor`, `limit` |
-| POST | `/jobs` | Report a job or opportunity. From a website: `{ url, title, description, ... }`. From a stored message in a watched chat: `{ messageId, title, ... }` (not both). Optional: `company`, `location`, `postedAt`, `sourceId` (websites only), `kind`, `contact`, `status`, `note`, `extracted`. 201 with the job, or 200 with the stored job when the same url or message was reported before (for a message, the kind, contact, note and extracted fields sent are added to it; its status is not changed) |
-| GET | `/jobs/summary` | Job counts per status |
+| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`, and for opportunities `contacted`, `replied`; default: all except duplicates), `source` (`job_source`, `self`, `website`), `sourceId`, `kind` (`job`, `opportunity`; default both), `draft` (`pending`, `approved`, `changes_requested`, `sent`), `sort` (`created`, `decided`), `cursor`, `limit`. Each job has `effectiveSendPolicy` and `draft` |
+| POST | `/jobs` | Report a job or opportunity. From a website: `{ url, title, description, ... }`. From a stored message in a watched chat: `{ messageId, title, ... }` (not both). One line of a digest: `{ url, title, description, fromMessageId }`, which keeps the lead under the digest's chat. Optional: `company`, `location`, `postedAt`, `sourceId` (websites only), `kind`, `contact`, `status`, `note`, `extracted`. 201 with the job, or 200 with the stored job when the same url or message was reported before (for a message, the kind, contact, note and extracted fields sent are added to it; its status is not changed) |
+| GET | `/jobs/summary` | Job counts per status, plus `drafts: { pending, approved }`; `?kind=job` or `?kind=opportunity` for one kind |
 | GET | `/jobs/:id` | One job post |
-| PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new", "note": string, "extracted": { ... }, "kind": "job" \| "opportunity", "contact": string \| null }` |
+| PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new" \| "contacted" \| "replied", "note": string, "extracted": { ... }, "kind": "job" \| "opportunity", "contact": string \| null }`; `contacted` and `replied` only on opportunities (400 otherwise) |
+| PUT | `/jobs/:id/draft` | Save the outreach or application message: `{ channel, to, subject?, text, status? }`, `channel` one of `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form`, `other`; `status` `pending` (default, for you to approve) or `sent` (a record). Saving resets any approval and raises `draft.version` |
+| POST | `/jobs/:id/draft/approve` | *Owner.* `{ version, text?, subject? }`: approve the version you saw, optionally with your edits; 409 if the draft changed meanwhile |
+| POST | `/jobs/:id/draft/changes` | *Owner.* `{ version, note }`: send it back to the agent |
+| POST | `/jobs/:id/draft/sent` | `{ version }`: the agent sent that approved version; 409 otherwise |
 | GET | `/sources` | Job websites for agents to search. Query: `enabled`, `cursor`, `limit` |
 | POST | `/sources` | Add a website: `{ url, name?, searchFor? }`. 409 if it is already a source |
 | GET | `/sources/:id` | One source, with `jobCount` |
@@ -191,10 +195,12 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | `get_guide` | The full agent guide |
 | `gateway_status` | Is the gateway up, which apps are connected, and live job counts per status |
 | `get_instructions` | Your general instructions, then per platform, chat and website, with the send setting at each level; the agent reads them first and cannot change them |
-| `list_jobs` | Jobs by `status` / `source` / `platform` / `kind`, paginated |
+| `list_jobs` | Jobs by `status` / `source` / `platform` / `kind` / `draft`, paginated |
 | `get_job` | One job with its full text and image text |
-| `update_job` | Set `status`, `note`, `extracted`, `kind`, `contact` |
-| `report_job` | Record a job or opportunity from a website (`url`) or from a stored message (`messageId`); safe to repeat |
+| `update_job` | Set `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, `kind`, `contact` |
+| `report_job` | Record a job or opportunity from a website (`url`), a stored message (`messageId`) or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
+| `save_draft` | Save the outreach or application message for a job, for you to approve (or as a record of what it sent) |
+| `mark_draft_sent` | After sending an approved draft word for word, mark that version sent |
 | `list_sources` | Job websites to search, with what to look for there and your instructions |
 | `add_source` | Add a job website |
 | `report_source_check` | Record that a website was searched, with a short note |
@@ -230,23 +236,31 @@ Watched Telegram chats go through the same pipeline as WhatsApp (storage, OCR, v
 
 On the dashboard's Sources page, "Watch for jobs" makes a group a job source and "Stop watching" stops capturing it (stored messages stay). Watching starts from that moment: earlier posts of a newly watched WhatsApp group are not fetched. `TARGET_GROUP_NAME` only applies when a group is first seen, so it never overrides your choice.
 
+## Opportunities and drafts
+
+**Opportunities** are leads to reach out to rather than posts to apply to, for example newly launched projects from a channel your instructions point the agent to. On the Jobs page, switch between **Jobs** and **Opportunities**; opportunities count as To contact, Contacted, Replied and Not interested. When one message holds several leads (a daily digest), the agent records each line as its own opportunity linked back to that message, so it keeps the chat's name and settings.
+
+**Drafts.** Where the send setting is draft (the default), the agent writes the application or outreach message and saves it on the job instead of sending it. It shows in the Selected job panel as "Message from your agent", and the Gateway box on the Jobs page counts drafts waiting for you. **Approve** tells the agent to send exactly that text; **Edit** lets you change it first and approve your version; **Send back** asks the agent to rewrite it, with your note. If the agent saves a new version while you are reading, approving the old one is refused and the new one is shown. The agent marks a draft sent once it has sent it, and with the send setting on "send" it records what it sent. The gateway itself never sends anything.
+
 ## Instructions for the agent
 
 Tell the agent how to work, in your own words, from general to specific: **General** (everything: the roles you want, what to avoid, how to work; first row on the Gateway page), per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page), per chat (under each watched chat on the Sources page) and per job site (in its row on the Sources page). Each box also has **Sending**: "Draft only, I approve" (the agent writes applications and messages and asks you first), "Agent may send", or "Follow" the level above. A chat or site follows its app, an app follows General, and General is draft until you choose otherwise; the gateway itself never sends. The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 10,000 characters each; saving an empty box removes them. Each is opened with a small scroll icon next to the chat, site or platform (filled when instructions are set). In the box you can type, or press Speak to dictate. In Chrome (and Edge) dictation uses the browser's own speech recognition, which in Chrome is Google's speech service: **your voice is sent to Google** to be turned into text. It copes with accents far better than the small local model, and no language is set, so the browser's default is used. Browsers without speech recognition (Firefox) fall back to the gateway's local Whisper model (English only), where the audio never leaves the computer.
 
-When you stop speaking, your words go in the box as heard, and are also sent to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed). The agent fixes misheard words and punctuation and sends the text back with `submit_dictation`; the box swaps it in, and you check it before saving. If you edited the box meanwhile, an "Add your agent's version" button appears instead. For the agent to notice at once, its session runs `npm.cmd run agent:watch` (or `dictation:watch`) under the Monitor tool: it prints a line for every new dictation. If no agent answers in 3 minutes, the box keeps your words as heard.
+While you speak, your words show in grey. **Typed text is saved exactly as you write it**, with no agent involved. When you press **Stop** after speaking, your words join the box and the **whole** box goes to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed), including what was already there. While it works, a soft shimmer moves across the box with the label "Your AI agent is polishing your words", the box is read-only, Speak is replaced by "Save unlocks when it's done", and Save is disabled. Its version then replaces the text in the box: read it, change anything by hand, and press Save, or "Keep my words" to go back to yours. The wand button next to Speak sends typed or voice-typed text (Windows Win+H types straight into the box, so the page cannot tell it from typing) for the same polish. The agent never saves your instructions itself, because it is the one that follows them. For the agent to notice at once, its session runs `npm.cmd run agent:watch` (or `dictation:watch`) under the Monitor tool: it prints a line for every text to polish. If no agent answers in 3 minutes (or you press Stop waiting), Save unlocks with your own words.
 
 A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out to directly, such as a newly launched project whose team is not complete). Opportunities carry a `contact` (X handle, email or site). Example: tell the agent that the C4 channel posts new Web3 launches; it reads that channel with `list_messages` and `chatId`, and records each launch with `report_job` using the post's `messageId`, `kind: "opportunity"` and the project's contact. The dashboard shows them as "Opportunity" with a Contact link.
 
 ## Job alert emails (optional)
 
-The gateway can read LinkedIn and Indeed job alert emails and add each listed job (code, no AI: every link to a single job page becomes a job titled by its link text). Only mail from `EMAIL_ALERT_SENDERS` is fetched, over IMAP with `BODY.PEEK`, so it stays unread; nothing is sent, moved or deleted. Jobs land like agent reports: safe to repeat per listing url, and reposts of jobs already listed become duplicates. Libraries: `imapflow` 2.12.2 and `mailparser` 3.15.0 (both by the Nodemailer author), pinned.
+The gateway can read LinkedIn and Indeed job alert emails and The HR Hub's "New job in My Feed" emails, and add each listed job (code, no AI). In LinkedIn and Indeed alerts every link to a single job page becomes a job titled by its link text. An email from The HR Hub (sender `talent@thehrhub.com.ng`) holds one job, read from its plain text: the line after "New job" is the title, the paragraph under it the description, and its `careers.thehrhub.com.ng/feed?post=<id>` link the job's url. Its other mail (feed updates, messages, bootcamp news) gives no jobs. It reads **several inboxes**: each has its own address, app password, alert senders, mail server, on/off switch, read position and last error, and one failing inbox does not stop the others. In each inbox only mail from that inbox's senders is fetched, over IMAP with `BODY.PEEK`, so it stays unread; nothing is sent, moved or deleted. Jobs land like agent reports: safe to repeat per listing url, and reposts of jobs already listed become duplicates. Libraries: `imapflow` 2.12.2 and `mailparser` 3.15.0 (both by the Nodemailer author), pinned.
 
-1. Gmail: turn on 2-step verification, then create an app password (Google Account, Security, App passwords). Never use your normal password.
-2. In `.env` set `EMAIL_ALERTS_ENABLED=true`, `EMAIL_IMAP_USER` (your address) and `EMAIL_IMAP_PASSWORD` (the app password). Check `EMAIL_ALERT_SENDERS` against the sender of your alert emails and add any that differ.
-3. Restart the gateway. The first check reads alerts from the last 14 days; after that it checks every `EMAIL_CHECK_MINUTES` (default 30) and only reads newer mail.
+1. Gmail: turn on 2-step verification, then create an app password (Google Account, Security, App passwords) for each inbox. Never use your normal password.
+2. On the dashboard's **Sources** page, under "Add an alert email inbox", enter the address, the app password and the alert senders (filled in from `EMAIL_ALERT_SENDERS`; one per line). The mail server comes from the address for Gmail and Yahoo (`src/lib/mail-servers.ts`); for any other address the server and port fields open (ask your email provider for its IMAP server), and Change opens them for a known one, for example a Google Workspace address. Outlook.com and Hotmail cannot be added: Microsoft requires OAuth for IMAP, which the gateway does not do. Add one inbox per address your alerts go to.
+3. The gateway checks a new inbox within a minute, then every `EMAIL_CHECK_MINUTES` (default 30). The first check reads alerts from the last 14 days; after that only newer mail. No restart is needed. "Last checked" on Sources (and the Gateway page) shows when it worked or why it failed. Edit changes the senders, server or password; Stop checking pauses an inbox; Remove deletes it with its saved password (its jobs stay).
 
-The parser has only been tested on synthetic emails so far. If real alerts produce no jobs, the link format differs from `linkedin.com/jobs/view/<id>` or `indeed.com/...?jk=<id>`; see `src/email/alert-parser.ts`.
+Inboxes are stored in the `EmailAccount` table; the app password is encrypted with `AUTH_ENCRYPTION_KEY` and never returned or logged. The API is owner key only (`GET`, `POST /api/email-accounts`, `GET`, `PATCH`, `DELETE /api/email-accounts/:id`; up to 20 inboxes) and nothing about inboxes is offered to agents: `GET /api/health` gives agents only counts (`emailAlerts.inboxes`, `emailAlerts.failing`). If `.env` still sets `EMAIL_ALERTS_ENABLED=true` with `EMAIL_IMAP_USER` and `EMAIL_IMAP_PASSWORD` (the single-inbox setup), that inbox is copied into the table once on the next start, keeping its read position; after that it is managed on the dashboard and those two lines can be emptied.
+
+The parser has only been tested on synthetic emails so far (The HR Hub ones are shaped like a real email from 6 Dec 2026). If real alerts produce no jobs, the link format differs from `linkedin.com/jobs/view/<id>` or `indeed.com/...?jk=<id>`, or The HR Hub changed its email layout; see `src/email/alert-parser.ts`.
 
 ## Running it
 
@@ -310,7 +324,9 @@ A Next.js 16 (App Router) app for you, at http://127.0.0.1:4200. It reads everyt
 - **Sources:** paste a job website (with what to look for) for your agent to search, turn sites on or off, and choose which WhatsApp and Telegram chats are watched (search and filter, 25 per page; your own chats pinned first; a red "Stop watching" marks what is watched).
 - **Gateway:** WhatsApp, Telegram and alert-email status, what each source can capture, and good-to-know notes.
 
-Times such as "3 min ago" update by themselves, and each page re-fetches its data every minute while the tab is visible.
+Times such as "3 min ago" update by themselves (point at one for the full date), and each page re-fetches its data every minute while the tab is visible.
+
+The controls are shadcn/ui-style components (`dashboard/src/components/ui/`, on Radix primitives) styled to the dashboard's own design in `DESIGN.md`: tooltips on hover or keyboard focus, the source picker, the image and document viewer, the radio group and select, and every button and field. Use them for any new control.
 
 First time, from the `dashboard` folder:
 

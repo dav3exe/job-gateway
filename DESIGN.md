@@ -196,7 +196,7 @@ A near-monochrome system of ink, white and cool grays, with one saturated utilit
 The top-nav tab hover uses a literal dark gray (#2a2a2a) that is not a token; treat it as part of the nav tab, not as a palette colour.
 
 ### Named Rules
-**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, the Stop watching button of every watched chat or job site on the Sources page (red means watched; Tolu's choice on 5 Dec 2026, names stay ink), and the alarm family. Nothing else is red: no red links, headings, icons, fills or borders outside this list.
+**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, the Stop watching button of every watched chat or job site and the Stop checking button of every alert email inbox that is on, on the Sources page (red means watched; Tolu's choice on 5 Dec 2026, names stay ink), the myaccount.google.com/apppasswords link (underlined on hover and keyboard focus) in the App password hint of the inbox form (Tolu's choice on 6 Dec 2026, the only red link), and the alarm family. Nothing else is red: no other red links, and no red headings, icons, fills or borders outside this list.
 
 **The Alarm Rule.** Red text means something is broken or needs action, and it always says so in words: WhatsApp not connected (text and the square in the top bar), a capture source that is not working, a deleted post, a form or search error, and the border of an invalid field. It is never used for emphasis or for a merely unusual value.
 
@@ -259,6 +259,8 @@ Square geometry. Modules, badges, filter tabs, nav tabs, rows and image frames h
 
 ## Components
 
+Built from shadcn/ui-style components in `dashboard/src/components/ui/` (Button, Input, Textarea, Label, Tooltip, Popover, Checkbox, Dialog, RadioGroup, Select), on Radix primitives, restyled to this system: no shadcn default (rounded corners, shadows, soft colours) is kept. Use them for every new control instead of hand-written markup, and add a variant to them rather than one-off classes.
+
 ### Modules
 The dashboard's one container, and its signature.
 - **Shape:** square corners, 1 px line border, ground background, no padding of its own (the body sets 8 or 12 px).
@@ -269,17 +271,20 @@ The dashboard's one container, and its signature.
 - A module without a head: a short label with its 4 px bar, then a 20 or 24 px bold tabular count. Each is a link that filters the job list; the current filter gets the ink border. The New numeral turns red only when there are new jobs. On phones the labels shorten (Short, Skip, Dupes).
 
 ### Buttons
+`ui/button.tsx` (variants `default` and `primary`, sizes `default` and `icon`; `asChild` keeps a link a link).
 - **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
 - **Default:** white with ink text; hover fills paper.
 - **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.
 - **Pressed (aria-pressed):** ink fill with white text. The decision buttons show the job's current status as pressed, and a pressed Shortlist drops its red.
+- **Icon (size icon):** 36 px square, for a button holding only an icon (dialog Close, player controls).
 - **Disabled / busy:** 60% opacity with a progress cursor.
 - **Transitions:** background, border and text colour at 150 ms ease-out.
 
 ### Inputs / Fields
+`ui/input.tsx`, `ui/textarea.tsx` and `ui/label.tsx`; the select trigger shares the same field classes.
 - **Style:** 1 px line border, white, 2 px radius, 36 px minimum height, 6 by 10 px padding, inherits the 14 px body font. Placeholder in muted at full opacity.
 - **Hover:** border goes faint.
-- **Focus:** border goes ink and the 2 px ink focus ring sits flush (offset 0).
+- **Focus:** border goes ink and the 2 px ink focus ring is drawn inside the field (offset -1 px), so a parent with hidden overflow can never cut it off; 3 px of ink on every side.
 - **Error:** `aria-invalid` turns the border red, with the error text in red below.
 
 ### Status badges
@@ -297,11 +302,17 @@ The dashboard's one container, and its signature.
 - **Hover:** paper fill.
 - **Selected (`aria-current="true"`):** paper fill plus a 1 px inset ink ring.
 
+### Overlays and choices
+- **Tooltip:** ink box, white 12 px medium text, 4 by 8 px padding, 2 px radius, no shadow, 20 rem wide at most, opening after 300 ms on hover or keyboard focus. Used for hints that were once `title` text; anything a hint says is also available to screen readers, because a tooltip does not open on tap.
+- **Popover and Select list:** white panel with a 1 px ink border, no shadow, 4 px below its trigger and aligned to its start. Rows are 36 px tall with a paper hover; the chosen select row has a tick.
+- **Checkbox and Radio:** 16 px; checkbox square (2 px radius) with a muted edge, solid ink with a white tick when ticked; radio a circle with an ink edge and an ink dot when chosen. Arrow keys move within a radio group.
+- **Dialog:** ink at 70% over the page, a centred white box with an ink border, up to 64 rem wide and 92% of the screen tall, a head with the title and an icon Close button. Esc, a click outside and Close all close it; the page behind is locked and focus returns to what opened it.
+
 ### Machine-read text boxes
 - Paper fill, 8 px padding, an 11 px bold muted caption that says the text may contain errors, then 13 px text with preserved line breaks.
 
 ### Focus
-- Every focusable element gets a 2 px ink outline at 2 px offset (fields use offset 0). The text selection colour is red with white text.
+- Every focusable element gets a 2 px ink outline at 2 px offset. Fields, and controls that can sit at the edge of a clipped container (radio and checkbox), draw it inside their own box instead, so it is never cut off and is the same on every side. The text selection colour is red with white text.
 
 ## Do's and Don'ts
 
