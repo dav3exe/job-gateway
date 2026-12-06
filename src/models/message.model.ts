@@ -1,3 +1,4 @@
+import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { MediaInfo, MessageOrigin, MessageType } from '../schemas/normalized-event.schema.js';
@@ -27,18 +28,21 @@ export type InsertOutcome = 'created' | 'duplicate' | 'duplicate-media-attached'
  * a repeat of the same event does not create a second row. If the stored row has no media
  * reference yet and the repeat carries one (a resent history message), it is attached.
  */
-export async function insertMessageOnce(prisma: PrismaClient, message: NewMessage): Promise<InsertOutcome> {
+export async function insertMessageOnce(
+  prisma: PrismaClient,
+  message: NewMessage,
+): Promise<{ outcome: InsertOutcome; id?: string }> {
   try {
-    await prisma.message.create({ data: message });
-    return 'created';
+    const created = await prisma.message.create({ data: message, select: { id: true } });
+    return { outcome: 'created', id: created.id };
   } catch (error) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002')) throw error;
-    if (!message.mediaHandle) return 'duplicate';
+    if (!message.mediaHandle) return { outcome: 'duplicate' };
     const attached = await prisma.message.updateMany({
       where: { chatId: message.chatId, waMessageId: message.waMessageId, mediaHandle: null },
       data: { mediaHandle: message.mediaHandle, mediaStatus: message.mediaStatus ?? 'none' },
     });
-    return attached.count > 0 ? 'duplicate-media-attached' : 'duplicate';
+    return { outcome: attached.count > 0 ? 'duplicate-media-attached' : 'duplicate' };
   }
 }
 
@@ -58,6 +62,7 @@ export interface MessageFilters {
   q?: string;
   chatId?: string;
   role?: 'job_source' | 'self';
+  platform?: ChatPlatform[];
   type?: MessageType;
   forwarded?: boolean;
   after?: Date;
@@ -78,20 +83,22 @@ export function findMessagesPage(
   return prisma.message.findMany({
     where: {
       // Only monitored chats are ever readable, even if rows remain from before monitoring was turned off.
-      chat: { monitored: true, ...(filters.role ? { role: filters.role } : {}) },
+      chat: { monitored: true, ...(filters.role ? { role: filters.role } : {}), ...chatPlatformWhere(filters.platform) },
       ...(filters.chatId ? { chatId: filters.chatId } : {}),
       ...(filters.type ? { type: filters.type } : {}),
       ...(filters.forwarded !== undefined ? { isForwarded: filters.forwarded } : {}),
       ...(Object.keys(sentAt).length > 0 ? { sentAt } : {}),
       AND: [
         // SQLite LIKE: case-insensitive for ASCII letters. Text read from images is searched too.
-        ...(filters.q ? [{ OR: [{ text: { contains: filters.q } }, { ocrText: { contains: filters.q } }] }] : []),
+        ...(filters.q
+          ? [{ OR: [{ text: { contains: filters.q } }, { ocrText: { contains: filters.q } }, { transcript: { contains: filters.q } }] }]
+          : []),
         ...(cursor ? [{ OR: [{ sentAt: { lt: cursor.at } }, { sentAt: cursor.at, id: { lt: cursor.id } }] }] : []),
       ],
     },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
-    include: { chat: { select: { role: true } } },
+    include: { chat: { select: { role: true, name: true, jid: true } } },
   });
 }
 
@@ -115,7 +122,7 @@ export async function applyEdit(
   const result = await prisma.message.updateMany({
     where: { chatId, waMessageId, deletedAt: null },
     // Re-check edited posts for a job, in case the edit turned chatter into a listing.
-    data: { text, editedAt, processingStatus: 'none' },
+    data: { text, editedAt, processingStatus: 'none', embeddedAt: null },
   });
   return result.count;
 }

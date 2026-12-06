@@ -80,6 +80,22 @@ describe('BackfillService', () => {
     expect(result).toMatchObject({ pages: 1, added: 2, stoppedBecause: 'page-limit' });
   });
 
+  it('asks the phone to resend for missing media once per chat, not on every start', async () => {
+    await ingest.ingest([groupPost('OLD-FLYER', 300), groupPost('NEWEST', 0)], 'live');
+    // An image stored before media references were kept: no handle, so it cannot be downloaded.
+    await db.prisma.message.updateMany({ where: { waMessageId: 'OLD-FLYER' }, data: { type: 'image', mediaHandle: null } });
+    const phone = fakePhone([]);
+    const service = new BackfillService(db.prisma, phone, silentLogger);
+
+    expect(await service.refreshMissingMedia()).toBe(1);
+    expect(phone.requests.map((anchor) => anchor.waMessageId)).toEqual(['NEWEST']);
+    expect((await db.prisma.chat.findFirstOrThrow({ where: { jid: GROUP } })).mediaRefreshAt).toBeInstanceOf(Date);
+
+    // Next start: the image is still missing its reference, but the chat was already tried.
+    expect(await service.refreshMissingMedia()).toBe(0);
+    expect(phone.requests).toHaveLength(1);
+  });
+
   it('does nothing for a monitored chat with no stored messages', async () => {
     const phone = fakePhone([]);
     const service = new BackfillService(db.prisma, phone, silentLogger);

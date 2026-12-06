@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Logger } from 'pino';
+import { safeReason } from '../lib/errors.js';
 import { openMediaRef } from '../lib/media-ref.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { mediaInfoSchema } from '../schemas/normalized-event.schema.js';
@@ -19,6 +20,7 @@ const EXTENSIONS: Record<string, string> = {
   'image/webp': 'webp',
   'image/gif': 'gif',
   'application/pdf': 'pdf',
+  'audio/ogg': 'ogg',
   'application/msword': 'doc',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 };
@@ -64,14 +66,15 @@ export class MediaService {
             mediaStatus: 'downloaded',
             mediaPath: fileName,
             mediaError: null,
-            // Only images go through OCR; documents are served to the job session as files.
+            // Images go through OCR and voice notes through transcription; documents are served as files.
             ocrStatus: ref.kind === 'image' ? 'pending' : 'none',
+            transcriptStatus: ref.kind === 'audio' ? 'pending' : 'none',
           },
         });
         downloaded += 1;
       } catch (error) {
         failed += 1;
-        const reason = error instanceof Error ? error.message.slice(0, 200) : 'unknown error';
+        const reason = safeReason(error);
         await this.prisma.message.update({ where: { id: row.id }, data: { mediaStatus: 'failed', mediaError: reason } });
         this.logger.warn({ messageId: row.id, reason }, 'Media download failed');
       }

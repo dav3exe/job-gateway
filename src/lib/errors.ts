@@ -4,10 +4,14 @@ import { ZodError } from 'zod';
 
 export type ErrorCode =
   | 'UNAUTHORIZED'
+  | 'FORBIDDEN'
+  | 'CONFLICT'
   | 'VALIDATION_ERROR'
   | 'NOT_FOUND'
   | 'CONFIRMATION_REQUIRED'
   | 'WHATSAPP_UNAVAILABLE'
+  | 'BUSY'
+  | 'FEATURE_UNAVAILABLE'
   | 'INTERNAL_ERROR';
 
 /** An error that is safe to show to the API caller. */
@@ -22,6 +26,15 @@ export class AppError extends Error {
 }
 
 export const notFound = (what: string) => new AppError(404, 'NOT_FOUND', `${what} not found.`);
+
+/**
+ * An error message safe to log or store: URLs (WhatsApp media links carry file paths and tokens)
+ * are replaced, and the text is cut to a readable length.
+ */
+export function safeReason(error: unknown, maxLength = 200): string {
+  const message = error instanceof Error ? error.message : 'unknown error';
+  return message.replace(/https?:\/\/\S+/gi, '[url]').slice(0, maxLength);
+}
 
 /**
  * The one place errors become responses: `{ message, code }` with the right status.

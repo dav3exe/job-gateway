@@ -301,12 +301,129 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 - [ ] Matching against a profile file Tolu keeps locally (skills, roles wanted, locations, salary floor).
 - [ ] `GET /api/jobs?status=`, `PATCH /api/jobs/:id` for status changes. General summaries come after.
 
-### M5: Agent access and extras (pick as needed)
+### M5 progress (2 Dec 2026)
+- [x] Chat merge when a LID chat and a phone-JID chat are the same person.
+- [x] Retention sweep (`RETENTION_DAYS`, off by default; shortlisted/applied jobs kept).
+- [x] Reworded-repost detection (same specific link, or 80% word overlap, last 30 days). Dry run on live data: 0 of 41 existing jobs affected.
+- [x] Live events stream `GET /api/events` (ids only).
+- [x] MCP server (`dist/mcp/server.js`, 6 tools), checked with the SDK client against live data.
+- [x] Windows scheduled task + supervisor script; crash restart checked live. Logon start not checked (needs a sign-out).
+- [x] Voice transcription (Whisper tiny.en, q8) and search by meaning (MiniLM-L6-v2, q8), downloaded once with approval on 2 Dec (65 MB). Live: 5 of 6 voice notes transcribed (the 5 Nov one had expired on WhatsApp), 73 of 81 messages indexed. `GET /api/search`, MCP `search_messages`.
+- [x] Download errors no longer carry media URLs into logs or the database (`safeReason`); the one stored error was cleaned. One older log line in `data/logs/gateway.log` still contains a media URL (local, git-ignored).
+- Decision: semantic similarity is not used for duplicate detection (same-template posts for different roles score high, and hiding a real job is worse than showing a repost).
+- [x] Dashboard (2 Dec): Next.js 16.5 App Router in `dashboard/`, chosen through the impeccable design process (PRODUCT.md, direction roll, decision page; Tolu picked "High-Density Modules" over the assigned Departures Board). Sign-in with bcrypt hash + jose session cookie, proxy.ts plus per-page session checks, server-only gateway client, Server Actions for status. Gateway gained `GET /api/jobs/summary` and `sort=decided`.
+- Fixed 2 Dec: the gateway task stopped with 0xC000013A because Windows Terminal (the default console) ignored `-WindowStyle Hidden` and showed an empty window, which got closed. The task now runs `conhost.exe --headless`, so there is no window. The script path is relative because conhost mangles a doubly quoted path with spaces.
+- Observed: the job session marked 40 jobs `skipped` with notes through the API on 2 Dec (15:35 to 15:41 UTC).
+
+### M5: Agent access and extras (original list)
 - MCP server exposing `list_chats`, `search_messages`, `get_messages`, `summarize_chat` over the same services.
 - SSE stream for live messages.
 - Media download with retention, transcription.
 - Embeddings and search, once there is enough data.
 - Dashboard.
+
+### Sources and agent write API (2 Dec 2026)
+
+- `Source` model: websites agents search (url, what to look for, on/off, last searched and a note). Chat sources stay as monitored rows of `Chat`.
+- `JobPost` can now come from a website: `messageId` is optional, with `url` (unique, normalised), `text`, `postedAt`, `sourceId` and `createdBy`. Repost detection compares chat and web jobs both ways.
+- Agents create jobs with `POST /api/jobs` (safe to repeat per url) and manage sources; `AGENT_API_KEY` separates them from the owner key, and owner-only routes refuse it.
+- Dashboard: Sources page (paste a site, turn it on or off, remove it, see watched chats); website jobs show the site name and "found by agent".
+- Not covered yet: search by meaning does not include website jobs (embeddings live on messages). Telegram, choosing chats in the dashboard and job alert emails are the next milestones.
+
+### Chat picker and Telegram (5 Dec 2026)
+
+- Sources page lists watched chats and other groups (WhatsApp and Telegram) with Watch / Stop watching (owner key only). `TARGET_GROUP_NAME` now applies only on first discovery, so it no longer re-watches a group you stopped.
+- Telegram via `@mtcute/node` 0.32.8 (GramJS is archived; its fork teleproto was judged too new for account access). Session encrypted in AuthState, memory storage only; groups and channels only, private chats never stored; catch-up via history on start; media through `mediaRouter`.
+- Not done: backfilling a newly watched WhatsApp group (needs an anchor message, none is stored for unwatched chats); Telegram edits and deletes are not captured; Telegram has not been tried against a real account yet (needs Tolu's API id and login).
+
+### Job alert emails (5 Dec 2026)
+
+- `EmailAlertService` reads alert mail over IMAP (app password), only from `EMAIL_ALERT_SENDERS`, with BODY.PEEK; `alert-parser.ts` maps LinkedIn `/jobs/view/<id>` and Indeed `?jk=` links to one job each, titled by link text; jobs go through `JobQueryService.create` with `createdBy: "gateway"`. Last read UID kept encrypted in AuthState; first run looks back 14 days.
+- Not done: tested only on synthetic emails (no real alert email was read); default sender addresses are a best guess and must be checked; UIDVALIDITY changes are not handled (would re-read recent mail; harmless because create is idempotent per url).
+
+### Agent instructions per source and per platform (requested and built 5 Dec 2026)
+
+Tolu wants to tell the agent how to treat each source, in their own words, and have the agent follow it.
+
+- **Per chat or channel** (WhatsApp group, Telegram channel or group, Saved Messages) and **per website source**: an optional free-text "Instructions for the agent". Example from Tolu: Telegram channel "C4" posts new Web3 project launches, not job posts; a new project is still a job opportunity (its team is not full yet), so the agent should read every message there, pick out newly launched projects, and record them as opportunities (with the project's X account or email) for Tolu to reach out to directly, rather than as applications.
+- **Per platform** (WhatsApp, Telegram, Websites, Email) on the Gateway page: optional standing instructions, e.g. "only index WhatsApp jobs at night".
+- Shape: `instructions` (nullable text) on Chat and Source, plus a small `PlatformSettings` table (platform, instructions); owner edits them in the dashboard (RHF + Zod); agents read them through the API and MCP (`list_sources`, `list_messages`/`list_jobs` items carry their source's instructions, and a `get_instructions` tool returns platform-wide ones). Agents may not edit them.
+- Likely also needs a job kind beyond "job post", e.g. `kind: opportunity` with a contact (X handle, email), so leads like C4's show apart from applications.
+
+As built (5 Dec 2026):
+- `instructions` on Chat and Source, `PlatformSetting` (platform, instructions), `JobPost.kind` (`job` | `opportunity`, default `job`) and `JobPost.contact`; migration `20261205200000_agent_instructions` (adds columns only; backup `data/gateway.backup-pre-agent-instructions.db`).
+- Agents read everything in one call, `GET /api/instructions` (MCP `get_instructions`), and join on a job's new `post.chatId` or its `sourceId`, instead of instructions being repeated on every job and message. Owner writes: `PATCH /api/chats/:id`, `PATCH /api/sources/:id` (403 for the agent key when `instructions` is sent), `PUT /api/instructions/:platform`.
+- `POST /api/jobs` also takes `messageId` (a message in a watched chat), so the agent can record a C4 launch the job filter did not pick up; repeating it updates kind, contact, note and extracted, never status. `GET /api/jobs?kind=`, `PATCH /api/jobs/:id` takes `kind` and `contact`. MCP `list_messages` takes `chatId`.
+- Dashboard: one `InstructionsEditor` (RHF + Zod) under each watched chat and in each job site row (Sources), and per platform (Gateway); opportunities read "Opportunity" in their source line and show Kind and a Contact link on the selected job.
+- Tests: `tests/integration/agent-instructions.test.ts` (19).
+- Not done: the agent following instructions in practice (needs the job session restarted so its MCP server loads `get_instructions`); a jobs filter for kind on the dashboard; instructions for unwatched chats are not shown (they are only offered on watched ones).
+
+### Agent onboarding (milestone A, 5 Dec 2026)
+
+Why: the job session, started without hints, did not find the new MCP tools or the dictation duty by itself. Any agent, on any model or tool, should learn how to connect and what to do as soon as it connects.
+
+- One guide, `docs/agent-guide.md`, written for any agent and owner-neutral: connecting (generic MCP stdio config, Claude Code as one example, HTTP), what to do every run, duties (new jobs, opportunities, website sources, dictations within 3 minutes, the owner's notes), events and their payloads, every MCP tool and HTTP endpoint, rules (no accounts or CAPTCHAs; send only when the owner's instructions allow, otherwise draft and ask).
+- Served three ways: MCP server `instructions` on connect (a short version that works without the guide), MCP tool `get_guide` (reads the file, so it works with the gateway stopped), and `GET /api/guide` (`{ data: { format: "markdown", guide } }`). Root `AGENTS.md` routes agents that open this folder (using vs developing).
+- `gateway_status` now includes live job counts per status, so no counts need to be written into docs, and the project folder (`project.folder`), which the server instructions also name, so an agent working elsewhere can run the watcher.
+- Cold tests by the job session (HTTP, then MCP, fresh Sonnet sessions, neutral prompt): both found the guide and duties unprompted. Fixes from them: `GET /api/guide` open without a key; package description; the project folder above; the guide explains leads inside digest posts (one `report_job` per lead with `url`, since a `messageId` carries one record).
+- `scripts/watch-gateway.ts`: `agent:watch` (dictations and new jobs), `dictation:watch`, `jobs:watch`. New jobs are grouped into one line per 30 seconds; on start and reconnect it reports what is already waiting.
+- MCP tool texts say "the owner" instead of Tolu's name; Tolu-specific notes (accent, C4, paths) live in the local `HANDOFF-for-job-session.md`.
+- Tests: `tests/integration/agent-guide.test.ts`: the route, the MCP handshake carries instructions and `get_guide` works without the gateway, and the guide names every MCP tool and every API route (fails when one is added without docs).
+- Next (milestone B, agreed order): a General instructions box returned first by `get_instructions`, and an explicit setting for whether the agent may send or must draft for approval. Later: a documents store (CV versions, pitch) the agent can fetch by name.
+
+### General instructions and the send setting (milestone B, 5 Dec 2026)
+
+- General instructions live in the `PlatformSetting` row `general` (no new table); `PUT /api/instructions/general`; `GET /api/instructions` returns `general` first, then platforms, chats, sources.
+- `sendPolicy` (`draft` | `send` | null) on Chat, Source and PlatformSetting (migration `20261205233000_general_instructions_send_policy`, columns only; backup `data/gateway.backup-pre-send-policy.db`). Null follows the level above: chat or site, then its platform (sites follow `web`), then general, then `draft`. Every level in the response carries `effectiveSendPolicy`, so agents need not work it out. Owner key only (403 for the agent key on chats, sources and platforms). Chats and sites with only a send setting are listed too, so their `instructions` can be null.
+- MCP server instructions, `get_instructions` description and the guide tell agents to read general first and to send only where `effectiveSendPolicy` is `send`; otherwise draft and ask.
+- Dashboard: a General row on the Gateway page; every instructions box has a Sending choice (Follow the level above, Draft only I approve, Agent may send; General has no Follow). Rows show "agent drafts for you" or "may send".
+- Tests: 4 new in `tests/integration/agent-instructions.test.ts` (inheritance at every level, keep-or-clear on save, agent key refused, bad value 400); the MCP handshake test checks the new rules are in the server instructions. 189/189.
+- Not done: saving from the dashboard was not clicked in the live app (it would change Tolu's real settings); the API paths it calls are covered by tests.
+
+### Opportunities flow (6 Dec 2026)
+
+Why: opportunities could be recorded, but a draft (the default send setting) had nowhere to go, there were no outreach statuses, no Opportunities view, and leads from a digest lost their chat.
+
+- Statuses `contacted` and `replied` (opportunities only, 400 on a job; a kind change back to job is refused while one is set). `GET /api/jobs/summary?kind=` counts one kind and adds `drafts: { pending, approved }`.
+- One draft per job (fields on JobPost: channel, to, subject, text, status, note, version and times; migration `20261206010000_opportunity_outreach`, columns only; backup `data/gateway.backup-pre-outreach.db`). `PUT /api/jobs/:id/draft` (both keys; resets any approval, raises the version), `POST .../draft/approve` and `.../draft/changes` (owner only, version-checked in one statement, 409 when stale; edited text becomes the text to send), `POST .../draft/sent` (version-checked). Events `draft.approved` and `draft.changes_requested`; `agent:watch` prints them and catches up on reconnect.
+- `report_job` takes `fromMessageId` with `url`: a lead from one line of a digest keeps the digest's chat (name, platform filter, send setting); several leads share one message.
+- Each job carries `effectiveSendPolicy`, resolved by one shared function (`src/lib/send-policy.ts`) also used by `GET /api/instructions`: a digest lead follows its chat, a website job its source.
+- MCP: `save_draft`, `mark_draft_sent`, `list_jobs` `draft` filter, new statuses; server instructions and the guide describe the draft and approve flow.
+- Dashboard: Jobs / Opportunities switch with per-kind counts, "Drafts to approve" in the Gateway box (links to a list of drafts waiting), a draft panel on the selected job (Approve, Edit then approve, Send back with a note; one primary button per view), outreach buttons for opportunities, Contacted and Replied badges.
+- Tests: `tests/integration/opportunities.test.ts` (13: digest leads, send setting per job, outreach statuses, the whole draft flow, agent key refused, stale approval 409, re-save resets approval, edits kept, send back, sent records). 202/202.
+- Not done: no real opportunity or draft exists yet, so the draft panel has not been seen with live data; the acceptance test is the job session recording real C4 leads and drafting one for Tolu to approve. Optional and not built (Tolu's call): refusing an agent's `contacted` or `applied` when the setting is draft and no approved draft exists.
+
+### shadcn/ui components (planned and built 6 Dec 2026)
+
+Why: the dashboard's controls are hand-built, so keyboard, focus, touch and hover behaviour depend on someone remembering to ask for them. shadcn/ui (Tolu's default stack) brings that behaviour with the component. **The dashboard must look exactly as it does now**: shadcn components are copied into `dashboard/src/components/ui/` and restyled to the existing tokens (square corners up to 2px, ink, no shadows, red only where DESIGN.md allows it).
+
+**What changes (inventory, 6 Dec 2026):**
+- Hover hints, today the browser's `title` text (no touch or keyboard): connection status icons in the top bar, truncated site links (Sources), the instructions icon, the polish wand, full dates on relative times, the voice note link. Become **Tooltip** (shows on hover and keyboard focus). Hints that carry information also stay available as screen-reader text, since a tooltip does not open on tap.
+- The "From" source picker (custom popover with checkboxes) becomes **Popover** + **Checkbox**.
+- The image and document viewer (custom overlay with its own scroll lock, Esc and outside click) becomes **Dialog** (focus trap, scroll lock, Esc and return of focus built in).
+- The Sending choice (native radios) becomes **RadioGroup**; the Search page's role picker (native select) becomes **Select**.
+- `.btn` / `.btn-primary` / pressed buttons (17 files) become a **Button** with variants that reproduce today's styles exactly; `.field` inputs and textareas (9 files) become **Input** / **Textarea**; **Label** for form labels. The existing `FormField` component keeps its job and uses them.
+- Not changing: page layouts, the Module frames, colours and type, icons (lucide, already in use), React Hook Form + Zod, server actions, the gateway.
+
+**Packages** (each vetted before install: name, repository, maintainers, age, deprecated, audit, install scripts; exact versions pinned):
+- Only the Radix primitives used, not the all-in-one `radix-ui` package (55 sub-packages): `@radix-ui/react-tooltip` 1.4.1, `react-popover` 1.3.1, `react-dialog` 1.3.1, `react-radio-group` 1.5.1, `react-select` 2.4.1, `react-checkbox` 1.4.1, `react-slot` 1.5.0 (all released 12 Oct 2026; the newest Radix release is 2 days old, so not used).
+- `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1 (19 Nov 2026; newer ones are under 2 weeks old), `tw-animate-css` 1.4.0.
+- The `shadcn` CLI 4.23.0 (27 Oct 2026) runs once with npx to set up `components.json` and copy components; it is not a dependency of the app. If it rewrites files it should not (globals.css, layout), those edits are reverted by hand.
+
+**Steps** (each reviewed by Tolu on the dev server before the next):
+1. Setup and the parts with the biggest gain: `components.json`, `lib/utils.ts` (`cn`), theme variables mapped onto the existing colour tokens in `globals.css`, then **Tooltip** (with its provider in the app layout), **Popover + Checkbox** (source picker) and **Dialog** (media viewer).
+2. **Button**, **Input**, **Textarea**, **Label**, **RadioGroup**, **Select** across every page.
+3. Clean-up: remove the old hand-written CSS classes and overlay code nothing uses any more; update DESIGN.md (component list) and README.
+
+**Checking:** every page compared with how it looks today, at desktop and phone width, by keyboard (Tab, Enter, Space, Esc, arrows in the radio group and select), and on touch width for tooltips; Impeccable's detector on the changed files. Full checks (gateway and dashboard tsc, eslint, tests, both builds) once Tolu is satisfied with each step.
+
+**Cost:** about one milestone in three reviewable steps; roughly 25 files touched in `dashboard/` and none in the gateway. Risk is mainly small visual differences (spacing, focus rings), which show up on the dev server.
+
+As built (6 Dec 2026, each step done by a Sonnet subagent and reviewed here, then tried by Tolu on the dev server):
+- Step 1: setup, Tooltip (connection icons, cut-off links, the voice note link, the instructions icon, the polish wand, every relative time), Popover + Checkbox (the "From" picker), Dialog (media viewer). Review found the viewer no longer returned focus to its opener (it is opened by our own button, not a Radix trigger); fixed by remembering the focused element on open.
+- Step 2: Button (16 files), Input / Textarea / Label, RadioGroup (Sending, through an RHF Controller), Select (Search "In", with a hidden field so `role=` is still submitted). Fixed the clipped focus edge on fields: the 2 px outline was drawn outside the field and the instructions editor's slide-open wrapper (`overflow: hidden`) cut off its left and right; it is now drawn inside (offset -1 px).
+- Step 3: the old `.btn` and `.field` CSS removed (the last two `.field` users, the live dictation box and the "From" trigger, moved to the shared field classes); no dead code found; `.icon-btn` kept for the instructions toggle. The radio's focus ring is drawn inside it for the same reason as the fields; the checkbox needed no change (its popover does not clip).
+- Packages, all pinned and vetted: `@radix-ui/react-tooltip` 1.4.1, `-popover` 1.3.1, `-dialog` 1.3.1, `-checkbox` 1.4.1, `-slot` 1.5.0, `-radio-group` 1.5.1, `-select` 2.4.1, `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1. `npm audit --omit=dev`: 0 before and after each step.
 
 ## 10. Risks and fallbacks
 
@@ -321,7 +438,7 @@ Reshaped from the original AI layer below: the job session is already an AI agen
 
 ## 11. Next action
 
-**First task:** Milestone 0, step 1. Create `spike/` with a minimal `connect.ts` that installs `@whiskeysockets/baileys@7.0.0` exactly, links by QR, persists the session to `spike/auth/` (git-ignored), and logs only event names and counts. No database, no Express.
+See `HANDOFF.md` (5 Dec 2026): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
 
 ## Sources
 

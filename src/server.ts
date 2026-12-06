@@ -3,15 +3,26 @@ import { resolve } from 'node:path';
 import { z } from 'zod';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
+import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
 import { BackfillService } from './services/backfill.service.js';
+import { mediaRouter } from './lib/media-router.js';
+import { TelegramAdapter } from './telegram/telegram-adapter.js';
+import { EmailAlertService } from './email/email-alert.service.js';
+import { EmailAccountService } from './services/email-account.service.js';
+import { JobQueryService } from './services/job-query.service.js';
 import { IngestService } from './services/ingest.service.js';
 import { JobService } from './services/job.service.js';
 import { MediaService } from './services/media.service.js';
 import { createTesseractEngine, OcrService } from './services/ocr.service.js';
+import { configureModels, isModelDownloaded, MODELS } from './lib/models.js';
+import type { MediaKind } from './schemas/normalized-event.schema.js';
+import { createMiniLmEmbedder, EmbeddingService } from './services/embedding.service.js';
 import { ProcessingService } from './services/processing.service.js';
+import { createWhisperTranscriber, TranscriptionService } from './services/transcription.service.js';
+import { RetentionService } from './services/retention.service.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
@@ -19,17 +30,39 @@ const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) })
 async function main(): Promise<void> {
   const env = loadEnv();
   assertSafeHost(env.HOST, env.ALLOW_REMOTE);
-  const logger = createLogger(env.LOG_LEVEL);
+  const logger = createLogger(env.LOG_LEVEL, env.LOG_FORMAT);
   const prisma = createPrismaClient(env.DATABASE_URL);
   const encryptionKey = Buffer.from(env.AUTH_ENCRYPTION_KEY, 'base64');
   const mediaDir = resolve(env.MEDIA_DIR);
+  const events = new GatewayEvents();
+
+  // Local models: only used if enabled and already downloaded (npm run models:download). Never fetched at runtime.
+  const root = process.cwd();
+  configureModels(root, false);
+  const transcriptionOn = env.TRANSCRIPTION_ENABLED && isModelDownloaded(root, MODELS.transcription);
+  const searchOn = env.SEMANTIC_SEARCH_ENABLED && isModelDownloaded(root, MODELS.embeddings);
+  if (env.TRANSCRIPTION_ENABLED && !transcriptionOn) logger.warn('Transcription is on but the model is missing; run npm run models:download');
+  if (env.SEMANTIC_SEARCH_ENABLED && !searchOn) logger.warn('Semantic search is on but the model is missing; run npm run models:download');
 
   const ingest = new IngestService(
     prisma,
     { targetGroupName: env.TARGET_GROUP_NAME, selfMarker: env.SELF_MARKER },
     logger,
-    { sealMediaRef: (ref) => sealMediaRef(ref, encryptionKey) },
+    {
+      sealMediaRef: (ref) => sealMediaRef(ref, encryptionKey),
+      events,
+      downloadKinds: new Set<MediaKind>(transcriptionOn ? ['image', 'document', 'audio'] : ['image', 'document']),
+    },
   );
+
+  if (transcriptionOn) {
+    // Voice notes stored while transcription was off kept their download key; queue them now.
+    const queued = await prisma.message.updateMany({
+      where: { type: 'audio', mediaStatus: 'skipped', mediaHandle: { not: null } },
+      data: { mediaStatus: 'pending' },
+    });
+    if (queued.count > 0) logger.info({ voiceNotes: queued.count }, 'Queued voice notes for transcription');
+  }
 
   if (env.SELF_SEED_FILE && existsSync(env.SELF_SEED_FILE)) {
     const seed = seedFileSchema.parse(JSON.parse(readFileSync(env.SELF_SEED_FILE, 'utf8')));
@@ -65,38 +98,89 @@ async function main(): Promise<void> {
     }, 15_000);
   };
 
+  // WhatsApp and Telegram deliver into the same pipeline.
+  const sink = {
+    onChats: (chats: Parameters<typeof ingest.upsertChats>[0]) => ingest.upsertChats(chats),
+    onEvents: async (events: Parameters<typeof ingest.ingest>[0], origin: Parameters<typeof ingest.ingest>[1]) => {
+      const stats = await ingest.ingest(events, origin);
+      if (stats.stored + stats.mediaAttached + stats.edited + stats.revoked + stats.duplicates > 0) {
+        logger.info({ origin, ...stats }, 'Messages ingested');
+      }
+      if (stats.stored + stats.mediaAttached + stats.edited > 0) processing.schedule();
+    },
+  };
+
+  if (env.TELEGRAM_ENABLED && (!env.TELEGRAM_API_ID || !env.TELEGRAM_API_HASH)) {
+    throw new Error('TELEGRAM_ENABLED is true but TELEGRAM_API_ID or TELEGRAM_API_HASH is missing. See .env.example.');
+  }
+  const telegram =
+    env.TELEGRAM_ENABLED && env.TELEGRAM_API_ID && env.TELEGRAM_API_HASH
+      ? new TelegramAdapter({ prisma, encryptionKey, credentials: { apiId: env.TELEGRAM_API_ID, apiHash: env.TELEGRAM_API_HASH }, sink, logger })
+      : undefined;
+
   const adapter = new BaileysAdapter({
     prisma,
     encryptionKey,
     logger,
     baileysLogLevel: env.BAILEYS_LOG_LEVEL,
     syncFullHistory: env.SYNC_FULL_HISTORY,
-    sink: {
-      onChats: (chats) => ingest.upsertChats(chats),
-      onEvents: async (events, origin) => {
-        const stats = await ingest.ingest(events, origin);
-        if (stats.stored + stats.mediaAttached + stats.edited + stats.revoked + stats.duplicates > 0) {
-          logger.info({ origin, ...stats }, 'Messages ingested');
-        }
-        if (stats.stored + stats.mediaAttached + stats.edited > 0) processing.schedule();
-      },
-      onConnected: afterFirstConnect,
-    },
-    onFatal: (reason) => {
+    sink: { ...sink, onConnected: afterFirstConnect },
+    onFatal: (reason, needsUser) => {
       logger.error(reason);
-      void shutdown(1);
+      // Exit code 3 tells scripts/run-gateway.cmd not to restart: a person has to act first.
+      void shutdown(needsUser ? EXIT_NEEDS_USER : 1);
     },
   });
 
-  const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(process.cwd()) : undefined;
+  const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(root) : undefined;
+  const transcriber = transcriptionOn ? createWhisperTranscriber() : undefined;
+  const embedder = searchOn ? createMiniLmEmbedder() : undefined;
+  const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
-    new MediaService(prisma, adapter, { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
-    ocrEngine ? new OcrService(prisma, ocrEngine, mediaDir, logger) : undefined,
-    new JobService(prisma, logger),
+    {
+      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
+      ...(ocrEngine ? { ocr: new OcrService(prisma, ocrEngine, mediaDir, logger) } : {}),
+      ...(transcriber ? { transcription: new TranscriptionService(prisma, transcriber, mediaDir, logger) } : {}),
+      ...(embeddings ? { embeddings } : {}),
+      jobs: new JobService(prisma, logger, events),
+    },
     logger,
   );
 
-  const app = createApp({ prisma, whatsapp: adapter, apiKey: env.API_KEY, logger, mediaDir });
+  // Emptying EMAIL_IMAP_USER and EMAIL_IMAP_PASSWORD after the inbox was copied is expected (see .env.example).
+  if (env.EMAIL_ALERTS_ENABLED && (!env.EMAIL_IMAP_USER || !env.EMAIL_IMAP_PASSWORD)) {
+    logger.warn('EMAIL_ALERTS_ENABLED is true but EMAIL_IMAP_USER or EMAIL_IMAP_PASSWORD is empty, so no inbox is copied from .env. Manage inboxes on the Sources page.');
+  }
+  // Job alert inboxes live in the database (added on the dashboard's Sources page). The one in .env, if
+  // any, is copied in once with its read position; after that the dashboard is where it is changed.
+  const alerts = new EmailAlertService(prisma, new JobQueryService(prisma, events), encryptionKey, logger);
+  const emailAccounts = new EmailAccountService(prisma, {
+    encryptionKey,
+    defaultSenders: env.EMAIL_ALERT_SENDERS,
+    onChange: (id) => {
+      alerts.checkSoon(id);
+    },
+  });
+  if (env.EMAIL_ALERTS_ENABLED) {
+    await emailAccounts.importFromEnv(
+      { host: env.EMAIL_IMAP_HOST, port: env.EMAIL_IMAP_PORT, user: env.EMAIL_IMAP_USER, password: env.EMAIL_IMAP_PASSWORD, senders: env.EMAIL_ALERT_SENDERS },
+      logger,
+    );
+  }
+
+  const app = createApp({
+    prisma,
+    whatsapp: adapter,
+    optionalSources: { ...(telegram ? { telegram } : {}), emailAlerts: alerts },
+    emailAccounts,
+    apiKey: env.API_KEY,
+    agentApiKey: env.AGENT_API_KEY,
+    logger,
+    mediaDir,
+    events,
+    ...(embeddings ? { search: embeddings } : {}),
+    ...(transcriber ? { speech: transcriber } : {}),
+  });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT }, 'API listening');
   });
@@ -112,7 +196,10 @@ async function main(): Promise<void> {
     processing.stop();
     await new Promise<void>((done) => server.close(() => { done(); }));
     await adapter.stop();
+    await telegram?.stop();
     await ocrEngine?.close();
+    await transcriber?.close();
+    await embedder?.close();
     await prisma.$disconnect();
     process.exit(code);
   }
@@ -120,8 +207,52 @@ async function main(): Promise<void> {
   process.on('SIGINT', () => void shutdown(0));
   process.on('SIGTERM', () => void shutdown(0));
   await adapter.start();
+  // A Telegram failure must not take WhatsApp down with it.
+  await telegram?.start().catch((error: unknown) => {
+    logger.error({ err: error }, 'Telegram could not start');
+  });
   processing.start(60_000);
+
+  // One line saying what this run is watching, so the terminal answers "is it reading my chats?" at a glance.
+  const [watchedTotal, watchedTelegram, inboxesOn] = await Promise.all([
+    prisma.chat.count({ where: { monitored: true } }),
+    prisma.chat.count({ where: { monitored: true, jid: { startsWith: 'tg:' } } }),
+    prisma.emailAccount.count({ where: { enabled: true } }),
+  ]);
+  logger.info(
+    {
+      whatsappChats: watchedTotal - watchedTelegram,
+      telegramChats: watchedTelegram,
+      telegram: telegram ? telegram.status() : 'off',
+      alertEmails: inboxesOn > 0 ? `${String(inboxesOn)} inbox${inboxesOn === 1 ? '' : 'es'}, every ${String(env.EMAIL_CHECK_MINUTES)} min` : 'no inboxes',
+      dashboardApi: `http://${env.HOST}:${String(env.PORT)}`,
+    },
+    'Watching',
+  );
+
+  // Every inbox that is on, each EMAIL_CHECK_MINUTES. With none it only reads the (empty) list.
+  const checkEmail = () => {
+    alerts.checkAll().catch((error: unknown) => {
+      logger.error({ err: error }, 'Job alert email check failed');
+    });
+  };
+  checkEmail();
+  const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);
+  emailTimer.unref();
+
+  if (env.RETENTION_DAYS > 0) {
+    const retention = new RetentionService(prisma, mediaDir, logger);
+    const sweep = () => {
+      retention.sweep(env.RETENTION_DAYS).catch((error: unknown) => {
+        logger.error({ err: error }, 'Retention sweep failed');
+      });
+    };
+    setTimeout(sweep, 60_000).unref();
+    setInterval(sweep, 24 * 60 * 60_000).unref();
+  }
 }
+
+const EXIT_NEEDS_USER = 3;
 
 const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
 

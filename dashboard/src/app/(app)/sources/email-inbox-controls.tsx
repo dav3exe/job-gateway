@@ -1,0 +1,234 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { X } from 'lucide-react';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { useForm } from 'react-hook-form';
+import { FormField } from '@/components/form-field';
+import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import type { EmailInbox } from '@/schemas/gateway.schema';
+import { mailServerFor } from '@/lib/mail-servers';
+import { editEmailInboxFormSchema, type EditEmailInboxFormInput } from '@/schemas/email-inbox.schema';
+import { removeEmailInbox, setEmailInboxEnabled, updateEmailInbox } from './actions';
+import { MailServerSection } from './mail-server-section';
+
+type Status = { ok: boolean; message: string } | null;
+
+/** On/off, edit, and remove with a second click to confirm. Jobs found through the inbox are kept. */
+export function EmailInboxControls({ inbox }: { inbox: EmailInbox }) {
+  const [pending, startTransition] = useTransition();
+  const [confirming, setConfirming] = useState(false);
+  const [result, setResult] = useState<Status>(null);
+
+  const run = (action: () => Promise<{ ok: boolean; message: string }>) => {
+    startTransition(async () => {
+      setResult(await action());
+      setConfirming(false);
+    });
+  };
+
+  return (
+    <div className="flex flex-col items-start gap-1">
+      <div className="flex flex-wrap gap-1.5" aria-busy={pending}>
+        <Button
+          type="button"
+          variant={inbox.enabled ? 'primary' : 'default'}
+          aria-label={inbox.enabled ? `Stop checking ${inbox.address}` : `Check ${inbox.address}`}
+          disabled={pending}
+          onClick={() => {
+            run(() => setEmailInboxEnabled(inbox.id, !inbox.enabled));
+          }}
+        >
+          {inbox.enabled ? 'Stop checking' : 'Check'}
+        </Button>
+        <EditEmailInbox inbox={inbox} disabled={pending} onSaved={setResult} />
+        {confirming ? (
+          <>
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                run(() => removeEmailInbox(inbox.id));
+              }}
+            >
+              Remove {inbox.address}
+            </Button>
+            <Button
+              type="button"
+              disabled={pending}
+              onClick={() => {
+                setConfirming(false);
+              }}
+            >
+              Keep
+            </Button>
+          </>
+        ) : (
+          <Button
+            type="button"
+            aria-label={`Remove ${inbox.address}`}
+            disabled={pending}
+            onClick={() => {
+              setConfirming(true);
+              setResult(null);
+            }}
+          >
+            Remove
+          </Button>
+        )}
+      </div>
+      <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
+        {pending ? 'Saving…' : result?.message}
+      </p>
+    </div>
+  );
+}
+
+/** The saved server is the one the gateway knows for the address (then its fields start closed). */
+const usesKnownServer = (inbox: EmailInbox): boolean => {
+  const known = mailServerFor(inbox.address);
+  return known !== null && known.host === inbox.host && known.port === inbox.port;
+};
+
+/** customServer here means "send host and port": only when the fields are open or a switch back is pending. */
+const valuesOf = (inbox: EmailInbox): EditEmailInboxFormInput => ({
+  password: '',
+  senders: inbox.senders.join('\n'),
+  customServer: !usesKnownServer(inbox),
+  host: inbox.host,
+  port: String(inbox.port),
+});
+
+/**
+ * The inbox's senders, server and password in a dialog (Esc, a click outside and Close all close it;
+ * the page behind is locked). Every opening starts from the saved values, so nothing typed and then
+ * abandoned comes back. The saved password is never shown: typing a new one replaces it.
+ */
+function EditEmailInbox({ inbox, disabled, onSaved }: { inbox: EmailInbox; disabled: boolean; onSaved: (status: Status) => void }) {
+  const [open, setOpen] = useState(false);
+  const [status, setStatus] = useState<Status>(null);
+  const [pending, startTransition] = useTransition();
+  const {
+    register,
+    handleSubmit,
+    reset,
+    setValue,
+    clearErrors,
+    setError,
+    setFocus,
+    formState: { errors },
+  } = useForm<EditEmailInboxFormInput>({ resolver: zodResolver(editEmailInboxFormSchema), defaultValues: valuesOf(inbox) });
+  const idPrefix = `inbox-${inbox.id}`;
+  const known = mailServerFor(inbox.address);
+  const [serverOpen, setServerOpen] = useState(!usesKnownServer(inbox));
+  // A ref, not state: it only says "move the cursor once the fields have rendered".
+  const focusServer = useRef(false);
+  useEffect(() => {
+    if (focusServer.current && serverOpen) {
+      focusServer.current = false;
+      setFocus('host');
+    }
+  }, [serverOpen, setFocus]);
+
+  const openServer = () => {
+    setValue('customServer', true);
+    setServerOpen(true);
+    focusServer.current = true;
+  };
+  // Back to the known server: send it only if the saved one is different, so a plain close changes nothing.
+  const closeServer = () => {
+    if (!known) return;
+    setValue('host', known.host);
+    setValue('port', String(known.port));
+    setValue('customServer', !usesKnownServer(inbox));
+    clearErrors(['host', 'port']);
+    setServerOpen(false);
+  };
+
+  const onSubmit = handleSubmit((values) => {
+    setStatus(null);
+    startTransition(async () => {
+      const result = await updateEmailInbox(inbox.id, values);
+      if (result.ok) {
+        onSaved(result);
+        setOpen(false);
+        return;
+      }
+      if (result.field) {
+        setError(result.field, { message: result.message });
+        setFocus(result.field);
+      } else {
+        setStatus(result);
+      }
+    });
+  });
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={(next) => {
+        if (next) {
+          reset(valuesOf(inbox));
+          setServerOpen(!usesKnownServer(inbox));
+          setStatus(null);
+        }
+        setOpen(next);
+      }}
+    >
+      <DialogTrigger asChild>
+        <Button type="button" aria-label={`Edit ${inbox.address}`} disabled={disabled}>
+          Edit
+        </Button>
+      </DialogTrigger>
+      <DialogContent aria-describedby={`${idPrefix}-about`} className="w-[min(32rem,94vw)]">
+        <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
+          <DialogTitle>Edit {inbox.address}</DialogTitle>
+          <DialogClose asChild>
+            <Button size="icon" className="ml-auto" aria-label="Close">
+              <X aria-hidden className="size-4" strokeWidth={1.75} />
+            </Button>
+          </DialogClose>
+        </div>
+        <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex max-h-[calc(92dvh-3rem)] flex-col gap-3 overflow-auto overscroll-contain p-3">
+          <p id={`${idPrefix}-about`} className="text-xs text-muted">
+            To read a different address, remove this inbox and add the other one.
+          </p>
+          <FormField id={`${idPrefix}-senders`} label="Alert senders to read" hint="One address per line." error={errors.senders?.message}>
+            {(control) => <Textarea {...control} rows={5} spellCheck={false} className="resize-y" {...register('senders')} />}
+          </FormField>
+          <FormField id={`${idPrefix}-password`} label="New app password (optional)" hint="Leave empty to keep the saved one." error={errors.password?.message}>
+            {(control) => <Input {...control} type="password" autoComplete="new-password" spellCheck={false} {...register('password')} />}
+          </FormField>
+          <MailServerSection
+            known={known}
+            addressReady
+            open={serverOpen}
+            onOpen={openServer}
+            onClose={closeServer}
+            fields={
+              <div className="grid grid-cols-[1fr_6rem] gap-2">
+                <FormField id={`${idPrefix}-host`} label="Mail server (IMAP)" error={errors.host?.message}>
+                  {(field) => <Input {...field} autoComplete="off" spellCheck={false} {...register('host')} />}
+                </FormField>
+                <FormField id={`${idPrefix}-port`} label="Port" error={errors.port?.message}>
+                  {(field) => <Input {...field} inputMode="numeric" autoComplete="off" className="num" {...register('port')} />}
+                </FormField>
+              </div>
+            }
+          />
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={pending} aria-busy={pending}>
+              {pending ? 'Saving…' : 'Save'}
+            </Button>
+            <p role="status" className={`text-xs ${status && !status.ok ? 'text-red' : 'text-muted'}`}>
+              {status?.message}
+            </p>
+          </div>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}

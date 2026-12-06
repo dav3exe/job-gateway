@@ -1,11 +1,22 @@
 import type { Logger } from 'pino';
+import type { EmbeddingService } from './embedding.service.js';
 import type { JobService } from './job.service.js';
 import type { MediaService } from './media.service.js';
 import type { OcrService } from './ocr.service.js';
+import type { TranscriptionService } from './transcription.service.js';
+
+export interface ProcessingSteps {
+  media: MediaService;
+  ocr?: OcrService;
+  transcription?: TranscriptionService;
+  embeddings?: EmbeddingService;
+  jobs: JobService;
+}
 
 /**
- * Runs the pipeline in order (download media, read images, detect jobs) after new messages
- * arrive and on a timer. One run at a time; a request during a run triggers one more run after it.
+ * Runs the pipeline in order (download media, read images, transcribe voice notes, embed text,
+ * detect jobs) after new messages arrive and on a timer. One run at a time; a request during a
+ * run triggers one more run after it.
  */
 export class ProcessingService {
   private running = false;
@@ -14,9 +25,7 @@ export class ProcessingService {
   private timer: NodeJS.Timeout | undefined;
 
   constructor(
-    private readonly media: MediaService,
-    private readonly ocr: OcrService | undefined,
-    private readonly jobs: JobService,
+    private readonly steps: ProcessingSteps,
     private readonly logger: Logger,
   ) {}
 
@@ -46,14 +55,21 @@ export class ProcessingService {
       return;
     }
     this.running = true;
+    const { media, ocr, transcription, embeddings, jobs } = this.steps;
     try {
       // Keep draining while each step makes progress, so a backlog clears in one go.
-      for (let round = 0; round < 20; round += 1) {
-        const media = await this.media.processPending();
-        const ocr = this.ocr ? await this.ocr.processPending() : { done: 0, failed: 0 };
-        const jobs = await this.jobs.detectNew();
-        const progress = media.downloaded + media.failed + ocr.done + ocr.failed + jobs.created + jobs.duplicates + jobs.notJobs;
-        if (media.downloaded + ocr.done > 0) this.logger.info({ media, ocr }, 'Media processed');
+      for (let round = 0; round < 50; round += 1) {
+        const downloaded = await media.processPending();
+        const read = ocr ? await ocr.processPending() : { done: 0, failed: 0 };
+        const heard = transcription ? await transcription.processPending() : { done: 0, failed: 0 };
+        const embedded = embeddings ? await embeddings.processPending() : { embedded: 0 };
+        const detected = await jobs.detectNew();
+        const progress =
+          downloaded.downloaded + downloaded.failed + read.done + read.failed + heard.done + heard.failed +
+          embedded.embedded + detected.created + detected.duplicates + detected.notJobs;
+        if (downloaded.downloaded + read.done + heard.done > 0) {
+          this.logger.info({ media: downloaded, ocr: read, transcription: heard }, 'Media processed');
+        }
         if (progress === 0) break;
       }
     } catch (error) {

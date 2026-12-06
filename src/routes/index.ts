@@ -1,36 +1,87 @@
-import { Router } from 'express';
+import express, { Router } from 'express';
 import type { createChatController } from '../controllers/chat.controller.js';
+import type { createDictationController } from '../controllers/dictation.controller.js';
+import type { createEmailAccountController } from '../controllers/email-account.controller.js';
+import type { createEventsController } from '../controllers/events.controller.js';
+import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
+import type { createSourceController } from '../controllers/source.controller.js';
+import { ownerOnly } from '../middleware/api-key.js';
 
 export interface Controllers {
   chats: ReturnType<typeof createChatController>;
+  dictation: ReturnType<typeof createDictationController>;
+  emailAccounts: ReturnType<typeof createEmailAccountController>;
+  events: ReturnType<typeof createEventsController>;
+  instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
   session: ReturnType<typeof createSessionController>;
+  sources: ReturnType<typeof createSourceController>;
 }
 
-/** Every route here sits behind the API key middleware mounted in app.ts. */
-export function createRouter({ chats, jobs, messages, session }: Controllers): Router {
+/**
+ * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
+ * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
+ */
+export function createRouter({ chats, dictation, emailAccounts, events, instructions, jobs, messages, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
   router.get('/capabilities', session.capabilities);
-  router.post('/session/logout', session.logout);
+  router.get('/events', events.stream);
+  router.post('/session/logout', ownerOnly, session.logout);
 
   router.get('/chats', chats.list);
   router.get('/chats/:id', chats.get);
-  router.patch('/chats/:id', chats.update);
+  router.patch('/chats/:id', ownerOnly, chats.update);
   router.get('/chats/:id/messages', chats.listMessages);
-  router.delete('/chats/:id/messages', chats.purgeMessages);
+  router.delete('/chats/:id/messages', ownerOnly, chats.purgeMessages);
 
   router.get('/messages', messages.list);
+  router.get('/search', messages.search);
   router.get('/messages/:id/media', messages.media);
 
   router.get('/jobs', jobs.list);
+  router.post('/jobs', jobs.create);
+  // Before /jobs/:id, so "summary" is not read as an id.
+  router.get('/jobs/summary', jobs.summary);
   router.get('/jobs/:id', jobs.get);
   router.patch('/jobs/:id', jobs.update);
+  // One outreach or application draft per job. The agent saves and marks sent; only the owner approves.
+  router.put('/jobs/:id/draft', jobs.saveDraft);
+  router.post('/jobs/:id/draft/approve', ownerOnly, jobs.approveDraft);
+  router.post('/jobs/:id/draft/changes', ownerOnly, jobs.requestDraftChanges);
+  router.post('/jobs/:id/draft/sent', jobs.markDraftSent);
+
+  router.get('/sources', sources.list);
+  router.post('/sources', sources.create);
+  router.get('/sources/:id', sources.get);
+  router.patch('/sources/:id', sources.update);
+  router.post('/sources/:id/checks', sources.recordCheck);
+  router.delete('/sources/:id', ownerOnly, sources.remove);
+
+  // Job alert inboxes hold app passwords: owner only, every route, and never offered over MCP.
+  router.get('/email-accounts', ownerOnly, emailAccounts.list);
+  router.post('/email-accounts', ownerOnly, emailAccounts.create);
+  router.get('/email-accounts/:id', ownerOnly, emailAccounts.get);
+  router.patch('/email-accounts/:id', ownerOnly, emailAccounts.update);
+  router.delete('/email-accounts/:id', ownerOnly, emailAccounts.remove);
+
+  // Agents read the owner's instructions; only the owner writes them.
+  router.get('/instructions', instructions.get);
+  router.put('/instructions/:platform', ownerOnly, instructions.setPlatform);
+
+  // Dashboard dictation: raw 16 kHz mono 16-bit audio, about 90 seconds at most.
+  router.post('/transcribe', ownerOnly, express.raw({ type: 'application/octet-stream', limit: '3mb' }), dictation.transcribe);
+  // Dictated instructions the owner's agent tidies (misheard words, punctuation): the dashboard
+  // queues and checks them, the agent lists and completes them. Kept in memory only.
+  router.post('/dictation', ownerOnly, dictation.create);
+  router.get('/dictation', dictation.listPending);
+  router.get('/dictation/:id', ownerOnly, dictation.get);
+  router.put('/dictation/:id', dictation.complete);
 
   return router;
 }

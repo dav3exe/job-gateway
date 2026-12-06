@@ -7,6 +7,7 @@ import request from 'supertest';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../src/app.js';
+import { GatewayEvents } from '../../src/lib/events.js';
 import { openMediaRef, sealMediaRef } from '../../src/lib/media-ref.js';
 import type { MediaRef } from '../../src/schemas/normalized-event.schema.js';
 import { IngestService } from '../../src/services/ingest.service.js';
@@ -106,6 +107,7 @@ beforeEach(async () => {
     apiKey: API_KEY,
     logger: silentLogger,
     mediaDir,
+    events: new GatewayEvents(),
   });
 });
 
@@ -241,12 +243,40 @@ describe('job detection rules', () => {
     expect(stats).toEqual({ created: 2, duplicates: 1, notJobs: 1 });
     expect(again).toEqual({ created: 0, duplicates: 0, notJobs: 0 });
     const jobs = await db.prisma.jobPost.findMany({ include: { message: true }, orderBy: { createdAt: 'asc' } });
-    expect(jobs.map((entry) => [entry.message.waMessageId, entry.status])).toEqual([
+    expect(jobs.map((entry) => [entry.message?.waMessageId, entry.status])).toEqual([
       ['J1', 'new'],
       ['REPOST', 'duplicate'],
       ['FWD', 'new'],
     ]);
     expect(jobs[1]?.duplicateOfId).toBe(jobs[0]?.id);
+  });
+});
+
+describe('reworded reposts', () => {
+  const fakeOcr: OcrEngine = { recognize: () => Promise.resolve({ text: '', confidence: 0 }), close: () => Promise.resolve() };
+
+  it('marks a reworded repost and a post with the same specific apply link as duplicates, but not a different role', async () => {
+    await ingest.ingest(
+      [
+        textPost(GROUP, 'We are hiring a Backend Developer at Acme. Node.js, PostgreSQL, 3 years experience. Lagos or remote. Send CV to hr@acme.example', { id: 'ORIG' }),
+        textPost(GROUP, '🔥 Acme is hiring: Backend Developer. Node.js, PostgreSQL, 3 years experience, Lagos or remote. Send your CV to hr@acme.example', { id: 'REWORDED' }),
+        textPost(GROUP, 'Data analyst role at Beta, full-time. Apply: https://beta.example/jobs/analyst-77?utm_source=wa', { id: 'LINK1' }),
+        textPost(GROUP, 'Beta needs an analyst!! Remote friendly position, apply here https://beta.example/jobs/analyst-77', { id: 'LINK2' }),
+        textPost(GROUP, 'Acme is hiring a Product Designer. Figma, user research, 2 years experience. Send CV to hr@acme.example', { id: 'OTHER_ROLE' }),
+      ],
+      'live',
+    );
+
+    await runPipeline(fakeOcr);
+
+    const jobs = await db.prisma.jobPost.findMany({ include: { message: true }, orderBy: { createdAt: 'asc' } });
+    expect(Object.fromEntries(jobs.map((job) => [job.message?.waMessageId, job.status]))).toEqual({
+      ORIG: 'new',
+      REWORDED: 'duplicate',
+      LINK1: 'new',
+      LINK2: 'duplicate',
+      OTHER_ROLE: 'new',
+    });
   });
 });
 
@@ -299,5 +329,27 @@ describe('jobs API', () => {
 
     for (const res of responses) expect(res.status).toBe(400);
     expect(missing.status).toBe(404);
+  });
+});
+
+describe('jobs summary and decided order', () => {
+  const fakeOcr: OcrEngine = { recognize: () => Promise.resolve({ text: '', confidence: 0 }), close: () => Promise.resolve() };
+  const summary = z.object({ data: z.object({ drafts: z.object({ pending: z.number(), approved: z.number() }) }).catchall(z.number()) });
+  const page = z.object({ data: z.object({ items: z.array(z.looseObject({ id: z.string(), status: z.string() })) }) });
+
+  it('counts jobs per status and lists decided jobs by when they were decided', async () => {
+    const job = (role: string) => `We are hiring a ${role}, 2 years experience. Apply: https://acme.example/jobs/${role.replace(/\s/g, '-')}`;
+    await ingest.ingest([textPost(GROUP, job('Backend Developer'), { id: 'A' }), textPost(GROUP, job('Data Analyst'), { id: 'B' }), textPost(GROUP, job('Product Designer'), { id: 'C' })], 'live');
+    await runPipeline(fakeOcr);
+    const jobs = await db.prisma.jobPost.findMany({ include: { message: true } });
+    const idOf = (wa: string) => jobs.find((entry) => entry.message?.waMessageId === wa)?.id ?? '';
+    await request(app).patch(`/api/jobs/${idOf('A')}`).set(AUTH).send({ status: 'skipped' });
+    await request(app).patch(`/api/jobs/${idOf('B')}`).set(AUTH).send({ status: 'applied' });
+
+    const counts = summary.parse((await request(app).get('/api/jobs/summary').set(AUTH)).body).data;
+    const decided = page.parse((await request(app).get('/api/jobs?sort=decided').set(AUTH)).body).data.items;
+
+    expect(counts).toEqual({ new: 1, shortlisted: 0, skipped: 1, applied: 1, duplicate: 0, contacted: 0, replied: 0, drafts: { pending: 0, approved: 0 } });
+    expect(decided.map((entry) => entry.id)).toEqual([idOf('B'), idOf('A')]);
   });
 });

@@ -3,15 +3,22 @@ import { notFound } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findChatById, findChatsPage, updateChat } from '../models/chat.model.js';
 import type { ListChatsQuery, UpdateChatBody } from '../schemas/api.schema.js';
+import { isTelegramJid } from '../telegram/normalize.js';
 
 type ChatWithCount = NonNullable<Awaited<ReturnType<typeof findChatById>>>;
 
 export interface ChatDto {
   id: string;
+  /** whatsapp | telegram */
+  platform: string;
   type: string;
   name: string | null;
   monitored: boolean;
   role: string | null;
+  /** How the agent should treat this chat, in the owner's words. */
+  instructions: string | null;
+  /** draft | send, or null to follow the platform's and then the general setting. */
+  sendPolicy: string | null;
   messageCount: number;
   createdAt: string;
   updatedAt: string;
@@ -21,10 +28,13 @@ export interface ChatDto {
 function toChatDto(chat: ChatWithCount): ChatDto {
   return {
     id: chat.id,
+    platform: isTelegramJid(chat.jid) ? 'telegram' : 'whatsapp',
     type: chat.type,
     name: chat.name,
     monitored: chat.monitored,
     role: chat.role,
+    instructions: chat.instructions,
+    sendPolicy: chat.sendPolicy,
     messageCount: chat._count.messages,
     createdAt: chat.createdAt.toISOString(),
     updatedAt: chat.updatedAt.toISOString(),
@@ -57,6 +67,8 @@ export class ChatService {
     await updateChat(this.prisma, id, {
       ...(body.monitored !== undefined ? { monitored: body.monitored } : {}),
       ...(body.role !== undefined ? { role: body.role } : {}),
+      ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
+      ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
     });
     return this.get(id);
   }

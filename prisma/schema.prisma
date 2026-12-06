@@ -23,6 +23,13 @@ model Chat {
   monitored Boolean   @default(false)
   /// job_source | self, or null for an ordinary chat
   role      String?
+  /// How the agent should treat this chat, in the owner's words. Set by the owner only.
+  instructions String?
+  /// draft (agent drafts, owner approves) | send (agent may send itself) | null (follow the platform, then general).
+  sendPolicy   String?
+  /// When the gateway last asked the phone to resend this chat's messages to recover missing media references.
+  /// Set after one try; the resend window never moves back, so repeating it would only re-trigger phone syncs.
+  mediaRefreshAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   messages  Message[]
@@ -67,22 +74,54 @@ model Message {
   ocrText           String?
   /// none | pending | done | failed
   ocrStatus         String    @default("none")
-  job               JobPost?
+  /// Voice note text from the local Whisper model.
+  transcript        String?
+  /// none | pending | done | failed
+  transcriptStatus  String    @default("none")
+  /// Normalised 384-dimension float32 vector of the message's text (MiniLM), for meaning-based search.
+  embedding         Bytes?
+  /// When the embedding was computed; cleared when the text changes so it is recomputed.
+  embeddedAt        DateTime?
+  job               JobPost?  @relation("JobPostToMessage")
+  /// Leads an agent recorded from lines inside this message (for example a digest of new projects).
+  leads             JobPost[] @relation("JobOrigin")
 
   @@unique([chatId, waMessageId])
   @@index([chatId, sentAt, id])
   @@index([sentAt, id])
   @@index([mediaStatus])
   @@index([ocrStatus])
+  @@index([transcriptStatus])
+  @@index([embeddedAt])
 }
 
-/// One job opening found in a monitored chat. Status is set by the job session, never automatically
-/// (except "duplicate" for reposts of a job already listed).
+/// One job opening. Either found in a monitored chat (messageId set, created by the gateway) or reported
+/// by an agent from a website (messageId null, url set). Status is set by the owner or an agent, never
+/// automatically (except "duplicate" for reposts of a job already listed).
 model JobPost {
   id              String    @id @default(cuid())
-  messageId       String    @unique
-  message         Message   @relation(fields: [messageId], references: [id], onDelete: Cascade)
-  /// new | shortlisted | skipped | applied | duplicate
+  messageId       String?   @unique
+  message         Message?  @relation("JobPostToMessage", fields: [messageId], references: [id], onDelete: Cascade)
+  /// For a lead recorded with its own url from one line of a longer message (a digest): that message. Several
+  /// leads can share it. Kept for the source chat's name and send setting; cleared if the message is deleted.
+  originMessageId String?
+  originMessage   Message?  @relation("JobOrigin", fields: [originMessageId], references: [id], onDelete: SetNull)
+  /// The website an agent found it on. Deleting the website keeps its jobs.
+  sourceId        String?
+  source          Source?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  /// gateway (from a chat) | agent | owner
+  createdBy       String    @default("gateway")
+  /// job (a post to apply to) | opportunity (a lead to reach out to directly, e.g. a newly launched project)
+  kind            String    @default("job")
+  /// Who to reach for an opportunity: an X handle, an email, a site. Free text from the agent or owner.
+  contact         String?
+  /// Listing link for jobs reported by an agent, normalised. Unique, so reporting the same listing twice is safe.
+  url             String?   @unique
+  /// Listing text reported by an agent. Chat jobs keep their text on the message.
+  text            String?
+  /// When the listing says it was posted, if it says.
+  postedAt        DateTime?
+  /// new | shortlisted | skipped | applied | duplicate, and for opportunities contacted | replied
   status          String    @default("new")
   /// Apply link, apply email, or a fingerprint of the text: how reposts are recognised.
   dedupeKey       String
@@ -92,11 +131,98 @@ model JobPost {
   /// Fields the job session worked out (role, company, deadline, ...). Stored as given.
   extracted       Json?
   statusChangedAt DateTime?
+  /// Meaning vector (MiniLM, like Message.embedding) for jobs without a message: website and email jobs.
+  embedding       Bytes?
+  embeddedAt      DateTime?
+  /// The current outreach or application message the agent drafted, for the owner to approve before it is
+  /// sent (when the send setting is draft), or a record of what it sent. One draft per job.
+  /// email | x | linkedin | telegram | whatsapp | form | other
+  draftChannel    String?
+  /// Who it goes to: an email address, an X handle, a profile link.
+  draftTo         String?
+  draftSubject    String?
+  draftText       String?
+  /// pending (waiting for the owner) | approved (send exactly this text) | changes_requested | sent
+  draftStatus     String?
+  /// The owner's reason when sending a draft back.
+  draftNote       String?
+  /// Goes up on every change, so an approval only applies to the version the owner saw.
+  draftVersion    Int       @default(0)
+  draftUpdatedAt  DateTime?
+  draftApprovedAt DateTime?
+  draftSentAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@index([status, createdAt, id])
+  @@index([draftStatus, draftUpdatedAt])
+  @@index([originMessageId])
+  @@index([kind, status, createdAt])
   @@index([dedupeKey])
+  @@index([sourceId])
+  @@index([embeddedAt])
+}
+
+/// A website agents search for jobs, added by the owner (pasted in the dashboard) or by an agent.
+/// Chat sources (WhatsApp groups and chats) are the monitored rows of Chat.
+model Source {
+  id            String    @id @default(cuid())
+  /// website (later: email)
+  kind          String    @default("website")
+  name          String
+  /// Normalised site or search page URL.
+  url           String    @unique
+  /// What to look for there, in the owner's words (roles, location, remote, ...).
+  searchFor     String?
+  /// How the agent should treat this site, in the owner's words. Set by the owner only.
+  instructions  String?
+  /// draft | send | null (follow the Websites platform setting, then general).
+  sendPolicy    String?
+  /// Agents skip disabled sources.
+  enabled       Boolean   @default(true)
+  /// owner | agent
+  createdBy     String
+  /// When an agent last reported searching it, and what it said.
+  lastCheckedAt DateTime?
+  lastCheckNote String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  jobs          JobPost[]
+
+  @@index([enabled, createdAt, id])
+}
+
+/// Standing instructions for the agent, set by the owner: "general" (applies to everything, read first) or one
+/// platform (whatsapp | telegram | web | email).
+model PlatformSetting {
+  platform     String   @id
+  instructions String?
+  /// draft | send | null (follow general; general null means draft).
+  sendPolicy   String?
+  updatedAt    DateTime @updatedAt
+}
+
+/// A mailbox the gateway reads job alert emails from, added on the dashboard (or copied once from .env).
+/// Owner only: agents never see it. The app password is AES-256-GCM encrypted like AuthState values.
+model EmailAccount {
+  id            String    @id @default(cuid())
+  /// The sign-in address, lower-case. One row per mailbox.
+  address       String    @unique
+  host          String    @default("imap.gmail.com")
+  port          Int       @default(993)
+  /// Encrypted app password. Never returned by the API or logged.
+  password      String
+  /// Alert senders to read, comma-separated, lower-case. Other mail in this inbox is never fetched.
+  senders       String
+  /// Switched-off inboxes are not checked.
+  enabled       Boolean   @default(true)
+  /// The last email UID already read in INBOX. Null until the first check, which looks back 14 days.
+  lastUid       Int?
+  lastCheckedAt DateTime?
+  /// Why the last check failed (cleared by a good check). Safe to show: no password, no URLs.
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.

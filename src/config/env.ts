@@ -16,6 +16,8 @@ const envSchema = z.object({
   API_KEY: z
     .string({ error: 'API_KEY is required (at least 32 characters). See .env.example.' })
     .min(32, { error: 'API_KEY must be at least 32 characters.' }),
+  /** Optional second key for AI agents: read, and create or update jobs and sources. Must differ from API_KEY. */
+  AGENT_API_KEY: z.union([z.literal('').transform(() => undefined), z.string().min(32, { error: 'AGENT_API_KEY must be at least 32 characters.' })]).optional(),
   HOST: z.string().trim().default('127.0.0.1'),
   PORT: z.coerce.number().int().min(1).max(65_535).default(4100),
   /** Must be "true" to bind anywhere other than this machine (loopback). */
@@ -27,7 +29,32 @@ const envSchema = z.object({
   MEDIA_MAX_MB: z.coerce.number().int().min(1).max(100).default(10),
   /** Local Tesseract OCR on downloaded images. */
   OCR_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  /** Transcribe voice notes with local Whisper (needs npm run models:download once). */
+  TRANSCRIPTION_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  /** Meaning-based search with local MiniLM embeddings (needs npm run models:download once). */
+  SEMANTIC_SEARCH_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
+  /** Delete stored messages and media older than this many days (shortlisted/applied jobs are kept). 0 = keep forever. */
+  RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).default(0),
+  /** Read Telegram groups and channels too (log in once with npm run telegram:login). */
+  TELEGRAM_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  /** From https://my.telegram.org, API development tools. Needed when TELEGRAM_ENABLED is true. */
+  TELEGRAM_API_ID: z.union([z.literal('').transform(() => undefined), z.coerce.number().int().positive()]).optional(),
+  TELEGRAM_API_HASH: z.union([z.literal('').transform(() => undefined), z.string().regex(/^[a-f0-9]{32}$/, { error: 'TELEGRAM_API_HASH is 32 hex characters.' })]).optional(),
+  /** Read LinkedIn and Indeed job alert emails over IMAP (an app password, not your normal password). */
+  EMAIL_ALERTS_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  EMAIL_IMAP_HOST: z.string().trim().default('imap.gmail.com'),
+  EMAIL_IMAP_PORT: z.coerce.number().int().min(1).max(65_535).default(993),
+  EMAIL_IMAP_USER: z.string().trim().default(''),
+  EMAIL_IMAP_PASSWORD: z.string().default(''),
+  /** Comma-separated alert senders. Only their emails are read. */
+  EMAIL_ALERT_SENDERS: z
+    .string()
+    .default('jobalerts-noreply@linkedin.com,jobs-listings@linkedin.com,alert@indeed.com')
+    .transform((value) => value.split(',').map((sender) => sender.trim()).filter(Boolean)),
+  EMAIL_CHECK_MINUTES: z.coerce.number().int().min(5).max(1440).default(30),
   LOG_LEVEL: logLevel.default('info'),
+  /** pretty: readable lines with local time (default). json: raw pino JSON, for log tools. */
+  LOG_FORMAT: z.enum(['pretty', 'json']).default('pretty'),
   BAILEYS_LOG_LEVEL: logLevel.default('silent'),
 });
 

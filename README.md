@@ -1,21 +1,26 @@
 # WhatsApp AI Gateway
 
-A local, read-only service that links to a WhatsApp account as a linked device, stores messages from chosen chats in SQLite, and serves them to AI agents through a local API. It never sends messages.
+A local, read-only service that collects job posts for an AI job-application agent. It reads chosen **WhatsApp** and **Telegram** chats as your own linked account, takes jobs agents report from **websites**, and reads **job alert emails** (LinkedIn, Indeed, The HR Hub) from the inboxes you add on the dashboard. Everything is stored in SQLite on this computer, images are read with local OCR, voice notes are transcribed locally, and it all becomes one jobs list served to agents through a local API and MCP server, with a dashboard for you. It never sends messages and never applies to anything.
 
-It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted. It is not a Meta product.
+It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted. It is not a Meta product. Telegram is read through `@mtcute/node`, a user client, which Telegram allows with your own API id.
 
 ## What it captures
 
 | Source | Status | Notes |
 | --- | --- | --- |
-| 1:1 chats | supported | Live, after being offline, and from history. |
-| Groups | supported | Text and image posts. Images are downloaded and read with local OCR. |
-| Channels | unverified | Not observed. Do not rely on it. |
+| WhatsApp 1:1 chats | supported | Your second number (forwards and notes). Live, after being offline, and from history. |
+| WhatsApp groups | supported | Text, image flyers (local OCR), documents, voice notes (local transcription). |
+| WhatsApp channels | unverified | Not observed. Do not rely on it. |
+| Telegram groups and channels | supported | The ones you choose. Catch-up on start verified. |
+| Telegram Saved Messages | supported | Always watched as your forwards and notes. Other people's DMs are never stored. |
+| Websites | supported | Jobs your agent reports (`POST /api/jobs`), from sites you list on the dashboard. |
+| Job alert emails | supported | Verified on 6 Dec 2026: two Gmail inboxes read over IMAP and 177 jobs taken from real LinkedIn alert emails. The HR Hub and Indeed tested only on sample emails so far. |
 
-Only **monitored** chats have their messages stored. Every other chat is listed (so it can be picked) but its messages are dropped.
+Only **watched** (monitored) chats have their messages stored. Every other chat is listed (so it can be picked on the dashboard's Sources page) but its messages are dropped.
 
-- A group whose name contains `TARGET_GROUP_NAME` is monitored automatically with role `job_source`.
-- Your other number is monitored with role `self`, either from `SELF_SEED_FILE` or when it sends the `SELF_MARKER` phrase ("testing 1 2 3").
+- Choose chats on the dashboard's **Sources** page ("Watch for jobs" / "Stop watching").
+- A WhatsApp group whose name contains `TARGET_GROUP_NAME` is watched automatically when it is first seen, with role `job_source`. After that your choice on the dashboard wins.
+- Your other WhatsApp number is watched with role `self`, either from `SELF_SEED_FILE` or when it sends the `SELF_MARKER` phrase ("testing 1 2 3"). Telegram Saved Messages is always watched with role `self`.
 
 ## Setup (Windows, PowerShell)
 
@@ -48,7 +53,9 @@ npm.cmd run chats
 
 ## Local API
 
-Base URL `http://127.0.0.1:4100/api`. Every request needs `Authorization: Bearer <API_KEY>`. Success is `{ "data": ... }`; errors are `{ "message", "code" }` with codes `UNAUTHORIZED` (401), `VALIDATION_ERROR` (400), `NOT_FOUND` (404), `WHATSAPP_UNAVAILABLE` (503), `INTERNAL_ERROR` (500).
+Base URL `http://127.0.0.1:4100/api`. Every request needs `Authorization: Bearer <key>`, where the key is `API_KEY` (the owner: dashboard and scripts) or `AGENT_API_KEY` (agents). Success is `{ "data": ... }`; errors are `{ "message", "code" }` with codes `UNAUTHORIZED` (401), `FORBIDDEN` (403, an owner-only action with the agent key), `VALIDATION_ERROR` (400), `NOT_FOUND` (404), `CONFLICT` (409), `WHATSAPP_UNAVAILABLE` (503), `INTERNAL_ERROR` (500).
+
+The agent key can read everything and create or update jobs and sources. Routes marked *owner* need `API_KEY`. Jobs and sources record which key created them (`createdBy`: `gateway` for jobs found in chats, `agent` or `owner`).
 
 The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE=true`.
 
@@ -58,15 +65,34 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/capabilities` | Support status per source type |
 | GET | `/chats` | Chats. Query: `type`, `role` (`job_source`, `self`, `none`), `monitored`, `cursor`, `limit` |
 | GET | `/chats/:id` | One chat |
-| PATCH | `/chats/:id` | Body `{ "monitored": bool, "role": "job_source" \| "self" \| null }` |
+| PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null, "sendPolicy": "draft" \| "send" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
-| DELETE | `/chats/:id/messages?confirm=true` | Delete that chat's stored messages |
+| DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
-| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`; default: all except duplicates), `source` (`job_source`, `self`), `cursor`, `limit` |
+| GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`, and for opportunities `contacted`, `replied`; default: all except duplicates), `source` (`job_source`, `self`, `website`), `sourceId`, `kind` (`job`, `opportunity`; default both), `draft` (`pending`, `approved`, `changes_requested`, `sent`), `sort` (`created`, `decided`), `cursor`, `limit`. Each job has `effectiveSendPolicy` and `draft` |
+| POST | `/jobs` | Report a job or opportunity. From a website: `{ url, title, description, ... }`. From a stored message in a watched chat: `{ messageId, title, ... }` (not both). One line of a digest: `{ url, title, description, fromMessageId }`, which keeps the lead under the digest's chat. Optional: `company`, `location`, `postedAt`, `sourceId` (websites only), `kind`, `contact`, `status`, `note`, `extracted`. 201 with the job, or 200 with the stored job when the same url or message was reported before (for a message, the kind, contact, note and extracted fields sent are added to it; its status is not changed) |
+| GET | `/jobs/summary` | Job counts per status, plus `drafts: { pending, approved }`; `?kind=job` or `?kind=opportunity` for one kind |
 | GET | `/jobs/:id` | One job post |
-| PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new", "note": string, "extracted": { ... } }` |
-| POST | `/session/logout` | Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
+| PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new" \| "contacted" \| "replied", "note": string, "extracted": { ... }, "kind": "job" \| "opportunity", "contact": string \| null }`; `contacted` and `replied` only on opportunities (400 otherwise) |
+| PUT | `/jobs/:id/draft` | Save the outreach or application message: `{ channel, to, subject?, text, status? }`, `channel` one of `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form`, `other`; `status` `pending` (default, for you to approve) or `sent` (a record). Saving resets any approval and raises `draft.version` |
+| POST | `/jobs/:id/draft/approve` | *Owner.* `{ version, text?, subject? }`: approve the version you saw, optionally with your edits; 409 if the draft changed meanwhile |
+| POST | `/jobs/:id/draft/changes` | *Owner.* `{ version, note }`: send it back to the agent |
+| POST | `/jobs/:id/draft/sent` | `{ version }`: the agent sent that approved version; 409 otherwise |
+| GET | `/sources` | Job websites for agents to search. Query: `enabled`, `cursor`, `limit` |
+| POST | `/sources` | Add a website: `{ url, name?, searchFor? }`. 409 if it is already a source |
+| GET | `/sources/:id` | One source, with `jobCount` |
+| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled?, instructions?, sendPolicy? }`; `instructions` and `sendPolicy` need the owner key (403 otherwise) |
+| POST | `/sources/:id/checks` | An agent searched it: `{ note }` (sets `lastCheckedAt` and `lastCheckNote`) |
+| DELETE | `/sources/:id` | *Owner.* Remove a source; its jobs are kept |
+| GET | `/instructions` | Your instructions for the agent in one read, general to specific: `general`, `platforms` (always `whatsapp`, `telegram`, `web`, `email`), plus the `chats` and `sources` that have their own instructions or send setting. Every level has `sendPolicy` (yours, or null) and `effectiveSendPolicy` (worked out from the levels above; `draft` when nothing is set) |
+| PUT | `/instructions/:platform` | *Owner.* `:platform` is `general` or a platform. `{ "instructions": string \| null, "sendPolicy"?: "draft" \| "send" \| null }`; empty or null clears the text, an omitted `sendPolicy` stays as it is |
+| POST | `/transcribe` | *Owner.* Fallback dictation (browsers without speech recognition): raw 16 kHz mono 16-bit PCM (`application/octet-stream`, up to 3 MB, about 90 s) to `{ text }` with the local Whisper model; the audio is not stored. 503 `FEATURE_UNAVAILABLE` when transcription is off |
+| POST | `/dictation` | *Owner.* `{ text, subject? }`: dictated text for your agent to tidy. Kept in memory only, for 15 minutes |
+| GET | `/dictation` | Dictations waiting to be tidied, oldest first (the agent reads this) |
+| GET | `/dictation/:id` | *Owner.* One dictation: `status` `pending` or `done`, and `tidiedText` |
+| PUT | `/dictation/:id` | `{ text }`: the agent's tidied version |
+| POST | `/session/logout` | *Owner.* Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
 
 Lists are newest first. `limit` is 1 to 200 (default 50). Pass the returned `nextCursor` as `cursor` for the next page; `null` means the end. `after` and `before` are ISO 8601 times. `q` is a case-insensitive text search (ASCII letters).
 
@@ -77,6 +103,7 @@ A message looks like this:
   "id": "cmx...",
   "chatId": "cmx...",
   "chatRole": "job_source",
+  "chatName": "Reerac Group 5",
   "waMessageId": "3A69...",
   "type": "text",
   "text": "Backend Developer at Acme. Apply: https://acme.example/jobs/1",
@@ -94,14 +121,14 @@ A message looks like this:
 }
 ```
 
-`origin` is `live`, `offline` (caught up after the gateway was off) or `history`. WhatsApp identifiers (phone numbers, JIDs) are not returned. Messages also carry `ocrText` (text read from an image), `mediaStatus` and `mediaUrl`.
+`chatName` is the group name as WhatsApp shows it (the name saved on the gateway for 1:1 chats, often `null`). `origin` is `live`, `offline` (caught up after the gateway was off) or `history`. WhatsApp identifiers (phone numbers, JIDs) are not returned. Messages also carry `ocrText` (text read from an image), `mediaStatus` and `mediaUrl`.
 
 ### Media, OCR and jobs
 
 - **Media.** Images and documents from monitored chats are downloaded to `MEDIA_DIR` (default `data/media`, git-ignored), up to `MEDIA_MAX_MB`. Audio and video are not downloaded. The download key is stored encrypted and never returned.
 - **OCR.** Images are read with local Tesseract (`tesseract.js` with the bundled English model). Nothing is downloaded at runtime and no image leaves the machine. Set `OCR_ENABLED=false` to turn it off.
-- **Jobs.** Posts in the job group, and forwarded posts from the self number, become job entries when their text (caption plus image text) looks like a job: enough job words, or a job word plus a link or email. The filter is deliberately generous; the job session marks non-jobs `skipped`. An exact repost (same text after normalising case, spacing and emoji) is marked `duplicate` and points at the original with `duplicateOfId`. Reworded reposts are not caught.
-- **Older media.** Messages stored before M4 had no download key. On start, the gateway asks the phone to resend recent messages of monitored chats so their keys can be attached (for 1:1 chats under both identities, which is what made the self chat answer). The newest message of each chat is the anchor and is not resent.
+- **Jobs.** Posts in the job group, and forwarded posts from the self number, become job entries when their text (caption plus image text) looks like a job: enough job words, or a job word plus a link or email. The filter is deliberately generous; the job session marks non-jobs `skipped`. A repost is marked `duplicate` and points at the original with `duplicateOfId`: the same text after normalising case, spacing and emoji, the same specific apply link (generic home or careers pages don't count), or at least 80% of the same distinct words, compared with jobs from the last 30 days.
+- **Older media.** Messages stored before M4 had no download key. On start, the gateway asks the phone to resend recent messages of monitored chats so their keys can be attached (for 1:1 chats under both identities, which is what made the self chat answer). The newest message of each chat is the anchor and is not resent. This is asked once per chat (recorded in `Chat.mediaRefreshAt`), because each request makes the phone run an on-demand sync and show a "finished syncing" notice, and a repeat cannot reach older messages. To try a chat again, set its `mediaRefreshAt` back to null.
 
 A job looks like this:
 
@@ -115,6 +142,7 @@ A job looks like this:
   "post": {
     "messageId": "cmx...",
     "source": "job_source",
+    "chatName": "Reerac Group 5",
     "type": "image",
     "text": "caption, if any",
     "ocrText": "WE ARE HIRING\nBackend Developer ...",
@@ -136,6 +164,197 @@ Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?role=job_sourc
 Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?role=self&forwarded=true"
 Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?q=developer&after=2026-12-01T00:00:00Z"
 ```
+
+## Voice notes and search by meaning (local models)
+
+Two small models run on this machine. They are downloaded once (about 65 MB, from Hugging Face, Apache-2.0) into `data/models` (git-ignored); the gateway never downloads at runtime.
+
+```powershell
+npm.cmd run models:download
+```
+
+- **Voice notes** (`TRANSCRIPTION_ENABLED`): Ogg/Opus voice notes from monitored chats are downloaded and transcribed with Whisper tiny.en. The text is in `transcript` on messages, counts toward job detection and is searchable. English only. On silence or noise Whisper can invent a word or two. Voice notes older than a few weeks may no longer be downloadable from WhatsApp.
+- **Search by meaning** (`SEMANTIC_SEARCH_ENABLED`): every message's text (caption, image text and transcript), and every website or alert-email job's listing text, is turned into a MiniLM vector. `GET /api/search?q=...&role=...&platform=...&limit=...` returns the closest results, ranked together, each with a `score` from -1 to 1 (about 0.3 and up is related) and either a `message` or a `job`. `platform` is one or several of `whatsapp`, `telegram`, `web`, `email`. If the model is missing, it answers 503 `FEATURE_UNAVAILABLE`. Semantic similarity is not used for duplicate detection, because posts built from the same template for different roles score high too.
+
+If a model is missing, the gateway logs a warning and runs without that feature.
+
+## Live events
+
+`GET /api/events` (same API key) is a server-sent events stream with `message.stored` and `job.created` events. They carry ids only, never message text. A heartbeat comment arrives every 25 s and at most 10 streams can be open. There is no replay: after reconnecting, catch up with `GET /api/jobs?status=new`.
+
+## MCP server (for Claude and other agents)
+
+`dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `AGENT_API_KEY` (or `API_KEY` when no agent key is set), `HOST` and `PORT` from this project's `.env`, and needs the gateway running. An agent session picks up a new key or new tools only after its MCP server restarts (restart the session).
+
+**Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
+
+**Watcher.** `npm.cmd run agent:watch` prints one line per thing to do: each dictation waiting to be tidied, and new jobs grouped every 30 seconds. `dictation:watch` and `jobs:watch` print only one kind. An agent that can be woken by a background command's output (Claude Code's Monitor tool, for example) runs it that way.
+
+| Tool | What it does |
+| --- | --- |
+| `get_guide` | The full agent guide |
+| `gateway_status` | Is the gateway up, which apps are connected, and live job counts per status |
+| `get_instructions` | Your general instructions, then per platform, chat and website, with the send setting at each level; the agent reads them first and cannot change them |
+| `list_jobs` | Jobs by `status` / `source` / `platform` / `kind` / `draft`, paginated |
+| `get_job` | One job with its full text and image text |
+| `update_job` | Set `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, `kind`, `contact` |
+| `report_job` | Record a job or opportunity from a website (`url`), a stored message (`messageId`) or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
+| `save_draft` | Save the outreach or application message for a job, for you to approve (or as a record of what it sent) |
+| `mark_draft_sent` | After sending an approved draft word for word, mark that version sent |
+| `list_sources` | Job websites to search, with what to look for there and your instructions |
+| `add_source` | Add a job website |
+| `report_source_check` | Record that a website was searched, with a short note |
+| `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes, or `chatId` for one chat |
+| `search_messages` | Search by meaning across post text, image text and voice transcripts |
+| `get_media` | The original flyer image, returned as an image |
+| `list_dictations` | Instructions you dictated, waiting to be tidied (raw speech-to-text) |
+| `submit_dictation` | Send back the tidied text; it replaces your words in the instructions box |
+
+Build it, then register it with Claude Code for all your sessions:
+
+```powershell
+npm.cmd run build
+```
+
+```powershell
+claude mcp add --scope user whatsapp-gateway -- node "C:\Users\PC\Documents\WEB DEV\PERSONAL PROJECTS\whatsapp-ai-gateway\dist\mcp\server.js"
+```
+
+Run `npm.cmd run build` again after pulling changes, since the MCP server runs from `dist`.
+
+## Telegram (optional)
+
+The gateway can also read Telegram groups and channels you are in, as your own account (a user client; Telegram allows this with your own API id). It only reads. Private one-to-one chats are skipped entirely and never stored. Library: `@mtcute/node` 0.32.8, pinned (GramJS, the older choice, is archived).
+
+1. Create an app at https://my.telegram.org under "API development tools" and put its id and hash in `.env` as `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`.
+2. With the gateway stopped, run `npm.cmd run telegram:login`. It shows a QR code: in Telegram on your phone open Settings > Devices > Link Desktop Device and scan it, then type your two-step password if you have one. (`npm.cmd run telegram:login -- --phone` uses your phone number and a code Telegram sends into your Telegram app instead; it never uses SMS.) Only the resulting session is kept, encrypted in the database with `AUTH_ENCRYPTION_KEY`; nothing is written to a plain session file.
+3. Set `TELEGRAM_ENABLED=true` and start the gateway. Your groups and channels appear on the dashboard's Sources page; choose which to watch.
+
+Watched Telegram chats go through the same pipeline as WhatsApp (storage, OCR, voice notes, job detection, reposts, API, MCP). Chat ids start with `tg:` and chats carry `platform: "telegram"`. Messages missed while the gateway was off are fetched on start (up to 100 per watched chat).
+
+## Choosing chats to watch
+
+On the dashboard's Sources page, "Watch for jobs" makes a group a job source and "Stop watching" stops capturing it (stored messages stay). Watching starts from that moment: earlier posts of a newly watched WhatsApp group are not fetched. `TARGET_GROUP_NAME` only applies when a group is first seen, so it never overrides your choice.
+
+## Opportunities and drafts
+
+**Opportunities** are leads to reach out to rather than posts to apply to, for example newly launched projects from a channel your instructions point the agent to. On the Jobs page, switch between **Jobs** and **Opportunities**; opportunities count as To contact, Contacted, Replied and Not interested. When one message holds several leads (a daily digest), the agent records each line as its own opportunity linked back to that message, so it keeps the chat's name and settings.
+
+**Drafts.** Where the send setting is draft (the default), the agent writes the application or outreach message and saves it on the job instead of sending it. It shows in the Selected job panel as "Message from your agent", and the Gateway box on the Jobs page counts drafts waiting for you. **Approve** tells the agent to send exactly that text; **Edit** lets you change it first and approve your version; **Send back** asks the agent to rewrite it, with your note. If the agent saves a new version while you are reading, approving the old one is refused and the new one is shown. The agent marks a draft sent once it has sent it, and with the send setting on "send" it records what it sent. The gateway itself never sends anything.
+
+## Instructions for the agent
+
+Tell the agent how to work, in your own words, from general to specific: **General** (everything: the roles you want, what to avoid, how to work; first row on the Gateway page), per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page), per chat (under each watched chat on the Sources page) and per job site (in its row on the Sources page). Each box also has **Sending**: "Draft only, I approve" (the agent writes applications and messages and asks you first), "Agent may send", or "Follow" the level above. A chat or site follows its app, an app follows General, and General is draft until you choose otherwise; the gateway itself never sends. The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 10,000 characters each; saving an empty box removes them. Each is opened with a small scroll icon next to the chat, site or platform (filled when instructions are set). In the box you can type, or press Speak to dictate. In Chrome (and Edge) dictation uses the browser's own speech recognition, which in Chrome is Google's speech service: **your voice is sent to Google** to be turned into text. It copes with accents far better than the small local model, and no language is set, so the browser's default is used. Browsers without speech recognition (Firefox) fall back to the gateway's local Whisper model (English only), where the audio never leaves the computer.
+
+While you speak, your words show in grey. **Typed text is saved exactly as you write it**, with no agent involved. When you press **Stop** after speaking, your words join the box and the **whole** box goes to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed), including what was already there. While it works, a soft shimmer moves across the box with the label "Your AI agent is polishing your words", the box is read-only, Speak is replaced by "Save unlocks when it's done", and Save is disabled. Its version then replaces the text in the box: read it, change anything by hand, and press Save, or "Keep my words" to go back to yours. The wand button next to Speak sends typed or voice-typed text (Windows Win+H types straight into the box, so the page cannot tell it from typing) for the same polish. The agent never saves your instructions itself, because it is the one that follows them. For the agent to notice at once, its session runs `npm.cmd run agent:watch` (or `dictation:watch`) under the Monitor tool: it prints a line for every text to polish. If no agent answers in 3 minutes (or you press Stop waiting), Save unlocks with your own words.
+
+A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out to directly, such as a newly launched project whose team is not complete). Opportunities carry a `contact` (X handle, email or site). Example: tell the agent that the C4 channel posts new Web3 launches; it reads that channel with `list_messages` and `chatId`, and records each launch with `report_job` using the post's `messageId`, `kind: "opportunity"` and the project's contact. The dashboard shows them as "Opportunity" with a Contact link.
+
+## Job alert emails
+
+The gateway can read LinkedIn and Indeed job alert emails and The HR Hub's "New job in My Feed" emails, and add each listed job (code, no AI). In LinkedIn and Indeed alerts every link to a single job page becomes a job titled by its link text. An email from The HR Hub (sender `talent@thehrhub.com.ng`) holds one job, read from its plain text: the line after "New job" is the title, the paragraph under it the description, and its `careers.thehrhub.com.ng/feed?post=<id>` link the job's url. Its other mail (feed updates, messages, bootcamp news) gives no jobs. It reads **several inboxes**: each has its own address, app password, alert senders, mail server, on/off switch, read position and last error, and one failing inbox does not stop the others. In each inbox only mail from that inbox's senders is fetched, over IMAP with `BODY.PEEK`, so it stays unread; nothing is sent, moved or deleted. Jobs land like agent reports: safe to repeat per listing url, and reposts of jobs already listed become duplicates. Libraries: `imapflow` 2.12.2 and `mailparser` 3.15.0 (both by the Nodemailer author), pinned.
+
+1. Gmail: turn on 2-step verification, then create an app password (Google Account, Security, App passwords) for each inbox. Never use your normal password.
+2. On the dashboard's **Sources** page, under "Add an alert email inbox", enter the address, the app password and the alert senders (filled in from `EMAIL_ALERT_SENDERS`; one per line). The mail server comes from the address for Gmail and Yahoo (`src/lib/mail-servers.ts`); for any other address the server and port fields open (ask your email provider for its IMAP server), and Change opens them for a known one, for example a Google Workspace address. Outlook.com and Hotmail cannot be added: Microsoft requires OAuth for IMAP, which the gateway does not do. Add one inbox per address your alerts go to.
+3. The gateway checks a new inbox within a minute, then every `EMAIL_CHECK_MINUTES` (default 30). The first check reads alerts from the last 14 days; after that only newer mail. No restart is needed. "Last checked" on Sources (and the Gateway page) shows when it worked or why it failed. Edit changes the senders, server or password; Stop checking pauses an inbox; Remove deletes it with its saved password (its jobs stay).
+
+Inboxes are stored in the `EmailAccount` table; the app password is encrypted with `AUTH_ENCRYPTION_KEY` and never returned or logged. The API is owner key only (`GET`, `POST /api/email-accounts`, `GET`, `PATCH`, `DELETE /api/email-accounts/:id`; up to 20 inboxes) and nothing about inboxes is offered to agents: `GET /api/health` gives agents only counts (`emailAlerts.inboxes`, `emailAlerts.failing`). If `.env` still sets `EMAIL_ALERTS_ENABLED=true` with `EMAIL_IMAP_USER` and `EMAIL_IMAP_PASSWORD` (the single-inbox setup), that inbox is copied into the table once on the next start, keeping its read position; after that it is managed on the dashboard and those two lines can be emptied.
+
+The parser has only been tested on synthetic emails so far (The HR Hub ones are shaped like a real email from 6 Dec 2026). If real alerts produce no jobs, the link format differs from `linkedin.com/jobs/view/<id>` or `indeed.com/...?jk=<id>`, or The HR Hub changed its email layout; see `src/email/alert-parser.ts`.
+
+## Running it
+
+**In terminal tabs (the current setup).** The gateway in the project folder, the dashboard in `dashboard/`, each in its own terminal so you can see what they do:
+
+```powershell
+npm.cmd start
+```
+
+Run `npm.cmd run build` first after code changes. Only one gateway may run at a time: two copies fight over the WhatsApp link, and one shuts down with "Another instance connected". Before starting another, check none is left running:
+
+```powershell
+Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*dist*server.js*' } | Select-Object ProcessId, CreationDate
+```
+
+**Logs** are readable lines with your local time, for example `Sat 5 Dec 16:29:57  INFO   WhatsApp connected  newLogin=false`, and on start a `Watching` line says how many WhatsApp and Telegram chats are watched and how many alert email inboxes are on ("2 inboxes, every 30 min"). Set `LOG_FORMAT=json` for raw JSON lines (for log tools).
+
+### In the background
+
+A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scripts\run-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
+
+Only one copy may run at a time. Stop the task before running `npm.cmd run dev`.
+
+```powershell
+Get-ScheduledTask -TaskName 'WhatsApp AI Gateway' | Select-Object State
+```
+
+```powershell
+Stop-ScheduledTask -TaskName 'WhatsApp AI Gateway'
+```
+
+```powershell
+Start-ScheduledTask -TaskName 'WhatsApp AI Gateway'
+```
+
+```powershell
+Get-Content "data\logs\gateway.log" -Tail 20
+```
+
+To remove it completely:
+
+```powershell
+Unregister-ScheduledTask -TaskName 'WhatsApp AI Gateway' -Confirm:$false
+```
+
+After code changes, run `npm.cmd run build`, then stop and start the task.
+
+## Retention
+
+`RETENTION_DAYS` (default 0, off) deletes stored messages and their media older than that many days, once a day. Posts of jobs marked `shortlisted` or `applied` are kept as a record. Media files that no message points to are removed in the same sweep.
+
+## Dashboard (`dashboard/`)
+
+A Next.js 16 (App Router) app for you, at http://127.0.0.1:4200. It reads everything from the gateway's API on the server side; the gateway API key never reaches the browser.
+
+- **Top bar:** the icon of each connected app (WhatsApp, Telegram) with how many chats are watched there; a red square and "off" when one is disconnected.
+- **Jobs:** counts per status, the list (15 per page, Newer / Older), filtered by source (a multi-select: WhatsApp, Telegram, Websites, Email), the selected job with its flyer, image text and the agent's note, and one-click Shortlist / Mark applied / Skip / Back to new. Each job shows its source as an icon (WhatsApp, Telegram, a globe for websites, an envelope for alert emails) and "found by agent" where it applies.
+- **Agent:** what the agent decided, with its notes.
+- **Search:** by meaning, across WhatsApp and Telegram posts, flyer text, voice transcripts, and website and email jobs, filtered by source.
+- **Messages:** your notes, forwards, voice notes, and groups and channels, filtered by app, 20 per page. Voice notes play inline; a player docked at the bottom keeps playing across pages and its title links back to the note. Images show as a thumbnail and open full size over the page; documents show as a file tile and open in a viewer (PDF and text) or offer a download. Viewers close with Esc, a click outside or Close, and lock the page behind them.
+- **Sources:** paste a job website (with what to look for) for your agent to search, turn sites on or off, and choose which WhatsApp and Telegram chats are watched (search and filter, 25 per page; your own chats pinned first; a red "Stop watching" marks what is watched).
+- **Gateway:** WhatsApp, Telegram and alert-email status, what each source can capture, and good-to-know notes.
+
+Times such as "3 min ago" update by themselves (point at one for the full date), and each page re-fetches its data every minute while the tab is visible.
+
+The controls are shadcn/ui-style components (`dashboard/src/components/ui/`, on Radix primitives) styled to the dashboard's own design in `DESIGN.md`: tooltips on hover or keyboard focus, the source picker, the image and document viewer, the radio group and select, and every button and field. Use them for any new control.
+
+First time, from the `dashboard` folder:
+
+```powershell
+npm.cmd install
+```
+
+```powershell
+npm.cmd run setup-env
+```
+
+```powershell
+npm.cmd run set-password
+```
+
+`setup-env` writes `dashboard/.env.local` (git-ignored) with the gateway URL and API key from `../.env` and a new session secret. `set-password` asks for a dashboard password twice with hidden typing and stores only its bcrypt hash.
+
+Run it (http://127.0.0.1:4200, this computer only):
+
+```powershell
+npm.cmd run build
+```
+
+```powershell
+npm.cmd start
+```
+
+Use `npm.cmd run dev` while changing it: saved changes show in the browser within a second or two, without a rebuild (first visits to a page are slower while it compiles). Sign-in sets a 7-day httpOnly session cookie; five wrong passwords in 15 minutes lock sign-in for the rest of that window. The cookie is not marked `secure` because the dashboard runs over plain http on 127.0.0.1.
 
 ## Development
 

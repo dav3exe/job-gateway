@@ -21,8 +21,11 @@ export interface BaileysAdapterOptions {
   baileysLogLevel: string;
   syncFullHistory: boolean;
   sink: GatewaySink;
-  /** Called when the session can no longer be used (unlinked, or replaced by another instance). */
-  onFatal: (reason: string) => void;
+  /**
+   * Called when the connection cannot continue. needsUser is true when restarting will not help
+   * (the device was unlinked, or another instance took over); a supervisor should then stop.
+   */
+  onFatal: (reason: string, needsUser: boolean) => void;
 }
 
 const MAX_BACKOFF_MS = 30_000;
@@ -181,11 +184,11 @@ export class BaileysAdapter implements WhatsappAdapter {
       this.currentStatus = 'logged_out';
       // The linked device was removed on the phone. The stored keys are now useless.
       await clearAuth();
-      this.options.onFatal('Logged out: the linked device was removed. Restart to link again.');
+      this.options.onFatal('Logged out: the linked device was removed. Restart to link again.', true);
       return;
     }
     if (statusCode === DisconnectReason.connectionReplaced) {
-      this.options.onFatal('Another instance connected with this session. Stop it first.');
+      this.options.onFatal('Another instance connected with this session. Stop it first.', true);
       return;
     }
 
@@ -196,7 +199,7 @@ export class BaileysAdapter implements WhatsappAdapter {
     logger.warn({ statusCode, delayMs: delay }, 'WhatsApp connection closed, reconnecting');
     setTimeout(() => {
       this.start().catch((error: unknown) => {
-        this.options.onFatal(`Reconnect failed: ${error instanceof Error ? error.message : 'unknown error'}`);
+        this.options.onFatal(`Reconnect failed: ${error instanceof Error ? error.message : 'unknown error'}`, false);
       });
     }, delay);
   }

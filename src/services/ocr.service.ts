@@ -1,5 +1,6 @@
 import { join } from 'node:path';
 import type { Logger } from 'pino';
+import { safeReason } from '../lib/errors.js';
 import { createWorker, type Worker } from 'tesseract.js';
 import type { PrismaClient } from '../lib/prisma.js';
 
@@ -73,13 +74,13 @@ export class OcrService {
           where: { id: row.id },
           // processingStatus is reset so job detection looks again now that the image text is known
           // (it may have judged the post on its caption alone, or before the image was available).
-          data: { ocrStatus: 'done', ocrText: text.length > 0 ? text : null, processingStatus: 'none' },
+          data: { ocrStatus: 'done', ocrText: text.length > 0 ? text : null, processingStatus: 'none', embeddedAt: null },
         });
         done += 1;
       } catch (error) {
         failed += 1;
         await this.prisma.message.update({ where: { id: row.id }, data: { ocrStatus: 'failed' } });
-        this.logger.warn({ messageId: row.id, err: error }, 'OCR failed');
+        this.logger.warn({ messageId: row.id, reason: safeReason(error) }, 'OCR failed');
       }
     }
     return { done, failed };

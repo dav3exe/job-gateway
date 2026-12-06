@@ -1,7 +1,8 @@
 import type { Logger } from 'pino';
 import type { Chat } from '../generated/prisma/client.js';
+import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
-import { createChat, findChatsByJids, updateChat } from '../models/chat.model.js';
+import { createChat, findChatsByJids, mergeChats, updateChat } from '../models/chat.model.js';
 import { applyEdit, applyRevoke, insertMessageOnce } from '../models/message.model.js';
 import type {
   ChatRef,
@@ -23,6 +24,8 @@ export interface IngestOptions {
   sealMediaRef?: (ref: MediaRef) => string;
   /** Media kinds worth downloading (images for OCR, documents for job descriptions). */
   downloadKinds?: ReadonlySet<MediaKind>;
+  /** Notified for each newly stored message (live events stream). */
+  events?: GatewayEvents;
 }
 
 const DEFAULT_DOWNLOAD_KINDS: ReadonlySet<MediaKind> = new Set(['image', 'document']);
@@ -80,7 +83,7 @@ export class IngestService {
       }
 
       if (event.kind === 'message') {
-        const outcome = await insertMessageOnce(this.prisma, {
+        const { outcome, id } = await insertMessageOnce(this.prisma, {
           ...this.mediaFields(event.mediaRef),
           chatId: chat.id,
           waMessageId: event.waMessageId,
@@ -95,9 +98,22 @@ export class IngestService {
           origin,
           media: event.media,
         });
-        if (outcome === 'created') stats.stored += 1;
-        else if (outcome === 'duplicate-media-attached') stats.mediaAttached += 1;
-        else stats.duplicates += 1;
+        if (outcome === 'created') {
+          stats.stored += 1;
+          if (id) {
+            this.options.events?.emit('message.stored', {
+              messageId: id,
+              chatId: chat.id,
+              chatRole: chat.role,
+              type: event.type,
+              origin,
+            });
+          }
+        } else if (outcome === 'duplicate-media-attached') {
+          stats.mediaAttached += 1;
+        } else {
+          stats.duplicates += 1;
+        }
       } else if (event.kind === 'edit') {
         const count = await applyEdit(this.prisma, chat.id, event.targetWaMessageId, event.text, event.editedAt);
         if (count > 0) stats.edited += 1;
@@ -136,7 +152,17 @@ export class IngestService {
    */
   private async resolveChat(ref: ChatRef): Promise<Chat> {
     const jids = ref.altJid ? [ref.jid, ref.altJid] : [ref.jid];
-    const matches = await findChatsByJids(this.prisma, jids);
+    let matches = await findChatsByJids(this.prisma, jids);
+    if (matches.length > 1) {
+      // The same person stored under both identities (LID and phone JID): keep the oldest row.
+      const [keep, ...rest] = matches;
+      if (keep) {
+        let merged = keep;
+        for (const drop of rest) merged = await mergeChats(this.prisma, merged.id, drop.id);
+        this.logger.info({ chatId: merged.id, merged: rest.length }, 'Merged chat stored under two identities');
+        matches = [merged];
+      }
+    }
     const [existing] = matches;
 
     if (!existing) {
@@ -150,23 +176,14 @@ export class IngestService {
       });
     }
 
-    if (matches.length > 1) {
-      // Two rows for one person: merging needs a decision about which history wins. Not automatic yet.
-      this.logger.warn({ chatIds: matches.map((chat) => chat.id) }, 'Chat stored under two identities');
-    }
-
-    const update: { altJid?: string; name?: string; monitored?: boolean; role?: 'job_source' } = {};
+    // TARGET_GROUP_NAME only applies when a group is first seen. After that, whether a chat is watched is
+    // the owner's choice (dashboard or PATCH /api/chats/:id), and a later group sync must not undo it.
+    const update: { altJid?: string; name?: string } = {};
     const newAlt = jids.find((jid) => jid !== existing.jid && jid !== existing.altJid);
     if (!existing.altJid && newAlt && matches.length === 1) update.altJid = newAlt;
     if (ref.name && ref.name !== existing.name) update.name = ref.name;
-    if (!existing.role && this.isTargetGroup(existing.type, ref.name ?? existing.name)) {
-      update.monitored = true;
-      update.role = 'job_source';
-    }
     if (Object.keys(update).length === 0) return existing;
-    const updated = await updateChat(this.prisma, existing.id, update);
-    if (update.role) this.logger.info({ chatId: updated.id }, 'Target group marked as job source');
-    return updated;
+    return updateChat(this.prisma, existing.id, update);
   }
 
   private isTargetGroup(type: string, name: string | null | undefined): boolean {

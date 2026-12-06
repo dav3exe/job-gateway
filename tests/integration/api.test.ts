@@ -5,6 +5,7 @@ import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../src/app.js';
+import { GatewayEvents } from '../../src/lib/events.js';
 import { IngestService } from '../../src/services/ingest.service.js';
 import { normalizeMessage } from '../../src/whatsapp/normalize.js';
 import type { ConnectionStatus } from '../../src/whatsapp/whatsapp-adapter.js';
@@ -84,6 +85,7 @@ beforeEach(async () => {
     apiKey: API_KEY,
     logger: silentLogger,
     mediaDir,
+    events: new GatewayEvents(),
   });
 });
 
@@ -127,6 +129,19 @@ describe('GET /api/health and /api/capabilities', () => {
     const { data } = healthBody.parse(res.body);
     expect(data).toMatchObject({ status: 'ok', whatsapp: 'open' });
     expect(typeof data.lastMessageReceivedAt).toBe('string');
+  });
+
+  it('reports Telegram and email alerts as off when not set up, and how many chats are watched per app', async () => {
+    const res = await request(app).get('/api/health').set(AUTH);
+
+    expect(res.body).toMatchObject({
+      data: {
+        telegram: 'off',
+        emailAlerts: { enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 },
+        // The job group and the self contact; the Family group is not watched.
+        watching: { whatsapp: 2, telegram: 0 },
+      },
+    });
   });
 
   it('says channels are unverified, not supported', async () => {

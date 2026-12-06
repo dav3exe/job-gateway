@@ -1,0 +1,167 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-02T00:00:00Z",
+  "title": "Design System: Job gateway",
+  "extensions": {
+    "colorMeta": {
+      "red": { "role": "primary", "displayName": "Signal Red", "canonical": "#e60012", "tonalRamp": ["#3d0005", "#6b0009", "#9a000c", "#c8000f", "#e60012", "#f2545f", "#f8a3a9", "#fde5e7"] },
+      "red-deep": { "role": "primary", "displayName": "Pressed Red", "canonical": "#b8000e", "tonalRamp": ["#300004", "#540007", "#7a000a", "#9c000c", "#b8000e", "#e0404b", "#f0959c", "#fbe0e2"] },
+      "ink": { "role": "neutral", "displayName": "Ink", "canonical": "#111111", "tonalRamp": ["#111111", "#2a2a2a", "#444444", "#5e5e5e", "#7a7a7a", "#9a9a9a", "#c4c4c4", "#efefef"] },
+      "ground": { "role": "neutral", "displayName": "Ground", "canonical": "#ffffff", "tonalRamp": ["#262626", "#4d4d4d", "#737373", "#999999", "#bfbfbf", "#e0e0e0", "#f5f5f5", "#ffffff"] },
+      "paper": { "role": "neutral", "displayName": "Paper", "canonical": "#f2f2f2", "tonalRamp": ["#242424", "#484848", "#6c6c6c", "#909090", "#b4b4b4", "#d8d8d8", "#f2f2f2", "#fafafa"] },
+      "line": { "role": "neutral", "displayName": "Rule", "canonical": "#d0d0d6", "tonalRamp": ["#23232a", "#41414a", "#60606a", "#80808a", "#a2a2aa", "#d0d0d6", "#e6e6ea", "#f6f6f8"] },
+      "line-soft": { "role": "neutral", "displayName": "Soft Rule", "canonical": "#e0e0e0", "tonalRamp": ["#262626", "#464646", "#676767", "#888888", "#aaaaaa", "#cccccc", "#e0e0e0", "#f5f5f5"] },
+      "muted": { "role": "neutral", "displayName": "Muted", "canonical": "#6e6e6e", "tonalRamp": ["#1e1e1e", "#363636", "#525252", "#6e6e6e", "#8e8e8e", "#b0b0b0", "#d4d4d4", "#f2f2f2"] },
+      "faint": { "role": "neutral", "displayName": "Faint", "canonical": "#8a8a90", "tonalRamp": ["#222226", "#3c3c41", "#57575d", "#717177", "#8a8a90", "#ababb0", "#cfcfd3", "#f1f1f3"] }
+    },
+    "typographyMeta": {
+      "display": { "displayName": "Display", "purpose": "Count numerals in the count modules only. 24px from 640px, 20px below. Tabular." },
+      "headline": { "displayName": "Headline", "purpose": "The selected job's title; the largest text inside a module." },
+      "title": { "displayName": "Title", "purpose": "Module heads, buttons and bold row titles." },
+      "body": { "displayName": "Body", "purpose": "Base size on body; nav tabs (weight 500) and form fields." },
+      "body-dense": { "displayName": "Body dense", "purpose": "Most reading text inside modules: definition lists, post text, OCR text, transcripts, table cells, empty states." },
+      "meta": { "displayName": "Meta", "purpose": "Timestamps, source lines, table header labels, filter tabs, head links, status messages." },
+      "label": { "displayName": "Label", "purpose": "Status badges, machine-read captions, the Agent note label, short count labels on phones." }
+    },
+    "shadows": [
+      { "name": "selected-row-ring", "value": "inset 0 0 0 1px #111111", "purpose": "Only shadow in the system: a 1px ink ring on the selected list row, acting as a border that does not shift layout. Not elevation." }
+    ],
+    "focus": [
+      { "name": "focus-ring", "value": "outline: 2px solid #111111; outline-offset: 2px", "purpose": "Every :focus-visible element." },
+      { "name": "focus-ring-field", "value": "outline: 2px solid #111111; outline-offset: 0; border-color: #111111", "purpose": "Fields: the ring sits flush and the border turns ink." },
+      { "name": "module-focus-within", "value": "border-color: #111111", "purpose": "A module whose content holds keyboard focus (:has(:focus-visible)) raises its border to ink." },
+      { "name": "selection", "value": "background: #e60012; color: #ffffff", "purpose": "Text selection highlight." }
+    ],
+    "motion": [
+      { "name": "state-transition", "value": "150ms ease-out", "purpose": "Background, border and text colour changes on buttons, and the module border change. No other motion." },
+      { "name": "reduced-motion", "value": "transition-duration: 0ms !important under prefers-reduced-motion: reduce", "purpose": "All transitions removed; the small-screen scroll to the selected job becomes instant." }
+    ],
+    "breakpoints": [
+      { "name": "sm", "value": "640px", "purpose": "Top bar on one line; wider nav-tab padding; full count labels; 24px count numerals." },
+      { "name": "lg", "value": "1024px", "purpose": "12-column mosaic; in-module scrolling; below it one column and scroll-to-selected on tap." }
+    ],
+    "layout": {
+      "pagePadding": "8px",
+      "moduleGap": "8px",
+      "grid": "1 column below lg; 12 columns at lg",
+      "jobsMosaic": "Row 1: count strip 8 + Gateway 4. Row 2 (each spanning two rows): job list 5, Selected job 4, Agent decisions over Search 3.",
+      "countStrip": "5 equal columns at every width, 6px gap on phones, 8px from sm.",
+      "gatewayPage": "Connection 5 + What it can capture 7, then Good to know 12.",
+      "singleColumnPages": "Search and Messages capped at 896px and centred; Agent full width.",
+      "nonTokenValues": ["#2a2a2a top-nav tab hover"]
+    }
+  },
+  "components": [
+    {
+      "name": "Module",
+      "kind": "card",
+      "refersTo": "module",
+      "description": "The dashboard's one container: hairline border, 13px bold head with a 4px red tab. Border turns ink when active or when it holds focus.",
+      "html": "<section class=\"ds-module\"><h2 class=\"ds-module-head\">New jobs<a class=\"ds-head-link\" href=\"#\">All</a></h2><p class=\"ds-module-body\">Nothing new. New posts appear here within seconds.</p></section><section class=\"ds-module is-active\" style=\"margin-top:8px\"><h2 class=\"ds-module-head\">Selected job</h2><p class=\"ds-module-body\">Active module: ink border.</p></section>",
+      "css": ".ds-module { background: var(--color-ground, #ffffff); border: 1px solid var(--color-line, #d0d0d6); color: var(--color-ink, #111111); font-family: 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; transition: border-color 150ms ease-out; } .ds-module:has(:focus-visible), .ds-module.is-active { border-color: var(--color-ink, #111111); } .ds-module-head { display: flex; align-items: center; gap: 0.5rem; margin: 0; padding: 0.375rem 0.625rem; border-bottom: 1px solid var(--color-line, #d0d0d6); font-size: 0.8125rem; font-weight: 700; line-height: 1.3; } .ds-module-head::before { content: ''; width: 4px; height: 0.875rem; background: var(--color-red, #e60012); flex: none; } .ds-head-link { margin-left: auto; font-size: 0.75rem; font-weight: 500; color: var(--color-muted, #6e6e6e); } .ds-head-link:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; } .ds-module-body { margin: 0; padding: 0.75rem; font-size: 0.8125rem; line-height: 1.5; color: var(--color-muted, #6e6e6e); }"
+    },
+    {
+      "name": "Button",
+      "kind": "button",
+      "refersTo": "button",
+      "description": "Default action: white with a 1px ink border, 2px radius. Pressed (aria-pressed) fills ink.",
+      "html": "<button class=\"ds-btn\" type=\"button\">Mark applied</button> <button class=\"ds-btn\" type=\"button\" aria-pressed=\"true\">Skip</button>",
+      "css": ".ds-btn { display: inline-flex; align-items: center; justify-content: center; gap: 0.375rem; min-height: 2.25rem; padding: 0.375rem 0.875rem; border: 1px solid var(--color-ink, #111111); border-radius: 2px; background: var(--color-ground, #ffffff); color: var(--color-ink, #111111); font: 700 0.8125rem/1.3 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out; } .ds-btn:hover { background: var(--color-paper, #f2f2f2); } .ds-btn:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; } .ds-btn[aria-pressed='true'] { background: var(--color-ink, #111111); border-color: var(--color-ink, #111111); color: #ffffff; } .ds-btn:disabled { opacity: 0.6; cursor: progress; }"
+    },
+    {
+      "name": "Primary Button",
+      "kind": "button",
+      "refersTo": "button-primary",
+      "description": "The one red action in a view: Shortlist, Search, Sign in. Hover deepens to red-deep.",
+      "html": "<button class=\"ds-btn-primary\" type=\"button\">Shortlist</button>",
+      "css": ".ds-btn-primary { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: 0.375rem 0.875rem; border: 1px solid var(--color-red, #e60012); border-radius: 2px; background: var(--color-red, #e60012); color: #ffffff; font: 700 0.8125rem/1.3 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; cursor: pointer; transition: background-color 150ms ease-out, border-color 150ms ease-out, color 150ms ease-out; } .ds-btn-primary:hover { background: var(--color-red-deep, #b8000e); border-color: var(--color-red-deep, #b8000e); } .ds-btn-primary:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; } .ds-btn-primary:disabled { opacity: 0.6; cursor: progress; }"
+    },
+    {
+      "name": "Search field with icon button",
+      "kind": "input",
+      "refersTo": "field",
+      "description": "1px line border, 2px radius; hover faint, focus ink with a flush ring, aria-invalid red. Paired with a 16px lucide search icon at 1.5px stroke.",
+      "html": "<form class=\"ds-search\" role=\"search\"><label class=\"ds-sr\" for=\"ds-q\">Search posts by meaning</label><input id=\"ds-q\" class=\"ds-field\" type=\"search\" placeholder=\"e.g. remote backend roles\"><button class=\"ds-icon-btn\" type=\"submit\" aria-label=\"Search\"><svg width=\"16\" height=\"16\" viewBox=\"0 0 24 24\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.5\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\"><path d=\"m21 21-4.34-4.34\"/><circle cx=\"11\" cy=\"11\" r=\"8\"/></svg></button></form><input class=\"ds-field\" style=\"margin-top:8px\" aria-invalid=\"true\" value=\"Invalid value\">",
+      "css": ".ds-search { display: flex; gap: 0.375rem; } .ds-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); } .ds-field { width: 100%; min-height: 2.25rem; padding: 0.375rem 0.625rem; border: 1px solid var(--color-line, #d0d0d6); border-radius: 2px; background: #ffffff; color: var(--color-ink, #111111); font: 400 0.875rem/1.5 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; } .ds-field::placeholder { color: var(--color-muted, #6e6e6e); opacity: 1; } .ds-field:hover { border-color: var(--color-faint, #8a8a90); } .ds-field:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 0; border-color: var(--color-ink, #111111); } .ds-field[aria-invalid='true'] { border-color: var(--color-red, #e60012); } .ds-icon-btn { display: inline-flex; align-items: center; justify-content: center; min-height: 2.25rem; padding: 0.375rem 0.875rem; border: 1px solid var(--color-ink, #111111); border-radius: 2px; background: #ffffff; color: var(--color-ink, #111111); cursor: pointer; transition: background-color 150ms ease-out; } .ds-icon-btn:hover { background: var(--color-paper, #f2f2f2); } .ds-icon-btn:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; }"
+    },
+    {
+      "name": "Status badges",
+      "kind": "chip",
+      "refersTo": "badge-new",
+      "description": "One badge per job status, always with its word. New is the only red one.",
+      "html": "<span class=\"ds-badge ds-badge-new\">New</span> <span class=\"ds-badge ds-badge-shortlisted\">Shortlisted</span> <span class=\"ds-badge ds-badge-applied\">Applied</span> <span class=\"ds-badge ds-badge-skipped\">Skipped</span> <span class=\"ds-badge ds-badge-duplicate\">Duplicate</span>",
+      "css": ".ds-badge { display: inline-block; min-width: 4.75rem; padding: 0.0625rem 0.375rem; border: 1px solid transparent; font: 700 0.6875rem/1.5 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; letter-spacing: 0.02em; text-align: center; } .ds-badge-new { background: var(--color-red, #e60012); color: #ffffff; } .ds-badge-shortlisted { background: var(--color-ink, #111111); color: #ffffff; } .ds-badge-applied { border-color: var(--color-ink, #111111); color: var(--color-ink, #111111); } .ds-badge-skipped { background: var(--color-paper, #f2f2f2); color: var(--color-muted, #6e6e6e); } .ds-badge-duplicate { border: 1px dashed var(--color-faint, #8a8a90); color: var(--color-muted, #6e6e6e); }"
+    },
+    {
+      "name": "Top bar and nav tabs",
+      "kind": "nav",
+      "refersTo": "nav-tab",
+      "description": "Ink bar; white tabs 40px tall; hover #2a2a2a; current page fills red. Connection state at the right with an 8px square.",
+      "html": "<header class=\"ds-topbar\"><span class=\"ds-brand\">Job gateway</span><nav class=\"ds-tabbar\" aria-label=\"Main\"><a href=\"#\" aria-current=\"page\">Jobs</a><a href=\"#\">Agent</a><a href=\"#\">Search</a><a href=\"#\">Messages</a><a href=\"#\">Gateway</a></nav><span class=\"ds-conn\"><span class=\"ds-conn-dot\"></span>WhatsApp connected</span></header>",
+      "css": ".ds-topbar { display: flex; flex-wrap: wrap; align-items: center; background: var(--color-ink, #111111); color: #ffffff; padding-left: 0.75rem; font-family: 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; } .ds-brand { margin-right: 0.75rem; font-size: 0.875rem; font-weight: 700; } .ds-tabbar { display: flex; overflow-x: auto; scrollbar-width: none; } .ds-tabbar a { display: inline-flex; align-items: center; min-height: 2.5rem; padding: 0 0.875rem; color: #ffffff; font-size: 0.875rem; font-weight: 500; text-decoration: none; } .ds-tabbar a:hover { background: #2a2a2a; } .ds-tabbar a:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; } .ds-tabbar a[aria-current='page'] { background: var(--color-red, #e60012); } .ds-conn { margin-left: auto; padding: 0 0.75rem; display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; } .ds-conn-dot { width: 0.5rem; height: 0.5rem; background: #ffffff; }"
+    },
+    {
+      "name": "Filter tabs",
+      "kind": "nav",
+      "refersTo": "filter-tab",
+      "description": "Square 12px tabs above a list; the current filter fills ink.",
+      "html": "<nav class=\"ds-filters\" aria-label=\"Filter decisions\"><a class=\"ds-filter-tab\" href=\"#\" aria-current=\"page\">All</a><a class=\"ds-filter-tab\" href=\"#\">Shortlisted</a><a class=\"ds-filter-tab\" href=\"#\">Applied</a><a class=\"ds-filter-tab\" href=\"#\">Skipped</a></nav>",
+      "css": ".ds-filters { display: flex; flex-wrap: wrap; gap: 0.25rem; } .ds-filter-tab { padding: 0.25rem 0.625rem; border: 1px solid var(--color-line, #d0d0d6); background: #ffffff; color: var(--color-ink, #111111); font: 500 0.75rem/1.333 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; text-decoration: none; } .ds-filter-tab:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; } .ds-filter-tab[aria-current='page'] { background: var(--color-ink, #111111); border-color: var(--color-ink, #111111); color: #ffffff; }"
+    },
+    {
+      "name": "Job list rows",
+      "kind": "custom",
+      "refersTo": "row-link",
+      "description": "Time, title over meta, optional badge. Hover fills paper; the selected row adds a 1px inset ink ring.",
+      "html": "<ul class=\"ds-list\"><li><a class=\"ds-row\" href=\"#\" aria-current=\"true\"><span class=\"ds-row-time\">09:41</span><span class=\"ds-row-main\"><span class=\"ds-row-title\">Backend developer (Node.js)</span><span class=\"ds-row-meta\">Acme · Group · jobs@acme.test</span></span></a></li><li><a class=\"ds-row\" href=\"#\"><span class=\"ds-row-time\">08:12</span><span class=\"ds-row-main\"><span class=\"ds-row-title\">Frontend engineer</span><span class=\"ds-row-meta\">Forwarded · link</span></span></a></li></ul>",
+      "css": ".ds-list { list-style: none; margin: 0; padding: 0; font-family: 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; } .ds-row { display: grid; grid-template-columns: 3rem 1fr auto; gap: 0.625rem; padding: 0.5rem 0.625rem; border-bottom: 1px solid var(--color-line-soft, #e0e0e0); color: var(--color-ink, #111111); text-decoration: none; font-size: 0.875rem; } .ds-row:hover { background: var(--color-paper, #f2f2f2); } .ds-row:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; } .ds-row[aria-current='true'] { background: var(--color-paper, #f2f2f2); box-shadow: inset 0 0 0 1px var(--color-ink, #111111); } .ds-row-time { padding-top: 0.125rem; font-size: 0.75rem; color: var(--color-muted, #6e6e6e); font-variant-numeric: tabular-nums; } .ds-row-main { min-width: 0; } .ds-row-title { display: block; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .ds-row-meta { display: block; font-size: 0.75rem; color: var(--color-muted, #6e6e6e); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }"
+    },
+    {
+      "name": "Count module",
+      "kind": "custom",
+      "refersTo": "count-module",
+      "description": "Headless module with a 4px bar, label and tabular count; links to the filtered list. New's bar is red and its numeral is red only above zero; the current filter gets the ink border.",
+      "html": "<div class=\"ds-counts\"><a class=\"ds-count is-active\" href=\"#\" aria-current=\"page\"><span class=\"ds-count-label\"><span class=\"ds-count-bar ds-count-bar-new\"></span>New</span><span class=\"ds-count-num ds-count-num-new\">12</span></a><a class=\"ds-count\" href=\"#\"><span class=\"ds-count-label\"><span class=\"ds-count-bar\"></span>Shortlisted</span><span class=\"ds-count-num\">4</span></a><a class=\"ds-count\" href=\"#\"><span class=\"ds-count-label\"><span class=\"ds-count-bar\"></span>Applied</span><span class=\"ds-count-num\">9</span></a></div>",
+      "css": ".ds-counts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; font-family: 'Noto Sans JP', 'Segoe UI', system-ui, sans-serif; } .ds-count { display: block; padding: 0.5rem; background: #ffffff; border: 1px solid var(--color-line, #d0d0d6); color: var(--color-ink, #111111); text-decoration: none; transition: border-color 150ms ease-out; } .ds-count:focus-visible { outline: 2px solid var(--color-ink, #111111); outline-offset: 2px; } .ds-count.is-active { border-color: var(--color-ink, #111111); } .ds-count-label { display: flex; align-items: center; gap: 0.375rem; font-size: 0.75rem; font-weight: 700; } .ds-count-bar { width: 4px; height: 0.75rem; background: var(--color-ink, #111111); } .ds-count-bar-new { background: var(--color-red, #e60012); } .ds-count-num { display: block; margin-top: 0.25rem; font-size: 1.5rem; font-weight: 700; font-variant-numeric: tabular-nums; } .ds-count-num-new { color: var(--color-red, #e60012); }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Red-Tabbed Module Mosaic",
+    "overview": "The dashboard is one working sheet, not a set of pages with hero areas. Everything Tolu needs for the job hunt (new jobs, the job they are judging, what the agent decided, search, and gateway health) is tiled as hairline-ruled modules on a white ground, each headed by a small red tab. The density is deliberate and borrowed from Japanese high-density web pages: 13 and 14 px text, tight leading, tabular numerals, thin rules instead of cards, and no air spent on decoration. It rejects the airy SaaS dashboard of four stat cards over one table.\n\nInk carries the structure: the top bar, the pressed state, the selected row's ring, the focus ring, and the border of a module that is in use. Red is a utility signal, never a surface colour; it marks where a module starts, which tab you are on, the one primary action, what is new, and what is broken. Grays fill and rule. Corners are square or nearly square (2 px at most), there are no elevation shadows, and motion is limited to 150 ms colour changes.",
+    "keyCharacteristics": [
+      "White ground, ink structure, red only as a small signal.",
+      "Every block of content is a module: 1 px hairline border, a 13 px bold head with a 4 px red tab.",
+      "12-column mosaic at desktop width, one column below it.",
+      "Tabular numerals on every count, time and score.",
+      "Status always carries its word; colour is never the only cue.",
+      "Square geometry, no elevation, 150 ms ease-out colour transitions only."
+    ],
+    "rules": [
+      { "name": "The Countable Red Rule", "body": "Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, and the alarm family. Nothing else is red: no red links, headings, icons, fills or borders outside this list.", "section": "colors" },
+      { "name": "The Alarm Rule", "body": "Red text means something is broken or needs action, and it always says so in words: WhatsApp not connected (text and the square in the top bar), a capture source that is not working, a deleted post, a form or search error, and the border of an invalid field. It is never used for emphasis or for a merely unusual value.", "section": "colors" },
+      { "name": "The Ink Means In-Use Rule", "body": "Ink, not red, shows what is selected or pressed: the pressed decision button, the active filter tab, the selected row's ring, and the border of the active module.", "section": "colors" },
+      { "name": "The Tabular Numbers Rule", "body": "Every count, time, date and match score uses tabular numerals (the `num` utility), so columns of numbers line up and do not shift as values change.", "section": "typography" },
+      { "name": "The Honest Caption Rule", "body": "Machine-read text (OCR and voice transcripts) always sits in a paper box under an 11 px bold muted caption that says it may contain errors.", "section": "typography" },
+      { "name": "The One Screen Rule", "body": "At desktop width the Jobs view fits without page scroll: long content scrolls inside its own module.", "section": "layout" },
+      { "name": "The Hairline Not Shadow Rule", "body": "Separate things with a 1 px rule (line for module edges, line-soft between rows), never with a drop shadow or a raised card.", "section": "elevation" }
+    ],
+    "dos": [
+      "**Do** put every new block of content in a module: 1 px line border, 13 px bold head with the 4 px red tab.",
+      "**Do** lay new desktop views on the 12-column grid with 8 px gaps, stacking to one column below 1024 px.",
+      "**Do** show selection and pressed states in ink (fill, ring or module border), never in red.",
+      "**Do** use tabular numerals for every count, time, date and score.",
+      "**Do** pair every status colour with its word, and every red alarm with a sentence that says what is wrong.",
+      "**Do** keep transitions to colour and border changes at 150 ms ease-out, and zero them under reduced motion.",
+      "**Do** use lucide line icons at 16 px with a 1.5 px stroke."
+    ],
+    "donts": [
+      "**Don't** use red outside the Countable Red Rule list: no red links, headings, icons, decorative fills or highlights.",
+      "**Don't** add more than one primary (red) button to a view.",
+      "**Don't** use drop shadows or raised cards; the only shadow is the 1 px inset ink ring on a selected row.",
+      "**Don't** round corners beyond 2 px.",
+      "**Don't** set faint as text on a white or paper ground.",
+      "**Don't** add WhatsApp branding or WhatsApp green.",
+      "**Don't** build the stat-cards-over-one-table dashboard layout."
+    ]
+  }
+}
