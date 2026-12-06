@@ -11,6 +11,7 @@ import { BackfillService } from './services/backfill.service.js';
 import { mediaRouter } from './lib/media-router.js';
 import { TelegramAdapter } from './telegram/telegram-adapter.js';
 import { EmailAlertService } from './email/email-alert.service.js';
+import { EmailAccountService } from './services/email-account.service.js';
 import { JobQueryService } from './services/job-query.service.js';
 import { IngestService } from './services/ingest.service.js';
 import { JobService } from './services/job.service.js';
@@ -146,23 +147,32 @@ async function main(): Promise<void> {
     logger,
   );
 
+  // Emptying EMAIL_IMAP_USER and EMAIL_IMAP_PASSWORD after the inbox was copied is expected (see .env.example).
   if (env.EMAIL_ALERTS_ENABLED && (!env.EMAIL_IMAP_USER || !env.EMAIL_IMAP_PASSWORD)) {
-    throw new Error('EMAIL_ALERTS_ENABLED is true but EMAIL_IMAP_USER or EMAIL_IMAP_PASSWORD is missing.');
+    logger.warn('EMAIL_ALERTS_ENABLED is true but EMAIL_IMAP_USER or EMAIL_IMAP_PASSWORD is empty, so no inbox is copied from .env. Manage inboxes on the Sources page.');
   }
-  const alerts = env.EMAIL_ALERTS_ENABLED
-    ? new EmailAlertService(
-        prisma,
-        new JobQueryService(prisma, events),
-        { host: env.EMAIL_IMAP_HOST, port: env.EMAIL_IMAP_PORT, user: env.EMAIL_IMAP_USER, password: env.EMAIL_IMAP_PASSWORD, senders: env.EMAIL_ALERT_SENDERS },
-        encryptionKey,
-        logger,
-      )
-    : undefined;
+  // Job alert inboxes live in the database (added on the dashboard's Sources page). The one in .env, if
+  // any, is copied in once with its read position; after that the dashboard is where it is changed.
+  const alerts = new EmailAlertService(prisma, new JobQueryService(prisma, events), encryptionKey, logger);
+  const emailAccounts = new EmailAccountService(prisma, {
+    encryptionKey,
+    defaultSenders: env.EMAIL_ALERT_SENDERS,
+    onChange: (id) => {
+      alerts.checkSoon(id);
+    },
+  });
+  if (env.EMAIL_ALERTS_ENABLED) {
+    await emailAccounts.importFromEnv(
+      { host: env.EMAIL_IMAP_HOST, port: env.EMAIL_IMAP_PORT, user: env.EMAIL_IMAP_USER, password: env.EMAIL_IMAP_PASSWORD, senders: env.EMAIL_ALERT_SENDERS },
+      logger,
+    );
+  }
 
   const app = createApp({
     prisma,
     whatsapp: adapter,
-    optionalSources: { ...(telegram ? { telegram } : {}), ...(alerts ? { emailAlerts: alerts } : {}) },
+    optionalSources: { ...(telegram ? { telegram } : {}), emailAlerts: alerts },
+    emailAccounts,
     apiKey: env.API_KEY,
     agentApiKey: env.AGENT_API_KEY,
     logger,
@@ -204,31 +214,31 @@ async function main(): Promise<void> {
   processing.start(60_000);
 
   // One line saying what this run is watching, so the terminal answers "is it reading my chats?" at a glance.
-  const [watchedTotal, watchedTelegram] = await Promise.all([
+  const [watchedTotal, watchedTelegram, inboxesOn] = await Promise.all([
     prisma.chat.count({ where: { monitored: true } }),
     prisma.chat.count({ where: { monitored: true, jid: { startsWith: 'tg:' } } }),
+    prisma.emailAccount.count({ where: { enabled: true } }),
   ]);
   logger.info(
     {
       whatsappChats: watchedTotal - watchedTelegram,
       telegramChats: watchedTelegram,
       telegram: telegram ? telegram.status() : 'off',
-      alertEmails: env.EMAIL_ALERTS_ENABLED ? `every ${String(env.EMAIL_CHECK_MINUTES)} min` : 'off',
+      alertEmails: inboxesOn > 0 ? `${String(inboxesOn)} inbox${inboxesOn === 1 ? '' : 'es'}, every ${String(env.EMAIL_CHECK_MINUTES)} min` : 'no inboxes',
       dashboardApi: `http://${env.HOST}:${String(env.PORT)}`,
     },
     'Watching',
   );
 
-  if (alerts) {
-    const checkEmail = () => {
-      alerts.check().catch((error: unknown) => {
-        logger.error({ err: error }, 'Job alert email check failed');
-      });
-    };
-    checkEmail();
-    const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);
-    emailTimer.unref();
-  }
+  // Every inbox that is on, each EMAIL_CHECK_MINUTES. With none it only reads the (empty) list.
+  const checkEmail = () => {
+    alerts.checkAll().catch((error: unknown) => {
+      logger.error({ err: error }, 'Job alert email check failed');
+    });
+  };
+  checkEmail();
+  const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);
+  emailTimer.unref();
 
   if (env.RETENTION_DAYS > 0) {
     const retention = new RetentionService(prisma, mediaDir, logger);

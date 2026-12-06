@@ -196,6 +196,29 @@ describe.skipIf(!embeddingsModelHere)('meaning-based search with the real MiniLM
     expect(await kinds('&platform=whatsapp')).not.toContain('job');
   }, 30_000);
 
+  it('finds a lead picked out of a digest under its chat\'s app, not under websites', async () => {
+    const digest = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'BACKEND' } });
+    await new JobQueryService(db.prisma).create(
+      createJobBodySchema.parse({
+        url: 'https://lead.example/',
+        fromMessageId: digest.id,
+        title: 'Lead Labs',
+        description: 'Lead Labs, a new remote startup hiring a backend engineer for REST APIs with PostgreSQL.',
+        kind: 'opportunity',
+      }),
+      'agent',
+    );
+    await service.processPending();
+    const jobsFound = async (query: string) => {
+      const res = await request(app).get(`/api/search?q=remote%20backend%20engineer${query}`).set(AUTH);
+      expect(res.status).toBe(200);
+      return z.object({ data: z.object({ items: z.array(z.object({ job: z.unknown().optional() })) }) }).parse(res.body).data.items.filter((item) => item.job).length;
+    };
+
+    expect(await jobsFound('&platform=whatsapp')).toBe(1);
+    expect(await jobsFound('&platform=web')).toBe(0);
+  }, 30_000);
+
   const hits = z.object({
     data: z.object({ items: z.array(z.object({ score: z.number(), message: z.looseObject({ waMessageId: z.string() }) })) }),
   });

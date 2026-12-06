@@ -2,9 +2,9 @@
  * For an agent that can run a background command and be woken by its output (for example Claude
  * Code's Monitor tool): prints one line each time there is something to do.
  *
- *   npm run agent:watch       dictations to tidy and new jobs
+ *   npm run agent:watch       dictations to tidy, new jobs, and drafts the owner approved or sent back
  *   npm run dictation:watch   dictations only
- *   npm run jobs:watch        new jobs only
+ *   npm run jobs:watch        new jobs and drafts only
  *
  * Dictations get a line each at once (the owner waits 3 minutes). New jobs are grouped into one line
  * every 30 seconds, so a busy channel does not wake the agent for every post. On start and after a
@@ -30,6 +30,8 @@ const JOB_BATCH_MS = 30_000;
 
 const waitingBody = z.object({ data: z.array(z.object({ id: z.string(), subject: z.string().nullable() })) });
 const summaryBody = z.object({ data: z.object({ new: z.number() }) });
+const pageBody = z.object({ data: z.object({ items: z.array(z.object({ id: z.string() })), nextCursor: z.string().nullable() }) });
+const draftEvent = z.object({ jobId: z.string(), draftVersion: z.number() });
 const dictationEvent = z.object({ dictationId: z.string() });
 const jobEvent = z.object({ jobId: z.string(), source: z.string().nullable() });
 
@@ -39,6 +41,8 @@ const say = (line: string) => {
 
 const TIDY = 'Tidy it with list_dictations and submit_dictation (HTTP: GET /api/dictation, PUT /api/dictation/<id>).';
 const WORK = 'Work them with list_jobs status "new" (HTTP: GET /api/jobs?status=new).';
+const SEND = 'Send exactly its draft.text, then mark_draft_sent with its draft.version and update_job (HTTP: POST /api/jobs/<id>/draft/sent).';
+const REWRITE = 'Read draft.note, rewrite it and save_draft again (HTTP: PUT /api/jobs/<id>/draft).';
 
 /** New jobs seen since the last line, by source (job_source, self, website). */
 let pendingJobs = new Map<string, number>();
@@ -76,6 +80,11 @@ async function announceWaiting(): Promise<void> {
   if (watchJobs) {
     const waiting = summaryBody.parse(await getJson('/api/jobs/summary')).data.new;
     if (waiting > 0) say(`${String(waiting)} ${waiting === 1 ? 'job is' : 'jobs are'} waiting with status "new". ${WORK}`);
+    // Drafts the owner approved or sent back while nobody was listening (events are not replayed).
+    for (const [state, todo] of [['approved', SEND], ['changes_requested', REWRITE]] as const) {
+      const ids = pageBody.parse(await getJson(`/api/jobs?draft=${state}&limit=50`)).data.items.map((item) => item.id);
+      if (ids.length > 0) say(`${String(ids.length)} ${ids.length === 1 ? 'draft is' : 'drafts are'} ${state === 'approved' ? 'approved and not sent' : 'sent back'}: ${ids.join(', ')}. ${todo}`);
+    }
   }
 }
 
@@ -95,6 +104,10 @@ function handleBlock(block: string): void {
   } else if (name === 'job.created' && watchJobs) {
     const parsed = jobEvent.safeParse(payload);
     noteJob(parsed.success ? parsed.data.source : null);
+  } else if ((name === 'draft.approved' || name === 'draft.changes_requested') && watchJobs) {
+    const parsed = draftEvent.safeParse(payload);
+    const job = parsed.success ? `${parsed.data.jobId} (version ${String(parsed.data.draftVersion)})` : 'unknown job';
+    say(name === 'draft.approved' ? `draft approved: ${job}. ${SEND}` : `draft sent back: ${job}. ${REWRITE}`);
   }
 }
 

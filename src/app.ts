@@ -12,6 +12,8 @@ import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
 import { createDictationController } from './controllers/dictation.controller.js';
+import { createEmailAccountController } from './controllers/email-account.controller.js';
+import type { EmailAccountService } from './services/email-account.service.js';
 import { InstructionsService } from './services/instructions.service.js';
 import type { GatewayEvents } from './lib/events.js';
 import type { EmbeddingService } from './services/embedding.service.js';
@@ -19,6 +21,7 @@ import type { SpeechToText } from './services/transcription.service.js';
 import { DictationQueueService } from './services/dictation-queue.service.js';
 import { ChatService } from './services/chat.service.js';
 import { JobQueryService } from './services/job-query.service.js';
+import { DraftService } from './services/draft.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { SourceService } from './services/source.service.js';
 import { MessageService } from './services/message.service.js';
@@ -43,10 +46,12 @@ export interface AppDeps {
   search?: Pick<EmbeddingService, 'search'>;
   /** Local speech to text for dashboard dictation; absent when transcription is off or its model is missing. */
   speech?: SpeechToText;
+  /** Job alert inboxes (owner only); without it those routes answer 503. */
+  emailAccounts?: EmailAccountService;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -55,9 +60,10 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger),
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
+    emailAccounts: createEmailAccountController(emailAccounts, logger),
     events: createEventsController(events, logger),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
-    jobs: createJobController(jobQueries, logger),
+    jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
     messages: createMessageController(messages, logger, search, jobQueries),
     session: createSessionController(new SessionService(prisma, whatsapp, optionalSources), logger),
     sources: createSourceController(new SourceService(prisma), logger),

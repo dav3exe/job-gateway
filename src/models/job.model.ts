@@ -2,6 +2,8 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
 
+const chatSelect = { id: true, role: true, name: true, jid: true, sendPolicy: true } satisfies Prisma.ChatSelect;
+
 export const jobInclude = {
   message: {
     select: {
@@ -13,10 +15,12 @@ export const jobInclude = {
       sentAt: true,
       deletedAt: true,
       mediaStatus: true,
-      chat: { select: { id: true, role: true, name: true, jid: true } },
+      chat: { select: chatSelect },
     },
   },
-  source: { select: { id: true, name: true, url: true } },
+  // A lead recorded from one line of a digest: the digest message and its chat.
+  originMessage: { select: { id: true, chat: { select: chatSelect } } },
+  source: { select: { id: true, name: true, url: true, sendPolicy: true } },
 } satisfies Prisma.JobPostInclude;
 
 export type JobWithMessage = Prisma.JobPostGetPayload<{ include: typeof jobInclude }>;
@@ -31,36 +35,50 @@ export interface JobFilters {
   /** One website's jobs. */
   sourceId?: string;
   kind?: 'job' | 'opportunity';
+  /** Jobs whose draft is in this state. */
+  draft?: string;
   sort?: 'created' | 'decided';
 }
 
+/** A job posted in, or picked out of a message in, a watched chat matching this filter. */
+function inWatchedChat(chat: Prisma.ChatWhereInput): Prisma.JobPostWhereInput {
+  const watched = { monitored: true, ...chat };
+  return { OR: [{ message: { chat: watched } }, { messageId: null, originMessage: { chat: watched } }] };
+}
+
 /**
- * Which jobs are visible: chat jobs only while their chat is monitored (like its messages), and
- * every job an agent reported from a website. Relation filters fail silently, so this lives in one place.
+ * Which jobs are visible: chat jobs (and leads picked out of chat messages) only while their chat is
+ * monitored, like its messages, and every job reported from a website or an alert email. Relation
+ * filters fail silently, so this lives in one place.
  */
 function onePlatform(platform: JobPlatformFilter, source?: JobSourceFilter): Prisma.JobPostWhereInput {
   // Jobs without a message come from websites (reported by an agent or the owner) or from alert emails (the gateway).
-  if (platform === 'email') return { messageId: null, createdBy: 'gateway' };
-  if (platform === 'web') return { messageId: null, NOT: { createdBy: 'gateway' } };
-  return { message: { chat: { monitored: true, ...(source ? { role: source } : {}), ...chatPlatformWhere(platform) } } };
+  if (platform === 'email') return { messageId: null, originMessageId: null, createdBy: 'gateway' };
+  if (platform === 'web') return { messageId: null, originMessageId: null, NOT: { createdBy: 'gateway' } };
+  return inWatchedChat({ ...(source ? { role: source } : {}), ...chatPlatformWhere(platform) });
 }
 
 function visibleJobs(source?: JobSourceFilter, sourceId?: string, platforms?: JobPlatformFilter[]): Prisma.JobPostWhereInput {
   if (sourceId) return { messageId: null, sourceId };
-  if (source === 'website') return { messageId: null };
+  if (source === 'website') return { messageId: null, originMessageId: null };
   if (platforms && platforms.length > 0) return { OR: platforms.map((platform) => onePlatform(platform, source)) };
-  if (source) return { message: { chat: { monitored: true, role: source } } };
-  return { OR: [{ messageId: null }, { message: { chat: { monitored: true } } }] };
+  if (source) return inWatchedChat({ role: source });
+  return { OR: [{ messageId: null, originMessageId: null }, inWatchedChat({})] };
 }
 
-/** Job counts per status, visible jobs only. */
-export async function countJobsByStatus(prisma: PrismaClient): Promise<Record<string, number>> {
+/** Job counts per status, visible jobs only, for one kind or all. */
+export async function countJobsByStatus(prisma: PrismaClient, kind?: 'job' | 'opportunity'): Promise<Record<string, number>> {
   const rows = await prisma.jobPost.groupBy({
     by: ['status'],
-    where: visibleJobs(),
+    where: { AND: [visibleJobs()], ...(kind ? { kind } : {}) },
     _count: { _all: true },
   });
   return Object.fromEntries(rows.map((row) => [row.status, row._count._all]));
+}
+
+/** Visible jobs with a draft in this state (drafts waiting for the owner, approved ones waiting to be sent). */
+export function countJobsWithDraft(prisma: PrismaClient, draftStatus: string, kind?: 'job' | 'opportunity'): Promise<number> {
+  return prisma.jobPost.count({ where: { AND: [visibleJobs()], draftStatus, ...(kind ? { kind } : {}) } });
 }
 
 /** Newest first. One extra row is returned so the caller can tell whether more exist. */
@@ -76,6 +94,7 @@ export function findJobsPage(
       AND: [visibleJobs(filters.source, filters.sourceId, filters.platform)],
       status: filters.status ?? { not: 'duplicate' },
       ...(filters.kind ? { kind: filters.kind } : {}),
+      ...(filters.draft ? { draftStatus: filters.draft } : {}),
       ...(decided ? { statusChangedAt: { not: null } } : {}),
       ...(cursor
         ? decided
@@ -111,4 +130,21 @@ export function updateJob(
   data: Prisma.JobPostUpdateInput,
 ): Promise<JobWithMessage> {
   return prisma.jobPost.update({ where: { id }, data, include: jobInclude });
+}
+
+/**
+ * Updates a job only if its draft is still at this version and in one of these states, in one
+ * statement, so an approval can never land on text the owner did not see. Returns false when nothing matched.
+ */
+export async function updateDraftIfCurrent(
+  prisma: PrismaClient,
+  id: string,
+  current: { version: number; statuses: string[] },
+  data: Prisma.JobPostUpdateManyMutationInput,
+): Promise<boolean> {
+  const result = await prisma.jobPost.updateMany({
+    where: { id, draftVersion: current.version, draftStatus: { in: current.statuses } },
+    data,
+  });
+  return result.count === 1;
 }

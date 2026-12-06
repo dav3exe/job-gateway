@@ -1,3 +1,4 @@
+import type { Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import { pipeline, type FeatureExtractionPipeline } from '@huggingface/transformers';
 import type { Logger } from 'pino';
@@ -140,16 +141,24 @@ export class EmbeddingService {
             },
             select: { id: true, embedding: true },
           });
+    // Jobs without a message: website and alert-email jobs, and leads picked out of a digest, which
+    // belong to the digest's chat (its app and role), the same split as the jobs list uses.
+    const jobScopes: Prisma.JobPostWhereInput[] = [];
+    if (options.role !== 'self' && jobKinds.length > 0) {
+      jobScopes.push({
+        originMessageId: null,
+        // Alert-email jobs are created by the gateway itself; website jobs by an agent or the owner.
+        ...(jobKinds.length === 1 ? (jobKinds[0] === 'email' ? { createdBy: 'gateway' } : { NOT: { createdBy: 'gateway' } }) : {}),
+      });
+    }
+    if (!(wanted && chatApps?.length === 0)) {
+      jobScopes.push({ originMessage: { chat: { monitored: true, ...(options.role ? { role: options.role } : {}), ...chatPlatformWhere(chatApps) } } });
+    }
     const jobRows =
-      options.role === 'self' || jobKinds.length === 0
+      jobScopes.length === 0
         ? []
         : await this.prisma.jobPost.findMany({
-            where: {
-              messageId: null,
-              embedding: { not: null },
-              // Alert-email jobs are created by the gateway itself; website jobs by an agent or the owner.
-              ...(jobKinds.length === 1 ? (jobKinds[0] === 'email' ? { createdBy: 'gateway' } : { NOT: { createdBy: 'gateway' } }) : {}),
-            },
+            where: { messageId: null, embedding: { not: null }, OR: jobScopes },
             select: { id: true, embedding: true },
           });
 

@@ -1,87 +1,129 @@
 import { ImapFlow, type SearchObject } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import type { Logger } from 'pino';
-import { decrypt, encrypt } from '../lib/crypto.js';
+import { decrypt } from '../lib/crypto.js';
 import { safeReason } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { findEmailAccountById, findEmailAccounts, recordEmailAccountCheck, type EmailAccount } from '../models/email-account.model.js';
 import { createJobBodySchema } from '../schemas/api.schema.js';
+import { sendersFromText } from '../services/email-account.service.js';
 import type { JobQueryService } from '../services/job-query.service.js';
-import { parseAlertEmail } from './alert-parser.js';
+import type { EmailAlertStatus } from '../services/session.service.js';
+import { type AlertJob, parseAlertEmail } from './alert-parser.js';
 
-/** AuthState row holding the last email UID already read (encrypted like every AuthState value). */
-const CURSOR_ID = 'email:lastUid';
+/** Where a job came from, as said at the end of its description ("From a LinkedIn job alert email: ..."). */
+const EMAIL_KINDS: Record<AlertJob['site'], string> = {
+  linkedin: 'a LinkedIn job alert email',
+  indeed: 'an Indeed job alert email',
+  hrhub: 'a new job email from The HR Hub (My Feed)',
+};
+
 const FIRST_RUN_DAYS = 14;
 const MAX_EMAILS_PER_CHECK = 50;
 
-export interface EmailAlertConfig {
-  host: string;
-  port: number;
-  user: string;
-  /** An app password (Gmail: Google Account, Security, App passwords), never your normal password. */
-  password: string;
-  /** Alert senders to read, e.g. jobalerts-noreply@linkedin.com. Other mail is never fetched. */
-  senders: string[];
+export interface InboxCheckStats {
+  emails: number;
+  listed: number;
+  created: number;
 }
 
 /**
- * Reads job alert emails over IMAP and adds each listed job like an agent report (safe to repeat per
- * listing url, reposts become duplicates). Only messages from the configured senders are fetched,
- * with BODY.PEEK, so they stay unread in your inbox. Nothing is sent or deleted.
+ * Reads job alert emails over IMAP from every inbox that is switched on (EmailAccount rows, added on
+ * the dashboard) and adds each listed job like an agent report (safe to repeat per listing url,
+ * reposts become duplicates). In each inbox only messages from that inbox's senders are fetched, with
+ * BODY.PEEK, so they stay unread. Nothing is sent or deleted. Each inbox keeps its own read position and
+ * last error, and one failing inbox does not stop the others. Inboxes are read from the database on every
+ * check, so one added on the dashboard is picked up without a restart.
  */
 export class EmailAlertService {
-  private lastCheckedAt: Date | null = null;
-  private lastError: string | null = null;
+  /** Inboxes being read right now, so a timer tick and a dashboard change never read one twice at once. */
+  private readonly reading = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaClient,
     private readonly jobs: JobQueryService,
-    private readonly config: EmailAlertConfig,
     private readonly encryptionKey: Buffer,
     private readonly logger: Logger,
   ) {}
 
-  private async lastUid(): Promise<number | null> {
-    const row = await this.prisma.authState.findUnique({ where: { id: CURSOR_ID } });
-    return row ? Number(decrypt(row.value, this.encryptionKey)) : null;
+  /** For the health check, which agents can read too: counts and the last failure, never an address. */
+  async status(): Promise<EmailAlertStatus> {
+    const accounts = await findEmailAccounts(this.prisma, { enabled: true });
+    const checked = accounts.map((account) => account.lastCheckedAt).filter((at): at is Date => at !== null);
+    const latest = checked.length > 0 ? new Date(Math.max(...checked.map((at) => at.getTime()))) : null;
+    const failing = accounts.filter((account) => account.lastError !== null);
+    return {
+      lastCheckedAt: latest?.toISOString() ?? null,
+      lastError: failing[0]?.lastError ?? null,
+      inboxes: accounts.length,
+      failing: failing.length,
+    };
   }
 
-  private async saveLastUid(uid: number): Promise<void> {
-    const value = encrypt(String(uid), this.encryptionKey);
-    await this.prisma.authState.upsert({ where: { id: CURSOR_ID }, create: { id: CURSOR_ID, value }, update: { value } });
+  /** One check of every inbox that is on, one after another. Failures are recorded per inbox, not thrown. */
+  async checkAll(): Promise<InboxCheckStats> {
+    const total: InboxCheckStats = { emails: 0, listed: 0, created: 0 };
+    for (const account of await findEmailAccounts(this.prisma, { enabled: true })) {
+      const stats = await this.checkInbox(account);
+      total.emails += stats.emails;
+      total.listed += stats.listed;
+      total.created += stats.created;
+    }
+    return total;
   }
 
-  /** For the health check: when mail was last read, and the last failure (cleared by a good check). */
-  status(): { lastCheckedAt: string | null; lastError: string | null } {
-    return { lastCheckedAt: this.lastCheckedAt?.toISOString() ?? null, lastError: this.lastError };
+  /** Checks one inbox in the background, for example right after it was added on the dashboard. */
+  checkSoon(id: string): void {
+    void findEmailAccountById(this.prisma, id)
+      .then((account) => (account?.enabled ? this.checkInbox(account) : undefined))
+      .catch((error: unknown) => {
+        this.logger.error({ err: error }, 'Job alert email check failed');
+      });
   }
 
-  /** One check, remembering its outcome for status(). Errors are recorded and thrown again. */
-  async check(): Promise<{ emails: number; listed: number; created: number }> {
+  /** Reads one inbox and records the outcome on it. Never throws: the error is stored as lastError. */
+  private async checkInbox(account: EmailAccount): Promise<InboxCheckStats> {
+    const empty: InboxCheckStats = { emails: 0, listed: 0, created: 0 };
+    if (this.reading.has(account.id)) return empty;
+    this.reading.add(account.id);
     try {
-      const stats = await this.readNewAlerts();
-      this.lastCheckedAt = new Date();
-      this.lastError = null;
+      const stats = await this.readInbox(account);
+      await recordEmailAccountCheck(this.prisma, account.id, { lastCheckedAt: new Date(), lastError: null });
+      if (stats.emails > 0) this.logger.info({ inbox: account.address, ...stats }, 'Job alert emails read');
       return stats;
     } catch (error) {
-      this.lastError = safeReason(error);
-      throw error;
+      const reason = safeReason(error);
+      await recordEmailAccountCheck(this.prisma, account.id, { lastError: reason }).catch(() => undefined);
+      this.logger.error({ inbox: account.address, reason }, 'Job alert email check failed');
+      return empty;
+    } finally {
+      this.reading.delete(account.id);
     }
   }
 
-  private async readNewAlerts(): Promise<{ emails: number; listed: number; created: number }> {
-    const stats = { emails: 0, listed: 0, created: 0 };
+  private async readInbox(account: EmailAccount): Promise<InboxCheckStats> {
+    const stats: InboxCheckStats = { emails: 0, listed: 0, created: 0 };
+    const senders = sendersFromText(account.senders);
+    if (senders.length === 0) return stats;
+    let password: string;
+    try {
+      password = decrypt(account.password, this.encryptionKey);
+    } catch {
+      // Happens when AUTH_ENCRYPTION_KEY changed after the password was saved.
+      throw new Error('The saved app password cannot be read. Enter it again.');
+    }
     const client = new ImapFlow({
-      host: this.config.host,
-      port: this.config.port,
+      host: account.host,
+      port: account.port,
       secure: true,
-      auth: { user: this.config.user, pass: this.config.password },
+      auth: { user: account.address, pass: password },
       logger: false,
     });
     await client.connect();
     const lock = await client.getMailboxLock('INBOX');
     try {
-      const last = await this.lastUid();
-      const fromAny: SearchObject[] = this.config.senders.map((from) => ({ from }));
+      const last = account.lastUid;
+      const fromAny: SearchObject[] = senders.map((from) => ({ from }));
       const query: SearchObject = {
         ...(fromAny.length === 1 ? fromAny[0] : { or: fromAny }),
         ...(last === null ? { since: new Date(Date.now() - FIRST_RUN_DAYS * 86_400_000) } : { uid: `${String(last + 1)}:*` }),
@@ -95,25 +137,25 @@ export class EmailAlertService {
         const mail = await simpleParser(message.source);
         stats.emails += 1;
         const html = typeof mail.html === 'string' ? mail.html : (mail.textAsHtml ?? '');
-        for (const job of parseAlertEmail(html)) {
+        const subject = mail.subject ?? '';
+        for (const job of parseAlertEmail({ html, text: mail.text ?? '', subject })) {
           stats.listed += 1;
-          const site = job.site === 'linkedin' ? 'LinkedIn' : 'Indeed';
+          const from = `From ${EMAIL_KINDS[job.site]}${subject ? `: ${subject}` : ''}. Open the link for the full listing.`;
           const body = createJobBodySchema.parse({
             url: job.url,
             title: job.title,
-            description: `${job.title}\n\nFrom a ${site} job alert email${mail.subject ? `: ${mail.subject}` : ''}. Open the link for the full listing.`,
+            description: `${job.description ?? job.title}\n\n${from}`.slice(0, 20_000),
             ...(mail.date ? { postedAt: mail.date.toISOString() } : {}),
           });
           const { created } = await this.jobs.create(body, 'gateway');
           if (created) stats.created += 1;
         }
-        await this.saveLastUid(uid);
+        await recordEmailAccountCheck(this.prisma, account.id, { lastUid: uid });
       }
     } finally {
       lock.release();
       await client.logout();
     }
-    if (stats.emails > 0) this.logger.info(stats, 'Job alert emails read');
     return stats;
   }
 }

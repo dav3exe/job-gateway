@@ -5,7 +5,7 @@ import type { GatewayEventMap, GatewayEventName, GatewayEvents } from '../lib/ev
 
 const MAX_STREAMS = 10;
 const HEARTBEAT_MS = 25_000;
-const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dictation.requested'];
+const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dictation.requested', 'draft.approved', 'draft.changes_requested'];
 
 /**
  * Server-sent events. There is no replay: after reconnecting, catch up with GET /api/jobs?status=new.

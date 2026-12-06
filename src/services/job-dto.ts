@@ -1,0 +1,167 @@
+import { extractEmails, extractLinks } from '../lib/extract.js';
+import { resolveSendPolicy, type PolicyPlatform, type SendPolicy, type SendPolicyTable } from '../lib/send-policy.js';
+import type { JobWithMessage } from '../models/job.model.js';
+import { isTelegramJid } from '../telegram/normalize.js';
+import { combinedText } from './job.service.js';
+
+export interface DraftDto {
+  /** email | x | linkedin | telegram | whatsapp | form | other */
+  channel: string | null;
+  to: string | null;
+  subject: string | null;
+  text: string | null;
+  /** pending (waiting for the owner) | approved (send exactly this text) | changes_requested | sent */
+  status: string;
+  /** The owner's reason when they sent it back. */
+  note: string | null;
+  /** Send this back with an approval or change request; it goes up on every change. */
+  version: number;
+  updatedAt: string | null;
+  approvedAt: string | null;
+  sentAt: string | null;
+}
+
+export interface JobDto {
+  id: string;
+  status: string;
+  note: string | null;
+  extracted: unknown;
+  duplicateOfId: string | null;
+  /** gateway (found in a chat) | agent | owner */
+  createdBy: string;
+  /** job (a post to apply to) | opportunity (a lead to reach out to directly) */
+  kind: string;
+  /** For an opportunity: who to reach (X handle, email, site). */
+  contact: string | null;
+  /** The website source an agent found it on, if it said. */
+  sourceId: string | null;
+  /**
+   * Whether the agent may send the application or message itself (send) or must draft it for the owner
+   * to approve (draft), worked out from the job's chat or website, its platform and general settings.
+   */
+  effectiveSendPolicy: SendPolicy;
+  /** The current outreach or application draft, or null. */
+  draft: DraftDto | null;
+  createdAt: string;
+  updatedAt: string;
+  statusChangedAt: string | null;
+  post: {
+    /** The chat message that is the post, for chat jobs; null otherwise. */
+    messageId: string | null;
+    /** For a lead picked out of one line of a longer message (a digest): that message. */
+    originMessageId: string | null;
+    /** The chat it was posted in (or picked out of); join with GET /api/instructions. */
+    chatId: string | null;
+    /** job_source | self for chat jobs and leads, website for jobs from a website or alert email. */
+    source: string | null;
+    /** The group's name, or the website source's name (else the listing's host). */
+    chatName: string | null;
+    /** whatsapp | telegram | web (an agent's website report) | email (a job alert email) */
+    platform: string;
+    type: string;
+    text: string | null;
+    ocrText: string | null;
+    links: string[];
+    emails: string[];
+    isForwarded: boolean;
+    /** When it was posted: the message time, or the listing's own date, else when it was reported. */
+    sentAt: string;
+    deletedAt: string | null;
+    mediaUrl: string | null;
+    /** The listing's own page, for jobs from a website, or the lead's site or profile. */
+    url: string | null;
+  };
+}
+
+function hostOf(url: string): string {
+  return new URL(url).hostname;
+}
+
+const chatPlatform = (jid: string): PolicyPlatform => (isTelegramJid(jid) ? 'telegram' : 'whatsapp');
+
+function toDraftDto(job: JobWithMessage): DraftDto | null {
+  if (!job.draftStatus) return null;
+  return {
+    channel: job.draftChannel,
+    to: job.draftTo,
+    subject: job.draftSubject,
+    text: job.draftText,
+    status: job.draftStatus,
+    note: job.draftNote,
+    version: job.draftVersion,
+    updatedAt: job.draftUpdatedAt?.toISOString() ?? null,
+    approvedAt: job.draftApprovedAt?.toISOString() ?? null,
+    sentAt: job.draftSentAt?.toISOString() ?? null,
+  };
+}
+
+/** The job as the API returns it; `table` holds the general and platform send settings. */
+export function toJobDto(job: JobWithMessage, table: SendPolicyTable): JobDto {
+  const { message } = job;
+  const origin = job.originMessage;
+  let post: JobDto['post'];
+  let effectiveSendPolicy: SendPolicy;
+
+  if (message) {
+    post = {
+      messageId: message.id,
+      originMessageId: null,
+      chatId: message.chat.id,
+      source: message.chat.role,
+      chatName: message.chat.name,
+      platform: chatPlatform(message.chat.jid),
+      type: message.type,
+      text: message.text,
+      ocrText: message.ocrText,
+      links: extractLinks(combinedText(message.text, message.ocrText)),
+      emails: extractEmails(combinedText(message.text, message.ocrText)),
+      isForwarded: message.isForwarded,
+      sentAt: message.sentAt.toISOString(),
+      deletedAt: message.deletedAt?.toISOString() ?? null,
+      mediaUrl: message.mediaStatus === 'downloaded' ? `/api/messages/${message.id}/media` : null,
+      url: null,
+    };
+    effectiveSendPolicy = resolveSendPolicy(table, chatPlatform(message.chat.jid), message.chat.sendPolicy);
+  } else {
+    const fromChat = origin?.chat;
+    const platform: PolicyPlatform = fromChat ? chatPlatform(fromChat.jid) : job.createdBy === 'gateway' ? 'email' : 'web';
+    post = {
+      messageId: null,
+      originMessageId: origin?.id ?? null,
+      chatId: fromChat?.id ?? null,
+      source: fromChat ? fromChat.role : 'website',
+      chatName: fromChat ? fromChat.name : (job.source?.name ?? (job.url ? hostOf(job.url) : null)),
+      platform,
+      type: 'text',
+      text: job.text,
+      ocrText: null,
+      links: [...new Set([...(job.url ? [job.url] : []), ...extractLinks(job.text)])],
+      emails: extractEmails(job.text),
+      isForwarded: false,
+      sentAt: (job.postedAt ?? job.createdAt).toISOString(),
+      deletedAt: null,
+      mediaUrl: null,
+      url: job.url,
+    };
+    // A digest lead follows its chat (so C4's setting covers C4's leads); a website job follows its source.
+    effectiveSendPolicy = resolveSendPolicy(table, platform, fromChat ? fromChat.sendPolicy : job.source?.sendPolicy);
+  }
+
+  return {
+    id: job.id,
+    status: job.status,
+    note: job.note,
+    extracted: job.extracted,
+    duplicateOfId: job.duplicateOfId,
+    createdBy: job.createdBy,
+    kind: job.kind,
+    contact: job.contact,
+    sourceId: job.sourceId,
+    effectiveSendPolicy,
+    draft: toDraftDto(job),
+    createdAt: job.createdAt.toISOString(),
+    updatedAt: job.updatedAt.toISOString(),
+    statusChangedAt: job.statusChangedAt?.toISOString() ?? null,
+    post,
+  };
+}

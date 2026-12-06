@@ -82,7 +82,9 @@ model Message {
   embedding         Bytes?
   /// When the embedding was computed; cleared when the text changes so it is recomputed.
   embeddedAt        DateTime?
-  job               JobPost?
+  job               JobPost?  @relation("JobPostToMessage")
+  /// Leads an agent recorded from lines inside this message (for example a digest of new projects).
+  leads             JobPost[] @relation("JobOrigin")
 
   @@unique([chatId, waMessageId])
   @@index([chatId, sentAt, id])
@@ -99,7 +101,11 @@ model Message {
 model JobPost {
   id              String    @id @default(cuid())
   messageId       String?   @unique
-  message         Message?  @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  message         Message?  @relation("JobPostToMessage", fields: [messageId], references: [id], onDelete: Cascade)
+  /// For a lead recorded with its own url from one line of a longer message (a digest): that message. Several
+  /// leads can share it. Kept for the source chat's name and send setting; cleared if the message is deleted.
+  originMessageId String?
+  originMessage   Message?  @relation("JobOrigin", fields: [originMessageId], references: [id], onDelete: SetNull)
   /// The website an agent found it on. Deleting the website keeps its jobs.
   sourceId        String?
   source          Source?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
@@ -115,7 +121,7 @@ model JobPost {
   text            String?
   /// When the listing says it was posted, if it says.
   postedAt        DateTime?
-  /// new | shortlisted | skipped | applied | duplicate
+  /// new | shortlisted | skipped | applied | duplicate, and for opportunities contacted | replied
   status          String    @default("new")
   /// Apply link, apply email, or a fingerprint of the text: how reposts are recognised.
   dedupeKey       String
@@ -128,10 +134,29 @@ model JobPost {
   /// Meaning vector (MiniLM, like Message.embedding) for jobs without a message: website and email jobs.
   embedding       Bytes?
   embeddedAt      DateTime?
+  /// The current outreach or application message the agent drafted, for the owner to approve before it is
+  /// sent (when the send setting is draft), or a record of what it sent. One draft per job.
+  /// email | x | linkedin | telegram | whatsapp | form | other
+  draftChannel    String?
+  /// Who it goes to: an email address, an X handle, a profile link.
+  draftTo         String?
+  draftSubject    String?
+  draftText       String?
+  /// pending (waiting for the owner) | approved (send exactly this text) | changes_requested | sent
+  draftStatus     String?
+  /// The owner's reason when sending a draft back.
+  draftNote       String?
+  /// Goes up on every change, so an approval only applies to the version the owner saw.
+  draftVersion    Int       @default(0)
+  draftUpdatedAt  DateTime?
+  draftApprovedAt DateTime?
+  draftSentAt     DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
   @@index([status, createdAt, id])
+  @@index([draftStatus, draftUpdatedAt])
+  @@index([originMessageId])
   @@index([kind, status, createdAt])
   @@index([dedupeKey])
   @@index([sourceId])
@@ -175,6 +200,29 @@ model PlatformSetting {
   /// draft | send | null (follow general; general null means draft).
   sendPolicy   String?
   updatedAt    DateTime @updatedAt
+}
+
+/// A mailbox the gateway reads job alert emails from, added on the dashboard (or copied once from .env).
+/// Owner only: agents never see it. The app password is AES-256-GCM encrypted like AuthState values.
+model EmailAccount {
+  id            String    @id @default(cuid())
+  /// The sign-in address, lower-case. One row per mailbox.
+  address       String    @unique
+  host          String    @default("imap.gmail.com")
+  port          Int       @default(993)
+  /// Encrypted app password. Never returned by the API or logged.
+  password      String
+  /// Alert senders to read, comma-separated, lower-case. Other mail in this inbox is never fetched.
+  senders       String
+  /// Switched-off inboxes are not checked.
+  enabled       Boolean   @default(true)
+  /// The last email UID already read in INBOX. Null until the first check, which looks back 14 days.
+  lastUid       Int?
+  lastCheckedAt DateTime?
+  /// Why the last check failed (cleared by a good check). Safe to show: no password, no URLs.
+  lastError     String?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.

@@ -137,7 +137,7 @@ describe('GET /api/health and /api/capabilities', () => {
     expect(res.body).toMatchObject({
       data: {
         telegram: 'off',
-        emailAlerts: { enabled: false, lastCheckedAt: null, lastError: null },
+        emailAlerts: { enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 },
         // The job group and the self contact; the Family group is not watched.
         watching: { whatsapp: 2, telegram: 0 },
       },

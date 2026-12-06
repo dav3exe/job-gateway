@@ -7,6 +7,10 @@ export interface GatewayEventMap {
   'message.stored': { messageId: string; chatId: string; chatRole: string | null; type: string; origin: string };
   /** The owner dictated instructions; an agent can tidy them (GET /api/dictation, PUT /api/dictation/:id). */
   'dictation.requested': { dictationId: string };
+  /** The owner approved a draft: the agent sends exactly that version, then marks it sent. */
+  'draft.approved': { jobId: string; draftVersion: number };
+  /** The owner sent a draft back with a note: the agent rewrites it and saves it again. */
+  'draft.changes_requested': { jobId: string; draftVersion: number };
 }
 
 export type GatewayEventName = keyof GatewayEventMap;

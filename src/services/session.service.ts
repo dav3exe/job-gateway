@@ -33,14 +33,14 @@ export const CAPABILITIES: Record<string, { status: CapabilityStatus; note: stri
   },
   email_alerts: {
     status: 'unverified',
-    note: 'LinkedIn and Indeed alert emails. Tested only on sample emails so far, and off until set up in .env.',
+    note: 'LinkedIn, Indeed and The HR Hub alert emails, from every inbox added on the Sources page. Tested only on sample emails so far.',
   },
 };
 
 /** Status of the optional sources, as the health check reports them. */
 export interface OptionalSources {
   telegram?: { status(): 'off' | 'open' };
-  emailAlerts?: { status(): EmailAlertStatus };
+  emailAlerts?: { status(): Promise<EmailAlertStatus> };
 }
 
 async function countWatchedChats(prisma: PrismaClient): Promise<{ whatsapp: number; telegram: number }> {
@@ -51,9 +51,16 @@ async function countWatchedChats(prisma: PrismaClient): Promise<{ whatsapp: numb
   return { whatsapp: all - telegram, telegram };
 }
 
+/** Across the inboxes that are on. No addresses: agents can read the health check. */
 export interface EmailAlertStatus {
+  /** The most recent good check of any inbox. */
   lastCheckedAt: string | null;
+  /** The last failure of the first failing inbox, if any. */
   lastError: string | null;
+  /** Inboxes that are on. */
+  inboxes: number;
+  /** How many of them failed their last check. */
+  failing: number;
 }
 
 export class SessionService {
@@ -71,11 +78,17 @@ export class SessionService {
       telegram: this.optional.telegram?.status() ?? ('off' as const),
       // How many chats are being watched on each app, for the dashboard's top bar.
       watching: await countWatchedChats(this.prisma),
-      emailAlerts: this.optional.emailAlerts
-        ? { enabled: true, ...this.optional.emailAlerts.status() }
-        : { enabled: false, lastCheckedAt: null, lastError: null },
+      emailAlerts: await this.emailAlertHealth(),
       lastMessageReceivedAt: latest?.receivedAt.toISOString() ?? null,
     };
+  }
+
+  /** On when at least one inbox is on. */
+  private async emailAlertHealth() {
+    const status = this.optional.emailAlerts ? await this.optional.emailAlerts.status() : null;
+    return status && status.inboxes > 0
+      ? { enabled: true, ...status }
+      : { enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 };
   }
 
   capabilities() {

@@ -1,22 +1,15 @@
 import type { PrismaClient } from '../lib/prisma.js';
+import { asPolicy, resolveSendPolicy, sendPolicyTable, type SendPolicy } from '../lib/send-policy.js';
 import {
   findChatsWithInstructions,
   findPlatformSettings,
   findSourcesWithInstructions,
   upsertPlatformInstructions,
 } from '../models/platform-setting.model.js';
-import type { InstructionPlatform, InstructionTarget, SendPolicy } from '../schemas/api.schema.js';
+import type { InstructionPlatform, InstructionTarget } from '../schemas/api.schema.js';
 import { isTelegramJid } from '../telegram/normalize.js';
 
 const PLATFORMS: InstructionPlatform[] = ['whatsapp', 'telegram', 'web', 'email'];
-
-/** What the agent does when no level says: draft and let the owner approve. */
-const DEFAULT_SEND_POLICY: SendPolicy = 'draft';
-
-/** Values come from validated writes; anything else in the column is treated as unset. */
-function asPolicy(value: string | null | undefined): SendPolicy | null {
-  return value === 'draft' || value === 'send' ? value : null;
-}
 
 export interface GeneralInstructionsDto {
   /** The owner's instructions for everything: what they want, what to avoid, how to work. Read first. */
@@ -79,34 +72,29 @@ export class InstructionsService {
       findChatsWithInstructions(this.prisma),
       findSourcesWithInstructions(this.prisma),
     ]);
+    const table = sendPolicyTable(settings);
     const byTarget = new Map(settings.map((setting) => [setting.platform, setting]));
     const generalRow = byTarget.get('general');
-    const general: GeneralInstructionsDto = {
-      instructions: generalRow?.instructions ?? null,
-      sendPolicy: asPolicy(generalRow?.sendPolicy),
-      effectiveSendPolicy: asPolicy(generalRow?.sendPolicy) ?? DEFAULT_SEND_POLICY,
-      updatedAt: generalRow?.updatedAt.toISOString() ?? null,
-    };
-    const platforms = PLATFORMS.map((platform): PlatformInstructionsDto => {
-      const setting = byTarget.get(platform);
-      const sendPolicy = asPolicy(setting?.sendPolicy);
-      return {
-        platform,
-        instructions: setting?.instructions ?? null,
-        sendPolicy,
-        effectiveSendPolicy: sendPolicy ?? general.effectiveSendPolicy,
-        updatedAt: setting?.updatedAt.toISOString() ?? null,
-      };
-    });
-    const platformPolicy = new Map(platforms.map((platform) => [platform.platform, platform.effectiveSendPolicy]));
-    const inherited = (platform: InstructionPlatform) => platformPolicy.get(platform) ?? general.effectiveSendPolicy;
 
     return {
-      general,
-      platforms,
+      general: {
+        instructions: generalRow?.instructions ?? null,
+        sendPolicy: asPolicy(generalRow?.sendPolicy),
+        effectiveSendPolicy: table.general,
+        updatedAt: generalRow?.updatedAt.toISOString() ?? null,
+      },
+      platforms: PLATFORMS.map((platform): PlatformInstructionsDto => {
+        const setting = byTarget.get(platform);
+        return {
+          platform,
+          instructions: setting?.instructions ?? null,
+          sendPolicy: asPolicy(setting?.sendPolicy),
+          effectiveSendPolicy: table.platforms[platform],
+          updatedAt: setting?.updatedAt.toISOString() ?? null,
+        };
+      }),
       chats: chats.map((chat) => {
         const platform = isTelegramJid(chat.jid) ? 'telegram' : 'whatsapp';
-        const sendPolicy = asPolicy(chat.sendPolicy);
         return {
           id: chat.id,
           name: chat.name,
@@ -114,14 +102,15 @@ export class InstructionsService {
           type: chat.type,
           monitored: chat.monitored,
           instructions: chat.instructions,
-          sendPolicy,
-          effectiveSendPolicy: sendPolicy ?? inherited(platform),
+          sendPolicy: asPolicy(chat.sendPolicy),
+          effectiveSendPolicy: resolveSendPolicy(table, platform, chat.sendPolicy),
         };
       }),
-      sources: sources.map((source) => {
-        const sendPolicy = asPolicy(source.sendPolicy);
-        return { ...source, sendPolicy, effectiveSendPolicy: sendPolicy ?? inherited('web') };
-      }),
+      sources: sources.map((source) => ({
+        ...source,
+        sendPolicy: asPolicy(source.sendPolicy),
+        effectiveSendPolicy: resolveSendPolicy(table, 'web', source.sendPolicy),
+      })),
     };
   }
 

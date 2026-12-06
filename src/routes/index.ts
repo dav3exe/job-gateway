@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import type { createChatController } from '../controllers/chat.controller.js';
 import type { createDictationController } from '../controllers/dictation.controller.js';
+import type { createEmailAccountController } from '../controllers/email-account.controller.js';
 import type { createEventsController } from '../controllers/events.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
@@ -12,6 +13,7 @@ import { ownerOnly } from '../middleware/api-key.js';
 export interface Controllers {
   chats: ReturnType<typeof createChatController>;
   dictation: ReturnType<typeof createDictationController>;
+  emailAccounts: ReturnType<typeof createEmailAccountController>;
   events: ReturnType<typeof createEventsController>;
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
@@ -24,7 +26,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, dictation, events, instructions, jobs, messages, session, sources }: Controllers): Router {
+export function createRouter({ chats, dictation, emailAccounts, events, instructions, jobs, messages, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -48,6 +50,11 @@ export function createRouter({ chats, dictation, events, instructions, jobs, mes
   router.get('/jobs/summary', jobs.summary);
   router.get('/jobs/:id', jobs.get);
   router.patch('/jobs/:id', jobs.update);
+  // One outreach or application draft per job. The agent saves and marks sent; only the owner approves.
+  router.put('/jobs/:id/draft', jobs.saveDraft);
+  router.post('/jobs/:id/draft/approve', ownerOnly, jobs.approveDraft);
+  router.post('/jobs/:id/draft/changes', ownerOnly, jobs.requestDraftChanges);
+  router.post('/jobs/:id/draft/sent', jobs.markDraftSent);
 
   router.get('/sources', sources.list);
   router.post('/sources', sources.create);
@@ -55,6 +62,13 @@ export function createRouter({ chats, dictation, events, instructions, jobs, mes
   router.patch('/sources/:id', sources.update);
   router.post('/sources/:id/checks', sources.recordCheck);
   router.delete('/sources/:id', ownerOnly, sources.remove);
+
+  // Job alert inboxes hold app passwords: owner only, every route, and never offered over MCP.
+  router.get('/email-accounts', ownerOnly, emailAccounts.list);
+  router.post('/email-accounts', ownerOnly, emailAccounts.create);
+  router.get('/email-accounts/:id', ownerOnly, emailAccounts.get);
+  router.patch('/email-accounts/:id', ownerOnly, emailAccounts.update);
+  router.delete('/email-accounts/:id', ownerOnly, emailAccounts.remove);
 
   // Agents read the owner's instructions; only the owner writes them.
   router.get('/instructions', instructions.get);

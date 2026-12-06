@@ -334,7 +334,7 @@ describe('jobs API', () => {
 
 describe('jobs summary and decided order', () => {
   const fakeOcr: OcrEngine = { recognize: () => Promise.resolve({ text: '', confidence: 0 }), close: () => Promise.resolve() };
-  const summary = z.object({ data: z.record(z.string(), z.number()) });
+  const summary = z.object({ data: z.object({ drafts: z.object({ pending: z.number(), approved: z.number() }) }).catchall(z.number()) });
   const page = z.object({ data: z.object({ items: z.array(z.looseObject({ id: z.string(), status: z.string() })) }) });
 
   it('counts jobs per status and lists decided jobs by when they were decided', async () => {
@@ -349,7 +349,7 @@ describe('jobs summary and decided order', () => {
     const counts = summary.parse((await request(app).get('/api/jobs/summary').set(AUTH)).body).data;
     const decided = page.parse((await request(app).get('/api/jobs?sort=decided').set(AUTH)).body).data.items;
 
-    expect(counts).toEqual({ new: 1, shortlisted: 0, skipped: 1, applied: 1, duplicate: 0 });
+    expect(counts).toEqual({ new: 1, shortlisted: 0, skipped: 1, applied: 1, duplicate: 0, contacted: 0, replied: 0, drafts: { pending: 0, approved: 0 } });
     expect(decided.map((entry) => entry.id)).toEqual([idOf('B'), idOf('A')]);
   });
 });

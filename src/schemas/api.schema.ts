@@ -89,7 +89,13 @@ export const searchQuerySchema = z.object({
 
 export const chatMessagesQuerySchema = listMessagesQuerySchema.omit({ chatId: true, role: true });
 
-export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate']);
+/** contacted and replied are for opportunities (a lead the owner or agent reached out to). */
+export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate', 'contacted', 'replied']);
+export type JobStatus = z.infer<typeof jobStatusSchema>;
+export const OUTREACH_STATUSES: readonly JobStatus[] = ['contacted', 'replied'];
+
+/** Where an outreach or application draft stands. */
+export const draftStatusSchema = z.enum(['pending', 'approved', 'changes_requested', 'sent']);
 
 /** job: a post to apply to. opportunity: a lead to reach out to directly (a newly launched project, a team hiring quietly). */
 export const jobKindSchema = z.enum(['job', 'opportunity']);
@@ -107,6 +113,8 @@ export const listJobsQuerySchema = z.object({
   sourceId: z.string().min(1).max(64).optional(),
   /** Without a kind, jobs and opportunities are both listed. */
   kind: jobKindSchema.optional(),
+  /** Jobs whose draft is in this state, for example approved ones waiting to be sent. */
+  draft: draftStatusSchema.optional(),
   /** created: newest posts first. decided: most recent status change first (only jobs someone acted on). */
   sort: z.enum(['created', 'decided']).default('created'),
   ...paginationSchema,
@@ -166,6 +174,11 @@ export const createJobBodySchema = z
     url: webUrlSchema.optional(),
     /** A message from GET /api/messages, in a watched chat. */
     messageId: z.string().min(1).max(64).optional(),
+    /**
+     * With url: the message this lead was picked out of, when one message holds several leads (a digest).
+     * Links the lead to its chat (name, platform, send setting) without using up the message.
+     */
+    fromMessageId: z.string().min(1).max(64).optional(),
     title: z.string().trim().min(2).max(200),
     company: z.string().trim().min(1).max(200).optional(),
     location: z.string().trim().min(1).max(200).optional(),
@@ -191,6 +204,12 @@ export const createJobBodySchema = z
     }
     if (body.messageId !== undefined && body.sourceId !== undefined) {
       ctx.addIssue({ code: 'custom', path: ['sourceId'], message: 'sourceId is for website listings only.' });
+    }
+    if (body.fromMessageId !== undefined && body.url === undefined) {
+      ctx.addIssue({ code: 'custom', path: ['fromMessageId'], message: 'fromMessageId goes with url; for a whole message use messageId.' });
+    }
+    if (body.fromMessageId !== undefined && body.sourceId !== undefined) {
+      ctx.addIssue({ code: 'custom', path: ['sourceId'], message: 'Send sourceId (a website) or fromMessageId (a chat message), not both.' });
     }
   });
 export type CreateJobBody = z.infer<typeof createJobBodySchema>;
@@ -266,3 +285,101 @@ export const purgeQuerySchema = z.object({
 export const logoutBodySchema = z.strictObject({
   confirm: z.literal('LOGOUT', { error: 'Send { "confirm": "LOGOUT" } to unlink the device.' }),
 });
+
+/** GET /api/jobs/summary: counts for one kind, or all jobs. */
+export const summaryQuerySchema = z.object({ kind: jobKindSchema.optional() });
+
+/** email | x | linkedin | telegram | whatsapp | form (an application form) | other */
+export const draftChannelSchema = z.enum(['email', 'x', 'linkedin', 'telegram', 'whatsapp', 'form', 'other']);
+
+const draftText = z.string().trim().min(1, { error: 'Send the message text.' }).max(10_000, { error: 'Keep the message under 10,000 characters.' });
+
+/**
+ * The agent (or owner) saves the outreach or application message for a job. "pending" waits for the
+ * owner's approval; "sent" records a message already sent (where the send setting is send). Saving
+ * again replaces the draft and resets it to the status sent, so an old approval never covers new text.
+ */
+export const saveDraftBodySchema = z.strictObject({
+  channel: draftChannelSchema,
+  to: z.string().trim().min(1).max(500),
+  subject: z.string().trim().min(1).max(300).optional(),
+  text: draftText,
+  status: z.enum(['pending', 'sent']).default('pending'),
+});
+export type SaveDraftBody = z.infer<typeof saveDraftBodySchema>;
+
+/** The owner approves the version they saw, optionally with their own edits, which become the text to send. */
+export const approveDraftBodySchema = z.strictObject({
+  version: z.number().int().min(1),
+  text: draftText.optional(),
+  subject: z.string().trim().min(1).max(300).nullable().optional(),
+});
+export type ApproveDraftBody = z.infer<typeof approveDraftBodySchema>;
+
+/** The owner sends a draft back with what to change. */
+export const requestDraftChangesBodySchema = z.strictObject({
+  version: z.number().int().min(1),
+  note: z.string().trim().min(1, { error: 'Say what to change.' }).max(2000),
+});
+
+/** The agent marks the approved version as sent, once it has sent exactly that text. */
+export const markDraftSentBodySchema = z.strictObject({ version: z.number().int().min(1) });
+
+/** An email address, trimmed and lower-cased, so the same inbox or sender is never stored twice. */
+const emailAddressSchema = z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter an email address.' }).max(254));
+
+/** Alert senders to read in an inbox: at least one, no repeats. */
+const sendersSchema = z
+  .array(emailAddressSchema)
+  .min(1, { error: 'Add at least one sender.' })
+  .max(30, { error: 'Keep it to 30 senders or fewer.' })
+  .transform((senders) => [...new Set(senders)]);
+
+/** The mail server's host name, like imap.gmail.com. */
+const imapHostSchema = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .min(1)
+  .max(253)
+  .regex(/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/, { error: 'Enter a mail server name, like imap.gmail.com.' });
+
+/**
+ * An app password, never the account's normal password. Google shows app passwords as four groups of
+ * four letters; the spaces are not part of it, so they are dropped, whatever kind they are when pasted
+ * (plain, non-breaking, doubled, a line break, around the ends). Other passwords are kept as typed.
+ */
+const appPasswordSchema = z
+  .string()
+  .min(1, { error: 'Paste the app password.' })
+  .max(200)
+  .transform((value) => (/^\s*[a-z]{4}(?:\s*[a-z]{4}){3}\s*$/i.test(value) ? value.replace(/\s+/g, '') : value));
+
+/**
+ * Owner only. Senders default to EMAIL_ALERT_SENDERS when left out. Host and port may be left out for an
+ * address whose server the gateway knows (src/lib/mail-servers.ts); any other address must give the host.
+ */
+export const createEmailAccountBodySchema = z.strictObject({
+  address: emailAddressSchema,
+  password: appPasswordSchema,
+  host: imapHostSchema.optional(),
+  port: z.number().int().min(1).max(65_535).optional(),
+  senders: sendersSchema.optional(),
+  enabled: z.boolean().optional(),
+});
+export type CreateEmailAccountBody = z.infer<typeof createEmailAccountBodySchema>;
+
+/** Owner only. The address cannot change (the read position belongs to that mailbox): remove and add instead. */
+export const updateEmailAccountBodySchema = z
+  .strictObject({
+    password: appPasswordSchema.optional(),
+    host: imapHostSchema.optional(),
+    port: z.number().int().min(1).max(65_535).optional(),
+    senders: sendersSchema.optional(),
+    enabled: z.boolean().optional(),
+  })
+  .refine(
+    (body) => body.password !== undefined || body.host !== undefined || body.port !== undefined || body.senders !== undefined || body.enabled !== undefined,
+    { error: 'Nothing to change.' },
+  );
+export type UpdateEmailAccountBody = z.infer<typeof updateEmailAccountBodySchema>;
