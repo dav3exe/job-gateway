@@ -1,6 +1,6 @@
 # WhatsApp AI Gateway
 
-A local, read-only service that collects job posts for an AI job-application agent. It reads chosen **WhatsApp** and **Telegram** chats as your own linked account, takes jobs agents report from **websites**, and can read **LinkedIn and Indeed alert emails**. Everything is stored in SQLite on this computer, images are read with local OCR, voice notes are transcribed locally, and it all becomes one jobs list served to agents through a local API and MCP server, with a dashboard for you. It never sends messages and never applies to anything.
+A local, read-only service that collects job posts for an AI job-application agent. It reads chosen **WhatsApp** and **Telegram** chats as your own linked account, takes jobs agents report from **websites**, and reads **job alert emails** (LinkedIn, Indeed, The HR Hub) from the inboxes you add on the dashboard. Everything is stored in SQLite on this computer, images are read with local OCR, voice notes are transcribed locally, and it all becomes one jobs list served to agents through a local API and MCP server, with a dashboard for you. It never sends messages and never applies to anything.
 
 It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted. It is not a Meta product. Telegram is read through `@mtcute/node`, a user client, which Telegram allows with your own API id.
 
@@ -14,7 +14,7 @@ It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unoffic
 | Telegram groups and channels | supported | The ones you choose. Catch-up on start verified. |
 | Telegram Saved Messages | supported | Always watched as your forwards and notes. Other people's DMs are never stored. |
 | Websites | supported | Jobs your agent reports (`POST /api/jobs`), from sites you list on the dashboard. |
-| Job alert emails | unverified | LinkedIn, Indeed and The HR Hub over IMAP. Off until set up; tested only on sample emails. |
+| Job alert emails | supported | Verified on 6 Dec 2026: two Gmail inboxes read over IMAP and 177 jobs taken from real LinkedIn alert emails. The HR Hub and Indeed tested only on sample emails so far. |
 
 Only **watched** (monitored) chats have their messages stored. Every other chat is listed (so it can be picked on the dashboard's Sources page) but its messages are dropped.
 
@@ -250,7 +250,7 @@ While you speak, your words show in grey. **Typed text is saved exactly as you w
 
 A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out to directly, such as a newly launched project whose team is not complete). Opportunities carry a `contact` (X handle, email or site). Example: tell the agent that the C4 channel posts new Web3 launches; it reads that channel with `list_messages` and `chatId`, and records each launch with `report_job` using the post's `messageId`, `kind: "opportunity"` and the project's contact. The dashboard shows them as "Opportunity" with a Contact link.
 
-## Job alert emails (optional)
+## Job alert emails
 
 The gateway can read LinkedIn and Indeed job alert emails and The HR Hub's "New job in My Feed" emails, and add each listed job (code, no AI). In LinkedIn and Indeed alerts every link to a single job page becomes a job titled by its link text. An email from The HR Hub (sender `talent@thehrhub.com.ng`) holds one job, read from its plain text: the line after "New job" is the title, the paragraph under it the description, and its `careers.thehrhub.com.ng/feed?post=<id>` link the job's url. Its other mail (feed updates, messages, bootcamp news) gives no jobs. It reads **several inboxes**: each has its own address, app password, alert senders, mail server, on/off switch, read position and last error, and one failing inbox does not stop the others. In each inbox only mail from that inbox's senders is fetched, over IMAP with `BODY.PEEK`, so it stays unread; nothing is sent, moved or deleted. Jobs land like agent reports: safe to repeat per listing url, and reposts of jobs already listed become duplicates. Libraries: `imapflow` 2.12.2 and `mailparser` 3.15.0 (both by the Nodemailer author), pinned.
 
@@ -276,7 +276,7 @@ Run `npm.cmd run build` first after code changes. Only one gateway may run at a 
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -like '*dist*server.js*' } | Select-Object ProcessId, CreationDate
 ```
 
-**Logs** are readable lines with your local time, for example `Sat 5 Dec 16:29:57  INFO   WhatsApp connected  newLogin=false`, and on start a `Watching` line says how many WhatsApp and Telegram chats are watched and whether alert emails are on. Set `LOG_FORMAT=json` for raw JSON lines (for log tools).
+**Logs** are readable lines with your local time, for example `Sat 5 Dec 16:29:57  INFO   WhatsApp connected  newLogin=false`, and on start a `Watching` line says how many WhatsApp and Telegram chats are watched and how many alert email inboxes are on ("2 inboxes, every 30 min"). Set `LOG_FORMAT=json` for raw JSON lines (for log tools).
 
 ### In the background
 

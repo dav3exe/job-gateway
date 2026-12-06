@@ -4,7 +4,7 @@ For any AI agent, on any model or tool, that connects to this gateway to work th
 
 ## What the gateway is
 
-A local service on the owner's computer. It reads the WhatsApp and Telegram chats the owner chose (as the owner's own linked account), takes jobs agents find on websites, and can read job alert emails. It keeps one list of jobs and serves it to you. It **never sends anything**: no messages, no applications. Acting on jobs is your work, done the way the owner's instructions say. The owner watches and steers your work on a local dashboard.
+A local service on the owner's computer. It reads the WhatsApp and Telegram chats the owner chose (as the owner's own linked account), takes jobs agents find on websites, and reads job alert emails (LinkedIn, Indeed, The HR Hub) from the inboxes the owner added. It keeps one list of jobs and serves it to you. It **never sends anything**: no messages, no applications. Acting on jobs is your work, done the way the owner's instructions say. The owner watches and steers your work on a local dashboard.
 
 ## Connect
 
@@ -119,6 +119,8 @@ Every job has `post.platform` and `post.source`:
 | `web` | `website` | Jobs an agent or the owner reported from a website (`post.url`, often a `sourceId`) |
 | `email` | `website` | Jobs read from job alert emails (LinkedIn, Indeed, The HR Hub) in the inboxes the owner added |
 
+**Jobs from alert emails** are added by the gateway itself (`createdBy: "gateway"`), with `post.url` the listing (a LinkedIn or Indeed job page, or The HR Hub feed post). The title is the job's link text in the email; for LinkedIn it often runs on with the company, location and "Easy Apply" ("Senior QA Engineer Kake · South Africa (Remote) Easy Apply"), so read the company and place from it. The text ends with which email it came from, and for The HR Hub it is the post's paragraph. Open `post.url` for the full listing. The inboxes are the owner's: you cannot see or change them, and the gateway checks them on its own every 30 minutes.
+
 `post.chatName` names the group, channel or site. A lead picked out of a digest has `post.originMessageId` and its chat's name and platform. `kind` is `job` (a post to apply to) or `opportunity` (a lead to reach out to, with `contact`).
 
 ## MCP tools
@@ -148,7 +150,7 @@ Every job has `post.platform` and `post.source`:
 | Method and path | Use |
 | --- | --- |
 | `GET /api/guide` | This guide (open without a key) |
-| `GET /api/health` | Connection state per app, watched chat counts, last message time |
+| `GET /api/health` | Connection state per app, watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
 | `GET /api/capabilities` | What the gateway can and cannot capture |
 | `GET /api/events` | Event stream (above) |
 | `GET /api/instructions` | The owner's instructions (read only) |

@@ -32,8 +32,9 @@ export const CAPABILITIES: Record<string, { status: CapabilityStatus; note: stri
     note: 'Your Saved Messages, always watched as forwards and notes. Catch-up verified on 5 Dec 2026. Other DMs are never stored.',
   },
   email_alerts: {
-    status: 'unverified',
-    note: 'LinkedIn, Indeed and The HR Hub alert emails, from every inbox added on the Sources page. Tested only on sample emails so far.',
+    status: 'supported',
+    note:
+      'Verified on 6 Dec 2026: two Gmail inboxes read, and 177 jobs taken from real LinkedIn alert emails. The HR Hub and Indeed alerts are tested only on sample emails so far. Add inboxes on the Sources page.',
   },
 };
 
