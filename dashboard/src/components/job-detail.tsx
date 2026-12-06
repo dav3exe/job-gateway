@@ -2,6 +2,7 @@ import Image from 'next/image';
 import { formatFull } from '@/lib/format';
 import { applyRoute, contactHref, jobCompany, jobTitle, safeHref, sourceLabel } from '@/lib/job-view';
 import type { Job } from '@/schemas/gateway.schema';
+import { DraftPanel } from './draft-panel';
 import { JobActions } from './job-actions';
 import { SourceIcon } from './source-icon';
 import { StatusBadge } from './status-badge';
@@ -13,6 +14,7 @@ export function JobDetail({ job }: { job: Job }) {
   const company = jobCompany(job);
   const deadline = typeof job.extracted?.deadline === 'string' ? job.extracted.deadline : null;
   const contactLink = job.contact ? contactHref(job.contact) : null;
+  const draftWaiting = job.draft?.status === 'pending' || job.draft?.status === 'changes_requested';
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -59,12 +61,16 @@ export function JobDetail({ job }: { job: Job }) {
         </dd>
         <dt className="text-muted">Posted</dt>
         <dd className="num">{formatFull(job.post.sentAt)}</dd>
+        <dt className="text-muted">Sending</dt>
+        <dd>{job.effectiveSendPolicy === 'send' ? 'Your agent may send its message itself' : 'Your agent drafts its message for you to approve'}</dd>
       </dl>
+
+      {job.draft ? <DraftPanel key={job.id} jobId={job.id} draft={job.draft} /> : null}
 
       {job.status === 'duplicate' ? (
         <p className="text-xs text-muted">This is a repost of an earlier job, so it has no actions of its own.</p>
       ) : (
-        <JobActions key={job.id} jobId={job.id} status={job.status} />
+        <JobActions key={job.id} jobId={job.id} status={job.status} kind={job.kind} quiet={draftWaiting} />
       )}
 
       <div tabIndex={0} role="region" aria-label="Job post" className="scroll-panel flex flex-col gap-3 lg:max-h-[calc(100dvh-24rem)] lg:overflow-y-auto">

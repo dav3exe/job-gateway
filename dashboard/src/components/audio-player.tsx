@@ -2,7 +2,9 @@
 
 import { Pause, Play, X } from 'lucide-react';
 import Link from 'next/link';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 
 interface Track {
   src: string;
@@ -108,14 +110,14 @@ export function PlayerControls({ track, label }: { track: Track; label: string }
   const thisPlaying = isThis && playing;
   return (
     <div className="flex items-center gap-2">
-      <button
+      <Button
         type="button"
-        className="btn size-9 shrink-0 p-0"
+        size="icon"
         aria-label={thisPlaying ? `Pause ${label}` : `Play ${label}`}
         onClick={() => { if (thisPlaying) pause(); else play(track); }}
       >
         {thisPlaying ? <Pause aria-hidden className="size-4" strokeWidth={1.75} /> : <Play aria-hidden className="size-4" strokeWidth={1.75} />}
-      </button>
+      </Button>
       <input
         type="range"
         min={0}
@@ -142,18 +144,23 @@ function DockedPlayer() {
     <div role="region" aria-label="Now playing" className="fixed inset-x-0 bottom-0 z-20 border-t border-ink bg-white px-3 py-2">
       <div className="mx-auto flex max-w-4xl items-center gap-3">
         {track.href ? (
-          <Link href={track.href} className="max-w-[9rem] truncate text-xs font-bold underline sm:max-w-[14rem]" title="Go to this voice note">
-            {track.title}
-          </Link>
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Link href={track.href} className="max-w-[9rem] truncate text-xs font-bold underline sm:max-w-[14rem]">
+                {track.title}
+              </Link>
+            </TooltipTrigger>
+            <TooltipContent>Go to this voice note</TooltipContent>
+          </Tooltip>
         ) : (
           <span className="max-w-[9rem] truncate text-xs font-bold sm:max-w-[14rem]">{track.title}</span>
         )}
         <div className="min-w-0 flex-1">
           <PlayerControls track={track} label={track.title} />
         </div>
-        <button type="button" className="btn size-9 shrink-0 p-0" aria-label="Stop and close the player" onClick={stop}>
+        <Button type="button" size="icon" aria-label="Stop and close the player" onClick={stop}>
           <X aria-hidden className="size-4" strokeWidth={1.75} />
-        </button>
+        </Button>
       </div>
     </div>
   );

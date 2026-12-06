@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatAgo, formatFull } from '@/lib/format';
 
 const TICK_MS = 30_000;
@@ -25,8 +26,17 @@ export function TimeAgo({ iso, never = 'never' }: { iso: string | null; never?: 
 
   if (!iso) return <span>{never}</span>;
   return (
-    <time dateTime={iso} title={formatFull(iso)} suppressHydrationWarning>
-      {formatAgo(iso, new Date(now))}
-    </time>
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <time dateTime={iso} suppressHydrationWarning>
+          {formatAgo(iso, new Date(now))}
+          {/* A tooltip does not open on tap or for a screen reader, so the exact time is also read out. */}
+          <span className="sr-only" suppressHydrationWarning>
+            {`, ${formatFull(iso)}`}
+          </span>
+        </time>
+      </TooltipTrigger>
+      <TooltipContent>{formatFull(iso)}</TooltipContent>
+    </Tooltip>
   );
 }

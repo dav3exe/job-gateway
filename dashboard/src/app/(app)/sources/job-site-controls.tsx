@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { Button } from '@/components/ui/button';
 import { removeJobSite, setJobSiteEnabled } from './actions';
 
 /** On/off for the agent, and remove with a second click to confirm. Jobs found there are kept. */
@@ -19,9 +20,9 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
   return (
     <div className="flex flex-col items-start gap-1">
       <div className="flex flex-wrap gap-1.5" aria-busy={pending}>
-        <button
+        <Button
           type="button"
-          className={`btn ${enabled ? 'btn-primary' : ''}`}
+          variant={enabled ? 'primary' : 'default'}
           aria-label={enabled ? `Stop watching ${name}` : `Watch ${name}`}
           disabled={pending}
           onClick={() => {
@@ -29,34 +30,34 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
           }}
         >
           {enabled ? 'Stop watching' : 'Watch'}
-        </button>
+        </Button>
         {confirming ? (
           <>
-            <button
+            <Button
               type="button"
-              className="btn"
+              
               disabled={pending}
               onClick={() => {
                 run(() => removeJobSite(id));
               }}
             >
               Remove {name}
-            </button>
-            <button
+            </Button>
+            <Button
               type="button"
-              className="btn"
+              
               disabled={pending}
               onClick={() => {
                 setConfirming(false);
               }}
             >
               Keep
-            </button>
+            </Button>
           </>
         ) : (
-          <button
+          <Button
             type="button"
-            className="btn"
+            
             aria-label={`Remove ${name}`}
             disabled={pending}
             onClick={() => {
@@ -65,7 +66,7 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
             }}
           >
             Remove
-          </button>
+          </Button>
         )}
       </div>
       <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>

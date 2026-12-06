@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useTransition } from 'react';
+import { Button } from '@/components/ui/button';
 import { setChatWatched } from './actions';
 
 /** Start or stop watching one WhatsApp chat. Watching starts from now; earlier posts are not fetched. */
@@ -10,9 +11,9 @@ export function ChatWatchButton({ id, name, watched }: { id: string; name: strin
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <button
+      <Button
         type="button"
-        className={`btn ${watched ? 'btn-primary' : ''}`}
+        variant={watched ? 'primary' : 'default'}
         aria-label={watched ? `Stop watching ${name}` : `Watch ${name} for jobs`}
         disabled={pending}
         aria-busy={pending}
@@ -23,7 +24,7 @@ export function ChatWatchButton({ id, name, watched }: { id: string; name: strin
         }}
       >
         {watched ? 'Stop watching' : 'Watch for jobs'}
-      </button>
+      </Button>
       {pending || result ? (
         <p role="status" className={`text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
           {pending ? 'Saving…' : result?.message}

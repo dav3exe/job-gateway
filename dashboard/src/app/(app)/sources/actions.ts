@@ -6,6 +6,15 @@ import { gateway, GatewayError } from '@/lib/gateway';
 import { requireSession } from '@/lib/session';
 import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
 import { instructionsFormSchema, toSendPolicy, type InstructionsFormInput } from '@/schemas/instructions.schema';
+import {
+  addEmailInboxFormSchema,
+  editEmailInboxFormSchema,
+  showsServerFields,
+  toSenderList,
+  type AddEmailInboxFormInput,
+  type EditEmailInboxFormInput,
+  type EmailInboxFormResult,
+} from '@/schemas/email-inbox.schema';
 import type { ActionResult } from '../actions';
 
 const idSchema = z.string().min(1).max(64);
@@ -112,5 +121,88 @@ export async function saveSiteInstructions(id: string, input: InstructionsFormIn
     return { ok: true, message: site.instructions || site.sendPolicy ? 'Saved. The agent follows them from its next search.' : 'Instructions removed.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the instructions.') };
+  }
+}
+
+/** The form fields an error can be put on. */
+const ADD_INBOX_FIELDS = ['address', 'password', 'senders', 'host', 'port'] as const satisfies readonly (keyof AddEmailInboxFormInput)[];
+const EDIT_INBOX_FIELDS = ['password', 'senders', 'host', 'port'] as const satisfies readonly (keyof EditEmailInboxFormInput)[];
+
+/** Inboxes show on Sources and their status on Gateway. */
+function revalidateInboxes(): void {
+  revalidatePath('/sources');
+  revalidatePath('/gateway');
+}
+
+/** Adds a job alert inbox. The gateway checks it within a minute and shows the result under Last checked. */
+export async function addEmailInbox(input: AddEmailInboxFormInput): Promise<EmailInboxFormResult<AddEmailInboxFormInput>> {
+  await requireSession();
+  const parsed = addEmailInboxFormSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = ADD_INBOX_FIELDS.find((name) => name === issue?.path[0]);
+    return { ok: false, message: issue?.message ?? 'Check the form.', ...(field ? { field } : {}) };
+  }
+  const { address, password, senders, customServer, host, port } = parsed.data;
+  // With the fields hidden no server is sent: the gateway takes the one it knows for the address.
+  const server = showsServerFields(address, customServer) ? { host: host.trim(), port: Number(port.trim()) } : {};
+  try {
+    const inbox = await gateway.addEmailInbox({ address, password, senders: toSenderList(senders), ...server });
+    revalidateInboxes();
+    return { ok: true, message: inbox.enabled ? `Added ${inbox.address}. The gateway checks it now; see Last checked.` : `Added ${inbox.address}.` };
+  } catch (error) {
+    if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'address', message: error.message };
+    return { ok: false, message: failure(error, 'Could not add the inbox.') };
+  }
+}
+
+/** Saves an inbox's senders, server, and a new password when one is typed (empty keeps the saved one). */
+export async function updateEmailInbox(id: string, input: EditEmailInboxFormInput): Promise<EmailInboxFormResult<EditEmailInboxFormInput>> {
+  await requireSession();
+  const parsedId = idSchema.safeParse(id);
+  if (!parsedId.success) return { ok: false, message: 'Unknown inbox.' };
+  const parsed = editEmailInboxFormSchema.safeParse(input);
+  if (!parsed.success) {
+    const issue = parsed.error.issues[0];
+    const field = EDIT_INBOX_FIELDS.find((name) => name === issue?.path[0]);
+    return { ok: false, message: issue?.message ?? 'Check the form.', ...(field ? { field } : {}) };
+  }
+  const { password, senders, customServer, host, port } = parsed.data;
+  // With the fields closed the saved server stays as it is.
+  const server = customServer ? { host: host.trim(), port: Number(port.trim()) } : {};
+  try {
+    const inbox = await gateway.updateEmailInbox(parsedId.data, { senders: toSenderList(senders), ...server, ...(password ? { password } : {}) });
+    revalidateInboxes();
+    return { ok: true, message: password && inbox.enabled ? 'Saved. The gateway checks it with the new password now.' : 'Saved.' };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save the inbox.') };
+  }
+}
+
+/** Turns checking an inbox on or off. Jobs already found through it stay. */
+export async function setEmailInboxEnabled(id: string, enabled: boolean): Promise<ActionResult> {
+  await requireSession();
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, message: 'Unknown inbox.' };
+  try {
+    const inbox = await gateway.updateEmailInbox(parsed.data, { enabled });
+    revalidateInboxes();
+    return { ok: true, message: enabled ? `Checking ${inbox.address} again.` : `Stopped checking ${inbox.address}. It stays on the list.` };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save the change.') };
+  }
+}
+
+/** Removes an inbox and its saved password. Jobs already found through it stay on the Jobs page. */
+export async function removeEmailInbox(id: string): Promise<ActionResult> {
+  await requireSession();
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, message: 'Unknown inbox.' };
+  try {
+    await gateway.removeEmailInbox(parsed.data);
+    revalidateInboxes();
+    return { ok: true, message: 'Removed, with its saved password. Its jobs are still on the Jobs page.' };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not remove the inbox.') };
   }
 }

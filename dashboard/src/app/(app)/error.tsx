@@ -1,5 +1,7 @@
 'use client';
 
+import { Button } from '@/components/ui/button';
+
 /**
  * Shown when a page cannot load its data. In production Next.js hides server error text from the
  * browser, so this cannot tell a stopped gateway from other failures: it gives both recovery steps.
@@ -14,9 +16,9 @@ export default function AppError({ reset }: { error: Error & { digest?: string }
         <p>The usual cause is that the gateway on this computer is not running. Start it in PowerShell, wait a few seconds, then try again:</p>
         <code className="block bg-paper px-2 py-1.5">Start-ScheduledTask -TaskName &apos;WhatsApp AI Gateway&apos;</code>
         <p className="text-muted">If the gateway is running and this keeps happening, check data/logs/gateway.log in the gateway folder.</p>
-        <button type="button" className="btn self-start" onClick={reset}>
+        <Button type="button" className="self-start" onClick={reset}>
           Try again
-        </button>
+        </Button>
       </div>
     </section>
   );

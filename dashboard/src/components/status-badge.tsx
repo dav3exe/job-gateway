@@ -6,6 +6,8 @@ const LABELS: Record<JobStatus, string> = {
   applied: 'Applied',
   skipped: 'Skipped',
   duplicate: 'Duplicate',
+  contacted: 'Contacted',
+  replied: 'Replied',
 };
 
 /** Status always carries its word, never colour alone. */

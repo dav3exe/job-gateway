@@ -4,6 +4,8 @@ import {
   capabilitiesSchema,
   chatSchema,
   dictationSchema,
+  emailInboxListSchema,
+  emailInboxSchema,
   healthSchema,
   instructionsSchema,
   jobSiteSchema,
@@ -58,6 +60,23 @@ async function call<T extends z.ZodType>(path: string, schema: T, init: RequestI
   return schema.parse(envelope.data);
 }
 
+/** DELETE calls: the gateway answers 204 with no body, so they do not go through call(). */
+async function remove(path: string): Promise<void> {
+  await connection();
+  const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
+  const response = await fetch(`${GATEWAY_URL}${path}`, {
+    method: 'DELETE',
+    cache: 'no-store',
+    headers: { Authorization: `Bearer ${GATEWAY_API_KEY}` },
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  if (!response) throw new GatewayError('The gateway is not running.', 503, 'GATEWAY_DOWN');
+  if (!response.ok) {
+    const parsed = errorBody.safeParse(await response.json().catch(() => null));
+    throw new GatewayError(parsed.success ? parsed.data.message : `Gateway error ${String(response.status)}.`, response.status, parsed.success ? parsed.data.code : 'GATEWAY_ERROR');
+  }
+}
+
 function query(params: Record<string, string | number | undefined>): string {
   const search = new URLSearchParams();
   for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') search.set(key, String(value));
@@ -68,10 +87,15 @@ function query(params: Record<string, string | number | undefined>): string {
 export const gateway = {
   health: () => call('/api/health', healthSchema),
   capabilities: () => call('/api/capabilities', capabilitiesSchema),
-  summary: () => call('/api/jobs/summary', summarySchema),
-  jobs: (params: { status?: string; source?: string; platform?: string; sort?: 'created' | 'decided'; limit?: number; cursor?: string }) =>
+  summary: (kind?: 'job' | 'opportunity') => call(`/api/jobs/summary${query({ kind })}`, summarySchema),
+  jobs: (params: { status?: string; source?: string; platform?: string; kind?: 'job' | 'opportunity'; draft?: string; sort?: 'created' | 'decided'; limit?: number; cursor?: string }) =>
     call(`/api/jobs${query(params)}`, pageOf(jobSchema)),
   job: (id: string) => call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema),
+  /** Approves the draft version you saw; your edits replace the agent's text. 409 if it changed meanwhile. */
+  approveDraft: (id: string, body: { version: number; text?: string; subject?: string | null }) =>
+    call(`/api/jobs/${encodeURIComponent(id)}/draft/approve`, jobSchema, { method: 'POST', body: JSON.stringify(body) }),
+  requestDraftChanges: (id: string, body: { version: number; note: string }) =>
+    call(`/api/jobs/${encodeURIComponent(id)}/draft/changes`, jobSchema, { method: 'POST', body: JSON.stringify(body) }),
   updateJob: (id: string, body: { status?: SettableStatus; note?: string | null }) =>
     call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   messages: (params: { role?: string; platform?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
@@ -94,22 +118,14 @@ export const gateway = {
   /** Queues dictated text for the owner's agent to tidy. */
   queueDictation: (body: { text: string; subject?: string }) => call('/api/dictation', dictationSchema, { method: 'POST', body: JSON.stringify(body) }),
   dictation: (id: string) => call(`/api/dictation/${encodeURIComponent(id)}`, dictationSchema),
-  /** The gateway answers 204 with no body, so this does not go through call(). */
-  async removeJobSite(id: string): Promise<void> {
-    await connection();
-    const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
-    const response = await fetch(`${GATEWAY_URL}/api/sources/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${GATEWAY_API_KEY}` },
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null);
-    if (!response) throw new GatewayError('The gateway is not running.', 503, 'GATEWAY_DOWN');
-    if (!response.ok) {
-      const parsed = errorBody.safeParse(await response.json().catch(() => null));
-      throw new GatewayError(parsed.success ? parsed.data.message : `Gateway error ${String(response.status)}.`, response.status, parsed.success ? parsed.data.code : 'GATEWAY_ERROR');
-    }
-  },
+  removeJobSite: (id: string) => remove(`/api/sources/${encodeURIComponent(id)}`),
+  /** Job alert inboxes (owner key only). Passwords go in, never come back. */
+  emailInboxes: () => call('/api/email-accounts', emailInboxListSchema),
+  addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[] }) =>
+    call('/api/email-accounts', emailInboxSchema, { method: 'POST', body: JSON.stringify(body) }),
+  updateEmailInbox: (id: string, body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean }) =>
+    call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
+  removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
 
   /**
    * Dictation: 16 kHz mono 16-bit audio to text, by the gateway's local Whisper model. Own fetch

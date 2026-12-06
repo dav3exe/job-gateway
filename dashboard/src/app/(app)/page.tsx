@@ -19,11 +19,18 @@ import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle, sourceLabel } from '@/lib/job-view';
 import { jobStatusSchema, type Job, type JobStatus } from '@/schemas/gateway.schema';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export const metadata: Metadata = { title: 'Jobs · Job gateway' };
 
 const paramsSchema = z.object({
   status: jobStatusSchema.catch('new').default('new'),
+  /** jobs: posts to apply to. opportunities: leads to reach out to. */
+  view: z.enum(['jobs', 'opportunities']).catch('jobs').default('jobs'),
+  /** "pending": only jobs whose message waits for your approval, whatever their status. */
+  draft: z.enum(['pending']).optional().catch(undefined),
   job: z.string().max(64).optional().catch(undefined),
   from: z.string().max(60).optional().catch(undefined),
   ...pagingParamsSchema,
@@ -32,38 +39,77 @@ const paramsSchema = z.object({
 /** Jobs per page: short enough that the Selected job panel stays close below on a phone. */
 const PAGE_SIZE = 15;
 
-const COUNTS: { status: JobStatus; label: string; short: string }[] = [
-  { status: 'new', label: 'New', short: 'New' },
-  { status: 'shortlisted', label: 'Shortlisted', short: 'Short' },
-  { status: 'applied', label: 'Applied', short: 'Applied' },
-  { status: 'skipped', label: 'Skipped', short: 'Skip' },
-  { status: 'duplicate', label: 'Duplicates', short: 'Dupes' },
-];
+type View = 'jobs' | 'opportunities';
+type Count = { status: JobStatus; label: string; short: string };
+
+const COUNTS: Record<View, Count[]> = {
+  jobs: [
+    { status: 'new', label: 'New', short: 'New' },
+    { status: 'shortlisted', label: 'Shortlisted', short: 'Short' },
+    { status: 'applied', label: 'Applied', short: 'Applied' },
+    { status: 'skipped', label: 'Skipped', short: 'Skip' },
+    { status: 'duplicate', label: 'Duplicates', short: 'Dupes' },
+  ],
+  opportunities: [
+    { status: 'new', label: 'To contact', short: 'New' },
+    { status: 'contacted', label: 'Contacted', short: 'Sent' },
+    { status: 'replied', label: 'Replied', short: 'Replied' },
+    { status: 'skipped', label: 'Not interested', short: 'No' },
+    { status: 'duplicate', label: 'Duplicates', short: 'Dupes' },
+  ],
+};
 
 const JOB_SOURCES = ['whatsapp', 'telegram', 'web', 'email'] as const;
 
-function href(status: JobStatus, job?: string, from: SourcePlatform[] = [], paging: Paging = { trail: [] }): string {
+interface HrefOptions {
+  view?: View;
+  job?: string | undefined;
+  from?: SourcePlatform[];
+  paging?: Paging;
+  draft?: 'pending' | undefined;
+}
+
+function href(status: JobStatus, { view = 'jobs', job, from = [], paging = { trail: [] }, draft }: HrefOptions = {}): string {
   const params = new URLSearchParams();
   setPaging(params, paging);
-  if (status !== 'new') params.set('status', status);
+  if (view !== 'jobs') params.set('view', view);
+  if (draft) params.set('draft', draft);
+  else if (status !== 'new') params.set('status', status);
   if (from.length > 0) params.set('from', from.join(','));
   if (job) params.set('job', job);
   const text = params.toString();
   return text ? `/?${text}` : '/';
 }
 
+const viewOf = (job: Job): View => (job.kind === 'opportunity' ? 'opportunities' : 'jobs');
+
 async function JobsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
-  const { status, job: selectedId } = parsed;
+  const { status, view, draft, job: selectedId } = parsed;
+  const kind = view === 'opportunities' ? 'opportunity' : 'job';
   const from = parseSources(parsed.from, JOB_SOURCES);
   const paging = readPaging(parsed);
-  const [summary, list, decisions, health, newest] = await Promise.all([
+  const [summary, otherSummary, everything, list, decisions, health, newest] = await Promise.all([
+    gateway.summary(kind),
+    gateway.summary(kind === 'job' ? 'opportunity' : 'job'),
     gateway.summary(),
-    gateway.jobs({ status, limit: PAGE_SIZE, ...(paging.cursor ? { cursor: paging.cursor } : {}), ...(from.length > 0 ? { platform: from.join(',') } : {}) }),
+    gateway.jobs({
+      limit: PAGE_SIZE,
+      // Drafts waiting for you are listed whatever their status and kind, matching the count that links here.
+      ...(draft ? { draft } : { status, kind }),
+      ...(paging.cursor ? { cursor: paging.cursor } : {}),
+      ...(from.length > 0 ? { platform: from.join(',') } : {}),
+    }),
     gateway.jobs({ sort: 'decided', limit: 8 }),
     gateway.health().catch(() => null),
     gateway.jobs({ limit: 1 }),
   ]);
+  const counts = COUNTS[view];
+  const listTitle = draft ? 'Drafts waiting for you' : `${counts.find((count) => count.status === status)?.label ?? 'New'} ${view === 'opportunities' ? 'opportunities' : 'jobs'}`;
+  const views: { view: View; label: string; drafts: number }[] = [
+    { view: 'jobs', label: 'Jobs', drafts: (kind === 'job' ? summary : otherSummary).drafts.pending },
+    { view: 'opportunities', label: 'Opportunities', drafts: (kind === 'opportunity' ? summary : otherSummary).drafts.pending },
+  ];
   const selected: Job | undefined =
     list.items.find((item) => item.id === selectedId) ??
     (selectedId ? await gateway.job(selectedId).catch(() => undefined) : undefined) ??
@@ -74,12 +120,12 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
       <h1 className="sr-only">Jobs</h1>
 
       <div className="grid grid-cols-5 gap-1.5 sm:gap-2 lg:col-span-8">
-        {COUNTS.map((count) => (
+        {counts.map((count) => (
           <Link
             key={count.status}
-            href={href(count.status, undefined, from)}
-            aria-current={status === count.status ? 'page' : undefined}
-            className={`module block p-1.5 no-underline sm:p-2 ${status === count.status ? 'is-active' : ''}`}
+            href={href(count.status, { view, from })}
+            aria-current={!draft && status === count.status ? 'page' : undefined}
+            className={`module block p-1.5 no-underline sm:p-2 ${!draft && status === count.status ? 'is-active' : ''}`}
           >
             <span className="flex items-center gap-1 text-[0.6875rem] font-bold sm:gap-1.5 sm:text-xs">
               <span aria-hidden className={`h-3 w-1 shrink-0 ${count.status === 'new' ? 'bg-red' : 'bg-ink'}`} />
@@ -103,28 +149,57 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
           <dd className="num"><TimeAgo iso={newest.items[0]?.createdAt ?? null} /></dd>
           <dt className="text-muted">Agent last decided</dt>
           <dd className="num"><TimeAgo iso={decisions.items[0]?.statusChangedAt ?? null} /></dd>
+          <dt className="text-muted">Drafts to approve</dt>
+          <dd className="num">
+            {everything.drafts.pending > 0 ? (
+              <Link href={href('new', { view, draft: 'pending' })} className="font-bold underline">
+                {everything.drafts.pending} waiting for you
+              </Link>
+            ) : (
+              'None waiting'
+            )}
+          </dd>
           <dt className="text-muted">Jobs stored</dt>
           <dd className="num">
-            {summary.new + summary.shortlisted + summary.applied + summary.skipped} jobs, {summary.duplicate} reposts
+            {everything.new + everything.shortlisted + everything.applied + everything.skipped + everything.contacted + everything.replied} jobs, {everything.duplicate} reposts
           </dd>
         </dl>
       </Module>
 
-      <Module title={`${COUNTS.find((count) => count.status === status)?.label ?? 'New'} jobs`} className="lg:col-span-5 lg:row-span-2">
-        <div className="border-b border-line-soft px-2.5 py-1.5">
+      <Module title={listTitle} className="lg:col-span-5 lg:row-span-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-2.5 py-1.5">
+          <nav aria-label="Jobs or opportunities" className="flex">
+            {views.map((option) => (
+              <Link
+                key={option.view}
+                href={href('new', { view: option.view, from })}
+                aria-current={view === option.view && !draft ? 'page' : undefined}
+                className="filter-tab -ml-px first:ml-0"
+              >
+                {option.label}
+                {option.drafts > 0 ? <span className="num"> · {option.drafts} to approve</span> : null}
+              </Link>
+            ))}
+          </nav>
           <SourceMultiSelect options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
         </div>
         {list.items.length === 0 ? (
           <p className="p-3 text-[0.8125rem] text-muted">
-            {status === 'new'
-              ? 'Nothing new. New posts from the job group and jobs you forward appear here within seconds.'
-              : 'No jobs with this status yet.'}
+            {draft
+              ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
+              : view === 'opportunities'
+                ? status === 'new'
+                  ? 'No leads to contact. Your agent records them here, for example new projects from a channel your instructions point it to.'
+                  : 'No opportunities with this status yet.'
+                : status === 'new'
+                  ? 'Nothing new. New posts from the job group and jobs you forward appear here within seconds.'
+                  : 'No jobs with this status yet.'}
           </p>
         ) : (
           <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto">
             {list.items.map((item) => (
               <li key={item.id}>
-                <Link href={href(status, item.id, from, paging)} scroll={false} aria-current={selected?.id === item.id ? 'true' : undefined} className="row-link grid-cols-[3rem_1fr_auto]">
+                <Link href={href(status, { view, job: item.id, from, paging, draft })} scroll={false} aria-current={selected?.id === item.id ? 'true' : undefined} className="row-link grid-cols-[3rem_1fr_auto]">
                   <span className="num pt-0.5 text-xs text-muted">{formatWhen(item.post.sentAt)}</span>
                   <span className="min-w-0">
                     <span className="block truncate font-bold">{jobTitle(item)}</span>
@@ -134,7 +209,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                     </span>
                   </span>
                   {/* In a list filtered to one status, the badge would repeat on every row. */}
-                  {item.status !== status ? (
+                  {draft || item.status !== status ? (
                     <span className="self-start">
                       <StatusBadge status={item.status} />
                     </span>
@@ -149,9 +224,9 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
           page={paging.trail.length + 1}
           newerHref={(() => {
             const newer = newerPage(paging);
-            return newer ? href(status, selectedId, from, newer) : null;
+            return newer ? href(status, { view, job: selectedId, from, paging: newer, draft }) : null;
           })()}
-          olderHref={list.nextCursor ? href(status, selectedId, from, olderPage(paging, list.nextCursor)) : null}
+          olderHref={list.nextCursor ? href(status, { view, job: selectedId, from, paging: olderPage(paging, list.nextCursor), draft }) : null}
         />
       </Module>
 
@@ -170,7 +245,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                 <li key={item.id} className="border-b border-line-soft px-2.5 py-2 text-xs last:border-b-0">
                   <div className="flex items-center gap-2">
                     <span className="num text-muted">{item.statusChangedAt ? formatWhen(item.statusChangedAt) : ''}</span>
-                    <Link href={href(item.status, item.id)} className="min-w-0 truncate font-bold">
+                    <Link href={href(item.status, { view: viewOf(item), job: item.id })} className="min-w-0 truncate font-bold">
                       {jobTitle(item)}
                     </Link>
                     <span className="ml-auto shrink-0">
@@ -186,13 +261,13 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
 
         <Module title="Search">
           <form action="/search" className="flex gap-1.5 p-2" role="search">
-            <label htmlFor="quick-search" className="sr-only">
+            <Label htmlFor="quick-search" className="sr-only">
               Search posts by meaning
-            </label>
-            <input id="quick-search" name="q" type="search" placeholder="e.g. remote backend roles" className="field" />
-            <button type="submit" className="btn" aria-label="Search">
+            </Label>
+            <Input id="quick-search" name="q" type="search" placeholder="e.g. remote backend roles" />
+            <Button type="submit" aria-label="Search">
               <Search aria-hidden size={16} strokeWidth={1.5} />
-            </button>
+            </Button>
           </form>
         </Module>
       </div>

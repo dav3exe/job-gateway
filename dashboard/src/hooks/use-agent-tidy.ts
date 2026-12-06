@@ -10,6 +10,9 @@ const WAIT_MS = 3 * 60_000;
 /** waiting: sent to the agent, no answer yet. */
 export type AgentTidyStatus = 'idle' | 'waiting';
 
+/** How a wait ended: the agent answered, it was cancelled (Stop waiting, closing the box), or no answer came. */
+export type AgentTidyOutcome = 'tidied' | 'cancelled' | 'failed';
+
 function messageOf(body: unknown): string | null {
   return typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string' ? body.message : null;
 }
@@ -24,7 +27,7 @@ function dictationOf(body: unknown): { id: string; status: string; tidiedText: s
 }
 
 /**
- * Sends dictated text to the owner's AI agent (through the gateway) and waits for its tidied version:
+ * Sends the whole instructions text to the owner's AI agent (through the gateway) and waits for its tidied version:
  * misheard words fixed, punctuation added. No API key: the agent session connected to the gateway does
  * the work. `onTidied` gets the agent's text; if the agent does not answer, `note` says so.
  */
@@ -42,7 +45,7 @@ export function useAgentTidy() {
     setStatus('idle');
   }, []);
 
-  const tidy = useCallback(async (text: string, subject: string, onTidied: (tidied: string) => void) => {
+  const tidy = useCallback(async (text: string, subject: string, onTidied: (tidied: string) => void): Promise<AgentTidyOutcome> => {
     const mine = run.current;
     waiting.current += 1;
     setNote(null);
@@ -62,28 +65,29 @@ export function useAgentTidy() {
     const createdBody: unknown = await created?.json().catch(() => null);
     const dictation = dictationOf(createdBody);
     if (!created?.ok || !dictation) {
-      finish(`${messageOf(createdBody) ?? 'Could not reach the gateway.'} Your words are in the box as heard.`);
-      return;
+      finish(`${messageOf(createdBody) ?? 'Could not reach the gateway.'} Your own words are still in the box.`);
+      return run.current === mine ? 'failed' : 'cancelled';
     }
 
     const deadline = Date.now() + WAIT_MS;
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
-      if (run.current !== mine) return;
+      if (run.current !== mine) return 'cancelled';
       const response = await fetch(`/api/dictation/${dictation.id}`, { cache: 'no-store' }).catch(() => null);
-      if (run.current !== mine) return;
+      if (run.current !== mine) return 'cancelled';
       const current = dictationOf(await response?.json().catch(() => null));
       if (response?.status === 404) {
-        finish('The gateway restarted before your agent answered. Your words are in the box as heard.');
-        return;
+        finish('The gateway restarted before your agent answered. Your own words are still in the box.');
+        return 'failed';
       }
       if (current?.status === 'done' && current.tidiedText) {
         onTidied(current.tidiedText);
         finish(null);
-        return;
+        return 'tidied';
       }
     }
-    finish('Your agent did not answer in 3 minutes, so your words are in the box as heard. Is its session running the dictation watcher?');
+    finish('Your agent did not answer in 3 minutes. Is its session running the watcher (npm run agent:watch)?');
+    return run.current === mine ? 'failed' : 'cancelled';
   }, []);
 
   // Stop waiting when the box goes away.

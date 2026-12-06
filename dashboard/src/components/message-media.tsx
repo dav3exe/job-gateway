@@ -2,6 +2,7 @@
 
 import { FileText } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { MediaDialog } from './media-dialog';
 
 /** Image thumbnail beside the message; clicking it opens the full image over the page. */
@@ -61,9 +62,11 @@ export function DocumentTile({ src, fileName, mimetype, fileSize }: { src: strin
         ) : (
           <div className="flex flex-col items-start gap-3 p-4 text-[0.8125rem]">
             <p>This kind of file ({extension}) cannot be shown inside the browser.</p>
-            <a href={src} download={fileName} className="btn">
-              Download {fileName}
-            </a>
+            <Button asChild>
+              <a href={src} download={fileName}>
+                Download {fileName}
+              </a>
+            </Button>
           </div>
         )}
       </MediaDialog>

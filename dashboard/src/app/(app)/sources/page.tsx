@@ -3,11 +3,14 @@ import Loading from '../loading';
 import type { Metadata } from 'next';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { z } from 'zod';
 import { gateway } from '@/lib/gateway';
 import { safeHref } from '@/lib/job-view';
 import { SourceIcon, SourceTag } from '@/components/source-icon';
+import { BackToTop } from '@/components/back-to-top';
 import { Pager } from '@/components/pager';
+import { ScrollToHash } from '@/components/scroll-to-hash';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { parseSources } from '@/lib/sources';
 import { InstructionsEditor } from '@/components/instructions-editor';
@@ -15,6 +18,11 @@ import { saveChatInstructions, saveSiteInstructions } from './actions';
 import { ChatWatchButton } from './chat-watch-button';
 import { JobSiteControls } from './job-site-controls';
 import { JobSiteForm } from './job-site-form';
+import { EmailInboxForm } from './email-inbox-form';
+import { EmailInboxControls } from './email-inbox-controls';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 
 export const metadata: Metadata = { title: 'Sources · Job gateway' };
 
@@ -22,6 +30,9 @@ const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Fo
 
 const KIND_WORDS: Record<string, string> = { group: 'group', channel: 'channel', individual: 'contact' };
 const platformOf = (platform: string) => (platform === 'telegram' ? 'telegram' : 'whatsapp');
+
+/** Alphabetical, ignoring capitals and accents, with numbers in number order ("Group 2" before "Group 10"). */
+const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
 
 const paramsSchema = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
@@ -32,13 +43,97 @@ const paramsSchema = z.object({
 /** Unwatched chats per page; watched ones are always listed. */
 const CHATS_PER_PAGE = 25;
 
+/** Where Previous and More land: the first chat you are not watching, not the top of the page. */
+const NOT_WATCHING_ID = 'not-watching';
+
+/**
+ * One column template for every source table, so names, dates and controls line up from module to module.
+ * The date and the controls get fixed widths (the widest controls, Stop checking, Edit and Remove, fit on
+ * one line); the name and the detail share the rest.
+ */
+function SourceColumns() {
+  return (
+    <colgroup className="@max-5xl:hidden">
+      <col />
+      <col />
+      <col className="w-32" />
+      <col className="w-[19rem]" />
+    </colgroup>
+  );
+}
+
+/**
+ * A source list is a table only when its own area (a size container, see SourceBody) is at least 64 rem
+ * wide: that is what an address, its senders, a date and three buttons need side by side. Narrower (a
+ * phone, a tablet, or a laptop where the form panel takes 40%) each row stacks as a block: name, labelled
+ * detail, last checked, controls, so nothing sits off screen and no address breaks mid-word. So it never
+ * needs to scroll sideways. Its box is relative so the screen-reader-only labels inside cannot widen the page.
+ */
+const STACK = {
+  scroller: 'relative',
+  table: 'w-full border-collapse text-[0.8125rem] @max-5xl:block @5xl:table-fixed',
+  body: '@max-5xl:block',
+  row: 'border-b border-line-soft align-top last:border-b-0 @max-5xl:block @max-5xl:px-3 @max-5xl:py-2',
+  cell: 'px-3 py-2 @max-5xl:block @max-5xl:px-0 @max-5xl:py-1',
+} as const;
+
+/** The column's name over a stacked cell; the table head says it once the list is a table. */
+function CellLabel({ children }: { children: string }) {
+  return <span className="block text-xs text-muted @5xl:hidden">{children}</span>;
+}
+
+function SourceTableHead({ name, detail, checked }: { name: string; detail: string; checked: string }) {
+  return (
+    <thead className="@max-5xl:hidden">
+      <tr className="border-b border-line text-left text-xs text-muted">
+        <th scope="col" className="px-3 py-1.5 font-bold">{name}</th>
+        <th scope="col" className="px-3 py-1.5 font-bold">{detail}</th>
+        <th scope="col" className="px-3 py-1.5 font-bold">{checked}</th>
+        <th scope="col" className="px-3 py-1.5 font-bold">
+          <span className="sr-only">Controls</span>
+        </th>
+      </tr>
+    </thead>
+  );
+}
+
+/**
+ * A source module's body: the list on the left with a note on how the source is used along its foot, and
+ * the add form in a ruled panel at the right: 40% of the module, 24 to 44 rem (under the list below 1024 px).
+ * The panel is a size container, so a form can use two columns when it is wide enough.
+ */
+function SourceBody({ formId, formTitle, form, note, children }: { formId: string; formTitle: string; form: React.ReactNode; note: string; children: React.ReactNode }) {
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,min(40%,44rem))]">
+      <div className="@container flex min-w-0 flex-col">
+        {children}
+        <p className="mt-auto border-t border-line-soft p-3 text-xs text-muted">{note}</p>
+      </div>
+      <section aria-labelledby={formId} className="@container border-t border-line lg:border-t-0 lg:border-l">
+        <h3 id={formId} className="px-3 pt-3 text-[0.8125rem] font-bold">
+          {formTitle}
+        </h3>
+        {form}
+      </section>
+    </div>
+  );
+}
+
 async function SourcesContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
   const { q, page } = parsed;
   const apps = parseSources(parsed.app, ['whatsapp', 'telegram'] as const);
   const app = apps.length === 1 ? apps[0] : undefined;
   const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
-  const [sites, watched, groups, channels, instructions] = await Promise.all([gateway.jobSites(), gateway.watchedChats(), gateway.groupChats(chatFilter), gateway.channelChats(chatFilter), gateway.instructions()]);
+  const [sites, watched, groups, channels, instructions, inboxes] = await Promise.all([
+    gateway.jobSites(),
+    gateway.watchedChats(),
+    gateway.groupChats(chatFilter),
+    gateway.channelChats(chatFilter),
+    gateway.instructions(),
+    // A gateway started before inboxes existed has no such route: say so here instead of failing the page.
+    gateway.emailInboxes().catch(() => null),
+  ]);
   // What each app's send setting resolves to, for the "Follow" choice in a chat's or site's box.
   const platformPolicy = new Map(instructions.platforms.map((platform) => [platform.platform, platform.effectiveSendPolicy]));
   const inheritsFrom = (platform: 'whatsapp' | 'telegram' | 'web', label: string) => ({
@@ -48,14 +143,22 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
   // WhatsApp channels cannot be read, so only Telegram channels are offered.
   const offered = [...groups.items, ...channels.items.filter((chat) => chat.platform === 'telegram')];
   // Your own chats (WhatsApp second number, Telegram Saved Messages) are pinned first: they are always watched.
-  const watchedChats = [...watched.items].sort((a, b) => Number(b.role === 'self') - Number(a.role === 'self') || a.platform.localeCompare(b.platform));
+  // Your own two chats (second number, Saved Messages) stay first; every other watched group, channel and
+  // chat follows in alphabetical order across both apps, so a newly watched one lands in its place.
+  const watchedChats = [...watched.items].sort(
+    (a, b) =>
+      Number(b.role === 'self') - Number(a.role === 'self') ||
+      (a.role === 'self' ? a.platform.localeCompare(b.platform) : byName(a.name ?? 'Unnamed group', b.name ?? 'Unnamed group')),
+  );
+  // Sites you are watching first, then switched-off ones, each alphabetical.
+  const siteList = [...sites.items].sort((a, b) => Number(b.enabled) - Number(a.enabled) || byName(a.name, b.name));
   const chatPageHref = (to: number) => {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (app) params.set('app', app);
     if (to > 1) params.set('page', String(to));
     const text = params.toString();
-    return text ? `/sources?${text}` : '/sources';
+    return `${text ? `/sources?${text}` : '/sources'}#${NOT_WATCHING_ID}`;
   };
   const otherGroups = offered
     .filter((chat) => !chat.monitored)
@@ -63,80 +166,147 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
 
   return (
     <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
-      <h1 className="sr-only">Sources</h1>
+      <h1 id="sources-title" tabIndex={-1} className="sr-only">
+        Sources
+      </h1>
+      <BackToTop headingId="sources-title" />
 
-      <Module title="Add a job site" className="lg:col-span-4 lg:self-start">
-        <JobSiteForm />
-        <p className="border-t border-line-soft p-3 text-xs text-muted">
-          Your agent searches each site that is on and reports the jobs it finds here. It does not create accounts or get past
-          CAPTCHAs: if a site needs you to sign in, it says so under Last searched.
-        </p>
+      <Module title="Job sites" className="lg:col-span-12">
+        <SourceBody
+          formId="add-site-title"
+          formTitle="Add a job site"
+          form={<JobSiteForm />}
+          note="Your agent searches each site that is on and reports the jobs it finds here. It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, it says so under Last searched."
+        >
+          {sites.items.length === 0 ? (
+            <p className="p-3 text-[0.8125rem] text-muted">No job sites yet. Paste one and your agent searches it the next time it looks for jobs.</p>
+          ) : (
+            <div className={STACK.scroller}>
+              <table className={STACK.table}>
+                <SourceColumns />
+                <SourceTableHead name="Site" detail="Looking for" checked="Last searched" />
+                <tbody className={STACK.body}>
+                  {siteList.map((site) => {
+                    const href = safeHref(site.url);
+                    return (
+                      <tr key={site.id} className={`${STACK.row} ${site.enabled ? '' : 'text-muted'}`}>
+                        <th scope="row" className={`${STACK.cell} text-left font-normal`}>
+                          <div className="flex flex-wrap items-center gap-1.5 font-bold">
+                            <SourceIcon platform="web" />
+                            {site.name}
+                            <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} sendPolicy={site.sendPolicy} inherits={inheritsFrom('web', 'Job sites')} save={saveSiteInstructions.bind(null, site.id)} />
+                          </div>
+                          {href ? (
+                            <Tooltip>
+                              <TooltipTrigger asChild>
+                                <a href={href} target="_blank" rel="noreferrer noopener" className="block truncate text-xs text-muted underline">
+                                  {site.url}
+                                </a>
+                              </TooltipTrigger>
+                              <TooltipContent>{site.url}</TooltipContent>
+                            </Tooltip>
+                          ) : null}
+                          <span className="num block text-xs text-muted">
+                            {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'} found{site.createdBy === 'agent' ? ' · added by agent' : ''}
+                          </span>
+                        </th>
+                        <td className={STACK.cell}>
+                          <CellLabel>Looking for</CellLabel>
+                          {site.searchFor ?? <span className="text-muted">Anything that fits you</span>}
+                        </td>
+                        <td className={STACK.cell}>
+                          <CellLabel>Last searched</CellLabel>
+                          {site.lastCheckedAt ? (
+                            <>
+                              <span className="num block">
+                                <TimeAgo iso={site.lastCheckedAt} />
+                              </span>
+                              {site.lastCheckNote ? <span className="block text-xs text-muted">{site.lastCheckNote}</span> : null}
+                            </>
+                          ) : (
+                            <span className="text-muted">Not yet</span>
+                          )}
+                        </td>
+                        <td className={`${STACK.cell} @max-5xl:pt-1.5`}>
+                          <JobSiteControls id={site.id} name={site.name} enabled={site.enabled} />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SourceBody>
       </Module>
 
-      <Module title="Job sites" className="lg:col-span-8">
-        {sites.items.length === 0 ? (
-          <p className="p-3 text-[0.8125rem] text-muted">No job sites yet. Paste one and your agent searches it the next time it looks for jobs.</p>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[40rem] border-collapse text-[0.8125rem]">
-              <thead>
-                <tr className="border-b border-line text-left text-xs text-muted">
-                  <th scope="col" className="px-3 py-1.5 font-bold">Site</th>
-                  <th scope="col" className="px-3 py-1.5 font-bold">Looking for</th>
-                  <th scope="col" className="px-3 py-1.5 font-bold">Last searched</th>
-                  <th scope="col" className="px-3 py-1.5 text-right font-bold">Jobs</th>
-                  <th scope="col" className="px-3 py-1.5 font-bold">Agent</th>
-                </tr>
-              </thead>
-              <tbody>
-                {sites.items.map((site) => {
-                  const href = safeHref(site.url);
-                  return (
-                    <tr key={site.id} className={`border-b border-line-soft align-top last:border-b-0 ${site.enabled ? '' : 'text-muted'}`}>
-                      <th scope="row" className="px-3 py-2 text-left font-normal">
-                        <div className="flex flex-wrap items-center gap-1.5 font-bold">
-                          <SourceIcon platform="web" />
-                          {site.name}
-                          <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} sendPolicy={site.sendPolicy} inherits={inheritsFrom('web', 'Job sites')} save={saveSiteInstructions.bind(null, site.id)} />
-                        </div>
-                        {href ? (
-                          <a href={href} target="_blank" rel="noreferrer noopener" className="block max-w-[16rem] truncate text-xs text-muted underline" title={site.url}>
-                            {site.url}
-                          </a>
-                        ) : null}
-                        {site.createdBy === 'agent' ? <span className="block text-xs text-muted">Added by agent</span> : null}
-                      </th>
-                      <td className="px-3 py-2">{site.searchFor ?? <span className="text-muted">Anything that fits you</span>}</td>
-                      <td className="px-3 py-2">
-                        {site.lastCheckedAt ? (
-                          <>
+      <Module title="Alert email inboxes" className="lg:col-span-12">
+        {inboxes ? (
+          <SourceBody
+            formId="add-inbox-title"
+            formTitle="Add an alert email inbox"
+            form={<EmailInboxForm defaultSenders={inboxes.defaultSenders} />}
+            note="The gateway reads job alert emails (LinkedIn, Indeed, The HR Hub) from each inbox that is on, on its regular check (every 30 minutes unless set otherwise), and adds their jobs. Emails stay unread; nothing is sent, moved or deleted. The password is stored encrypted on this computer, never shown again, and never given to agents."
+          >
+            {inboxes.items.length === 0 ? (
+              <p className="p-3 text-[0.8125rem] text-muted">No inboxes yet. Add the one your job alerts arrive in, and add more if alerts go to several addresses.</p>
+            ) : (
+              <div className={STACK.scroller}>
+                <table className={STACK.table}>
+                  <SourceColumns />
+                  <SourceTableHead name="Inbox" detail="Reads mail from" checked="Last checked" />
+                  <tbody className={STACK.body}>
+                    {inboxes.items.map((inbox) => (
+                      <tr key={inbox.id} className={`${STACK.row} ${inbox.enabled ? '' : 'text-muted'}`}>
+                        <th scope="row" className={`${STACK.cell} text-left font-normal`}>
+                          <span className="flex items-center gap-1.5 font-bold [overflow-wrap:anywhere]">
+                            <SourceIcon platform="email" />
+                            {inbox.address}
+                          </span>
+                          <span className="num block text-xs text-muted">
+                            {inbox.host}:{inbox.port}
+                          </span>
+                        </th>
+                        <td className={STACK.cell}>
+                          <CellLabel>Reads mail from</CellLabel>
+                          <ul className="[overflow-wrap:anywhere]">
+                            {inbox.senders.map((sender) => (
+                              <li key={sender}>{sender}</li>
+                            ))}
+                          </ul>
+                        </td>
+                        <td className={STACK.cell}>
+                          <CellLabel>Last checked</CellLabel>
+                          {inbox.lastError && inbox.enabled ? <span className="block text-red">Failing: {inbox.lastError}</span> : null}
+                          {inbox.lastCheckedAt ? (
                             <span className="num block">
-                              <TimeAgo iso={site.lastCheckedAt} />
+                              {inbox.lastError && inbox.enabled ? 'Last worked ' : null}
+                              <TimeAgo iso={inbox.lastCheckedAt} />
                             </span>
-                            {site.lastCheckNote ? <span className="block text-xs text-muted">{site.lastCheckNote}</span> : null}
-                          </>
-                        ) : (
-                          <span className="text-muted">Not yet</span>
-                        )}
-                      </td>
-                      <td className="num px-3 py-2 text-right">{site.jobCount}</td>
-                      <td className="px-3 py-2">
-                        <JobSiteControls id={site.id} name={site.name} enabled={site.enabled} />
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+                          ) : inbox.lastError && inbox.enabled ? null : (
+                            <span className="text-muted">{inbox.enabled ? 'Not yet' : 'Off'}</span>
+                          )}
+                        </td>
+                        <td className={`${STACK.cell} @max-5xl:pt-1.5`}>
+                          <EmailInboxControls inbox={inbox} />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </SourceBody>
+        ) : (
+          <p className="p-3 text-[0.8125rem] text-red">Could not load inboxes. Restart the gateway so it has this feature, then reload this page.</p>
         )}
       </Module>
 
       <Module title="Chats" className="lg:col-span-12">
         <form action="/sources" role="search" className="flex flex-wrap items-end gap-2 border-b border-line-soft p-3">
           <div className="min-w-48 flex-1">
-            <label htmlFor="chat-q" className="text-xs font-bold">Find a chat</label>
-            <input id="chat-q" name="q" type="search" defaultValue={q ?? ''} placeholder="Group or channel name" className="field mt-1" />
+            <Label htmlFor="chat-q" className="text-xs">Find a chat</Label>
+            <Input id="chat-q" name="q" type="search" defaultValue={q ?? ''} placeholder="Group or channel name" className="mt-1" />
           </div>
           <div className="min-w-56">
             <span className="text-xs font-bold">Apps</span>
@@ -144,7 +314,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
               <SourceMultiSelect options={['whatsapp', 'telegram']} selected={apps} name="app" mode="form" />
             </div>
           </div>
-          <button type="submit" className="btn">Filter</button>
+          <Button type="submit">Filter</Button>
         </form>
         <ul>
           {watchedChats.map((chat) => {
@@ -167,10 +337,14 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
               </li>
             );
           })}
-          {otherGroups.slice((page - 1) * CHATS_PER_PAGE, page * CHATS_PER_PAGE).map((group) => {
+          {otherGroups.slice((page - 1) * CHATS_PER_PAGE, page * CHATS_PER_PAGE).map((group, index) => {
             const name = group.name ?? 'Unnamed group';
             return (
-              <li key={group.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] text-muted">
+              <li
+                key={group.id}
+                id={index === 0 ? NOT_WATCHING_ID : undefined}
+                className="flex scroll-mt-2 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] text-muted"
+              >
                 <span className="font-bold text-ink">{name}</span>
                 <SourceTag platform={platformOf(group.platform)} kind={KIND_WORDS[group.type] ?? group.type} />
                 <span className="ml-auto">
@@ -180,6 +354,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
             );
           })}
         </ul>
+        <ScrollToHash id={NOT_WATCHING_ID} changeKey={`${String(page)}-${q ?? ''}-${app ?? ''}`} />
         {watched.items.length === 0 && otherGroups.length === 0 ? (
           <p className="p-3 text-[0.8125rem] text-muted">No groups found yet. They appear once the gateway has connected.</p>
         ) : null}
@@ -187,6 +362,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
           label="Chat pages"
           backLabel="Previous"
           forwardLabel="More"
+          keepScroll
           page={page}
           newerHref={page > 1 ? chatPageHref(page - 1) : null}
           olderHref={page * CHATS_PER_PAGE < otherGroups.length ? chatPageHref(page + 1) : null}

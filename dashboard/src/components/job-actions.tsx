@@ -3,17 +3,36 @@
 import { useState, useTransition } from 'react';
 import { setJobStatus } from '@/app/(app)/actions';
 import type { JobStatus, SettableStatus } from '@/schemas/gateway.schema';
+import { Button } from '@/components/ui/button';
 
-const ACTIONS: { status: SettableStatus; label: string; primary?: boolean }[] = [
+type Action = { status: SettableStatus; label: string; primary?: boolean };
+
+const JOB_ACTIONS: Action[] = [
   { status: 'shortlisted', label: 'Shortlist', primary: true },
   { status: 'applied', label: 'Mark applied' },
   { status: 'skipped', label: 'Skip' },
 ];
 
+/** A lead you reach out to: contacted once someone wrote to them, replied when they answer. */
+const OPPORTUNITY_ACTIONS: Action[] = [
+  { status: 'contacted', label: 'Mark contacted', primary: true },
+  { status: 'replied', label: 'They replied' },
+  { status: 'skipped', label: 'Not interested' },
+];
+
+interface JobActionsProps {
+  jobId: string;
+  status: JobStatus;
+  kind: 'job' | 'opportunity';
+  /** True when another control on the view is the primary action (a draft waiting for approval). */
+  quiet?: boolean;
+}
+
 /** One click records the decision; the current status shows as a pressed button and can be undone. */
-export function JobActions({ jobId, status }: { jobId: string; status: JobStatus }) {
+export function JobActions({ jobId, status, kind, quiet = false }: JobActionsProps) {
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  const actions = kind === 'opportunity' ? OPPORTUNITY_ACTIONS : JOB_ACTIONS;
 
   const choose = (next: SettableStatus) => {
     startTransition(async () => {
@@ -24,13 +43,13 @@ export function JobActions({ jobId, status }: { jobId: string; status: JobStatus
   return (
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap gap-1.5" aria-busy={pending}>
-        {ACTIONS.map((action) => {
+        {actions.map((action) => {
           const current = status === action.status;
           return (
-            <button
+            <Button
               key={action.status}
               type="button"
-              className={`btn ${action.primary && !current ? 'btn-primary' : ''}`}
+              variant={action.primary && !current && !quiet ? 'primary' : 'default'}
               aria-pressed={current}
               disabled={pending}
               onClick={() => {
@@ -38,13 +57,13 @@ export function JobActions({ jobId, status }: { jobId: string; status: JobStatus
               }}
             >
               {action.label}
-            </button>
+            </Button>
           );
         })}
         {status !== 'new' && status !== 'duplicate' ? (
-          <button type="button" className="btn" disabled={pending} onClick={() => { choose('new'); }}>
+          <Button type="button" disabled={pending} onClick={() => { choose('new'); }}>
             Back to new
-          </button>
+          </Button>
         ) : null}
       </div>
       <p role="status" className={`min-h-5 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>

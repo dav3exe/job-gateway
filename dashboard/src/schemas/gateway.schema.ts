@@ -2,9 +2,10 @@ import { z } from 'zod';
 
 /** Mirrors the gateway API's response shapes (src/services/*.service.ts DTOs), field names unchanged. */
 
-export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate']);
+/** contacted and replied are for opportunities (leads you or the agent reached out to). */
+export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate', 'contacted', 'replied']);
 export type JobStatus = z.infer<typeof jobStatusSchema>;
-export const settableStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied']);
+export const settableStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'contacted', 'replied']);
 export type SettableStatus = z.infer<typeof settableStatusSchema>;
 export const sourceSchema = z.enum(['job_source', 'self', 'website']);
 export type Source = z.infer<typeof sourceSchema>;
@@ -16,9 +17,16 @@ export const healthSchema = z.object({
   telegram: z.string().catch('off'),
   /** Chats being watched on each app. */
   watching: z.object({ whatsapp: z.number(), telegram: z.number() }).catch({ whatsapp: 0, telegram: 0 }),
+  /** Across the inboxes that are on: how many, how many failed their last check, and the first failure. */
   emailAlerts: z
-    .object({ enabled: z.boolean(), lastCheckedAt: z.string().nullable(), lastError: z.string().nullable() })
-    .catch({ enabled: false, lastCheckedAt: null, lastError: null }),
+    .object({
+      enabled: z.boolean(),
+      lastCheckedAt: z.string().nullable(),
+      lastError: z.string().nullable(),
+      inboxes: z.number().catch(0),
+      failing: z.number().catch(0),
+    })
+    .catch({ enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 }),
   lastMessageReceivedAt: z.string().nullable(),
 });
 export type Health = z.infer<typeof healthSchema>;
@@ -29,11 +37,31 @@ export const summarySchema = z.object({
   skipped: z.number(),
   applied: z.number(),
   duplicate: z.number(),
+  contacted: z.number().catch(0),
+  replied: z.number().catch(0),
+  /** Drafts waiting for you, and approved ones the agent has not sent yet. */
+  drafts: z.object({ pending: z.number(), approved: z.number() }).catch({ pending: 0, approved: 0 }),
 });
 export type Summary = z.infer<typeof summarySchema>;
 
 export const capabilitiesSchema = z.record(z.string(), z.object({ status: z.string(), note: z.string() }));
 export type Capabilities = z.infer<typeof capabilitiesSchema>;
+
+/** The outreach or application message for a job; mirrors the gateway's DraftDto. */
+export const draftSchema = z.object({
+  channel: z.string().nullable(),
+  to: z.string().nullable(),
+  subject: z.string().nullable(),
+  text: z.string().nullable(),
+  /** pending (waiting for you) | approved | changes_requested | sent */
+  status: z.enum(['pending', 'approved', 'changes_requested', 'sent']),
+  note: z.string().nullable(),
+  version: z.number(),
+  updatedAt: z.string().nullable(),
+  approvedAt: z.string().nullable(),
+  sentAt: z.string().nullable(),
+});
+export type Draft = z.infer<typeof draftSchema>;
 
 export const jobSchema = z.object({
   id: z.string(),
@@ -48,12 +76,17 @@ export const jobSchema = z.object({
   /** For an opportunity: who to reach (X handle, email, site). */
   contact: z.string().nullable().catch(null),
   sourceId: z.string().nullable(),
+  /** Whether the agent may send its message itself or drafts it for you. */
+  effectiveSendPolicy: z.enum(['draft', 'send']).catch('draft'),
+  draft: draftSchema.nullable().catch(null),
   createdAt: z.string(),
   updatedAt: z.string(),
   statusChangedAt: z.string().nullable(),
   post: z.object({
     /** null for jobs an agent reported from a website. */
     messageId: z.string().nullable(),
+    /** For a lead picked out of one line of a digest: that message. */
+    originMessageId: z.string().nullish(),
     source: z.string().nullable(),
     chatName: z.string().nullish(),
     /** whatsapp | telegram | web (older gateways do not send it) */
@@ -92,6 +125,25 @@ export const jobSiteSchema = z.object({
   updatedAt: z.string(),
 });
 export type JobSite = z.infer<typeof jobSiteSchema>;
+
+/** A job alert inbox; mirrors the gateway's EmailAccountDto. The password is never sent, only that one is saved. */
+export const emailInboxSchema = z.object({
+  id: z.string(),
+  address: z.string(),
+  host: z.string(),
+  port: z.number(),
+  senders: z.array(z.string()),
+  enabled: z.boolean(),
+  passwordSet: z.literal(true),
+  lastCheckedAt: z.string().nullable(),
+  lastError: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+export type EmailInbox = z.infer<typeof emailInboxSchema>;
+
+/** GET /api/email-accounts: every inbox, and the senders a new inbox gets when none are given. */
+export const emailInboxListSchema = z.object({ items: z.array(emailInboxSchema), defaultSenders: z.array(z.string()) });
 
 export const chatSchema = z.object({
   id: z.string(),

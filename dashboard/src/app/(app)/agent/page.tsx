@@ -19,6 +19,21 @@ const FILTERS = [
   { value: 'skipped', label: 'Skipped' },
 ] as const;
 
+/**
+ * The table needs about 48 rem (time, job, status and a readable note side by side). In a narrower box
+ * (a phone) each decision stacks instead: time at the left and status at the top right, then the job, then the note
+ * across the full width, so nothing sits off screen. The box is a size container, so this follows the
+ * table's own width, and relative, so nothing positioned inside it can widen the page.
+ */
+const STACK = {
+  box: '@container relative',
+  table: 'w-full border-collapse text-[0.8125rem] @max-3xl:block',
+  head: '@max-3xl:hidden',
+  body: '@max-3xl:block',
+  row: 'border-b border-line-soft align-top last:border-b-0 @max-3xl:grid @max-3xl:grid-cols-[minmax(0,1fr)_auto] @max-3xl:items-center @max-3xl:gap-x-2 @max-3xl:gap-y-1 @max-3xl:px-2.5 @max-3xl:py-2',
+  cell: 'px-2.5 py-2 @max-3xl:p-0',
+} as const;
+
 const paramsSchema = z.object({ status: z.enum(['applied', 'shortlisted', 'skipped']).optional().catch(undefined) });
 
 async function AgentContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -39,9 +54,9 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
         {decided.items.length === 0 ? (
           <p className="p-3 text-[0.8125rem] text-muted">No decisions here yet. When the agent or you change a job&apos;s status, it shows up here with its note.</p>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-[0.8125rem]">
-              <thead>
+          <div className={STACK.box}>
+            <table className={STACK.table}>
+              <thead className={STACK.head}>
                 <tr className="border-b border-line text-left text-xs text-muted">
                   <th scope="col" className="px-2.5 py-1.5 font-bold">Decided</th>
                   <th scope="col" className="px-2.5 py-1.5 font-bold">Job</th>
@@ -49,20 +64,20 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
                   <th scope="col" className="px-2.5 py-1.5 font-bold">Note</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className={STACK.body}>
                 {decided.items.map((job) => (
-                  <tr key={job.id} className="border-b border-line-soft align-top last:border-b-0">
-                    <td className="num px-2.5 py-2 whitespace-nowrap text-xs text-muted">{job.statusChangedAt ? formatFull(job.statusChangedAt) : ''}</td>
-                    <td className="max-w-[24rem] px-2.5 py-2">
+                  <tr key={job.id} className={STACK.row}>
+                    <td className={`num ${STACK.cell} whitespace-nowrap text-xs text-muted @max-3xl:order-1`}>{job.statusChangedAt ? formatFull(job.statusChangedAt) : ''}</td>
+                    <td className={`${STACK.cell} @3xl:max-w-[24rem] @max-3xl:order-3 @max-3xl:col-span-2`}>
                       <Link href={`/?status=${job.status}&job=${job.id}`} className="font-bold">
                         {jobTitle(job)}
                       </Link>
                       <span className="flex items-center gap-1 text-xs text-muted"><SourceIcon platform={job.post.platform} className="size-3" />{sourceLabel(job)}</span>
                     </td>
-                    <td className="px-2.5 py-2">
+                    <td className={`${STACK.cell} @max-3xl:order-2 @max-3xl:justify-self-end`}>
                       <StatusBadge status={job.status} />
                     </td>
-                    <td className="px-2.5 py-2 text-muted">{job.note ?? 'No note'}</td>
+                    <td className={`${STACK.cell} text-muted @max-3xl:order-4 @max-3xl:col-span-2`}>{job.note ?? 'No note'}</td>
                   </tr>
                 ))}
               </tbody>

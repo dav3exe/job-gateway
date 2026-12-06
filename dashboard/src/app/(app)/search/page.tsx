@@ -8,6 +8,10 @@ import { JobHit } from '@/components/job-hit';
 import { MessageItem } from '@/components/message-item';
 import { Module } from '@/components/module';
 import { gateway, GatewayError } from '@/lib/gateway';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { RoleSelect } from '@/components/role-select';
 
 export const metadata: Metadata = { title: 'Search · Job gateway' };
 
@@ -39,20 +43,16 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
       <Module title="Search posts by meaning">
         <form action="/search" role="search" className="flex flex-wrap items-end gap-2 p-3">
           <div className="min-w-64 flex-1">
-            <label htmlFor="q" className="text-xs font-bold">
+            <Label htmlFor="q" className="text-xs">
               What are you looking for?
-            </label>
-            <input id="q" name="q" type="search" defaultValue={q ?? ''} placeholder="e.g. remote backend roles, what salary do I want" className="field mt-1" />
+            </Label>
+            <Input id="q" name="q" type="search" defaultValue={q ?? ''} placeholder="e.g. remote backend roles, what salary do I want" className="mt-1" />
           </div>
           <div>
-            <label htmlFor="role" className="text-xs font-bold">
+            <Label htmlFor="role" className="text-xs">
               In
-            </label>
-            <select id="role" name="role" defaultValue={role ?? ''} className="field mt-1">
-              <option value="">Everything</option>
-              <option value="job_source">Job groups and channels</option>
-              <option value="self">Your forwards and notes</option>
-            </select>
+            </Label>
+            <RoleSelect id="role" name="role" defaultValue={role ?? ''} />
           </div>
           <div className="min-w-56">
             <span className="text-xs font-bold">Sources</span>
@@ -60,9 +60,9 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
               <SourceMultiSelect options={['whatsapp', 'telegram', 'web', 'email']} selected={apps} name="app" mode="form" />
             </div>
           </div>
-          <button type="submit" className="btn btn-primary">
+          <Button type="submit" variant="primary">
             Search
-          </button>
+          </Button>
         </form>
         <p className="px-3 pb-3 text-xs text-muted">Finds posts with a similar meaning, even when the words differ. Covers WhatsApp and Telegram posts (text, text read from flyers, voice note transcripts) and jobs from websites and alert emails.</p>
       </Module>

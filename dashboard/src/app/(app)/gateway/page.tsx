@@ -1,6 +1,7 @@
 import { Suspense } from 'react';
 import Loading from '../loading';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Module } from '@/components/module';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
@@ -30,7 +31,14 @@ function levelSummary(instructions: string | null, sendPolicy: string | null, ef
 const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified: 'Not verified', unsupported: 'Not supported' };
 
 async function GatewayContent() {
-  const [health, capabilities, summary, instructions] = await Promise.all([gateway.health(), gateway.capabilities(), gateway.summary(), gateway.instructions()]);
+  const [health, capabilities, summary, instructions, inboxes] = await Promise.all([
+    gateway.health(),
+    gateway.capabilities(),
+    gateway.summary(),
+    gateway.instructions(),
+    // A gateway started before inboxes existed has no such route; the summary line below covers it.
+    gateway.emailInboxes().catch(() => null),
+  ]);
   const connected = health.whatsapp === 'open';
   const telegramOn = health.telegram === 'open';
   const email = health.emailAlerts;
@@ -49,13 +57,33 @@ async function GatewayContent() {
             {telegramOn ? `Connected · watching ${String(health.watching.telegram)}` : 'Off (see README: Telegram)'}
           </dd>
           <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="email" /> Alert emails</dt>
-          <dd className={email.lastError ? 'font-bold text-red' : email.enabled ? 'font-bold' : 'text-muted'}>
-            {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
-          </dd>
+          {inboxes ? (
+            <dd>
+              {inboxes.items.length === 0 ? (
+                <span className="text-muted">
+                  No inboxes. <Link href="/sources" className="underline">Add one on Sources</Link>
+                </span>
+              ) : (
+                <ul>
+                  {inboxes.items.map((inbox) => (
+                    <li key={inbox.id} className={!inbox.enabled ? 'text-muted' : inbox.lastError ? 'font-bold text-red' : 'font-bold'}>
+                      <span className="break-all">{inbox.address}</span>
+                      {' · '}
+                      {!inbox.enabled ? 'Off' : inbox.lastError ? `Failing: ${inbox.lastError}` : inbox.lastCheckedAt ? <>Checked <TimeAgo iso={inbox.lastCheckedAt} /></> : 'First check pending'}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </dd>
+          ) : (
+            <dd className={email.lastError ? 'font-bold text-red' : email.enabled ? 'font-bold' : 'text-muted'}>
+              {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
+            </dd>
+          )}
           <dt className="text-muted">Last message</dt>
           <dd className="num">{health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'None yet'}</dd>
           <dt className="text-muted">Jobs stored</dt>
-          <dd className="num">{summary.new + summary.shortlisted + summary.applied + summary.skipped} plus {summary.duplicate} duplicates</dd>
+          <dd className="num">{summary.new + summary.shortlisted + summary.applied + summary.skipped + summary.contacted + summary.replied} plus {summary.duplicate} duplicates</dd>
         </dl>
         {!connected ? (
           <p className="border-t border-line-soft p-3 text-[0.8125rem]">
