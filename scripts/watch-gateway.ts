@@ -1,10 +1,22 @@
 /**
- * For an agent that can run a background command and be woken by its output (for example Claude
- * Code's Monitor tool): prints one line each time there is something to do.
+ * Tells an agent when the gateway has something for it to do. Two ways to run it:
  *
- *   npm run agent:watch       dictations to tidy, new jobs, drafts the owner approved or sent back, and job sites due a sweep
- *   npm run dictation:watch   dictations only
- *   npm run jobs:watch        new jobs, drafts and job sites due a sweep
+ *   npm run agent:wait        (--until-work) stays quiet, then prints the work lines and EXITS when
+ *                             something arrives. Run it as a background command that wakes the agent
+ *                             when it exits (Claude Code: Bash with run_in_background), handle the
+ *                             work, then start it again. This is the way to run it for agents.
+ *   npm run agent:watch       runs for ever, one line per thing to do, for a person watching a terminal.
+ *
+ * Never run it under Claude Code's Monitor tool: Monitor stops after 30 minutes, and the agent goes
+ * deaf without noticing. (Tolu's rule, 8 Dec 2026.)
+ *
+ *   agent:wait / agent:watch          dictations to tidy, new jobs, drafts the owner approved or sent back, and job sites due a sweep
+ *   dictation:wait / dictation:watch  dictations only
+ *   jobs:wait / jobs:watch            new jobs, drafts and job sites due a sweep
+ *
+ * In --until-work mode the start-up count of jobs already "new" and an outage that exists at start
+ * are status, not work (the agent checks list_jobs itself when it starts); an outage after the
+ * gateway was up is work, so the agent learns it lost the gateway.
  *
  * Dictations get a line each at once (the owner waits 3 minutes). New jobs are grouped into one line
  * every 30 seconds, so a busy channel does not wake the agent for every post. On start and after a
@@ -16,7 +28,8 @@ import { parseArgs } from 'node:util';
 import { z } from 'zod';
 import { loadEnv } from '../src/config/env.js';
 
-const { values } = parseArgs({ options: { only: { type: 'string' } } });
+const { values } = parseArgs({ options: { only: { type: 'string' }, 'until-work': { type: 'boolean', default: false } } });
+const untilWork = values['until-work'];
 const only = z.enum(['dictation', 'jobs']).optional().parse(values.only);
 const watchDictations = only !== 'jobs';
 const watchJobs = only !== 'dictation';
@@ -26,7 +39,10 @@ const key = env.AGENT_API_KEY ?? env.API_KEY;
 const base = `http://${env.HOST === '0.0.0.0' ? '127.0.0.1' : env.HOST}:${String(env.PORT)}`;
 const headers = { Authorization: `Bearer ${key}` };
 const RETRY_MS = 5000;
-const JOB_BATCH_MS = 30_000;
+/** New jobs are grouped into one line; shorter when waiting, so the agent is woken soon. */
+const JOB_BATCH_MS = untilWork ? 5_000 : 30_000;
+/** After the first work line, wait this long for the rest of a burst, then exit (--until-work). */
+const SETTLE_MS = 2_000;
 
 const waitingBody = z.object({ data: z.array(z.object({ id: z.string(), subject: z.string().nullable() })) });
 const summaryBody = z.object({ data: z.object({ new: z.number() }) });
@@ -39,6 +55,21 @@ const sourcesBody = z.object({ data: z.object({ items: z.array(sweepEvent.omit({
 
 const say = (line: string) => {
   console.log(`[${new Date().toLocaleTimeString()}] ${line}`);
+};
+
+let exitTimer: NodeJS.Timeout | undefined;
+/** Something for the agent to do. With --until-work, the watcher exits shortly after, which wakes the agent. */
+const work = (line: string) => {
+  say(line);
+  if (untilWork) exitTimer ??= setTimeout(() => {
+    if (flushTimer) clearTimeout(flushTimer);
+    flushJobs();
+    process.exit(0);
+  }, SETTLE_MS);
+};
+/** Only a status line: printed when watching, silent when waiting for work. */
+const status = (line: string) => {
+  if (!untilWork) say(line);
 };
 
 const TIDY = 'Tidy it with list_dictations and submit_dictation (HTTP: GET /api/dictation, PUT /api/dictation/<id>).';
@@ -58,6 +89,8 @@ let pendingJobs = new Map<string, number>();
 let flushTimer: NodeJS.Timeout | undefined;
 /** True while the gateway is unreachable, so the outage is announced once. */
 let down = false;
+/** Set once the event stream has connected (an object, so the check in the retry loop sees the change made inside watch()). */
+const stream = { connectedOnce: false };
 
 function flushJobs(): void {
   flushTimer = undefined;
@@ -65,7 +98,7 @@ function flushJobs(): void {
   if (total === 0) return;
   const parts = [...pendingJobs.entries()].map(([source, count]) => `${source} ${String(count)}`).join(', ');
   pendingJobs = new Map();
-  say(`${String(total)} new ${total === 1 ? 'job' : 'jobs'} (${parts}). ${WORK}`);
+  work(`${String(total)} new ${total === 1 ? 'job' : 'jobs'} (${parts}). ${WORK}`);
 }
 
 function noteJob(source: string | null): void {
@@ -84,20 +117,20 @@ async function getJson(path: string): Promise<unknown> {
 async function announceWaiting(): Promise<void> {
   if (watchDictations) {
     const body = waitingBody.parse(await getJson('/api/dictation'));
-    for (const item of body.data) say(`dictation waiting: ${item.id}${item.subject ? ` (${item.subject})` : ''}. ${TIDY}`);
+    for (const item of body.data) work(`dictation waiting: ${item.id}${item.subject ? ` (${item.subject})` : ''}. ${TIDY}`);
   }
   if (watchJobs) {
     const waiting = summaryBody.parse(await getJson('/api/jobs/summary')).data.new;
-    if (waiting > 0) say(`${String(waiting)} ${waiting === 1 ? 'job is' : 'jobs are'} waiting with status "new". ${WORK}`);
+    if (waiting > 0) status(`${String(waiting)} ${waiting === 1 ? 'job is' : 'jobs are'} waiting with status "new". ${WORK}`);
     // Drafts the owner approved or sent back while nobody was listening (events are not replayed).
     for (const [state, todo] of [['approved', SEND], ['changes_requested', REWRITE]] as const) {
       const ids = pageBody.parse(await getJson(`/api/jobs?draft=${state}&limit=50`)).data.items.map((item) => item.id);
-      if (ids.length > 0) say(`${String(ids.length)} ${ids.length === 1 ? 'draft is' : 'drafts are'} ${state === 'approved' ? 'approved and not sent' : 'sent back'}: ${ids.join(', ')}. ${todo}`);
+      if (ids.length > 0) work(`${String(ids.length)} ${ids.length === 1 ? 'draft is' : 'drafts are'} ${state === 'approved' ? 'approved and not sent' : 'sent back'}: ${ids.join(', ')}. ${todo}`);
     }
     // Job sites already due a sweep (the gateway announces each once, so a late watcher would miss them).
     const sites = sourcesBody.parse(await getJson('/api/sources?enabled=true&limit=200')).data.items;
     for (const site of sites) {
-      if (['due', 'overdue', 'never'].includes(site.sweep.state)) say(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt));
+      if (['due', 'overdue', 'never'].includes(site.sweep.state)) work(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt));
     }
   }
 }
@@ -114,17 +147,17 @@ function handleBlock(block: string): void {
   }
   if (name === 'dictation.requested' && watchDictations) {
     const parsed = dictationEvent.safeParse(payload);
-    say(`new dictation: ${parsed.success ? parsed.data.dictationId : 'unknown'}. ${TIDY}`);
+    work(`new dictation: ${parsed.success ? parsed.data.dictationId : 'unknown'}. ${TIDY}`);
   } else if (name === 'job.created' && watchJobs) {
     const parsed = jobEvent.safeParse(payload);
     noteJob(parsed.success ? parsed.data.source : null);
   } else if ((name === 'draft.approved' || name === 'draft.changes_requested') && watchJobs) {
     const parsed = draftEvent.safeParse(payload);
     const job = parsed.success ? `${parsed.data.jobId} (version ${String(parsed.data.draftVersion)})` : 'unknown job';
-    say(name === 'draft.approved' ? `draft approved: ${job}. ${SEND}` : `draft sent back: ${job}. ${REWRITE}`);
+    work(name === 'draft.approved' ? `draft approved: ${job}. ${SEND}` : `draft sent back: ${job}. ${REWRITE}`);
   } else if (name === 'source.due' && watchJobs) {
     const parsed = sweepEvent.safeParse(payload);
-    if (parsed.success) say(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt));
+    if (parsed.success) work(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt));
   }
 }
 
@@ -132,8 +165,9 @@ async function watch(): Promise<void> {
   const response = await fetch(`${base}/api/events`, { headers: { ...headers, Accept: 'text/event-stream' } });
   if (!response.ok || !response.body) throw new Error(`HTTP ${String(response.status)}`);
   const what = only === 'dictation' ? 'dictations' : only === 'jobs' ? 'new jobs' : 'dictations and new jobs';
-  say(down ? `gateway back; watching for ${what}` : `watching for ${what}`);
+  status(down ? `gateway back; watching for ${what}` : `${untilWork ? 'waiting' : 'watching'} for ${what}`);
   down = false;
+  stream.connectedOnce = true;
   await announceWaiting();
   let buffer = '';
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
@@ -161,7 +195,10 @@ for (;;) {
     // Every stdout line wakes the agent, so an outage is reported once, not on every retry.
     if (!down) {
       down = true;
-      say(`gateway not reachable (${error instanceof Error ? error.message : 'error'}); retrying quietly every 5 s, nothing to do until it is back`);
+      const line = `gateway not reachable (${error instanceof Error ? error.message : 'error'}); retrying quietly every 5 s, nothing to do until it is back`;
+      // Waiting for work: an outage that was already there at start is not news; losing a gateway that was up is.
+      if (untilWork && stream.connectedOnce) work(line);
+      else status(line);
     }
     await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
   }

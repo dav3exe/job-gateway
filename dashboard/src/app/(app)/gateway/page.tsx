@@ -118,8 +118,8 @@ async function GatewayContent() {
                     {health.agents.lastLeftAt ? <span className="font-normal text-muted"> · last one left <TimeAgo iso={health.agents.lastLeftAt} /></span> : null}
                   </p>
                   <p>New jobs, due sweeps and dictations wait until an agent picks them up.</p>
-                  <p>To start one, open a Claude Code session in this project folder and ask it to connect to the gateway. It runs this under its Monitor tool, so it is woken for each new thing:</p>
-                  <code className="self-start bg-paper px-2 py-1 font-mono text-xs">npm.cmd run agent:watch</code>
+                  <p>To start one, open a Claude Code session in this project folder and ask it to connect to the gateway. It runs this as a background command, which wakes it for each new thing (never under the Monitor tool, which stops after 30 minutes):</p>
+                  <code className="self-start bg-paper px-2 py-1 font-mono text-xs">npm.cmd run agent:wait</code>
                 </div>
               )}
             </dd>

@@ -51,7 +51,7 @@ export const healthSchema = z.object({
     })
     .catch({ enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 }),
   lastMessageReceivedAt: z.string().nullable(),
-  /** Open event streams: an agent's watcher (npm run agent:watch) holds one while it listens for work. */
+  /** Open event streams: an agent's watcher (npm run agent:wait) holds one while it waits for work. */
   agents: z
     .object({ listening: z.number(), agentKey: z.number(), since: z.string().nullable(), lastLeftAt: z.string().nullable() })
     .catch({ listening: 0, agentKey: 0, since: null, lastLeftAt: null }),

@@ -86,7 +86,7 @@ export function useAgentTidy() {
         return 'tidied';
       }
     }
-    finish('Your agent did not answer in 3 minutes. Is its session running the watcher (npm run agent:watch)?');
+    finish('Your agent did not answer in 3 minutes. Is its session running the watcher (npm run agent:wait)?');
     return run.current === mine ? 'failed' : 'cancelled';
   }, []);
 
