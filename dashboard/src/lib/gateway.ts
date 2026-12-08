@@ -17,8 +17,7 @@ import {
   summarySchema,
   type InstructionTarget,
   type SendPolicy,
-  type SettableStatus,
-} from '@/schemas/gateway.schema';
+  type SettableStatus, sweepSummarySchema } from '@/schemas/gateway.schema';
 import { connection } from 'next/server';
 import { gatewayEnv } from './env';
 
@@ -109,8 +108,11 @@ export const gateway = {
   jobSites: () => call('/api/sources?limit=200', pageOf(jobSiteSchema)),
   addJobSite: (body: { url: string; searchFor?: string }) =>
     call('/api/sources', jobSiteSchema, { method: 'POST', body: JSON.stringify(body) }),
-  updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>
+  updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null; sendPolicy?: SendPolicy | null; sweepEveryHours?: number }) =>
     call(`/api/sources/${encodeURIComponent(id)}`, jobSiteSchema, { method: 'PATCH', body: JSON.stringify(body) }),
+  /** Sweep now: the site falls due at once and the agent's watcher is woken. */
+  sweepJobSite: (id: string) => call(`/api/sources/${encodeURIComponent(id)}/sweep`, jobSiteSchema, { method: 'POST' }),
+  sweepSummary: () => call('/api/sources/sweeps', sweepSummarySchema),
   instructions: () => call('/api/instructions', instructionsSchema),
   /** General instructions or one platform's, with the send setting (null follows the level above). */
   setPlatformInstructions: (target: InstructionTarget, instructions: string | null, sendPolicy: SendPolicy | null) =>

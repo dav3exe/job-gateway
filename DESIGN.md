@@ -271,12 +271,13 @@ The dashboard's one container, and its signature.
 - A module without a head: a short label with its 4 px bar, then a 20 or 24 px bold tabular count. Each is a link that filters the job list; the current filter gets the ink border. The New numeral turns red only when there are new jobs. On phones the labels shorten (Short, Skip, Dupes).
 
 ### Buttons
-`ui/button.tsx` (variants `default` and `primary`, sizes `default` and `icon`; `asChild` keeps a link a link).
+`ui/button.tsx` (variants `default` and `primary`, sizes `default`, `icon` and `sm`; `asChild` keeps a link a link).
 - **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
 - **Default:** white with ink text; hover fills paper.
 - **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.
 - **Pressed (aria-pressed):** ink fill with white text. The decision buttons show the job's current status as pressed, and a pressed Shortlist drops its red.
 - **Icon (size icon):** 36 px square, for a button holding only an icon (dialog Close, player controls).
+- **Small (size sm):** 32 px tall, 4 by 10 px padding, 12 px bold, for buttons repeated on every row of a long list (the job sites' Sweep now, Stop watching and Remove).
 - **Disabled / busy:** 60% opacity with a progress cursor.
 - **Transitions:** background, border and text colour at 150 ms ease-out.
 
@@ -293,7 +294,7 @@ The dashboard's one container, and its signature.
 - **Redundancy:** in a list filtered to one status, a row's badge is hidden when it matches that status.
 
 ### Navigation
-- **Top-nav tabs:** white 14 px medium text on the ink bar, 40 px tall, 10 px side padding (14 px from 640 px). Hover darkens to #2a2a2a; the current page (`aria-current="page"`) fills red.
+- **Top-nav tabs:** white 14 px medium text on the ink bar, 40 px tall, 10 px side padding (14 px from 640 px). Hover darkens to #2a2a2a; the current page (`aria-current="page"`) fills red. A tab can carry a count badge (Sources: job sites that need you), a red box with white bold tabular numerals; on the current tab, which is already red, the badge turns ink so it stays visible. The agent indicator in the top bar uses lucide Bot in a 22 px box: lucide draws it 16 of 24 units tall, so it stands 16 px high, level with the 16 px filled WhatsApp and Telegram marks.
 - **Filter tabs:** 12 px medium, 1 px line border, 4 by 10 px padding, square; the current filter fills ink with white text.
 - **Skip link:** hidden above the viewport, drops in at the top left on focus as a white box with an ink border.
 
@@ -307,6 +308,9 @@ The dashboard's one container, and its signature.
 - **Popover and Select list:** white panel with a 1 px ink border, no shadow, 4 px below its trigger and aligned to its start. Rows are 36 px tall with a paper hover; the chosen select row has a tick.
 - **Checkbox and Radio:** 16 px; checkbox square (2 px radius) with a muted edge, solid ink with a white tick when ticked; radio a circle with an ink edge and an ink dot when chosen. Arrow keys move within a radio group.
 - **Dialog:** ink at 70% over the page, a centred white box with an ink border, up to 64 rem wide and 92% of the screen tall, a head with the title and an icon Close button. Esc, a click outside and Close all close it; the page behind is locked and focus returns to what opened it.
+
+### Job site rows
+Built to stay scannable with many sites: sites that need attention sort first (needs you, overdue, never swept, due, then on schedule by next due time, then paused), and from 6 sites filter tabs (All, Need attention, Paused) sit under the summary line. Each row keeps the sweep to three short lines: the state word (red only for Overdue, Never swept and Needs you) with its timing and an inline interval select ("every 6 h") and Sweep now at the right; a 2 px bar filling towards the next sweep (red when it needs you); and "Swept 11 h ago" followed by a note icon (lucide NotepadText) that opens the agent's full note in a popover; no cut-off note text repeats under the sites. The list has three columns (site with its address, job count and what to look for; Sweep; controls) and is a table from 42 rem of list width, so it stays a table on laptops (768 px and up) and stacks only on phones; the job sites form column is narrower (19 rem to 30%) to leave it that room. The add form stays in view (sticky) beside a long list.
 
 ### Machine-read text boxes
 - Paper fill, 8 px padding, an 11 px bold muted caption that says the text may contain errors, then 13 px text with preserved line breaks.

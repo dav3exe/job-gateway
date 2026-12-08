@@ -1,16 +1,18 @@
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { AppError, sendError } from '../lib/errors.js';
+import type { AgentPresence } from '../lib/agent-presence.js';
 import type { GatewayEventMap, GatewayEventName, GatewayEvents } from '../lib/events.js';
+import { callerOf } from '../middleware/api-key.js';
 
 const MAX_STREAMS = 10;
 const HEARTBEAT_MS = 25_000;
-const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dictation.requested', 'draft.approved', 'draft.changes_requested'];
+const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dictation.requested', 'draft.approved', 'draft.changes_requested', 'source.due'];
 
 /**
  * Server-sent events. There is no replay: after reconnecting, catch up with GET /api/jobs?status=new.
  */
-export function createEventsController(events: GatewayEvents, logger: Logger) {
+export function createEventsController(events: GatewayEvents, logger: Logger, presence?: AgentPresence) {
   let open = 0;
 
   return {
@@ -18,6 +20,8 @@ export function createEventsController(events: GatewayEvents, logger: Logger) {
       try {
         if (open >= MAX_STREAMS) throw new AppError(503, 'BUSY', 'Too many open event streams. Close one and retry.');
         open += 1;
+        // Counted for the health check, so the dashboard can show whether an agent is listening.
+        const leave = presence?.connect(callerOf(res));
         res.status(200).set({
           'Content-Type': 'text/event-stream',
           'Cache-Control': 'no-store',
@@ -37,6 +41,7 @@ export function createEventsController(events: GatewayEvents, logger: Logger) {
           clearInterval(heartbeat);
           for (const off of unsubscribe) off();
           open -= 1;
+          leave?.();
         });
       } catch (error) {
         sendError(res, error, logger);

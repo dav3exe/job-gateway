@@ -45,8 +45,8 @@ export function createSourceController(sources: SourceService, logger: Logger) {
         const { id } = idParamSchema.parse(req.params);
         const body = updateSourceBodySchema.parse(req.body);
         // Agents may rename, describe or switch a source, but the instructions they follow are the owner's.
-        if ((body.instructions !== undefined || body.sendPolicy !== undefined) && callerOf(res) !== 'owner') {
-          throw new AppError(403, 'FORBIDDEN', 'Only the owner key can change instructions or the send setting.');
+        if ((body.instructions !== undefined || body.sendPolicy !== undefined || body.sweepEveryHours !== undefined) && callerOf(res) !== 'owner') {
+          throw new AppError(403, 'FORBIDDEN', 'Only the owner key can change instructions, the send setting or the sweep interval.');
         }
         res.json({ data: await sources.update(id, body) });
       } catch (error) {
@@ -57,8 +57,25 @@ export function createSourceController(sources: SourceService, logger: Logger) {
     recordCheck: async (req: Request, res: Response): Promise<void> => {
       try {
         const { id } = idParamSchema.parse(req.params);
-        const { note } = sourceCheckBodySchema.parse(req.body);
-        res.json({ data: await sources.recordCheck(id, note) });
+        const { note, needsOwner } = sourceCheckBodySchema.parse(req.body);
+        res.json({ data: await sources.recordCheck(id, note, needsOwner) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    sweepNow: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id } = idParamSchema.parse(req.params);
+        res.json({ data: await sources.requestSweep(id) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    sweepSummary: async (_req: Request, res: Response): Promise<void> => {
+      try {
+        res.json({ data: await sources.sweepSummary() });
       } catch (error) {
         sendError(res, error, logger);
       }

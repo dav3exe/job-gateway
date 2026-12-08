@@ -24,6 +24,8 @@ const buttonVariants = cva(
         default: 'min-h-9 px-3.5 py-1.5',
         /** 36 px square, for a button that holds only an icon. */
         icon: 'size-9 shrink-0 p-0',
+        /** 32 px tall, 12 px text: for buttons repeated on every row of a long list (job sites). */
+        sm: 'min-h-8 px-2.5 py-1 text-xs',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

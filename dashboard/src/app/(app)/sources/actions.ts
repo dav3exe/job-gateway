@@ -15,6 +15,7 @@ import {
   type EditEmailInboxFormInput,
   type EmailInboxFormResult,
 } from '@/schemas/email-inbox.schema';
+import { SWEEP_HOURS } from '@/schemas/gateway.schema';
 import type { ActionResult } from '../actions';
 
 const idSchema = z.string().min(1).max(64);
@@ -56,6 +57,34 @@ export async function setJobSiteEnabled(id: string, enabled: boolean): Promise<A
     return { ok: true, message: enabled ? `Watching ${site.name}.` : `Stopped watching ${site.name}. It stays on the list; the agent skips it.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };
+  }
+}
+
+/** How often the agent sweeps a site, in hours. */
+export async function setSiteSweepHours(id: string, hours: number): Promise<ActionResult> {
+  await requireSession();
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success || !(SWEEP_HOURS as readonly number[]).includes(hours)) return { ok: false, message: 'Pick one of the listed intervals.' };
+  try {
+    const site = await gateway.updateJobSite(parsed.data, { sweepEveryHours: hours });
+    revalidatePath('/sources');
+    return { ok: true, message: `${site.name} is swept every ${String(hours)} ${hours === 1 ? 'hour' : 'hours'}.` };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save the interval.') };
+  }
+}
+
+/** Wakes the agent to sweep a site now (also switches it back on if it was off). */
+export async function sweepSiteNow(id: string): Promise<ActionResult> {
+  await requireSession();
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, message: 'Unknown site.' };
+  try {
+    const site = await gateway.sweepJobSite(parsed.data);
+    revalidatePath('/sources');
+    return { ok: true, message: `Asked your agent to sweep ${site.name} now.` };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not ask for a sweep.') };
   }
 }
 

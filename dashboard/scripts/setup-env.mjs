@@ -35,4 +35,4 @@ const values = {
 };
 
 writeFileSync(target, `${Object.entries(values).map(([key, value]) => `${key}=${value}`).join('\n')}\n`, { mode: 0o600 });
-console.log(`Wrote ${target}.${values.DASHBOARD_PASSWORD_HASH_B64 ? '' : ' Next: npm run set-password'}`);
+console.log(`Wrote ${target}.${values.DASHBOARD_PASSWORD_HASH_B64 ? '' : ' Next: npm run set-password (on Windows PowerShell: npm.cmd run set-password)'}`);

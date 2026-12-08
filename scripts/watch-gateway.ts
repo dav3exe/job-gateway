@@ -2,9 +2,9 @@
  * For an agent that can run a background command and be woken by its output (for example Claude
  * Code's Monitor tool): prints one line each time there is something to do.
  *
- *   npm run agent:watch       dictations to tidy, new jobs, and drafts the owner approved or sent back
+ *   npm run agent:watch       dictations to tidy, new jobs, drafts the owner approved or sent back, and job sites due a sweep
  *   npm run dictation:watch   dictations only
- *   npm run jobs:watch        new jobs and drafts only
+ *   npm run jobs:watch        new jobs, drafts and job sites due a sweep
  *
  * Dictations get a line each at once (the owner waits 3 minutes). New jobs are grouped into one line
  * every 30 seconds, so a busy channel does not wake the agent for every post. On start and after a
@@ -34,6 +34,8 @@ const pageBody = z.object({ data: z.object({ items: z.array(z.object({ id: z.str
 const draftEvent = z.object({ jobId: z.string(), draftVersion: z.number() });
 const dictationEvent = z.object({ dictationId: z.string() });
 const jobEvent = z.object({ jobId: z.string(), source: z.string().nullable() });
+const sweepEvent = z.object({ sourceId: z.string(), name: z.string(), state: z.string(), everyHours: z.number(), lastCheckedAt: z.string().nullable() });
+const sourcesBody = z.object({ data: z.object({ items: z.array(sweepEvent.omit({ sourceId: true, state: true, everyHours: true }).extend({ id: z.string(), sweep: z.object({ state: z.string(), everyHours: z.number() }) })) }) });
 
 const say = (line: string) => {
   console.log(`[${new Date().toLocaleTimeString()}] ${line}`);
@@ -43,6 +45,13 @@ const TIDY = 'Tidy it with list_dictations and submit_dictation (HTTP: GET /api/
 const WORK = 'Work them with list_jobs status "new" (HTTP: GET /api/jobs?status=new).';
 const SEND = 'Send exactly its draft.text, then mark_draft_sent with its draft.version and update_job (HTTP: POST /api/jobs/<id>/draft/sent).';
 const REWRITE = 'Read draft.note, rewrite it and save_draft again (HTTP: PUT /api/jobs/<id>/draft).';
+const SWEEP = 'Search it as list_sources and its instructions say, report_job each fitting listing, then report_source_check (HTTP: POST /api/sources/<id>/checks).';
+
+/** One line for a site that should be swept now. */
+function sweepLine(id: string, name: string, state: string, everyHours: number, lastCheckedAt: string | null): string {
+  const when = state === 'never' ? 'never swept' : lastCheckedAt ? `last swept ${new Date(lastCheckedAt).toLocaleString()}` : 'sweep requested';
+  return `sweep ${name} (${id}): ${state === 'overdue' ? 'overdue' : 'due'}, every ${String(everyHours)} h, ${when}. ${SWEEP}`;
+}
 
 /** New jobs seen since the last line, by source (job_source, self, website). */
 let pendingJobs = new Map<string, number>();
@@ -85,6 +94,11 @@ async function announceWaiting(): Promise<void> {
       const ids = pageBody.parse(await getJson(`/api/jobs?draft=${state}&limit=50`)).data.items.map((item) => item.id);
       if (ids.length > 0) say(`${String(ids.length)} ${ids.length === 1 ? 'draft is' : 'drafts are'} ${state === 'approved' ? 'approved and not sent' : 'sent back'}: ${ids.join(', ')}. ${todo}`);
     }
+    // Job sites already due a sweep (the gateway announces each once, so a late watcher would miss them).
+    const sites = sourcesBody.parse(await getJson('/api/sources?enabled=true&limit=200')).data.items;
+    for (const site of sites) {
+      if (['due', 'overdue', 'never'].includes(site.sweep.state)) say(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt));
+    }
   }
 }
 
@@ -108,6 +122,9 @@ function handleBlock(block: string): void {
     const parsed = draftEvent.safeParse(payload);
     const job = parsed.success ? `${parsed.data.jobId} (version ${String(parsed.data.draftVersion)})` : 'unknown job';
     say(name === 'draft.approved' ? `draft approved: ${job}. ${SEND}` : `draft sent back: ${job}. ${REWRITE}`);
+  } else if (name === 'source.due' && watchJobs) {
+    const parsed = sweepEvent.safeParse(payload);
+    if (parsed.success) say(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt));
   }
 }
 

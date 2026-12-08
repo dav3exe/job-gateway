@@ -1,6 +1,8 @@
 import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { AppError, notFound } from '../lib/errors.js';
+import type { GatewayEvents } from '../lib/events.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
+import { sweepInfo, type SweepInfo, type SweepState } from '../lib/sweep.js';
 import type { Caller } from '../middleware/api-key.js';
 import {
   createSource,
@@ -30,6 +32,8 @@ export interface SourceDto {
   createdBy: string;
   lastCheckedAt: string | null;
   lastCheckNote: string | null;
+  /** How often it should be swept, when next, and how it stands (scheduled, due, overdue, never, needs_you, paused). */
+  sweep: SweepInfo;
   /** Jobs reported from this source. */
   jobCount: number;
   createdAt: string;
@@ -49,6 +53,7 @@ function toSourceDto(source: SourceWithCount): SourceDto {
     createdBy: source.createdBy,
     lastCheckedAt: source.lastCheckedAt?.toISOString() ?? null,
     lastCheckNote: source.lastCheckNote,
+    sweep: sweepInfo(source),
     jobCount: source._count.jobs,
     createdAt: source.createdAt.toISOString(),
     updatedAt: source.updatedAt.toISOString(),
@@ -57,7 +62,42 @@ function toSourceDto(source: SourceWithCount): SourceDto {
 
 /** Websites agents search for jobs. Chat sources are the monitored chats (see ChatService). */
 export class SourceService {
-  constructor(private readonly prisma: PrismaClient) {}
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly events?: GatewayEvents,
+  ) {}
+
+  /** Every source with its sweep state, for the scheduler and the dashboard's summary. */
+  async sweepStates(): Promise<SourceDto[]> {
+    const rows = await this.prisma.source.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { jobs: true } } } });
+    return rows.map(toSourceDto);
+  }
+
+  /** Counts per sweep state, for the dashboard (nav badge, Sources and Gateway pages). */
+  async sweepSummary(): Promise<{ total: number; watched: number; attention: number } & Record<SweepState, number>> {
+    const counts: Record<SweepState, number> = { paused: 0, needs_you: 0, never: 0, due: 0, overdue: 0, scheduled: 0 };
+    const all = await this.sweepStates();
+    for (const source of all) counts[source.sweep.state] += 1;
+    return { total: all.length, watched: all.length - counts.paused, attention: counts.overdue + counts.never + counts.needs_you, ...counts };
+  }
+
+  /** The owner pressed Sweep now: the site is due at once and the watcher wakes the agent. */
+  async requestSweep(id: string): Promise<SourceDto> {
+    if (!(await findSourceById(this.prisma, id))) throw notFound('Source');
+    const source = toSourceDto(await updateSource(this.prisma, id, { sweepRequestedAt: new Date(), enabled: true }));
+    this.announce(source);
+    return source;
+  }
+
+  announce(source: SourceDto): void {
+    this.events?.emit('source.due', {
+      sourceId: source.id,
+      name: source.name,
+      state: source.sweep.state,
+      everyHours: source.sweep.everyHours,
+      lastCheckedAt: source.lastCheckedAt,
+    });
+  }
 
   async list(query: ListSourcesQuery): Promise<{ items: SourceDto[]; nextCursor: string | null }> {
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
@@ -99,14 +139,17 @@ export class SourceService {
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
       ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
+      ...(body.sweepEveryHours !== undefined ? { sweepEveryHours: body.sweepEveryHours } : {}),
     });
     return toSourceDto(source);
   }
 
   /** An agent searched this source: when, and what it found or why it could not. */
-  async recordCheck(id: string, note: string): Promise<SourceDto> {
+  async recordCheck(id: string, note: string, needsOwner = false): Promise<SourceDto> {
     if (!(await findSourceById(this.prisma, id))) throw notFound('Source');
-    return toSourceDto(await updateSource(this.prisma, id, { lastCheckedAt: new Date(), lastCheckNote: note }));
+    return toSourceDto(
+      await updateSource(this.prisma, id, { lastCheckedAt: new Date(), lastCheckNote: note, needsOwner, sweepRequestedAt: null }),
+    );
   }
 
   async remove(id: string): Promise<void> {

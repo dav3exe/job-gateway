@@ -12,13 +12,15 @@ const LINKS = [
   { href: '/gateway', label: 'Gateway' },
 ] as const;
 
-export function TopNav() {
+/** badges: something to show after a tab's label, such as the count of job sites that need you (a server component). */
+export function TopNav({ badges = {} }: { badges?: Partial<Record<(typeof LINKS)[number]['href'], React.ReactNode>> }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="tabbar flex">
       {LINKS.map((link) => (
         <Link key={link.href} href={link.href} aria-current={pathname === link.href ? 'page' : undefined}>
           {link.label}
+          {badges[link.href]}
         </Link>
       ))}
     </nav>
