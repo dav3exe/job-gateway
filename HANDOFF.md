@@ -59,7 +59,6 @@ Committed on `feature/gateway-m0-m3` as `7de4ef9` (code and tests) and the docs 
 
 ## What Tolu has to do (cannot be done by Claude)
 
-- **LinkedIn job alerts (reminder Tolu asked for, 6 Dec 2026):** tighten the alert settings on LinkedIn (https://www.linkedin.com/jobs/alerts). Most alerts are off-target (tax intern, clinical support, content writing, research intern in South Africa); keep only the roles and locations wanted. Remind Tolu until they say it is done.
 - Telegram: create the app at my.telegram.org, put `TELEGRAM_API_ID` / `TELEGRAM_API_HASH` in `.env`, run `npm.cmd run telegram:login` and type the phone, code and 2FA password themself.
 - Email: create a Gmail app password and put it in `.env` with `EMAIL_IMAP_USER`; check the alert sender addresses.
 - Restart the other agent session so its MCP server picks up `AGENT_API_KEY` and the tools `report_job`, `list_sources`, `add_source`, `report_source_check` (if not done since 2 Dec).
