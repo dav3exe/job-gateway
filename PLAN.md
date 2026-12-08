@@ -438,7 +438,7 @@ As built (6 Dec 2026, each step done by a Sonnet subagent and reviewed here, the
 
 ## 11. Next action
 
-See `HANDOFF.md` (5 Dec 2026): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
+See the owner's local `HANDOFF.md` (5 Dec 2026, not in the repository): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
 
 ## Sources
 
