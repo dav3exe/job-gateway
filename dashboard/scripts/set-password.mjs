@@ -7,7 +7,7 @@ import { stdin, stdout } from 'node:process';
 
 const target = join(import.meta.dirname, '..', '.env.local');
 if (!existsSync(target)) {
-  console.error('Run npm run setup-env first.');
+  console.error('Run npm run setup-env first (on Windows PowerShell: npm.cmd run setup-env).');
   process.exit(1);
 }
 

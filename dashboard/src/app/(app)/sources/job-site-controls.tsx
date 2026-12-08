@@ -22,6 +22,7 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
       <div className="flex flex-wrap gap-1.5" aria-busy={pending}>
         <Button
           type="button"
+          size="sm"
           variant={enabled ? 'primary' : 'default'}
           aria-label={enabled ? `Stop watching ${name}` : `Watch ${name}`}
           disabled={pending}
@@ -35,7 +36,7 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
           <>
             <Button
               type="button"
-              
+              size="sm"
               disabled={pending}
               onClick={() => {
                 run(() => removeJobSite(id));
@@ -45,7 +46,7 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
             </Button>
             <Button
               type="button"
-              
+              size="sm"
               disabled={pending}
               onClick={() => {
                 setConfirming(false);
@@ -57,7 +58,7 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
         ) : (
           <Button
             type="button"
-            
+            size="sm"
             aria-label={`Remove ${name}`}
             disabled={pending}
             onClick={() => {
@@ -69,7 +70,7 @@ export function JobSiteControls({ id, name, enabled }: { id: string; name: strin
           </Button>
         )}
       </div>
-      <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
+      <p role="status" className={`text-xs empty:hidden ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
         {pending ? 'Saving…' : result?.message}
       </p>
     </div>

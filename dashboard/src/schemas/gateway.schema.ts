@@ -8,6 +8,29 @@ export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const settableStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'contacted', 'replied']);
 export type SettableStatus = z.infer<typeof settableStatusSchema>;
 export const sourceSchema = z.enum(['job_source', 'self', 'website']);
+
+/** Hours between sweeps the owner can pick; mirrors SWEEP_HOURS in the gateway. */
+export const SWEEP_HOURS = [1, 3, 6, 12, 24, 48] as const;
+export const sweepStateSchema = z.enum(['paused', 'needs_you', 'never', 'due', 'overdue', 'scheduled']);
+export type SweepState = z.infer<typeof sweepStateSchema>;
+/** Mirrors the gateway's SweepInfo. */
+export const sweepSchema = z
+  .object({ state: sweepStateSchema, everyHours: z.number(), nextDueAt: z.string().nullable(), overdueMinutes: z.number() })
+  .catch({ state: 'scheduled', everyHours: 6, nextDueAt: null, overdueMinutes: 0 });
+export type Sweep = z.infer<typeof sweepSchema>;
+/** Counts per sweep state, for the nav badge and the summaries. attention = overdue + never + needs_you. */
+export const sweepSummarySchema = z.object({
+  total: z.number(),
+  watched: z.number(),
+  attention: z.number(),
+  overdue: z.number(),
+  never: z.number(),
+  needs_you: z.number(),
+  due: z.number(),
+  paused: z.number(),
+  scheduled: z.number(),
+});
+export type SweepSummary = z.infer<typeof sweepSummarySchema>;
 export type Source = z.infer<typeof sourceSchema>;
 
 export const healthSchema = z.object({
@@ -28,6 +51,10 @@ export const healthSchema = z.object({
     })
     .catch({ enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 }),
   lastMessageReceivedAt: z.string().nullable(),
+  /** Open event streams: an agent's watcher (npm run agent:watch) holds one while it listens for work. */
+  agents: z
+    .object({ listening: z.number(), agentKey: z.number(), since: z.string().nullable(), lastLeftAt: z.string().nullable() })
+    .catch({ listening: 0, agentKey: 0, since: null, lastLeftAt: null }),
 });
 export type Health = z.infer<typeof healthSchema>;
 
@@ -120,6 +147,8 @@ export const jobSiteSchema = z.object({
   createdBy: z.string(),
   lastCheckedAt: z.string().nullable(),
   lastCheckNote: z.string().nullable(),
+  /** The sweep schedule: the owner's interval, when the next sweep is due, and how the site stands. */
+  sweep: sweepSchema,
   jobCount: z.number(),
   createdAt: z.string(),
   updatedAt: z.string(),

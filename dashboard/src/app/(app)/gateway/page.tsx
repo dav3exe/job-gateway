@@ -1,3 +1,4 @@
+import { Bot } from 'lucide-react';
 import { Suspense } from 'react';
 import Loading from '../loading';
 import type { Metadata } from 'next';
@@ -31,13 +32,14 @@ function levelSummary(instructions: string | null, sendPolicy: string | null, ef
 const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified: 'Not verified', unsupported: 'Not supported' };
 
 async function GatewayContent() {
-  const [health, capabilities, summary, instructions, inboxes] = await Promise.all([
+  const [health, capabilities, summary, instructions, inboxes, sweeps] = await Promise.all([
     gateway.health(),
     gateway.capabilities(),
     gateway.summary(),
     gateway.instructions(),
     // A gateway started before inboxes existed has no such route; the summary line below covers it.
     gateway.emailInboxes().catch(() => null),
+    gateway.sweepSummary().catch(() => null),
   ]);
   const connected = health.whatsapp === 'open';
   const telegramOn = health.telegram === 'open';
@@ -84,6 +86,43 @@ async function GatewayContent() {
                 {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
               </dd>
             )}
+            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="web" /> Job sites</dt>
+            <dd className={sweeps && sweeps.attention > 0 ? 'font-bold text-red' : sweeps && sweeps.watched > 0 ? 'font-bold' : 'text-muted'}>
+              {!sweeps ? (
+                'Unknown'
+              ) : sweeps.watched === 0 ? (
+                <>None watched. <Link href="/sources" className="underline">Add one on Sources</Link></>
+              ) : (
+                <Link href="/sources" className="underline">
+                  {sweeps.watched} watched
+                  {sweeps.attention === 0
+                    ? ', all on schedule'
+                    : [sweeps.overdue ? `${String(sweeps.overdue)} overdue` : '', sweeps.never ? `${String(sweeps.never)} never swept` : '', sweeps.needs_you ? `${String(sweeps.needs_you)} need you` : '']
+                        .filter(Boolean)
+                        .map((part) => `, ${part}`)
+                        .join('')}
+                </Link>
+              )}
+            </dd>
+            <dt id="agent" className="flex scroll-mt-20 items-center gap-1.5 self-start text-muted @md:py-1"><Bot aria-hidden className="size-4" strokeWidth={1.5} /> Your agent</dt>
+            <dd className="@md:py-1">
+              {health.agents.listening > 0 ? (
+                <p className="font-bold">
+                  Listening{health.agents.listening > 1 ? ` (${String(health.agents.listening)} watchers)` : ''}
+                  {health.agents.since ? <span className="font-normal text-muted"> since <TimeAgo iso={health.agents.since} /></span> : null}
+                </p>
+              ) : (
+                <div className="flex max-w-prose flex-col gap-2">
+                  <p className="font-bold text-red">
+                    No agent listening
+                    {health.agents.lastLeftAt ? <span className="font-normal text-muted"> · last one left <TimeAgo iso={health.agents.lastLeftAt} /></span> : null}
+                  </p>
+                  <p>New jobs, due sweeps and dictations wait until an agent picks them up.</p>
+                  <p>To start one, open a Claude Code session in this project folder and ask it to connect to the gateway. It runs this under its Monitor tool, so it is woken for each new thing:</p>
+                  <code className="self-start bg-paper px-2 py-1 font-mono text-xs">npm.cmd run agent:watch</code>
+                </div>
+              )}
+            </dd>
             <dt className="text-muted">Last message</dt>
             <dd className="num">{health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'None yet'}</dd>
             <dt className="text-muted">Jobs stored</dt>

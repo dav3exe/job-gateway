@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import Link from 'next/link';
 import { z } from 'zod';
 import { gateway } from '@/lib/gateway';
 import { safeHref } from '@/lib/job-view';
@@ -18,6 +19,7 @@ import { saveChatInstructions, saveSiteInstructions } from './actions';
 import { ChatWatchButton } from './chat-watch-button';
 import { JobSiteControls } from './job-site-controls';
 import { JobSiteForm } from './job-site-form';
+import { SiteSweep } from './site-sweep';
 import { EmailInboxForm } from './email-inbox-form';
 import { EmailInboxControls } from './email-inbox-controls';
 import { Button } from '@/components/ui/button';
@@ -38,7 +40,15 @@ const paramsSchema = z.object({
   q: z.string().trim().max(100).optional().catch(undefined),
   app: z.string().max(60).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(1000).catch(1).default(1),
+  /** Job sites filter: those that need you (overdue, never swept, needs you) or the paused ones. */
+  sites: z.enum(['attention', 'paused']).optional().catch(undefined),
 });
+
+/** Most urgent first, so a long list of sites starts with what needs doing. */
+const SWEEP_ORDER: Record<string, number> = { needs_you: 0, overdue: 1, never: 2, due: 3, scheduled: 4, paused: 5 };
+const NEEDS_ATTENTION = new Set(['needs_you', 'overdue', 'never']);
+/** Filter tabs appear once the list is long enough to need them. */
+const SITE_FILTER_FROM = 6;
 
 /** Unwatched chats per page; watched ones are always listed. */
 const CHATS_PER_PAGE = 25;
@@ -51,13 +61,14 @@ const NOT_WATCHING_ID = 'not-watching';
  * The date and the controls get fixed widths (the widest controls, Stop checking, Edit and Remove, fit on
  * one line); the name and the detail share the rest.
  */
-function SourceColumns() {
+/** checked: the width of the third column (the job sites' Sweep column holds a picker and a button). */
+function SourceColumns({ detail, checked = 'w-32', controls = 'w-[19rem]' }: { detail?: string; checked?: string; controls?: string }) {
   return (
     <colgroup className="@max-5xl:hidden">
       <col />
-      <col />
-      <col className="w-32" />
-      <col className="w-[19rem]" />
+      <col className={detail} />
+      <col className={checked} />
+      <col className={controls} />
     </colgroup>
   );
 }
@@ -75,6 +86,17 @@ const STACK = {
   body: '@max-5xl:block',
   row: 'border-b border-line-soft align-top last:border-b-0 @max-5xl:block @max-5xl:px-3 @max-5xl:py-2',
   cell: 'px-3 py-2 @max-5xl:block @max-5xl:px-0 @max-5xl:py-1',
+} as const;
+
+/**
+ * The job sites list has three columns (what to look for sits under the site's name), so it is a table
+ * from 42 rem of list width, which a laptop screen gives it, and stacks only on tablets and phones.
+ */
+const SITE_STACK = {
+  table: 'w-full border-collapse text-[0.8125rem] @max-2xl:block @2xl:table-fixed',
+  body: '@max-2xl:block',
+  row: 'border-b border-line-soft align-top last:border-b-0 @max-2xl:block @max-2xl:px-3 @max-2xl:py-2',
+  cell: 'px-3 py-2 @max-2xl:block @max-2xl:px-0 @max-2xl:py-1',
 } as const;
 
 /** The column's name over a stacked cell; the table head says it once the list is a table. */
@@ -102,18 +124,22 @@ function SourceTableHead({ name, detail, checked }: { name: string; detail: stri
  * the add form in a ruled panel at the right: 40% of the module, 24 to 44 rem (under the list below 1024 px).
  * The panel is a size container, so a form can use two columns when it is wide enough.
  */
-function SourceBody({ formId, formTitle, form, note, children }: { formId: string; formTitle: string; form: React.ReactNode; note: string; children: React.ReactNode }) {
+function SourceBody({ formId, formTitle, form, note, narrowForm = false, children }: { formId: string; formTitle: string; form: React.ReactNode; note: string; narrowForm?: boolean; children: React.ReactNode }) {
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_minmax(24rem,min(40%,44rem))]">
+    // narrowForm: a two-field form (job sites) needs less room, which leaves the list enough width to be a table on a laptop.
+    <div className={`grid grid-cols-1 ${narrowForm ? 'lg:grid-cols-[minmax(0,1fr)_minmax(19rem,min(30%,36rem))]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(24rem,min(40%,44rem))]'}`}>
       <div className="@container flex min-w-0 flex-col">
         {children}
         <p className="mt-auto border-t border-line-soft p-3 text-xs text-muted">{note}</p>
       </div>
       <section aria-labelledby={formId} className="@container border-t border-line lg:border-t-0 lg:border-l">
-        <h3 id={formId} className="px-3 pt-3 text-[0.8125rem] font-bold">
-          {formTitle}
-        </h3>
-        {form}
+        {/* Stays in view beside a long list, so adding another source never means scrolling back up. */}
+        <div className="lg:sticky lg:top-2">
+          <h3 id={formId} className="px-3 pt-3 text-[0.8125rem] font-bold">
+            {formTitle}
+          </h3>
+          {form}
+        </div>
       </section>
     </div>
   );
@@ -151,7 +177,29 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
       (a.role === 'self' ? a.platform.localeCompare(b.platform) : byName(a.name ?? 'Unnamed group', b.name ?? 'Unnamed group')),
   );
   // Sites you are watching first, then switched-off ones, each alphabetical.
-  const siteList = [...sites.items].sort((a, b) => Number(b.enabled) - Number(a.enabled) || byName(a.name, b.name));
+  const allSites = [...sites.items].sort(
+    (a, b) =>
+      (SWEEP_ORDER[a.sweep.state] ?? 9) - (SWEEP_ORDER[b.sweep.state] ?? 9) ||
+      (a.sweep.nextDueAt ?? '').localeCompare(b.sweep.nextDueAt ?? '') ||
+      byName(a.name, b.name),
+  );
+  const siteCounts = {
+    all: allSites.length,
+    attention: allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length,
+    paused: allSites.filter((site) => site.sweep.state === 'paused').length,
+  };
+  const siteFilter = allSites.length >= SITE_FILTER_FROM ? parsed.sites : undefined;
+  const siteList = allSites.filter((site) =>
+    siteFilter === 'attention' ? NEEDS_ATTENTION.has(site.sweep.state) : siteFilter === 'paused' ? site.sweep.state === 'paused' : true,
+  );
+  const siteFilterHref = (value: 'attention' | 'paused' | undefined) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (app) params.set('app', app);
+    if (value) params.set('sites', value);
+    const text = params.toString();
+    return `${text ? `/sources?${text}` : '/sources'}#job-sites`;
+  };
   const chatPageHref = (to: number) => {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
@@ -171,63 +219,85 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
       </h1>
       <BackToTop headingId="sources-title" />
 
-      <Module title="Job sites" className="lg:col-span-12">
+      <Module id="job-sites" title="Job sites" className="scroll-mt-2 lg:col-span-12">
         <SourceBody
           formId="add-site-title"
           formTitle="Add a job site"
           form={<JobSiteForm />}
-          note="Your agent searches each site that is on and reports the jobs it finds here. It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, it says so under Last searched."
+          narrowForm
+          note="Your agent sweeps each site that is on, as often as you set, and reports the jobs it finds here. When a sweep falls due the gateway wakes your agent; a site it has not swept within an hour turns red. It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, the site shows Needs you."
         >
+          <SweepSummaryLine sites={allSites} />
+          {allSites.length >= SITE_FILTER_FROM ? (
+            <nav aria-label="Filter job sites" className="flex flex-wrap gap-0 px-3 pt-2">
+              {([
+                [undefined, `All ${String(siteCounts.all)}`],
+                ['attention', `Need attention ${String(siteCounts.attention)}`],
+                ['paused', `Paused ${String(siteCounts.paused)}`],
+              ] as const).map(([value, text]) => (
+                <Link key={text} href={siteFilterHref(value)} scroll={false} aria-current={siteFilter === value ? 'page' : undefined} className="filter-tab num -ml-px first:ml-0">
+                  {text}
+                </Link>
+              ))}
+            </nav>
+          ) : null}
           {sites.items.length === 0 ? (
             <p className="p-3 text-[0.8125rem] text-muted">No job sites yet. Paste one and your agent searches it the next time it looks for jobs.</p>
           ) : (
             <div className={STACK.scroller}>
-              <table className={STACK.table}>
-                <SourceColumns />
-                <SourceTableHead name="Site" detail="Looking for" checked="Last searched" />
-                <tbody className={STACK.body}>
+              {/* Its own breakpoint (42 rem of list width): a table from laptop width up, so a long list stays short. */}
+              <table className={SITE_STACK.table}>
+                <colgroup className="@max-2xl:hidden">
+                  <col />
+                  <col className="w-[21rem] @3xl:w-[24rem] @5xl:w-[26rem]" />
+                  <col className="w-[13.5rem]" />
+                </colgroup>
+                <thead className="@max-2xl:hidden">
+                  <tr className="border-b border-line text-left text-xs text-muted">
+                    <th scope="col" className="px-3 py-1.5 font-bold">Site and what to look for</th>
+                    <th scope="col" className="px-3 py-1.5 font-bold">Sweep</th>
+                    <th scope="col" className="px-3 py-1.5 font-bold">
+                      <span className="sr-only">Controls</span>
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className={SITE_STACK.body}>
                   {siteList.map((site) => {
                     const href = safeHref(site.url);
                     return (
-                      <tr key={site.id} className={`${STACK.row} ${site.enabled ? '' : 'text-muted'}`}>
-                        <th scope="row" className={`${STACK.cell} text-left font-normal`}>
+                      <tr key={site.id} id={`site-${site.id}`} className={`${SITE_STACK.row} scroll-mt-20 ${site.enabled ? '' : 'text-muted'}`}>
+                        <th scope="row" className={`${SITE_STACK.cell} min-w-0 text-left font-normal`}>
                           <div className="flex flex-wrap items-center gap-1.5 font-bold">
                             <SourceIcon platform="web" />
                             {site.name}
                             <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} sendPolicy={site.sendPolicy} inherits={inheritsFrom('web', 'Job sites')} save={saveSiteInstructions.bind(null, site.id)} />
                           </div>
-                          {href ? (
-                            <Tooltip>
-                              <TooltipTrigger asChild>
-                                <a href={href} target="_blank" rel="noreferrer noopener" className="block truncate text-xs text-muted underline">
-                                  {site.url}
-                                </a>
-                              </TooltipTrigger>
-                              <TooltipContent>{site.url}</TooltipContent>
-                            </Tooltip>
-                          ) : null}
-                          <span className="num block text-xs text-muted">
-                            {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'} found{site.createdBy === 'agent' ? ' · added by agent' : ''}
-                          </span>
+                          {/* Address and job count share one line, then what to look for, so each site stays short. */}
+                          <p className="flex min-w-0 gap-1 text-xs text-muted">
+                            {href ? (
+                              <Tooltip>
+                                <TooltipTrigger asChild>
+                                  <a href={href} target="_blank" rel="noreferrer noopener" className="min-w-0 truncate underline">
+                                    {site.url}
+                                  </a>
+                                </TooltipTrigger>
+                                <TooltipContent>{site.url}</TooltipContent>
+                              </Tooltip>
+                            ) : null}
+                            <span className="num shrink-0">
+                              {href ? '· ' : ''}
+                              {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'}{site.createdBy === 'agent' ? ' · added by agent' : ''}
+                            </span>
+                          </p>
+                          <p className="line-clamp-1 text-xs">
+                            <span className="text-muted">Looking for: </span>
+                            {site.searchFor ?? <span className="text-muted">anything that fits you</span>}
+                          </p>
                         </th>
-                        <td className={STACK.cell}>
-                          <CellLabel>Looking for</CellLabel>
-                          {site.searchFor ?? <span className="text-muted">Anything that fits you</span>}
+                        <td className={`${SITE_STACK.cell} @max-2xl:max-w-xl`}>
+                          <SiteSweep id={site.id} name={site.name} sweep={site.sweep} lastCheckedAt={site.lastCheckedAt} lastCheckNote={site.lastCheckNote} />
                         </td>
-                        <td className={STACK.cell}>
-                          <CellLabel>Last searched</CellLabel>
-                          {site.lastCheckedAt ? (
-                            <>
-                              <span className="num block">
-                                <TimeAgo iso={site.lastCheckedAt} />
-                              </span>
-                              {site.lastCheckNote ? <span className="block text-xs text-muted">{site.lastCheckNote}</span> : null}
-                            </>
-                          ) : (
-                            <span className="text-muted">Not yet</span>
-                          )}
-                        </td>
-                        <td className={`${STACK.cell} @max-5xl:pt-1.5`}>
+                        <td className={`${SITE_STACK.cell} @max-2xl:pt-1.5`}>
                           <JobSiteControls id={site.id} name={site.name} enabled={site.enabled} />
                         </td>
                       </tr>
@@ -387,5 +457,35 @@ export default function SourcesPage({ searchParams }: { searchParams: Promise<Re
     <Suspense fallback={<Loading />}>
       <SourcesContent searchParams={searchParams} />
     </Suspense>
+  );
+}
+
+/** "4 sites watched · 1 overdue · 1 never swept", with each problem linked to its row. */
+function SweepSummaryLine({ sites }: { sites: { id: string; name: string; sweep: { state: string } }[] }) {
+  const watched = sites.filter((site) => site.sweep.state !== 'paused');
+  if (watched.length === 0) return null;
+  const problems = [
+    ['overdue', 'overdue'],
+    ['never', 'never swept'],
+    ['needs_you', 'need you'],
+  ] as const;
+  const parts = problems
+    .map(([state, words]) => ({ words, list: watched.filter((site) => site.sweep.state === state) }))
+    .filter((part) => part.list.length > 0);
+  return (
+    <p className="px-3 pt-3 text-[0.8125rem]">
+      <span className="num font-bold">
+        {watched.length} {watched.length === 1 ? 'site' : 'sites'} watched
+      </span>
+      {parts.length === 0 ? <span className="text-muted"> · all on schedule</span> : null}
+      {parts.map((part) => (
+        <span key={part.words} className="text-red">
+          {' · '}
+          <a href={`#site-${part.list[0]?.id ?? ''}`} className="underline">
+            {part.list.length} {part.words}
+          </a>
+        </span>
+      ))}
+    </p>
   );
 }
