@@ -15,6 +15,7 @@ import { createDictationController } from './controllers/dictation.controller.js
 import { createEmailAccountController } from './controllers/email-account.controller.js';
 import type { EmailAccountService } from './services/email-account.service.js';
 import { InstructionsService } from './services/instructions.service.js';
+import { AgentPresence } from './lib/agent-presence.js';
 import type { GatewayEvents } from './lib/events.js';
 import type { EmbeddingService } from './services/embedding.service.js';
 import type { SpeechToText } from './services/transcription.service.js';
@@ -57,16 +58,17 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 
   const messages = new MessageService(prisma, mediaDir);
   const jobQueries = new JobQueryService(prisma, events);
+  const presence = new AgentPresence();
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger),
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
     emailAccounts: createEmailAccountController(emailAccounts, logger),
-    events: createEventsController(events, logger),
+    events: createEventsController(events, logger, presence),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
     messages: createMessageController(messages, logger, search, jobQueries),
-    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources), logger),
-    sources: createSourceController(new SourceService(prisma), logger),
+    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources, presence), logger),
+    sources: createSourceController(new SourceService(prisma, events), logger),
   });
 
   // The agent guide is open without a key: it explains how to get one and holds no secrets or data.

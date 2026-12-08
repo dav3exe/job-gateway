@@ -1,3 +1,4 @@
+import { SWEEP_HOURS } from '../lib/sweep.js';
 import { z } from 'zod';
 import { normalizeWebUrl } from '../lib/url.js';
 import { chatTypeSchema, messageTypeSchema } from './normalized-event.schema.js';
@@ -237,10 +238,16 @@ export const updateSourceBodySchema = z
     instructions: instructionsSchema.optional(),
     /** Owner key only. */
     sendPolicy: sendPolicySchema.nullable().optional(),
+    /** Owner key only: hours between sweeps, one of SWEEP_HOURS. */
+    sweepEveryHours: z
+      .number()
+      .int()
+      .refine((hours) => (SWEEP_HOURS as readonly number[]).includes(hours), { error: `Pick one of ${SWEEP_HOURS.join(', ')} hours.` })
+      .optional(),
   })
   .refine(
-    (body) => [body.name, body.searchFor, body.enabled, body.instructions, body.sendPolicy].some((value) => value !== undefined),
-    { error: 'Send at least one of: name, searchFor, enabled, instructions, sendPolicy.' },
+    (body) => [body.name, body.searchFor, body.enabled, body.instructions, body.sendPolicy, body.sweepEveryHours].some((value) => value !== undefined),
+    { error: 'Send at least one of: name, searchFor, enabled, instructions, sendPolicy, sweepEveryHours.' },
   );
 export type UpdateSourceBody = z.infer<typeof updateSourceBodySchema>;
 
@@ -276,6 +283,8 @@ export const dictationParamSchema = z.object({ id: z.uuid({ error: 'Not a dictat
 /** An agent reports that it searched a source, with what it found or why it could not. */
 export const sourceCheckBodySchema = z.strictObject({
   note: z.string().trim().min(1).max(1000),
+  /** True when the site could not be swept without the owner (needs a login, blocked); the dashboard asks them. */
+  needsOwner: z.boolean().optional(),
 });
 
 /** Destructive calls need an explicit confirmation so an agent cannot trigger them by accident. */

@@ -11,6 +11,8 @@ export interface GatewayEventMap {
   'draft.approved': { jobId: string; draftVersion: number };
   /** The owner sent a draft back with a note: the agent rewrites it and saves it again. */
   'draft.changes_requested': { jobId: string; draftVersion: number };
+  /** A website source is due (or overdue) for a sweep, or the owner pressed Sweep now. */
+  'source.due': { sourceId: string; name: string; state: string; everyHours: number; lastCheckedAt: string | null };
 }
 
 export type GatewayEventName = keyof GatewayEventMap;

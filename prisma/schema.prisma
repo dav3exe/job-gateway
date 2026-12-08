@@ -185,6 +185,12 @@ model Source {
   /// When an agent last reported searching it, and what it said.
   lastCheckedAt DateTime?
   lastCheckNote String?
+  /// How often an agent should sweep it, in hours (owner's setting). Due when lastCheckedAt + this has passed.
+  sweepEveryHours  Int       @default(6)
+  /// The owner pressed Sweep now; cleared when an agent reports a check.
+  sweepRequestedAt DateTime?
+  /// The agent's last check said it could not sweep without the owner (login wall, blocked).
+  needsOwner       Boolean   @default(false)
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   jobs          JobPost[]

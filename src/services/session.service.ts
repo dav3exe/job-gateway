@@ -1,3 +1,4 @@
+import type { AgentPresence } from '../lib/agent-presence.js';
 import { AppError } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findLatestReceived } from '../models/message.model.js';
@@ -69,6 +70,7 @@ export class SessionService {
     private readonly prisma: PrismaClient,
     private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>,
     private readonly optional: OptionalSources = {},
+    private readonly presence?: AgentPresence,
   ) {}
 
   async health() {
@@ -81,6 +83,8 @@ export class SessionService {
       watching: await countWatchedChats(this.prisma),
       emailAlerts: await this.emailAlertHealth(),
       lastMessageReceivedAt: latest?.receivedAt.toISOString() ?? null,
+      // Open event streams (an agent's watcher holds one), so the dashboard can say whether an agent is listening.
+      agents: this.presence?.snapshot() ?? { listening: 0, agentKey: 0, since: null, lastLeftAt: null },
     };
   }
 

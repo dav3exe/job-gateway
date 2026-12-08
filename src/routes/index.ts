@@ -57,10 +57,12 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.post('/jobs/:id/draft/sent', jobs.markDraftSent);
 
   router.get('/sources', sources.list);
+  router.get('/sources/sweeps', sources.sweepSummary);
   router.post('/sources', sources.create);
   router.get('/sources/:id', sources.get);
   router.patch('/sources/:id', sources.update);
   router.post('/sources/:id/checks', sources.recordCheck);
+  router.post('/sources/:id/sweep', ownerOnly, sources.sweepNow);
   router.delete('/sources/:id', ownerOnly, sources.remove);
 
   // Job alert inboxes hold app passwords: owner only, every route, and never offered over MCP.

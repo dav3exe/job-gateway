@@ -23,6 +23,8 @@ import { createMiniLmEmbedder, EmbeddingService } from './services/embedding.ser
 import { ProcessingService } from './services/processing.service.js';
 import { createWhisperTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
+import { SourceService } from './services/source.service.js';
+import { wantsSweep } from './lib/sweep.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
@@ -239,6 +241,29 @@ async function main(): Promise<void> {
   checkEmail();
   const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);
   emailTimer.unref();
+
+  // Website sweeps: once a minute, tell listeners (the agent's watcher) about each site that has fallen due,
+  // once per due time and state, so a due site wakes the agent once and again if it goes overdue.
+  const sweeps = new SourceService(prisma, events);
+  const announced = new Set<string>();
+  const checkSweeps = () => {
+    sweeps
+      .sweepStates()
+      .then((sources) => {
+        for (const source of sources) {
+          if (!wantsSweep(source.sweep.state)) continue;
+          const key = `${source.id}|${source.sweep.nextDueAt ?? ''}|${source.sweep.state}`;
+          if (announced.has(key)) continue;
+          announced.add(key);
+          sweeps.announce(source);
+        }
+      })
+      .catch((error: unknown) => {
+        logger.error({ err: error }, 'Sweep check failed');
+      });
+  };
+  setTimeout(checkSweeps, 10_000).unref();
+  setInterval(checkSweeps, 60_000).unref();
 
   if (env.RETENTION_DAYS > 0) {
     const retention = new RetentionService(prisma, mediaDir, logger);

@@ -76,6 +76,8 @@ Saving a draft again always resets it to the status you send, and raises `draft.
 
 `list_sources` lists the websites to search, each with `searchFor` (what the owner wants there), `instructions` and `enabled`. For each enabled source, search the site, `report_job` each fitting listing (`url`, `title`, `description` with the listing text, the `sourceId`, and optional `company`, `location`, `postedAt`, `status`, `note`, `extracted`), then finish with `report_source_check` and a short note (how many jobs you reported, or why you could not). Reporting the same listing url twice is safe: it returns the stored job. `add_source` adds a new website.
 
+**Sweeps.** Each source has `sweep`: the owner's interval (`everyHours`, 1 to 48), when the next sweep is due (`nextDueAt`) and its `state`: `scheduled`, `due`, `overdue` (due for over an hour), `never` (no agent has swept it), `needs_you` or `paused` (switched off). Sweep the ones that are `due`, `overdue` or `never`. When one falls due (or the owner presses Sweep now) the gateway sends a `source.due` event and the watcher prints a `sweep <name>` line, so you are woken on time. Your `report_source_check` restarts the clock. If you could not sweep without the owner (a login wall, blocked), send `needsOwner: true` with the note: the dashboard then shows the site as Needs you until the owner presses Sweep now. The interval is the owner's to set; you cannot change it.
+
 ### 5. Tidy the owner's instructions before they are saved, within 3 minutes
 
 When the owner finishes speaking into an instructions box on the dashboard, or presses its polish button, the **whole** text of that box is queued for you to tidy; text they only typed is saved as written without you. It may be typed, pasted, or spoken (with the computer's voice typing or the dashboard's Speak button), so parts may hold speech-recognition mistakes and parts may already be clean. The dashboard waits **3 minutes** for your version, puts it in the box, and only then lets the owner save (after reading it and editing it by hand if needed). Without an answer, they can save their own words. Queued items expire after 15 minutes and are never stored in the database.
@@ -100,11 +102,14 @@ Check `list_dictations` at the start of every turn. To answer in time while you 
 | `job.created` | `{ jobId, messageId, sourceId, source, sentAt }` | A new job is listed; work it (duty 1) |
 | `draft.approved` | `{ jobId, draftVersion }` | The owner approved a draft: send it and mark it sent (duty 3) |
 | `draft.changes_requested` | `{ jobId, draftVersion }` | The owner sent a draft back: rewrite it (duty 3) |
+| `source.due` | `{ sourceId, name, state, everyHours, lastCheckedAt }` | A website is due (or overdue) for a sweep, or the owner pressed Sweep now: sweep it and `report_source_check` |
 | `message.stored` | `{ messageId, chatId, chatRole, type, origin }` | A message was stored in a watched chat |
 
-There is no replay. After connecting or reconnecting, catch up with `GET /api/dictation`, `GET /api/jobs?status=new`, `GET /api/jobs?draft=approved` and `GET /api/jobs?draft=changes_requested`.
+There is no replay. After connecting or reconnecting, catch up with `GET /api/dictation`, `GET /api/jobs?status=new`, `GET /api/jobs?draft=approved`, `GET /api/jobs?draft=changes_requested` and `GET /api/sources?enabled=true` (sites whose `sweep.state` is due, overdue or never).
 
-The project includes a ready watcher that prints one line per thing to do. Run it in the project folder, which `gateway_status` returns as `project.folder` (your own working folder is usually somewhere else): `npm run agent:watch` (both), `npm run dictation:watch` or `npm run jobs:watch`. New jobs are grouped into one line every 30 seconds. If the gateway stops, it prints one line when the connection drops and one when it is back, and nothing in between. An agent that can run a background command and be woken by its output can run it that way; in Claude Code that is the Monitor tool (`npm.cmd run agent:watch` on Windows).
+The project includes a ready watcher that prints one line per thing to do. Run it in the project folder, which `gateway_status` returns as `project.folder` (your own working folder is usually somewhere else): `npm run agent:watch` (both), `npm run dictation:watch` or `npm run jobs:watch`. New jobs are grouped into one line every 30 seconds. If the gateway stops, it prints one line when the connection drops and one when it is back, and nothing in between. An agent that can run a background command and be woken by its output can run it that way; in Claude Code that is the Monitor tool (`npm.cmd run agent:watch` on Windows, since PowerShell blocks `npm.ps1`).
+
+**Run the watcher every time you start working for the owner.** Without it nothing wakes you: new jobs, due sweeps and dictations wait, and the owner's dashboard shows "No agent listening" in red (it counts open event streams). With it running, the dashboard shows your agent as listening. A good split, if your app supports more than one session: one main session for applications and outreach (it runs the watcher and decides), and a cheaper session it starts for triage, dictation tidying and turning messages into jobs.
 
 ## Where jobs come from
 
@@ -136,9 +141,9 @@ Every job has `post.platform` and `post.source`:
 | `report_job` | A job or opportunity from a stored message (`messageId`), a website listing (`url`), or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
 | `save_draft` | Save the outreach or application message for a job: `pending` for the owner to approve, or `sent` as a record |
 | `mark_draft_sent` | After sending an approved draft exactly, mark that `version` sent |
-| `list_sources` | Websites to search, with `searchFor` and `instructions` |
+| `list_sources` | Websites to search, with `searchFor`, `instructions` and `sweep` (interval, next due, state) |
 | `add_source` | Add a job website (CONFLICT if it exists) |
-| `report_source_check` | Record that you searched a website, with a short note |
+| `report_source_check` | Record that you swept a website, with a short note and `needsOwner` if it needs the owner; restarts its sweep clock |
 | `list_messages` | Raw messages; filter by `role`, `platform`, `chatId`, `forwarded`, `type`, `after`, `q` |
 | `search_messages` | Search by meaning across posts, image text, voice transcripts and website and email jobs |
 | `get_media` | The original image of a post, by `messageId` |
@@ -163,8 +168,9 @@ Every job has `post.platform` and `post.source`:
 | `POST /api/jobs/<id>/draft/sent` | `{ version }` after sending an approved draft exactly |
 | `GET /api/sources`, `GET /api/sources/<id>` | Website sources |
 | `POST /api/sources` | Add a website (`url`, optional `name`, `searchFor`) |
-| `PATCH /api/sources/<id>` | `name`, `searchFor`, `enabled` (not `instructions`: owner only) |
-| `POST /api/sources/<id>/checks` | `{ "note": "..." }` after searching it |
+| `PATCH /api/sources/<id>` | `name`, `searchFor`, `enabled` (not `instructions`, `sendPolicy` or `sweepEveryHours`: owner only) |
+| `POST /api/sources/<id>/checks` | `{ "note": "...", "needsOwner": false }` after sweeping it; restarts its sweep clock |
+| `GET /api/sources/sweeps` | How many sites are in each sweep state, and `attention` (overdue, never swept or needs the owner) |
 | `GET /api/chats`, `GET /api/chats/<id>`, `GET /api/chats/<id>/messages` | Chats and one chat's messages |
 | `GET /api/messages` | Messages: `q`, `chatId`, `role`, `platform`, `type`, `forwarded`, `after`, `before`, `limit`, `cursor` |
 | `GET /api/search?q=...` | Search by meaning: `role`, `platform`, `limit` |
@@ -172,7 +178,7 @@ Every job has `post.platform` and `post.source`:
 | `GET /api/dictation` | Dictations waiting to be tidied |
 | `PUT /api/dictation/<id>` | `{ "text": "..." }`, your tidied version |
 
-The owner key alone can change which chats are watched, write instructions and send settings (including `PUT /api/instructions/general`), remove sources, delete stored messages and unlink devices (`PATCH /api/chats/<id>`, `PUT /api/instructions/<platform>`, `DELETE /api/sources/<id>`, `DELETE /api/chats/<id>/messages`, `POST /api/session/logout`, `POST /api/dictation`, `GET /api/dictation/<id>`, `POST /api/transcribe`), approve or send back drafts (`POST /api/jobs/<id>/draft/approve`, `POST /api/jobs/<id>/draft/changes`), and manage the job alert inboxes the gateway reads, which hold app passwords (`GET` and `POST /api/email-accounts`, `GET`, `PATCH` and `DELETE /api/email-accounts/<id>`). Your key gets `403 FORBIDDEN` there.
+The owner key alone can change which chats are watched, write instructions and send settings (including `PUT /api/instructions/general`), remove sources, set a site's sweep interval or ask for a sweep now (`POST /api/sources/<id>/sweep`), delete stored messages and unlink devices (`PATCH /api/chats/<id>`, `PUT /api/instructions/<platform>`, `DELETE /api/sources/<id>`, `DELETE /api/chats/<id>/messages`, `POST /api/session/logout`, `POST /api/dictation`, `GET /api/dictation/<id>`, `POST /api/transcribe`), approve or send back drafts (`POST /api/jobs/<id>/draft/approve`, `POST /api/jobs/<id>/draft/changes`), and manage the job alert inboxes the gateway reads, which hold app passwords (`GET` and `POST /api/email-accounts`, `GET`, `PATCH` and `DELETE /api/email-accounts/<id>`). Your key gets `403 FORBIDDEN` there.
 
 ## Rules
 

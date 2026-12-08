@@ -24,7 +24,7 @@ Only **watched** (monitored) chats have their messages stored. Every other chat 
 
 ## Setup (Windows, PowerShell)
 
-PowerShell blocks `npm.ps1` on this machine, so the commands use `npm.cmd`.
+On Windows, run every command with `npm.cmd`, not `npm`. PowerShell's default execution policy blocks the `npm.ps1` script, which shows as "running scripts is disabled on this system"; `npm.cmd` runs the same thing without changing any policy. In Command Prompt plain `npm` works. On macOS and Linux use `npm`.
 
 ```powershell
 npm.cmd install
@@ -82,8 +82,10 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/sources` | Job websites for agents to search. Query: `enabled`, `cursor`, `limit` |
 | POST | `/sources` | Add a website: `{ url, name?, searchFor? }`. 409 if it is already a source |
 | GET | `/sources/:id` | One source, with `jobCount` |
-| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled?, instructions?, sendPolicy? }`; `instructions` and `sendPolicy` need the owner key (403 otherwise) |
-| POST | `/sources/:id/checks` | An agent searched it: `{ note }` (sets `lastCheckedAt` and `lastCheckNote`) |
+| PATCH | `/sources/:id` | `{ name?, searchFor?, enabled?, instructions?, sendPolicy?, sweepEveryHours? }`; `instructions`, `sendPolicy` and `sweepEveryHours` (1, 3, 6, 12, 24 or 48) need the owner key (403 otherwise) |
+| POST | `/sources/:id/checks` | An agent swept it: `{ note, needsOwner? }` (sets `lastCheckedAt` and `lastCheckNote`, restarts the sweep clock) |
+| POST | `/sources/:id/sweep` | *Owner.* Sweep now: the site falls due at once and a `source.due` event wakes the agent |
+| GET | `/sources/sweeps` | Counts of sites per sweep state (`scheduled`, `due`, `overdue`, `never`, `needs_you`, `paused`) and `attention` (overdue + never + needs you) |
 | DELETE | `/sources/:id` | *Owner.* Remove a source; its jobs are kept |
 | GET | `/instructions` | Your instructions for the agent in one read, general to specific: `general`, `platforms` (always `whatsapp`, `telegram`, `web`, `email`), plus the `chats` and `sources` that have their own instructions or send setting. Every level has `sendPolicy` (yours, or null) and `effectiveSendPolicy` (worked out from the levels above; `draft` when nothing is set) |
 | PUT | `/instructions/:platform` | *Owner.* `:platform` is `general` or a platform. `{ "instructions": string \| null, "sendPolicy"?: "draft" \| "send" \| null }`; empty or null clears the text, an omitted `sendPolicy` stays as it is |
@@ -203,7 +205,7 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | `mark_draft_sent` | After sending an approved draft word for word, mark that version sent |
 | `list_sources` | Job websites to search, with what to look for there and your instructions |
 | `add_source` | Add a job website |
-| `report_source_check` | Record that a website was searched, with a short note |
+| `report_source_check` | Record that a website was swept, with a short note (and `needsOwner` when it needs your sign-in) |
 | `list_messages` | Raw messages, for example `role: "self", forwarded: false` for your own notes, or `chatId` for one chat |
 | `search_messages` | Search by meaning across post text, image text and voice transcripts |
 | `get_media` | The original flyer image, returned as an image |
