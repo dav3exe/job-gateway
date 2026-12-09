@@ -34,6 +34,8 @@ type Filter = (typeof FILTERS)[number]['value'];
 const PAGE_SIZE = 20;
 /** Drafts shown at once; more wait behind these. */
 const DRAFT_LIMIT = 20;
+/** Gateway calls at most to fill one page of decisions when many jobs were put back to New. */
+const MAX_DECISION_CALLS = 5;
 
 const PLATFORM_NAMES: Record<InstructionPlatform, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Job websites', email: 'Alert emails' };
 const SENDING: Record<SendPolicy, string> = { draft: 'Draft only, you approve', send: 'May send' };
@@ -76,23 +78,39 @@ function agentHref(status: Filter, paging: Paging = { trail: [] }): string {
   return text ? `/agent?${text}` : '/agent';
 }
 
+/**
+ * One page of decisions. The gateway's decided list also holds jobs put back to New (Undo, "Back to
+ * new"), which are not decisions, and it can only filter on one status. So this asks again, each time
+ * for just the rows still missing, until the page has PAGE_SIZE decisions: the cursor then sits right
+ * after the last row used, and nothing is skipped or shown twice.
+ */
+async function decisionPage(status: Filter, cursor: string | undefined): Promise<{ items: Job[]; nextCursor: string | null }> {
+  const items: Job[] = [];
+  let next = cursor;
+  for (let call = 0; call < MAX_DECISION_CALLS; call += 1) {
+    const page = await gateway.jobs({ sort: 'decided', status, limit: PAGE_SIZE - items.length, ...(next ? { cursor: next } : {}) });
+    items.push(...page.items.filter((job) => job.status !== 'new'));
+    next = page.nextCursor ?? undefined;
+    if (!next || items.length >= PAGE_SIZE) break;
+  }
+  return { items, nextCursor: next ?? null };
+}
+
 async function AgentContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
   const { status, done } = parsed;
   const paging = readPaging(parsed);
-  const [drafts, summary, instructions, decided] = await Promise.all([
+  const [drafts, instructions, decided] = await Promise.all([
     gateway.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
-    gateway.summary().catch(() => null),
     // An older gateway without instructions still shows the rest of the page.
     gateway.instructions().catch(() => null),
-    gateway.jobs({ sort: 'decided', status, limit: PAGE_SIZE, ...(paging.cursor ? { cursor: paging.cursor } : {}) }),
+    decisionPage(status, paging.cursor),
   ]);
-  // The summary also counts drafts on duplicates, which the list leaves out, so it is only used when
-  // the list really has more than one page.
-  const waiting = drafts.nextCursor ? Math.max(summary?.drafts.pending ?? 0, drafts.items.length) : drafts.items.length;
+  // No count matches the list exactly (the summary also counts drafts on duplicates), so past one
+  // page this says only that more wait.
+  const moreDrafts = drafts.nextCursor !== null;
   const newer = newerPage(paging);
-  // The gateway's decided list also holds jobs put back to New (Undo, "Back to new"); they are not decisions.
-  const decisions = decided.items.filter((job) => job.status !== 'new');
+  const decisions = decided.items;
 
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-2">
@@ -107,18 +125,14 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
       <DoneLine done={done} />
 
       {drafts.items.length > 0 ? (
-        <Module id="approval" title={`Waiting for your approval (${String(waiting)})`} className="scroll-mt-2">
+        <Module id="approval" title={`Waiting for your approval (${String(drafts.items.length)}${moreDrafts ? '+' : ''})`} className="scroll-mt-2">
           {/* Only the first draft's Approve is red: one primary button per view. */}
           {drafts.items.map((job, index) =>
             job.draft ? (
               <DraftPanel key={job.id} jobId={job.id} draft={job.draft} variant="approval" quiet={index > 0} forJob={{ title: jobTitle(job), href: jobHref(job) }} />
             ) : null,
           )}
-          {waiting > drafts.items.length ? (
-            <p className="num border-t border-line-soft px-3 py-2 text-xs text-muted">
-              {waiting - drafts.items.length} more wait after these.
-            </p>
-          ) : null}
+          {moreDrafts ? <p className="border-t border-line-soft px-3 py-2 text-xs text-muted">More wait after these. Approve or send back some to see them.</p> : null}
         </Module>
       ) : null}
 
