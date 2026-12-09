@@ -8,6 +8,8 @@ import { normalizeTelegramMessage, SAVED_MESSAGES_NAME, telegramChatJid, telegra
 
 /** Row in AuthState holding the encrypted Telegram session string. */
 export const TELEGRAM_SESSION_ID = 'telegram:session';
+/** How long a chat picture may take, lookup and download together. */
+const PICTURE_TIMEOUT_MS = 10_000;
 /** Most messages fetched per watched chat when catching up after the gateway was off. */
 const CATCH_UP_LIMIT = 100;
 
@@ -186,5 +188,25 @@ export class TelegramAdapter {
     const file = Buffer.from(await this.client.downloadAsBuffer(media));
     if (file.length > maxBytes) throw new Error('File is larger than the media limit.');
     return file;
+  }
+
+  /**
+   * The chat's small (160 px) photo, or null when it has none. Rejects when Telegram is off or cannot be
+   * reached, so the caller tries again later.
+   */
+  async fetchChatPicture(jid: string, timeoutMs = PICTURE_TIMEOUT_MS): Promise<Buffer | null> {
+    const client = this.client;
+    if (!client) throw new Error('Telegram is not connected.');
+    // Telegram can ask a client to wait (FLOOD_WAIT) for many minutes; a picture is not worth that. The
+    // deadline rejects, so the saved picture is kept and asked for again later.
+    const signal = AbortSignal.timeout(timeoutMs);
+    const timedOut = new Promise<never>((_resolve, reject) => {
+      signal.addEventListener('abort', () => {
+        reject(new Error('Telegram did not give the picture in time.'));
+      });
+    });
+    const peer = await Promise.race([client.getPeer(Number(jid.slice(TELEGRAM_PREFIX.length))), timedOut]);
+    if (!peer.photo) return null;
+    return Buffer.from(await Promise.race([client.downloadAsBuffer(peer.photo.small, { abortSignal: signal }), timedOut]));
   }
 }

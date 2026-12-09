@@ -71,7 +71,7 @@ Build against these names now. Until Dave's milestone is merged the fields are m
 - `lastMessage: { id, type, preview, sentAt, fromMe, isForwarded } | null`: the newest stored message. `preview` is its first 120 characters (text, else text read from the image, else the voice transcript), or null when it has none (then show the type word, for example "Voice note"). Null for unwatched chats, which store no messages.
 - `lastMessageAt: string | null`: when that message was sent (kept on the chat, indexed, so the list can sort by it).
 - `jobCount: number`: jobs and leads found in this chat, duplicates left out.
-- `week: { jobs: number, leads: number }`: jobs (`kind=job`) and leads (`kind=opportunity`) found in the last 7 days, duplicates left out. Both counts include leads picked out of a digest in this chat.
+- `week: { jobs: number, leads: number }`: jobs (`kind=job`) and leads (`kind=opportunity`) whose post was sent in the chat in the last 7 days, duplicates left out (by post time, not when the gateway found them: a chat caught up from its history did not post all of it this week; changed 9 Dec after trying it on real data). Both counts include leads picked out of a digest in this chat.
 - New query options: `sort=recent` (newest message first, chats with none last; the default stays `created`), `type` accepting several values (`type=group,channel` for the Groups filter), and `suggested=true` (unwatched chats whose name contains jobs, job, hiring, talent, careers, vacancies or recruit; each such chat adds `matchedWord`, for the "jobs" tag on Sources).
 - The list response adds `total`: how many chats match the filters across all pages (for "407" and "3 watched").
 

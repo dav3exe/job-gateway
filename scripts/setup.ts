@@ -7,12 +7,11 @@
  * Safe to run again. It never prints a secret.
  */
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { fillGeneratedKeys } from '../src/lib/env-setup.js';
+import { prepareEnvFile } from '../src/lib/env-setup.js';
 
 const root = join(import.meta.dirname, '..');
-const envPath = join(root, '.env');
 const dashboard = join(root, 'dashboard');
 const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
 const npx = process.platform === 'win32' ? 'npx.cmd' : 'npx';
@@ -35,17 +34,7 @@ function run(command: string, args: string[], cwd: string): void {
 }
 
 step('1 of 3: settings (.env)');
-if (!existsSync(envPath)) {
-  copyFileSync(join(root, '.env.example'), envPath);
-  console.log('Created .env from .env.example.');
-}
-const { text, filled } = fillGeneratedKeys(readFileSync(envPath, 'utf8'));
-if (filled.length > 0) {
-  writeFileSync(envPath, text);
-  console.log(`Generated ${filled.join(', ')} (kept in .env, not shown).`);
-} else {
-  console.log('The secret keys were already set; left as they are.');
-}
+for (const message of prepareEnvFile(root).messages) console.log(message);
 console.log('Optional settings (Telegram, alert emails, a job group to watch) are explained in .env; the dashboard can do most of it.');
 
 step('2 of 3: database and build');
