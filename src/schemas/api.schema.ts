@@ -398,5 +398,9 @@ export const updateEmailAccountBodySchema = z
     instructions: instructionsSchema.optional(),
     sendPolicy: sendPolicySchema.nullable().optional(),
   })
-  .refine((body) => Object.values(body).some((value) => value !== undefined), { error: 'Nothing to change.' });
+  .refine(
+    (body) =>
+      [body.password, body.host, body.port, body.senders, body.enabled, body.instructions, body.sendPolicy].some((value) => value !== undefined),
+    { error: 'Nothing to change.' },
+  );
 export type UpdateEmailAccountBody = z.infer<typeof updateEmailAccountBodySchema>;

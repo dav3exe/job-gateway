@@ -342,11 +342,12 @@ describe('alert inboxes: instructions, sending and their jobs', () => {
 
 describe('summary since a time, for Home', () => {
   it('counts jobs found and decided after the time, by their current status', async () => {
-    const posting = (n: number) => ({ conversation: `We are hiring a Backend Developer ${String(n)}. Apply: https://acme.example/jobs/${String(n)}` });
-    await post(JOB_GROUP, 'J1', posting(1));
-    await post(JOB_GROUP, 'J2', posting(2));
-    await post(JOB_GROUP, 'J3', posting(3));
+    // Three different posts, so none is taken for a repost of another.
+    await post(JOB_GROUP, 'J1', { conversation: 'Acme is hiring a Backend Developer in Lagos. Apply: https://acme.example/jobs/1' });
+    await post(JOB_GROUP, 'J2', { conversation: 'Northwind Labs needs a remote Product Designer, Figma required. Apply: careers@northwind.example' });
+    await post(JOB_GROUP, 'J3', { conversation: 'Vacancy: Data Analyst at Sable Health, SQL and Python. Send CV to hr@sable.example' });
     await detectJobs();
+    expect(await db.prisma.jobPost.count({ where: { status: 'new' } })).toBe(3);
     const [first, second] = await db.prisma.jobPost.findMany({ orderBy: { createdAt: 'asc' } });
     if (!first || !second) throw new Error('jobs missing');
     const since = new Date(Date.now() - 60_000);
