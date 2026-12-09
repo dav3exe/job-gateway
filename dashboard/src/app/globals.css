@@ -38,7 +38,7 @@
     outline-offset: 2px;
   }
   /* On the ink top bar an ink ring would vanish; it turns white there. */
-  header :focus-visible {
+  header.bg-ink :focus-visible {
     outline-color: #fff;
     outline-offset: -2px;
   }
