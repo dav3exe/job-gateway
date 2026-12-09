@@ -56,6 +56,15 @@
 
 @layer components {
   /* The world's signature: hairline-ruled modules, each headed by a small red tab. */
+  /*
+   * The narrow page column (Home, Agent, Sources, Gateway): centred, 64 rem at most. The two-pane pages
+   * (Jobs, Messages, Search) use a wider one.
+   */
+  .page-narrow {
+    width: 100%;
+    max-width: 64rem;
+    margin-inline: auto;
+  }
   .module {
     background: #fff;
     border: 1px solid var(--color-line);

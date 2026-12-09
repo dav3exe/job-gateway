@@ -2,10 +2,12 @@
 
 import { revalidatePath } from 'next/cache';
 import { gateway, GatewayError } from '@/lib/gateway';
+import { instructionsForSchema } from '@/lib/instructions-for';
 import { requireSession } from '@/lib/session';
 import { instructionTargetSchema } from '@/schemas/gateway.schema';
 import { instructionsFormSchema, toSendPolicy, type InstructionsFormInput } from '@/schemas/instructions.schema';
 import type { ActionResult } from '../actions';
+import { saveChatInstructions, saveSiteInstructions } from '../sources/actions';
 
 /** Saves your general instructions, or one platform's, with the send setting; empty text removes them. */
 export async function savePlatformInstructions(platform: string, input: InstructionsFormInput): Promise<ActionResult> {
@@ -24,4 +26,35 @@ export async function savePlatformInstructions(platform: string, input: Instruct
   } catch (error) {
     return { ok: false, message: error instanceof GatewayError ? error.message : 'Could not save the instructions.' };
   }
+}
+
+/** Saves one alert inbox's instructions and send setting; empty text removes them. */
+async function saveInboxInstructions(id: string, input: InstructionsFormInput): Promise<ActionResult> {
+  const parsed = instructionsFormSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the instructions.' };
+  try {
+    const inbox = await gateway.updateEmailInbox(id, { instructions: parsed.data.instructions || null, sendPolicy: toSendPolicy(parsed.data.sendPolicy) });
+    revalidatePath('/sources');
+    return { ok: true, message: inbox.instructions || inbox.sendPolicy ? 'Saved. The agent follows them for jobs from this inbox.' : 'Instructions removed.' };
+  } catch (error) {
+    return { ok: false, message: error instanceof GatewayError ? error.message : 'Could not save the instructions.' };
+  }
+}
+
+/**
+ * Saves the instructions chosen in the Gateway page's "For" dropdown: general, an app, or one watched chat,
+ * job website or alert inbox (the same values as /gateway?for=).
+ */
+export async function saveInstructionsFor(target: string, input: InstructionsFormInput): Promise<ActionResult> {
+  await requireSession();
+  const parsedTarget = instructionsForSchema.safeParse(target);
+  if (!parsedTarget.success) return { ok: false, message: 'Choose what the instructions are for.' };
+  const [kind, id = ''] = parsedTarget.data.split(':');
+  let result: ActionResult;
+  if (kind === 'chat') result = await saveChatInstructions(id, input);
+  else if (kind === 'site') result = await saveSiteInstructions(id, input);
+  else if (kind === 'inbox') result = await saveInboxInstructions(id, input);
+  else return savePlatformInstructions(parsedTarget.data, input);
+  revalidatePath('/gateway');
+  return result;
 }

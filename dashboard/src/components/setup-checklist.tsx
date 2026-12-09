@@ -59,7 +59,7 @@ function StepAction({ step }: { step: OnboardingStep }) {
  * required steps left meanwhile. Hidden, it shrinks to its progress line with "Show checklist" and the
  * tab count goes away. Three columns on wide screens, two on tablets, a list on phones.
  */
-export function SetupChecklist({ onboarding, hidden, telegramOn }: { onboarding: Onboarding; hidden: boolean; telegramOn: boolean }) {
+export function SetupChecklist({ onboarding, hidden }: { onboarding: Onboarding; hidden: boolean }) {
   const percent = Math.round((onboarding.done / Math.max(1, onboarding.required)) * 100);
   const progress = (
     <p className="num font-bold">
@@ -109,14 +109,7 @@ export function SetupChecklist({ onboarding, hidden, telegramOn }: { onboarding:
           );
         })}
       </ol>
-      {telegramOn ? null : (
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-t border-line-soft px-3 py-2 text-xs">
-          <p className="text-muted">
-            <span className="font-bold text-ink">Telegram groups and channels (optional):</span> fill in the Telegram lines in .env (see README: Telegram), stop the gateway, log in once from a terminal, then start it again.
-          </p>
-          <CopyCommand command="npm.cmd run telegram:login" />
-        </div>
-      )}
+      {/* Telegram (optional) is set up from its line in Connections on this page (#setup-telegram), which stays after setup is done. */}
     </Module>
   );
 }

@@ -129,7 +129,10 @@ export const gateway = {
   emailInboxes: () => call('/api/email-accounts', emailInboxListSchema),
   addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[] }) =>
     call('/api/email-accounts', emailInboxSchema, { method: 'POST', body: JSON.stringify(body) }),
-  updateEmailInbox: (id: string, body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean }) =>
+  updateEmailInbox: (
+    id: string,
+    body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
+  ) =>
     call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
 

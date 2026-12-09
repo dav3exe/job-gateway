@@ -2,19 +2,39 @@
 
 import { useEffect } from 'react';
 
+/** Opens any folded section holding the target, then glides to it (instantly under reduced motion). */
+function reveal(id: string): void {
+  const target = document.getElementById(id);
+  if (!target) return;
+  for (let node: HTMLElement | null = target; node; node = node.parentElement) {
+    if (node instanceof HTMLDetailsElement) node.open = true;
+  }
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  target.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+}
+
 /**
- * Scrolls to the element with this id when the address ends in #id. Pages here stream in behind a
- * loading screen, so the browser's own jump to the anchor happens before the element exists; this
- * runs once the content has rendered, and again whenever `changeKey` changes (another page of a list).
- * The scroll glides from where you were, unless you asked your system for reduced motion.
+ * Scrolls to the element named in the address (#id). Pages here stream in behind a loading screen, so the
+ * browser's own jump to the anchor happens before the element exists; this runs once the content has
+ * rendered, and again whenever `changeKey` changes (another page of a list). A target inside a folded
+ * section (<details>) opens it first.
+ *
+ * With `id`, only that target counts (Sources: the first unwatched chat). Without it, whatever the address
+ * names, including later #links on the same page (the Gateway page's setup steps and folded sections).
  */
-export function ScrollToHash({ id, changeKey }: { id: string; changeKey: string }) {
+export function ScrollToHash({ id, changeKey = '' }: { id?: string; changeKey?: string }) {
   useEffect(() => {
-    if (window.location.hash !== `#${id}`) return;
-    const target = document.getElementById(id);
-    if (!target) return;
-    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    target.scrollIntoView({ block: 'start', behavior: reduce ? 'auto' : 'smooth' });
+    const go = () => {
+      const hash = decodeURIComponent(window.location.hash.slice(1));
+      if (!hash || (id !== undefined && hash !== id)) return;
+      reveal(hash);
+    };
+    go();
+    if (id !== undefined) return;
+    window.addEventListener('hashchange', go);
+    return () => {
+      window.removeEventListener('hashchange', go);
+    };
   }, [id, changeKey]);
   return null;
 }
