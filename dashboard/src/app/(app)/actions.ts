@@ -6,6 +6,7 @@ import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { gateway, GatewayError } from '@/lib/gateway';
 import { deleteSession, requireSession } from '@/lib/session';
+import { NEEDS_YOU_COOKIE, needsYouKeySchema, parseDismissed, serializeDismissed } from '@/lib/needs-you';
 import { SETUP_HIDDEN_COOKIE } from '@/lib/setup-hidden';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
 import { settableStatusSchema } from '@/schemas/gateway.schema';
@@ -84,6 +85,17 @@ export async function setSetupHidden(hidden: boolean): Promise<void> {
   } else {
     store.delete(SETUP_HIDDEN_COOKIE);
   }
+  revalidatePath('/', 'layout');
+}
+
+/** Hides one "Needs you" item in this browser; a new item shows the bar again. */
+export async function dismissNeedsYou(key: string): Promise<void> {
+  await requireSession();
+  const parsed = needsYouKeySchema.safeParse(key);
+  if (!parsed.success) return;
+  const store = await cookies();
+  const keys = parseDismissed(store.get(NEEDS_YOU_COOKIE)?.value).filter((existing) => existing !== parsed.data);
+  store.set(NEEDS_YOU_COOKIE, serializeDismissed([...keys, parsed.data]), { httpOnly: true, sameSite: 'lax', secure: false, path: '/', maxAge: 365 * 24 * 60 * 60 });
   revalidatePath('/', 'layout');
 }
 

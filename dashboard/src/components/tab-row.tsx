@@ -1,0 +1,47 @@
+import Link from 'next/link';
+import type { ReactNode } from 'react';
+import { cn } from '@/lib/utils';
+
+export interface Tab {
+  /** Unique within the row. */
+  key: string;
+  href: string;
+  label: ReactNode;
+  current: boolean;
+  /** Shown after the label in tabular numerals, e.g. "Chats 12". */
+  count?: number;
+  /** Items in this tab waiting on the owner: adds "· N needs you" in red when above zero. */
+  needsYou?: number;
+}
+
+interface TabRowProps {
+  /** What the tabs choose between, for screen readers ("Filter decisions"). */
+  label: string;
+  tabs: Tab[];
+  /** Tabs share their borders as one strip, instead of standing 4 px apart. */
+  joined?: boolean;
+  /** false keeps the page where it is when a tab is chosen (tabs inside a long page). */
+  scroll?: boolean;
+  className?: string;
+}
+
+/** The row of filter tabs: links that keep the choice in the URL, the current one filled ink. */
+export function TabRow({ label, tabs, joined = false, scroll, className }: TabRowProps) {
+  return (
+    <nav aria-label={label} className={cn('flex flex-wrap', joined ? 'gap-0' : 'gap-1', className)}>
+      {tabs.map((tab) => (
+        <Link
+          key={tab.key}
+          href={tab.href}
+          scroll={scroll}
+          aria-current={tab.current ? 'page' : undefined}
+          className={cn('filter-tab', joined && '-ml-px first:ml-0')}
+        >
+          {tab.label}
+          {tab.count !== undefined ? <span className="num"> {tab.count}</span> : null}
+          {tab.needsYou ? <span className="filter-tab-alert num"> · {tab.needsYou} needs you</span> : null}
+        </Link>
+      ))}
+    </nav>
+  );
+}

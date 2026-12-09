@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { z } from 'zod';
 import { Module } from '@/components/module';
 import { StatusBadge } from '@/components/status-badge';
+import { TabRow } from '@/components/tab-row';
 import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { SourceIcon } from '@/components/source-icon';
@@ -43,13 +44,15 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
   return (
     <div className="flex flex-col gap-2">
       <h1 className="sr-only">Agent decisions</h1>
-      <nav aria-label="Filter decisions" className="flex flex-wrap gap-1">
-        {FILTERS.map((filter) => (
-          <Link key={filter.label} href={filter.value ? `/agent?status=${filter.value}` : '/agent'} aria-current={status === filter.value ? 'page' : undefined} className="filter-tab">
-            {filter.label}
-          </Link>
-        ))}
-      </nav>
+      <TabRow
+        label="Filter decisions"
+        tabs={FILTERS.map((filter) => ({
+          key: filter.label,
+          href: filter.value ? `/agent?status=${filter.value}` : '/agent',
+          current: status === filter.value,
+          label: filter.label,
+        }))}
+      />
       <Module title={`Decisions, most recent first (${String(decided.items.length)})`}>
         {decided.items.length === 0 ? (
           <p className="p-3 text-[0.8125rem] text-muted">No decisions here yet. When the agent or you change a job&apos;s status, it shows up here with its note.</p>

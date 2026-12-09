@@ -9,6 +9,7 @@ import { parseSources } from '@/lib/sources';
 import { Pager } from '@/components/pager';
 import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import { Module } from '@/components/module';
+import { TabRow } from '@/components/tab-row';
 import { gateway } from '@/lib/gateway';
 
 export const metadata: Metadata = { title: 'Messages · Job gateway' };
@@ -43,13 +44,10 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
   return (
     <div className="mx-auto flex max-w-4xl flex-col gap-2">
       <h1 className="sr-only">Messages</h1>
-      <nav aria-label="Message views" className="flex flex-wrap gap-1">
-        {VIEWS.map((item) => (
-          <Link key={item.key} href={viewHref(item.key)} aria-current={view === item.key ? 'page' : undefined} className="filter-tab">
-            {item.label}
-          </Link>
-        ))}
-      </nav>
+      <TabRow
+        label="Message views"
+        tabs={VIEWS.map((item) => ({ key: item.key, href: viewHref(item.key), current: view === item.key, label: item.label }))}
+      />
       <div className="max-w-xs">
         <SourceMultiSelect options={['whatsapp', 'telegram']} selected={parseSources(from, ['whatsapp', 'telegram'] as const)} name="from" mode="navigate" />
       </div>

@@ -316,4 +316,12 @@
     border-color: var(--color-ink);
     color: #fff;
   }
+  /* "N needs you" on a tab is red; on the current tab (ink) it turns white so it still reads. */
+  .filter-tab-alert {
+    color: var(--color-red);
+    font-weight: 700;
+  }
+  .filter-tab[aria-current="page"] .filter-tab-alert {
+    color: #fff;
+  }
 }
