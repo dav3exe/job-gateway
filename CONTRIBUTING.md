@@ -99,10 +99,11 @@ Then try your change for real: start the gateway and the dashboard, use the feat
 The dashboard has one look, described in [`DESIGN.md`](DESIGN.md). Follow it exactly.
 
 - **Use the existing pieces.** Every block of content is a module (hairline border, a bold head with the small red tab). Controls come from `dashboard/src/components/ui/` (Button, Input, Select, Dialog, Popover, Tooltip and so on). Do not write a new button, field or dialog by hand, and do not add another component library. If a component needs a new look, add a variant to it and describe it in `DESIGN.md`.
+- **Reuse every component that already exists; never make a second version of it.** Before building anything, look in `dashboard/src/components/` and `dashboard/src/components/ui/`. If the dashboard already has it (the `Pager` for paging, `Module`, `StatusBadge`, `TimeAgo`, `SourceMultiSelect`, `CopyCommand`, `FormField`, the media dialog and so on), use that one, so the same thing never looks or behaves two ways on the site. If it does not quite fit, extend the existing component (a prop or a variant) instead of writing your own.
 - **Colours, type and shapes come from the system only:** white ground, ink, the grays, and red only in the places `DESIGN.md` lists. Noto Sans JP at the listed sizes, tabular numbers for counts and times, square corners (2 px at most), no shadows, lucide line icons. No new colours, fonts, gradients, rounded cards or decorative effects.
 - **Match the copy.** Plain, short sentences in the same voice as the rest of the dashboard. Status always says its word; colour is never the only signal.
 - **Responsive and accessible.** Check every page you touch at 390, 768, 1024, 1280 and 1920 px wide: no sideways scrolling, nothing cut off or off screen. Everything works by keyboard, has a visible focus ring and a label a screen reader can read.
-- **Put screenshots in the pull request,** at phone and laptop width, so the reviewer can see it fits.
+- **Put screenshots in the pull request** at every width listed under "Pull requests and review", so the reviewer can see it fits.
 
 ## Code rules
 
@@ -128,6 +129,13 @@ Do not add a package unless it is needed. If it is, say why in the pull request,
 ## Pull requests and review
 
 Your pull request description says what changed and why, how you tested it (which checks you ran and what you tried by hand), screenshots for anything visible, and any follow-up left for later.
+
+**Every pull request that changes anything on screen needs, in its description:**
+
+- **A description of what you changed**, page by page: what was there before, what is there now, and where to look for it.
+- **Screenshots of every place your change shows up**, so the reviewer can see it without running your branch. Take them at each of these widths: **390 px (phone), 768 px (tablet), 1024 px (small laptop), 1280 px (laptop) and 1920 px (wide screen)**, and label each one with its page and width. Include the states you touched (empty, loading, error, filled, a dialog or menu open), not only the happy path.
+- The screenshots are how the reviewer checks that the page is responsive and looks right on every device width: no sideways scrolling, nothing cut off or off screen, nothing overlapping, text and buttons not breaking oddly. A pull request without them is sent back.
+- Use test or sample data in screenshots, never real messages, contacts, job posts or email addresses (see "Secrets and private data"). Blur anything real that you cannot avoid.
 
 - No pull request is merged while any check fails, or while review comments are still open.
 - The owner reviews and merges every pull request into `dev`. Expect questions and requests for changes; they are about the code, not about you.
