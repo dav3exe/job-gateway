@@ -12,15 +12,18 @@ interface PageHeaderProps {
   action?: { href: string; label: string };
 }
 
-/** The page's own title and a line or two on what it is for. One per page, above its modules. */
+/**
+ * The page's own title and a line or two on what it is for. One per page, above its modules, inside the
+ * page shell, which gives it its room above; the shell's gap sets the space below.
+ */
 export function PageHeader({ title, id, children, action }: PageHeaderProps) {
   return (
-    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pt-2 pb-1 sm:pt-4">
+    <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-1">
       <div className="min-w-0 max-w-2xl">
-        <h1 id={id} tabIndex={id ? -1 : undefined} className="text-xl leading-tight font-bold sm:text-2xl">
+        <h1 id={id} tabIndex={id ? -1 : undefined} className="text-[1.625rem] leading-tight font-bold sm:text-[2rem]">
           {title}
         </h1>
-        {children ? <div className="mt-1.5 text-muted">{children}</div> : null}
+        {children ? <div className="mt-1.5 text-base text-muted">{children}</div> : null}
       </div>
       {action ? (
         <Link href={action.href} className="inline-flex items-center gap-1 text-[0.8125rem] font-bold text-ink underline underline-offset-2">

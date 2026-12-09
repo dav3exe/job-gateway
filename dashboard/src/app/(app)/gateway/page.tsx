@@ -7,6 +7,7 @@ import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
 import { CopyCommand } from '@/components/copy-command';
 import { FoldingModule } from '@/components/folding-module';
 import { Module } from '@/components/module';
+import { PageHeader } from '@/components/page-header';
 import { ScrollToHash } from '@/components/scroll-to-hash';
 import { SetupChecklist } from '@/components/setup-checklist';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
@@ -80,11 +81,9 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
 
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
-      {/* Until the shared PageHeader (PR #10) is merged; then it replaces this block. */}
-      <header className="lg:col-span-12">
-        <h1 className="text-[1.625rem] leading-tight font-bold sm:text-[2rem]">Gateway</h1>
-        <p className="mt-1.5 text-base text-muted">What&apos;s connected, and what your agent should do.</p>
-      </header>
+      <div className="lg:col-span-12">
+        <PageHeader title="Gateway">What&apos;s connected, and what your agent should do.</PageHeader>
+      </div>
       <ScrollToHash />
       {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} /> : null}
 

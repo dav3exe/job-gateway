@@ -231,7 +231,7 @@ Sizes changed on 9 Dec 2026 (Tolu): the redesigned pages take the mockup's sizes
 - **Label** (700, 12 px [11], letter-spacing 0.02em for badges): status badges, the "Read from the image. May contain errors." captions, the "Agent note" label, and the short count labels on phones.
 
 ### Named Rules
-**The Page Header Rule.** A page opens with at most one page header: its title in Display (700, 20 px on phones, 24 px from 640 px, `text-xl sm:text-2xl`) and one or two intro lines in Body (14 px) muted. Nothing in the redesign goes above this type scale: Display is the largest text anywhere (Dave, 9 Dec 2026).
+**The Page Header Rule.** A page opens with at most one page header: its title in Page title (700, 26 px on phones, 32 px from 640 px, `text-[1.625rem] sm:text-[2rem]`) and one or two intro lines in 16 px muted. The page title is the largest text anywhere; nothing else on a page comes near it (Dave, 9 Dec 2026, replacing the Display-size header of earlier that day).
 
 **The Tabular Numbers Rule.** Every count, time, date and match score uses tabular numerals (the `num` utility), so columns of numbers line up and do not shift as values change.
 
@@ -240,7 +240,7 @@ Sizes changed on 9 Dec 2026 (Tolu): the redesigned pages take the mockup's sizes
 ## Layout
 
 ### Page shell (the rule since 9 Dec 2026)
-Every redesigned page wraps its content in the `page-shell` class (`globals.css`): the grey page colour behind white modules, a centred column of 1280 px at most (`page-shell is-wide`, 1536 px, for the two-pane pages Jobs, Messages and Search), 32 px above the content and 16 px at the sides from 640 px (16 px above and 8 px at the sides on phones), and 24 px between modules (16 px on phones). Inside it, text takes the sizes above (reading text 15 px, notes 13, labels 12) and module heads 15 px with 12 by 16 px padding; rows and module bodies pad 12 by 16 px. The page opens with its page title and intro line. Each page moves into the shell when it is rebuilt; once all have, these become the defaults everywhere and the scope goes.
+Every redesigned page wraps its content in the `page-shell` class (`globals.css`): the grey page colour behind white modules, a centred column of 1280 px at most (`page-shell is-wide`, 1536 px, for the two-pane pages Jobs, Messages and Search), 32 px above the content and 16 px at the sides from 640 px (16 px above and 8 px at the sides on phones), and 24 px between modules (16 px on phones). Inside it, text takes the sizes above (reading text 15 px, notes 13, labels 12) and module heads 15 px with 12 by 16 px padding; rows and module bodies pad 12 by 16 px. The page opens with its page title and intro line (`PageHeader`). Sizes written elsewhere in this file for components (filter tabs, the Needs you bar, buttons, rows) are the older ones; inside the shell each takes one step up the same way (13 px to 15, 12 to 13, 11 to 12), so a component needs no size of its own for the shell. Each page moves into the shell when it is rebuilt; once all have, these become the defaults everywhere and the scope goes.
 
 Older pages, until they move: an 8 px outer padding and an 8 px gap between modules. Below 1024 px everything stacks in one column; at 1024 px (`lg`) the page becomes a 12-column grid.
 
@@ -283,7 +283,7 @@ The dashboard's one container, and its signature.
 - **Active:** the border turns ink (150 ms ease-out) when the module is the Selected job module with a job in it, when it is the active count module, or whenever anything inside it has keyboard focus.
 
 ### Page header
-`components/page-header.tsx` (`PageHeader`). One per page, above its modules: the page title (Display size, see The Page Header Rule) and one or two intro lines in 14 px muted text, capped at 42 rem wide. An optional link sits at the right, level with the intro, in 13 px bold ink underlined with a lucide ArrowUpRight ("Go to new jobs"). It is not a hero: no background, border, picture or extra height, only 8 px above (16 px from 640 px) and 4 px below.
+`components/page-header.tsx` (`PageHeader`). One per page, the first thing in its page shell, above its modules: the page title (Page title size, see The Page Header Rule) and one or two intro lines in 16 px muted text, capped at 42 rem wide. An optional link sits at the right, level with the intro, in bold ink underlined with a lucide ArrowUpRight ("Go to new jobs"). It is not a hero: no background, border, picture or extra height; the page shell gives the room above it and its gap the room below.
 
 ### Count modules
 `components/count-tiles.tsx` (`CountTiles`), the only way to draw them.
