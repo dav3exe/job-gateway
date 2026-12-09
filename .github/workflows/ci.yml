@@ -43,6 +43,7 @@ jobs:
           cache: npm
           cache-dependency-path: dashboard/package-lock.json
       - run: npm ci
+      # Next generates route types (RouteContext) during the build, so build before typecheck.
+      - run: npm run build
       - run: npm run typecheck
       - run: npm run lint
-      - run: npm run build
