@@ -181,7 +181,7 @@ describe('chat list for Messages and Sources', () => {
     const purge = await request(app).delete(`/api/chats/${id}/messages?confirm=true`).set(OWNER);
     expect(purge.status).toBe(200);
     const res = await request(app).get(`/api/chats/${id}`).set(AGENT);
-    expect(chat.parse(res.body.data)).toMatchObject({ lastMessage: null, lastMessageAt: null });
+    expect(z.object({ data: chat }).parse(res.body).data).toMatchObject({ lastMessage: null, lastMessageAt: null });
   });
 
   it('counts jobs and digest leads found in the chat, all time and in the last 7 days, without duplicates', async () => {
@@ -302,8 +302,8 @@ describe('alert inboxes: instructions, sending and their jobs', () => {
     const res = await request(app).patch(`/api/email-accounts/${inboxId}`).set(OWNER).send({ instructions: 'Only remote roles.', sendPolicy: 'send' });
 
     expect(res.status).toBe(200);
-    expect(inbox.parse(res.body.data)).toMatchObject({ instructions: 'Only remote roles.', sendPolicy: 'send', effectiveSendPolicy: 'send', jobCount: 1 });
-    const after = job.parse((await request(app).get(`/api/jobs/${before.id}`).set(AGENT)).body.data);
+    expect(z.object({ data: inbox }).parse(res.body).data).toMatchObject({ instructions: 'Only remote roles.', sendPolicy: 'send', effectiveSendPolicy: 'send', jobCount: 1 });
+    const after = z.object({ data: job }).parse((await request(app).get(`/api/jobs/${before.id}`).set(AGENT)).body).data;
     expect(after.effectiveSendPolicy).toBe('send');
   });
 
@@ -335,7 +335,7 @@ describe('alert inboxes: instructions, sending and their jobs', () => {
 
     expect((await request(app).delete(`/api/email-accounts/${inboxId}`).set(OWNER)).status).toBe(204);
 
-    const kept = job.parse((await request(app).get(`/api/jobs/${found.id}`).set(AGENT)).body.data);
+    const kept = z.object({ data: job }).parse((await request(app).get(`/api/jobs/${found.id}`).set(AGENT)).body).data;
     expect(kept.post.inboxId).toBeNull();
   });
 });
