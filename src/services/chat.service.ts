@@ -49,8 +49,12 @@ export interface ChatDto {
   lastMessageAt: string | null;
   /** Jobs and leads found in this chat (posted there or picked out of a digest there), duplicates left out. */
   jobCount: number;
-  /** The same, found in the last 7 days, split into jobs and leads (opportunities). */
+  /** The same, posted in the chat in the last 7 days, split into jobs and leads (opportunities). */
   week: { jobs: number; leads: number };
+  /** Whether GET /api/chats/:id/picture has a picture for it (watched chats only); else show the app's icon. */
+  hasPicture: boolean;
+  /** When that picture last changed, to avoid a stale cached copy. */
+  pictureUpdatedAt: string | null;
   /** With suggested=true: the word in the name that made it a suggestion, lower case (for example "jobs"). */
   matchedWord?: string;
   createdAt: string;
@@ -59,7 +63,7 @@ export interface ChatDto {
 
 interface ChatExtras {
   lastMessage: LastMessageRow | undefined;
-  jobs: { kind: string; createdAt: Date }[];
+  jobs: { kind: string; postedAt: Date }[];
 }
 
 function previewOf(row: LastMessageRow): string | null {
@@ -80,7 +84,7 @@ export function matchedWordOf(name: string | null): string | undefined {
 /** WhatsApp identifiers (JIDs) are deliberately not part of the API response. */
 function toChatDto(chat: ChatWithCount, extras: ChatExtras, now: Date): ChatDto {
   const weekStart = now.getTime() - WEEK_MS;
-  const thisWeek = extras.jobs.filter((job) => job.createdAt.getTime() >= weekStart);
+  const thisWeek = extras.jobs.filter((job) => job.postedAt.getTime() >= weekStart);
   const last = extras.lastMessage;
   return {
     id: chat.id,
@@ -103,6 +107,8 @@ function toChatDto(chat: ChatWithCount, extras: ChatExtras, now: Date): ChatDto 
         }
       : null,
     lastMessageAt: chat.lastMessageAt?.toISOString() ?? null,
+    hasPicture: chat.monitored && chat.picturePath !== null,
+    pictureUpdatedAt: chat.pictureUpdatedAt?.toISOString() ?? null,
     jobCount: extras.jobs.length,
     week: {
       jobs: thisWeek.filter((job) => job.kind !== 'opportunity').length,

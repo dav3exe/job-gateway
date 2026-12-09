@@ -184,11 +184,12 @@ describe('chat list for Messages and Sources', () => {
     expect(z.object({ data: chat }).parse(res.body).data).toMatchObject({ lastMessage: null, lastMessageAt: null });
   });
 
-  it('counts jobs and digest leads found in the chat, all time and in the last 7 days, without duplicates', async () => {
+  it('counts jobs and digest leads found in the chat, all time and posted in the last 7 days, without duplicates', async () => {
     const posting = 'We are hiring a Backend Developer. Apply: https://acme.example/jobs/1';
-    await post(JOB_GROUP, 'JOB1', { conversation: posting });
-    await post(JOB_GROUP, 'JOB2', { conversation: posting });
-    const digest = await post(JOB_GROUP, 'DIGEST1', { conversation: 'Daily digest. New Projects: ZetaSwap | Solana | DEX.' });
+    const today = Math.floor(Date.now() / 1000) - 3600;
+    await post(JOB_GROUP, 'JOB1', { conversation: posting }, today);
+    await post(JOB_GROUP, 'JOB2', { conversation: posting }, today);
+    const digest = await post(JOB_GROUP, 'DIGEST1', { conversation: 'Daily digest. New Projects: ZetaSwap | Solana | DEX.' }, today);
     await detectJobs();
     const lead = await request(app).post('/api/jobs').set(AGENT).send({
       url: 'https://zetaswap.example/',
@@ -199,7 +200,7 @@ describe('chat list for Messages and Sources', () => {
       contact: '@zetaswap',
     });
     expect(lead.status).toBe(201);
-    // One job (its repost is a duplicate), plus the lead. Jobs are dated by when they were found, now.
+    // One job (its repost is a duplicate), plus the lead picked out of the digest.
     expect(await db.prisma.jobPost.count({ where: { status: 'duplicate' } })).toBe(1);
 
     const [item] = (await listChats('?monitored=true')).items;
@@ -207,10 +208,11 @@ describe('chat list for Messages and Sources', () => {
     expect(item).toMatchObject({ jobCount: 2, week: { jobs: 1, leads: 1 } });
   });
 
-  it('leaves jobs found more than 7 days ago out of the week counts', async () => {
-    await post(JOB_GROUP, 'JOB1', { conversation: 'We are hiring a Backend Developer. Apply: https://acme.example/jobs/1' });
+  it('counts the week by when the post was sent, so a post caught up from history today is not counted as this week', async () => {
+    const eightDaysAgo = Math.floor((Date.now() - 8 * 86_400_000) / 1000);
+    await post(JOB_GROUP, 'JOB1', { conversation: 'We are hiring a Backend Developer. Apply: https://acme.example/jobs/1' }, eightDaysAgo);
+    // Found just now, as when a chat's older messages are caught up.
     await detectJobs();
-    await db.prisma.jobPost.updateMany({ data: { createdAt: new Date(Date.now() - 8 * 86_400_000) } });
 
     const [item] = (await listChats('?monitored=true')).items;
 

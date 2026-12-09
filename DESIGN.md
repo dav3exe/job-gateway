@@ -289,7 +289,7 @@ The dashboard's one container, and its signature.
 `components/expandable-text.tsx` (`ExpandableText`). Long text such as a voice note transcript, folded to 2 lines with "See more…" under it (12 px medium, ink, underlined); open, it reads "See less". The button only appears when the text is cut off, carries `aria-expanded`, and screen readers get the whole text either way.
 
 ### Buttons
-`ui/button.tsx` (variants `default` and `primary`, sizes `default`, `icon` and `sm`; `asChild` keeps a link a link).
+`ui/button.tsx` (variants `default`, `primary` and `text`, sizes `default`, `icon`, `sm` and `text`; `text` is underlined words with no box, as in "See more…"; `asChild` keeps a link a link).
 - **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
 - **Default:** white with ink text; hover fills paper.
 - **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.

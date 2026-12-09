@@ -40,6 +40,8 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.get('/chats/:id', chats.get);
   router.patch('/chats/:id', ownerOnly, chats.update);
   router.get('/chats/:id/messages', chats.listMessages);
+  // Pictures are the owner's: the dashboard shows them through its own signed-in route.
+  router.get('/chats/:id/picture', ownerOnly, chats.picture);
   router.delete('/chats/:id/messages', ownerOnly, chats.purgeMessages);
 
   router.get('/messages', messages.list);
@@ -62,6 +64,7 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.get('/sources/sweeps', sources.sweepSummary);
   router.post('/sources', sources.create);
   router.get('/sources/:id', sources.get);
+  router.get('/sources/:id/logo', ownerOnly, sources.logo);
   router.patch('/sources/:id', sources.update);
   router.post('/sources/:id/checks', sources.recordCheck);
   router.post('/sources/:id/sweep', ownerOnly, sources.sweepNow);

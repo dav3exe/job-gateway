@@ -92,6 +92,8 @@ npm.cmd run lint
 npm.cmd run build
 ```
 
+On a fresh clone, run the dashboard's `npm.cmd run build` before its `typecheck`: Next generates some route types (such as `RouteContext`) during the build, so the typecheck fails without them. CI runs them in that order.
+
 Then try your change for real: start the gateway and the dashboard, use the feature the way a person would, and check the states around it (loading, empty, error, and what happens with a lot of data). Never weaken, skip or delete a test to make it pass; fix the cause.
 
 ## Design rules for anything you can see

@@ -28,6 +28,7 @@ import { OnboardingService } from './services/onboarding.service.js';
 import { SourceService } from './services/source.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService, type OptionalSources } from './services/session.service.js';
+import type { PictureService } from './services/picture.service.js';
 import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
 
 export interface AppDeps {
@@ -50,10 +51,12 @@ export interface AppDeps {
   speech?: SpeechToText;
   /** Job alert inboxes (owner only); without it those routes answer 503. */
   emailAccounts?: EmailAccountService;
+  /** Saved chat pictures and site logos (owner only); without it those routes answer 404. */
+  pictures?: Pick<PictureService, 'chatPicture' | 'siteLogo'>;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -61,7 +64,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const jobQueries = new JobQueryService(prisma, events);
   const presence = new AgentPresence();
   const router = createRouter({
-    chats: createChatController(new ChatService(prisma), messages, logger),
+    chats: createChatController(new ChatService(prisma), messages, logger, pictures),
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
     emailAccounts: createEmailAccountController(emailAccounts, logger),
     events: createEventsController(events, logger, presence),
@@ -69,7 +72,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
     messages: createMessageController(messages, logger, search, jobQueries),
     session: createSessionController(new SessionService(prisma, whatsapp, optionalSources, presence), logger, new OnboardingService(prisma, whatsapp, presence)),
-    sources: createSourceController(new SourceService(prisma, events), logger),
+    sources: createSourceController(new SourceService(prisma, events), logger, pictures),
   });
 
   // The agent guide is open without a key: it explains how to get one and holds no secrets or data.

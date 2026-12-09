@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { Button } from '@/components/ui/button';
 
 interface ExpandableTextProps {
   children: ReactNode;
@@ -41,15 +42,17 @@ export function ExpandableText({ children, lines = 2, className }: ExpandableTex
         {children}
       </div>
       {cut || open ? (
-        <button
+        <Button
           type="button"
+          variant="text"
+          size="text"
           aria-expanded={open}
           aria-controls={id}
           onClick={() => setOpen((value) => !value)}
-          className="mt-0.5 cursor-pointer text-xs font-medium text-ink underline underline-offset-2"
+          className="mt-0.5"
         >
           {open ? 'See less' : 'See more…'}
-        </button>
+        </Button>
       ) : null}
     </div>
   );

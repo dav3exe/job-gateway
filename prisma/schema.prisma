@@ -33,6 +33,13 @@ model Chat {
   /// When the newest stored message was sent (kept up to date as messages are stored or deleted), so the chat
   /// list can sort by it. Null for chats with no stored messages, which includes every unwatched chat.
   lastMessageAt  DateTime?
+  /// The chat's picture (group, channel or contact photo), saved under the pictures folder as "<id>.<ext>".
+  /// Watched chats only; null when it has none, it is hidden, or the chat is not watched.
+  picturePath      String?
+  /// When the gateway last asked the app for it (also when it found none), for the daily refresh.
+  pictureCheckedAt DateTime?
+  /// When the saved picture last changed, so the dashboard can avoid a stale cached copy.
+  pictureUpdatedAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   messages  Message[]
@@ -200,6 +207,10 @@ model Source {
   sweepRequestedAt DateTime?
   /// The agent's last check said it could not sweep without the owner (login wall, blocked).
   needsOwner       Boolean   @default(false)
+  /// The site's logo, fetched from the site itself and saved under the pictures folder as "<id>.<ext>".
+  logoPath         String?
+  logoCheckedAt    DateTime?
+  logoUpdatedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   jobs          JobPost[]

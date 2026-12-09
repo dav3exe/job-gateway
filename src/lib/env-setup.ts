@@ -1,4 +1,6 @@
 import { randomBytes } from 'node:crypto';
+import { copyFileSync, existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 /** The secrets `npm run setup` creates, each with the format the gateway checks in src/config/env.ts. */
 export const GENERATED_KEYS = {
@@ -27,4 +29,27 @@ export function fillGeneratedKeys(text: string, generate: Record<GeneratedKey, (
     }
   }
   return { text: lines.join(''), filled };
+}
+
+/**
+ * Step 1 of `npm run setup`: creates .env from .env.example when there is none, then fills the secret keys
+ * that are still empty. Keys that already have a value are kept. Returns what to tell the person, which
+ * names keys but never shows a value.
+ */
+export function prepareEnvFile(root: string, generate: Record<GeneratedKey, () => string> = GENERATED_KEYS): { created: boolean; filled: GeneratedKey[]; messages: string[] } {
+  const envPath = join(root, '.env');
+  const messages: string[] = [];
+  const created = !existsSync(envPath);
+  if (created) {
+    copyFileSync(join(root, '.env.example'), envPath);
+    messages.push('Created .env from .env.example.');
+  }
+  const { text, filled } = fillGeneratedKeys(readFileSync(envPath, 'utf8'), generate);
+  if (filled.length > 0) {
+    writeFileSync(envPath, text);
+    messages.push(`Generated ${filled.join(', ')} (kept in .env, not shown).`);
+  } else {
+    messages.push('The secret keys were already set; left as they are.');
+  }
+  return { created, filled, messages };
 }
