@@ -44,16 +44,12 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
   return (
     <Module id="instructions" title="Instructions for your agent" className={className}>
       <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
-        <p className="text-xs text-muted">
-          General applies to everything: the roles you want, what to avoid, how the agent should work. An app, chat, website or inbox can add its own, which refine the general
-          ones. The agent reads them before it works and cannot change them.
-        </p>
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-          <Label htmlFor="instructions-for" className="font-bold">
+        <div className="instructions-row">
+          <Label htmlFor="instructions-for" className="font-normal text-muted">
             For
           </Label>
           <Select value={choice.value} onValueChange={choose} disabled={locked}>
-            <SelectTrigger id="instructions-for" className="w-full min-w-0 sm:w-auto sm:min-w-[16rem] sm:max-w-full" aria-describedby={locked ? 'instructions-for-locked' : undefined}>
+            <SelectTrigger id="instructions-for" className="w-full min-w-0 sm:w-auto sm:min-w-[16rem] sm:max-w-full sm:justify-self-start" aria-describedby={locked ? 'instructions-for-locked' : undefined}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -77,7 +73,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
             </SelectContent>
           </Select>
           {locked ? (
-            <span id="instructions-for-locked" className="text-xs text-muted">
+            <span id="instructions-for-locked" className="col-start-2 text-xs text-muted">
               Save or cancel your changes to choose another.
             </span>
           ) : null}

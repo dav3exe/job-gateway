@@ -58,6 +58,14 @@
 
 @layer components {
   /* The world's signature: hairline-ruled modules, each headed by a small red tab. */
+  /* A labelled row in the instructions editor (For, Sending): the words in a narrow column, the control beside. */
+  .instructions-row {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+    row-gap: 0.25rem;
+  }
   .module {
     background: #fff;
     border: 1px solid var(--color-line);

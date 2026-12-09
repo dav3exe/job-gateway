@@ -8,7 +8,7 @@ import { FormField } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
 import { fieldClasses } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAgentTidy } from '@/hooks/use-agent-tidy';
@@ -60,7 +60,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
   const savedValues: InstructionsFormInput = { instructions: instructions ?? '', sendPolicy: savedPolicy };
   const [status, setStatus] = useState<SaveResult | null>(null);
   const [pending, startTransition] = useTransition();
-  const policyLabelId = `${id}-policy-label`;
+  const policyId = `${id}-policy`;
   const {
     register,
     handleSubmit,
@@ -192,14 +192,10 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
         else if (onCancel) cancel();
       }}
       noValidate
-      className="flex flex-col gap-2 pt-1 font-normal text-ink"
+      className="flex flex-col gap-3 font-normal text-ink"
     >
-      <FormField
-        id={id}
-        label={`Agent instructions for ${subject}`}
-        hint={`In your own words. Typed text is saved exactly as you write it. Press Speak and talk for up to 10 minutes (${dictation.engine === 'google' ? 'Chrome sends your voice to Google to turn it into text' : 'English, turned into text on this computer'}); when you press Stop, your AI agent polishes the whole box, and you check its version before saving. The wand polishes typed or voice-typed text the same way. The agent follows these instructions and cannot change them. Leave empty to remove them.`}
-        error={errors.instructions?.message}
-      >
+      {/* The box's purpose is written above it (the For choice, or the row it opened from), so its label is for screen readers. */}
+      <FormField id={id} label={`Agent instructions for ${subject}`} labelHidden error={errors.instructions?.message}>
         {(fieldProps) => (
           <>
             <div className="relative" aria-busy={agentWorking}>
@@ -214,16 +210,17 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
               ) : null}
               <Textarea
                 {...fieldProps}
-                rows={3}
+                rows={4}
                 hidden={dictating}
                 readOnly={agentWorking}
+                placeholder="The roles you want, where, what to skip, how to apply…"
                 className={`min-w-[16rem] resize-y ${agentWorking ? 'text-muted' : ''}`}
                 {...register('instructions')}
               />
             </div>
             {/* While you speak, the box shows what you typed in ink and what is being heard in grey; it all turns ink when you stop. */}
             {dictating ? (
-              <div ref={liveBox} aria-live="polite" className={cn(fieldClasses, 'max-h-60 min-h-[5.25rem] min-w-[16rem] overflow-y-auto whitespace-pre-wrap')}>
+              <div ref={liveBox} aria-live="polite" className={cn(fieldClasses, 'max-h-60 min-h-[6.75rem] min-w-[16rem] overflow-y-auto whitespace-pre-wrap')}>
                 {typed.trim() ? <span>{typed.trim()} </span> : null}
                 <span className="text-muted">{dictation.liveText || (typed.trim() ? '' : `Listening… your words appear here ${dictation.engine === 'google' ? 'as you speak' : 'after each pause'}.`)}</span>
               </div>
@@ -231,70 +228,74 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
           </>
         )}
       </FormField>
-      <fieldset className="flex flex-col gap-1" disabled={pending}>
-        <legend id={policyLabelId} className="text-[0.8125rem] font-bold">Sending</legend>
-        <p className="text-xs text-muted">Applications, emails and messages about {subject}. The gateway itself never sends.</p>
+      <div className="instructions-row">
+        <Label htmlFor={policyId} className="font-normal text-muted">
+          Sending
+        </Label>
         <Controller
           control={control}
           name="sendPolicy"
           render={({ field }) => (
-            <RadioGroup
-              ref={field.ref}
+            <Select
               name={field.name}
               value={field.value}
+              disabled={pending}
               onValueChange={(next) => {
                 const parsed = instructionsFormSchema.shape.sendPolicy.safeParse(next);
                 if (parsed.success) field.onChange(parsed.data);
               }}
-              onBlur={field.onBlur}
-              aria-labelledby={policyLabelId}
-              className="flex flex-wrap gap-x-4 gap-y-1 text-[0.8125rem]"
             >
-              {inherits ? (
-                <Label htmlFor={`${id}-policy-inherit`} className="flex items-center gap-1.5 font-normal">
-                  <RadioGroupItem id={`${id}-policy-inherit`} value="inherit" />
-                  Follow {inherits.label} (agent {POLICY_WORDS[inherits.policy]})
-                </Label>
-              ) : null}
-              <Label htmlFor={`${id}-policy-draft`} className="flex items-center gap-1.5 font-normal">
-                <RadioGroupItem id={`${id}-policy-draft`} value="draft" />
-                Draft only, I approve{inherits ? '' : ' (default)'}
-              </Label>
-              <Label htmlFor={`${id}-policy-send`} className="flex items-center gap-1.5 font-normal">
-                <RadioGroupItem id={`${id}-policy-send`} value="send" />
-                Agent may send
-              </Label>
-            </RadioGroup>
+              <SelectTrigger id={policyId} ref={field.ref} onBlur={field.onBlur} className="w-full min-w-0 sm:w-auto sm:min-w-[16rem] sm:justify-self-start">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {inherits ? <SelectItem value="inherit">{`Follow ${inherits.label} (${inherits.policy === 'send' ? 'may send' : 'drafts for you'})`}</SelectItem> : null}
+                <SelectItem value="draft">{`Draft it, I approve${inherits ? '' : ' (default)'}`}</SelectItem>
+                <SelectItem value="send">Agent may send</SelectItem>
+              </SelectContent>
+            </Select>
           )}
         />
-      </fieldset>
+      </div>
       <div className="flex flex-wrap items-center gap-1.5">
+        <Button type="submit" disabled={busy} aria-busy={pending}>
+          {pending ? 'Saving…' : 'Save'}
+        </Button>
         {agentWorking ? (
-          // Where Speak was: what happens next, so it adds to the label in the box instead of repeating it.
+          // Where Speak was: what happens next.
           <span className="inline-flex min-h-9 items-center px-1 text-[0.8125rem] font-bold text-muted">Save unlocks when it&apos;s done</span>
         ) : (
           <>
-            <Button
-              type="button"
-              aria-pressed={recording}
-              aria-label={recording ? 'Stop recording; your AI agent then polishes the whole text' : 'Dictate instructions'}
-              disabled={pending || dictation.status === 'finishing'}
-              onClick={() => {
-                if (recording) dictation.stop();
-                else void dictation.start();
-              }}
-            >
-              {recording ? <Square size={16} strokeWidth={1.5} aria-hidden="true" /> : <Mic size={16} strokeWidth={1.5} aria-hidden="true" />}
-              {recording ? clock(dictation.seconds) : 'Speak'}
-            </Button>
-            {/* For typed or voice-typed (Win+H) text you want polished too. */}
-            {/* The span carries the hint: a disabled button gets no pointer events of its own. */}
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Button
+                  type="button"
+                  aria-pressed={recording}
+                  aria-label={recording ? 'Stop recording; your AI agent then polishes the whole text' : 'Speak your instructions'}
+                  disabled={pending || dictation.status === 'finishing'}
+                  onClick={() => {
+                    if (recording) dictation.stop();
+                    else void dictation.start();
+                  }}
+                >
+                  {recording ? <Square size={16} strokeWidth={1.5} aria-hidden="true" /> : <Mic size={16} strokeWidth={1.5} aria-hidden="true" />}
+                  {recording ? clock(dictation.seconds) : 'Speak'}
+                </Button>
+              </TooltipTrigger>
+              <TooltipContent>
+                {dictation.engine === 'google'
+                  ? 'Talk for up to 10 minutes. Chrome sends your voice to Google to turn it into text; your AI agent then polishes it.'
+                  : 'Talk for up to 10 minutes, in English, turned into text on this computer; your AI agent then polishes it.'}
+              </TooltipContent>
+            </Tooltip>
+            {/* For typed or voice-typed (Win+H) text you want polished too. The span carries the hint: a disabled button gets no pointer events. */}
             <Tooltip>
               <TooltipTrigger asChild>
                 <span className="inline-flex">
                   <Button
                     type="button"
-                    className="px-2.5"
+                    variant="ghost"
+                    size="icon"
                     aria-label="Polish this text with your AI agent"
                     disabled={!canTidy}
                     onClick={() => {
@@ -309,9 +310,6 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
             </Tooltip>
           </>
         )}
-        <Button type="submit" disabled={busy} aria-busy={pending}>
-          {pending ? 'Saving…' : 'Save instructions'}
-        </Button>
         {agentWorking ? (
           <Button
             type="button"
@@ -339,11 +337,11 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
           </Button>
         ) : null}
         {onCancel || locked ? (
-          <Button type="button" disabled={pending} onClick={cancel}>
+          <Button type="button" variant="ghost" disabled={pending} onClick={cancel}>
             Cancel
           </Button>
         ) : null}
-        <p role="status" className={`text-xs ${dictation.error || (status && !status.ok) ? 'text-red' : 'text-muted'}`}>
+        <p role="status" className={`basis-full text-xs empty:hidden ${dictation.error || (status && !status.ok) ? 'text-red' : 'text-muted'}`}>
           {[dictationNote, dictation.error ?? status?.message ?? null].filter(Boolean).join(' ')}
         </p>
       </div>

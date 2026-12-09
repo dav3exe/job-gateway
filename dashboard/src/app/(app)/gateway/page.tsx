@@ -12,6 +12,7 @@ import { ScrollToHash } from '@/components/scroll-to-hash';
 import { SetupChecklist } from '@/components/setup-checklist';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { instructionsChoices, instructionsForSchema } from '@/lib/instructions-for';
@@ -35,18 +36,18 @@ const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified:
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 /**
- * One line of Connections: the source (icon and name) on the left and how it stands on the right; `stacked`
- * puts a longer answer (inbox addresses, how to start an agent) on its own lines under the name. On phones
- * every answer goes under its name.
+ * One line of Connections, as in the mockup: the source (icon and name) on the left and how it stands at
+ * the right end of the row. Long answers stay on one line each; an inbox address that does not fit ends in
+ * "…" and shows in full on hover or keyboard focus.
  */
-function ConnectionRow({ id, label, icon, stacked = false, children }: { id?: string; label: string; icon: React.ReactNode; stacked?: boolean; children: React.ReactNode }) {
+function ConnectionRow({ id, label, icon, children }: { id?: string; label: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div id={id} className="flex scroll-mt-2 flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-line-soft px-4 py-3">
-      <dt className="flex items-center gap-1.5 text-muted">
+    <div id={id} className="flex scroll-mt-2 items-start justify-between gap-x-4 border-b border-line-soft px-4 py-3">
+      <dt className="flex shrink-0 items-center gap-1.5 text-muted">
         {icon}
         {label}
       </dt>
-      <dd className={`min-w-0 ${stacked ? 'basis-full' : 'text-right max-sm:basis-full max-sm:text-left'}`}>{children}</dd>
+      <dd className="flex min-w-0 flex-col items-end text-right">{children}</dd>
     </div>
   );
 }
@@ -89,7 +90,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
 
       <Module title="Connections" className="self-start lg:col-span-5">
         <dl className="text-[0.8125rem]">
-          <ConnectionRow label="WhatsApp" icon={<SourceIcon platform="whatsapp" decorative />} stacked={!connected}>
+          <ConnectionRow label="WhatsApp" icon={<SourceIcon platform="whatsapp" decorative />}>
             <span className={connected ? 'font-bold' : 'font-bold text-red'}>
               {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : `Not connected: ${health.whatsapp.replace('_', ' ')}`}
             </span>
@@ -100,34 +101,53 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
               </p>
             ) : null}
           </ConnectionRow>
-          <ConnectionRow id="setup-telegram" label="Telegram" icon={<SourceIcon platform="telegram" decorative />} stacked={!telegramOn}>
+          <ConnectionRow id="setup-telegram" label="Telegram" icon={<SourceIcon platform="telegram" decorative />}>
             {telegramOn ? (
               <span className="font-bold">Connected · watching {health.watching.telegram}</span>
             ) : (
-              <div className="flex flex-col items-start gap-1">
+              <div className="flex flex-col items-end gap-1">
                 <span className="text-muted">Off (optional)</span>
-                <p className="text-xs text-muted">
-                  To read Telegram groups and channels: fill in the Telegram lines in .env (see README: Telegram), stop the gateway, log in once from a terminal, then start it again.
-                </p>
+                <p className="text-xs text-muted">Fill in the Telegram lines in .env, stop the gateway, log in once with this, then start it again (README: Telegram).</p>
                 <CopyCommand command="npm.cmd run telegram:login" />
               </div>
             )}
           </ConnectionRow>
-          <ConnectionRow label="Alert emails" icon={<SourceIcon platform="email" decorative />} stacked={Boolean(inboxes && inboxes.items.length > 0)}>
+          <ConnectionRow label="Alert emails" icon={<SourceIcon platform="email" decorative />}>
             {inboxes ? (
               inboxes.items.length === 0 ? (
                 <span className="text-muted">
                   No inboxes. <Link href="/sources" className="underline">Add one on Sources</Link>
                 </span>
               ) : (
-                <ul className="flex flex-col gap-0.5">
+                <ul className="flex w-full min-w-0 flex-col gap-0.5">
                   {inboxes.items.map((inbox) => (
-                    // Address (bold) and status (plain) wrap as two pieces, so a narrow screen puts the status under the whole address.
-                    <li key={inbox.id} className={`flex flex-wrap gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
-                      <span className="font-bold [overflow-wrap:anywhere]">{inbox.address}</span>
-                      <span className={inbox.enabled && inbox.lastError ? 'font-bold' : 'text-muted'}>
-                        {!inbox.enabled ? 'Off' : inbox.lastError ? `Failing: ${inbox.lastError}` : inbox.lastCheckedAt ? <>Checked <TimeAgo iso={inbox.lastCheckedAt} /></> : 'First check pending'}
-                      </span>
+                    // One line per inbox: the address gives way ("…") so the status always shows in full.
+                    <li key={inbox.id} className={`flex min-w-0 justify-end gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          {/* Focusable so the full address can be read by keyboard too; screen readers read it in full anyway. */}
+                          <span tabIndex={0} className="min-w-0 truncate font-bold">
+                            {inbox.address}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>{inbox.address}</TooltipContent>
+                      </Tooltip>
+                      {inbox.enabled && inbox.lastError ? (
+                        // A failure says so in words at once; its reason, which can be long, shows in full on hover or focus.
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span tabIndex={0} className="max-w-[55%] shrink-0 truncate font-bold">
+                              Failing: {inbox.lastError}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>{`Failing: ${inbox.lastError}`}</TooltipContent>
+                        </Tooltip>
+                      ) : (
+                        // Short and small: when it was last checked ("18 min ago"; the exact time on hover). "Checked" is for screen readers.
+                        <span className="shrink-0 self-center text-xs whitespace-nowrap text-muted">
+                          {!inbox.enabled ? 'Off' : inbox.lastCheckedAt ? <><span className="sr-only">checked </span><TimeAgo iso={inbox.lastCheckedAt} /></> : 'Not checked yet'}
+                        </span>
+                      )}
                     </li>
                   ))}
                 </ul>
@@ -157,19 +177,16 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
               )}
             </span>
           </ConnectionRow>
-          <ConnectionRow id="agent" label="Your agent" icon={<Bot aria-hidden className="size-4" strokeWidth={1.5} />} stacked={health.agents.listening === 0}>
+          <ConnectionRow id="agent" label="Your agent" icon={<Bot aria-hidden className="size-4" strokeWidth={1.5} />}>
             {health.agents.listening > 0 ? (
               <span className="font-bold">
                 Listening{health.agents.listening > 1 ? ` (${String(health.agents.listening)} watchers)` : ''}
                 {health.agents.since ? <span className="font-normal text-muted"> since <TimeAgo iso={health.agents.since} /></span> : null}
               </span>
             ) : (
-              <span>
+              <span className="flex flex-wrap gap-x-2">
                 <span className="font-bold text-red">No agent listening</span>
-                {health.agents.lastLeftAt ? <span className="text-muted"> · last one left <TimeAgo iso={health.agents.lastLeftAt} /></span> : null}
-                <span className="block text-xs">
-                  New jobs, due sweeps and dictations wait until one picks them up. <a href="#start-agent" className="underline">How to start an agent</a>
-                </span>
+                <a href="#start-agent" className="underline">How to start one</a>
               </span>
             )}
           </ConnectionRow>
