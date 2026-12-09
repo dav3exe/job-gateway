@@ -112,7 +112,7 @@ describe('MCP server', () => {
       const init = z
         .object({ result: z.object({ instructions: z.string(), serverInfo: z.object({ name: z.string() }) }) })
         .parse(await reply(1));
-      expect(init.result.serverInfo.name).toBe('whatsapp-gateway');
+      expect(init.result.serverInfo.name).toBe('job-gateway');
       for (const duty of ['get_instructions', 'general first', 'effectiveSendPolicy', 'save_draft', 'mark_draft_sent', 'fromMessageId', 'list_dictations', 'submit_dictation', '3 minutes', 'get_guide', 'CAPTCHAs']) {
         expect(init.result.instructions).toContain(duty);
       }

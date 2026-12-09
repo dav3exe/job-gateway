@@ -310,7 +310,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         </SourceBody>
       </Module>
 
-      <Module title="Alert email inboxes" className="lg:col-span-12">
+      <Module id="alert-inboxes" title="Alert email inboxes" className="scroll-mt-2 lg:col-span-12">
         {inboxes ? (
           <SourceBody
             formId="add-inbox-title"
@@ -372,7 +372,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         )}
       </Module>
 
-      <Module title="Chats" className="lg:col-span-12">
+      <Module id="chats" title="Chats" className="scroll-mt-2 lg:col-span-12">
         <form action="/sources" role="search" className="flex flex-wrap items-end gap-2 border-b border-line-soft p-3">
           <div className="min-w-48 flex-1">
             <Label htmlFor="chat-q" className="text-xs">Find a chat</Label>
@@ -402,7 +402,19 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
                   inherits={chat.platform === 'telegram' ? inheritsFrom('telegram', 'Telegram') : inheritsFrom('whatsapp', 'WhatsApp')}
                   save={saveChatInstructions.bind(null, chat.id)}
                 />
-                <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
+                {chat.messageCount === 0 && chat.role === 'job_source' ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span tabIndex={0} className="ml-auto text-xs text-muted underline decoration-dotted underline-offset-2">
+                        Waiting for its first message
+                        <span className="sr-only">: WhatsApp only lets the gateway fetch older posts once the group has a new one.</span>
+                      </span>
+                    </TooltipTrigger>
+                    <TooltipContent>WhatsApp only lets the gateway fetch older posts once the group has a new one, so a quiet group fills in after its next post.</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
+                )}
                 {chat.role === 'self' ? null : <ChatWatchButton id={chat.id} name={name} watched />}
               </li>
             );

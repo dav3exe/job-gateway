@@ -1,4 +1,4 @@
-# WhatsApp AI Gateway: revised plan
+# Job Gateway (formerly WhatsApp AI Gateway): revised plan
 
 Reviewed 2 Dec 2026 against the original handoff (`whatsapp_ai_gateway_handoff.md`). Versions below were checked with `npm view` on that date. Nothing has been built or run yet.
 
@@ -75,7 +75,7 @@ Rule for the code: a source is reported as `supported` only after the spike has 
 Your layered convention (routes, controllers, services, models), with the WhatsApp client as its own adapter folder.
 
 ```text
-whatsapp-ai-gateway/
+job-gateway/
   spike/                      # Milestone 0 only. Throwaway. Not imported by src/.
     connect.ts
     FINDINGS.md
@@ -424,6 +424,56 @@ As built (6 Dec 2026, each step done by a Sonnet subagent and reviewed here, the
 - Step 2: Button (16 files), Input / Textarea / Label, RadioGroup (Sending, through an RHF Controller), Select (Search "In", with a hidden field so `role=` is still submitted). Fixed the clipped focus edge on fields: the 2 px outline was drawn outside the field and the instructions editor's slide-open wrapper (`overflow: hidden`) cut off its left and right; it is now drawn inside (offset -1 px).
 - Step 3: the old `.btn` and `.field` CSS removed (the last two `.field` users, the live dictation box and the "From" trigger, moved to the shared field classes); no dead code found; `.icon-btn` kept for the instructions toggle. The radio's focus ring is drawn inside it for the same reason as the fields; the checkbox needed no change (its popover does not clip).
 - Packages, all pinned and vetted: `@radix-ui/react-tooltip` 1.4.1, `-popover` 1.3.1, `-dialog` 1.3.1, `-checkbox` 1.4.1, `-slot` 1.5.0, `-radio-group` 1.5.1, `-select` 2.4.1, `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1. `npm audit --omit=dev`: 0 before and after each step.
+
+### Onboarding (planned 8 Dec 2026; steps 1 and 2 built 9 Dec, step 3 next)
+
+Agreed in the team meetings of 7 Dec 2026: a new user must never land on a blank dashboard, and their sources should be set up straight after they first sign in. Today a first run means seven terminal steps from the README, the WhatsApp QR code only appears in the gateway's terminal, and the dashboard then shows empty modules with no hint of what to do.
+
+**First value (the moment onboarding works towards):** within about ten minutes of signing in, a real job from the user's own chat or inbox is on the Jobs page, with their agent's first decision on it.
+
+**Who:** developers first (Tolu's friends testing it), later people with less technical background. Steps say what they do and why in one line each; nothing is hidden behind a tutorial mode, and every step can be skipped.
+
+**Step 1: setup in one command, and linking from the browser (gateway)**
+- `npm run setup` (new script): copies `.env.example` to `.env` if there is none, generates `AUTH_ENCRYPTION_KEY`, `API_KEY` and `AGENT_API_KEY` with the system's secure random source (never printed), runs the database migrations, then runs the dashboard's `setup-env` and asks for the dashboard password. The README quick start becomes three commands: install, setup, start.
+- WhatsApp QR in the browser: the adapter keeps the latest QR code in memory only; `GET /api/session/qr` (owner key only, `Cache-Control: no-store`, never logged) returns the link state and the QR as an SVG image, which changes every 20 seconds or so. Needs one new package to draw the QR as SVG (`qrcode`, to be vetted and pinned like every dependency).
+- `GET /api/onboarding` (owner only): one status per step, worked out from data that already exists, so nothing new is stored except "checklist hidden": WhatsApp linked, chats watched (and which watched groups have no message yet), alert inboxes, job sites, general instructions written, an agent listening, and the first job stored.
+- Telegram stays a terminal step for now (its login needs the gateway stopped); the checklist shows the exact command. Moving it into the browser is a later milestone.
+
+**Step 2: the checklist and the empty states (dashboard)**
+- A "Set up your gateway" module at the top of the Jobs page while setup is not finished, in the existing module style: six rows, each with its state in words (Done, Waiting, Needs you, Optional), one line on why it matters, and one action.
+  1. Link WhatsApp: opens a dialog with the QR code, the steps on the phone (WhatsApp, Linked devices, Link a device), the advice to use a second number, and live states (waiting for scan, linking, linked, code expired: new one shown).
+  2. Choose chats to watch: goes to Sources. A watched group with no stored message yet says "Waiting for its first message": WhatsApp only lets the gateway fetch older posts once a group has a new one, so a quiet group would otherwise look broken.
+  3. Add an alert email inbox (optional): the legal way to get LinkedIn, Indeed and The HR Hub jobs flowing on day one, without the gateway reading their sites.
+  4. Add a job site (optional): Sources, with the add form.
+  5. Tell your agent what you want: the General instructions box (roles, location, remote or onsite, seniority, pay, what to skip). Without it the agent has nothing to judge jobs against.
+  6. Start your agent: the wait command with a copy button; the row turns Done when the dashboard sees an agent listening.
+- "3 of 6 done" progress; Hide checklist (it can be shown again from the Gateway page); it disappears by itself once the required steps are done and the first job has arrived.
+- Every empty module gets a first-use message instead of blank space: what will appear there, why it matters, and the step that fills it (Jobs, Agent decisions, Messages, Search, Sources).
+
+**Step 3: docs and tests**
+- README quick start, CONTRIBUTING setup section, DESIGN.md (the checklist module and the QR dialog).
+- Tests: the onboarding status for each step, the QR route refused for the agent key and never cached, and the setup script on an empty folder (keys generated, nothing printed, an existing `.env` left alone).
+
+**Out of scope:** Telegram login in the browser, accounts for more than one person, and adding LinkedIn or Indeed as sites the gateway reads (the team still has to check the legal side; alert emails cover them meanwhile). Suggested job sites wait for that check too.
+
+**Design:** built in the current design system. If Chloe's mockup arrives, the checklist and dialog take its look in a later pass; the flow and the data behind it stay.
+
+**Risks:** the QR code links a WhatsApp account, so it is served only to the owner key on this computer, never stored or logged, and gone once linked. A user who skips everything still gets a dashboard that says what each empty area is for.
+
+**Cost:** about one milestone in three reviewable steps; roughly 15 to 20 files and one new package.
+
+As built (steps 1 and 2, 9 Dec 2026), with what differs from the plan above:
+- `npm run setup` (`scripts/setup.ts`, keys from `src/lib/env-setup.ts`, never printed); `GET /api/onboarding` and the QR route, named `GET /api/session/link-code` (owner only, `no-store`). **No new package:** the QR is drawn as SVG by `src/lib/qr-svg.ts` with the encoder that already ships inside `qrcode-terminal`.
+- **The checklist lives on the Gateway page**, not the Jobs page; the Gateway tab carries a count of required steps left, and an empty Jobs list links to it. Four required steps (WhatsApp, chats, instructions, agent) and two optional (inboxes, sites). A Telegram line with the login command shows while Telegram is not connected.
+- **Hide checklist** is remembered in a dashboard cookie (`setup_hidden`, this browser only) instead of in the gateway, so no migration was needed. Hidden, it shrinks to its progress line with Show checklist and the tab count goes away; it still disappears by itself once setup is complete.
+- First-use messages on Jobs, Agent decisions, Messages and Search; Sources already had them. A watched group with no message says "Waiting for its first message".
+- Wording: Claude Code is named only as an example of an agent, everywhere (dashboard, README, agent guide, MCP instructions, watcher).
+- Tests: `tests/integration/onboarding.test.ts` (9), `tests/unit/env-setup.test.ts` (3).
+- Step 3 still to do: README quick start and CONTRIBUTING setup, DESIGN.md (checklist and QR dialog), and a test of the setup script on an empty folder.
+
+### Renamed to Job Gateway (9 Dec 2026)
+
+The gateway no longer centres on WhatsApp, so the project, the folder, the GitHub repository (`dav3exe/job-gateway`) and the MCP server (`job-gateway`; tools are `mcp__job-gateway__*`) were renamed. MCP clients must register it again under the new name and path. The Windows scheduled task keeps its old name "WhatsApp AI Gateway" (it is switched off).
 
 ## 10. Risks and fallbacks
 

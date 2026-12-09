@@ -1,3 +1,4 @@
+import { qrSvg } from '../lib/qr-svg.js';
 import type { AgentPresence } from '../lib/agent-presence.js';
 import { AppError } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
@@ -68,7 +69,7 @@ export interface EmailAlertStatus {
 export class SessionService {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>,
+    private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'logout' | 'pendingLinkCode'>,
     private readonly optional: OptionalSources = {},
     private readonly presence?: AgentPresence,
   ) {}
@@ -94,6 +95,12 @@ export class SessionService {
     return status && status.inboxes > 0
       ? { enabled: true, ...status }
       : { enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 };
+  }
+
+  /** The WhatsApp QR code to scan, drawn as SVG, while one is waiting. Owner only; never stored or logged. */
+  linkCode(): { status: string; svg: string | null; issuedAt: string | null } {
+    const pending = this.whatsapp.status() === 'open' ? null : (this.whatsapp.pendingLinkCode?.() ?? null);
+    return { status: this.whatsapp.status(), svg: pending ? qrSvg(pending.code) : null, issuedAt: pending?.issuedAt.toISOString() ?? null };
   }
 
   capabilities() {

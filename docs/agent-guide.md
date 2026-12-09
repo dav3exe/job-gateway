@@ -12,12 +12,12 @@ You need the gateway running on the owner's computer (by default `http://127.0.0
 
 ### MCP (preferred)
 
-The project ships an MCP server over stdio, `dist/mcp/server.js`, named `whatsapp-gateway`. It finds the project's `.env` from its own location and uses the agent key there, so the path to the file is the only setting that differs per computer. A generic client config:
+The project ships an MCP server over stdio, `dist/mcp/server.js`, named `job-gateway`. It finds the project's `.env` from its own location and uses the agent key there, so the path to the file is the only setting that differs per computer. A generic client config:
 
 ```json
 {
   "mcpServers": {
-    "whatsapp-gateway": {
+    "job-gateway": {
       "command": "node",
       "args": ["<path to the project>/dist/mcp/server.js"]
     }
@@ -25,9 +25,9 @@ The project ships an MCP server over stdio, `dist/mcp/server.js`, named `whatsap
 }
 ```
 
-Example for Claude Code: `claude mcp add --scope user whatsapp-gateway -- node "<path to the project>/dist/mcp/server.js"`.
+Example for Claude Code: `claude mcp add --scope user job-gateway -- node "<path to the project>/dist/mcp/server.js"`.
 
-To check it is registered, look for `whatsapp-gateway` in your client's MCP server list (in Claude Code, `claude mcp list`). Registration is per user account: on a computer with several accounts, each one needs it. If it is missing, ask the owner before adding it, since it changes their client settings; meanwhile use HTTP, which needs no registration.
+To check it is registered, look for `job-gateway` in your client's MCP server list (in Claude Code, `claude mcp list`). Registration is per user account: on a computer with several accounts, each one needs it. If it is missing, ask the owner before adding it, since it changes their client settings; meanwhile use HTTP, which needs no registration.
 
 Most clients load an MCP server's tools only when a session starts. If the server is registered but tools named in this guide are missing, the session started before they existed: start a new session (or reconnect the server).
 
@@ -107,9 +107,9 @@ Check `list_dictations` at the start of every turn. To answer in time while you 
 
 There is no replay. After connecting or reconnecting, catch up with `GET /api/dictation`, `GET /api/jobs?status=new`, `GET /api/jobs?draft=approved`, `GET /api/jobs?draft=changes_requested` and `GET /api/sources?enabled=true` (sites whose `sweep.state` is due, overdue or never).
 
-The project includes a ready watcher. Run it in the project folder, which `gateway_status` returns as `project.folder` (your own working folder is usually somewhere else), **as a background command that wakes you when it exits**: `npm run agent:wait` (everything), `npm run dictation:wait` or `npm run jobs:wait` (`npm.cmd` on Windows, since PowerShell blocks `npm.ps1`). It stays quiet while there is nothing to do, then prints the work lines and exits: handle them, then start it again. In Claude Code that is the Bash tool with `run_in_background`, which keeps waiting for as long as the session is open.
+The project includes a ready watcher. Run it in the project folder, which `gateway_status` returns as `project.folder` (your own working folder is usually somewhere else), **as a background command that wakes you when it exits**: `npm run agent:wait` (everything), `npm run dictation:wait` or `npm run jobs:wait` (`npm.cmd` on Windows, since PowerShell blocks `npm.ps1`). It stays quiet while there is nothing to do, then prints the work lines and exits: handle them, then start it again. How you do that depends on your app: use whatever runs a command in the background and wakes you when it ends, for as long as the session is open. In Claude Code, for example, that is the Bash tool with `run_in_background`.
 
-**Never run it under Claude Code's Monitor tool.** Monitor stops after 30 minutes, and you go deaf without noticing (the owner's rule, 8 Dec 2026).
+**Never run it under a tool that stops watching after a time limit**, such as Claude Code's Monitor tool (it stops after 30 minutes): you go deaf without noticing.
 
 What counts as work: a dictation to tidy, new jobs (grouped for 5 seconds), a draft the owner approved or sent back, a job site due a sweep, and losing a gateway that was up. The count of jobs already "new" when it starts, and an outage that already exists when it starts, are not work: check `list_jobs` yourself when you start. `npm run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for a person watching a terminal.
 
@@ -182,7 +182,7 @@ Every job has `post.platform` and `post.source`:
 | `GET /api/dictation` | Dictations waiting to be tidied |
 | `PUT /api/dictation/<id>` | `{ "text": "..." }`, your tidied version |
 
-The owner key alone can change which chats are watched, write instructions and send settings (including `PUT /api/instructions/general`), remove sources, set a site's sweep interval or ask for a sweep now (`POST /api/sources/<id>/sweep`), delete stored messages and unlink devices (`PATCH /api/chats/<id>`, `PUT /api/instructions/<platform>`, `DELETE /api/sources/<id>`, `DELETE /api/chats/<id>/messages`, `POST /api/session/logout`, `POST /api/dictation`, `GET /api/dictation/<id>`, `POST /api/transcribe`), approve or send back drafts (`POST /api/jobs/<id>/draft/approve`, `POST /api/jobs/<id>/draft/changes`), and manage the job alert inboxes the gateway reads, which hold app passwords (`GET` and `POST /api/email-accounts`, `GET`, `PATCH` and `DELETE /api/email-accounts/<id>`). Your key gets `403 FORBIDDEN` there.
+The owner key alone can change which chats are watched, write instructions and send settings (including `PUT /api/instructions/general`), remove sources, set a site's sweep interval or ask for a sweep now (`POST /api/sources/<id>/sweep`), delete stored messages and unlink devices (`PATCH /api/chats/<id>`, `PUT /api/instructions/<platform>`, `DELETE /api/sources/<id>`, `DELETE /api/chats/<id>/messages`, `POST /api/session/logout`, `POST /api/dictation`, `GET /api/dictation/<id>`, `POST /api/transcribe`), approve or send back drafts (`POST /api/jobs/<id>/draft/approve`, `POST /api/jobs/<id>/draft/changes`), and manage the job alert inboxes the gateway reads, which hold app passwords (`GET` and `POST /api/email-accounts`, `GET`, `PATCH` and `DELETE /api/email-accounts/<id>`). First-run setup is the owner's too: the setup checklist's status (`GET /api/onboarding`) and the WhatsApp QR code to link a device (`GET /api/session/link-code`, never cached). Your key gets `403 FORBIDDEN` there.
 
 ## Rules
 

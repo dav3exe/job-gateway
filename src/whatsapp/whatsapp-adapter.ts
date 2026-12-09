@@ -24,6 +24,11 @@ export interface WhatsappAdapter {
   /** Closes the connection. The device stays linked. */
   stop(): Promise<void>;
   status(): ConnectionStatus;
+  /**
+   * The QR code WhatsApp wants scanned to link this device, while one is waiting (it changes every
+   * 20 s or so), else null. Kept in memory only and gone once linked. Optional for test doubles.
+   */
+  pendingLinkCode?(): { code: string; issuedAt: Date } | null;
   /** Unlinks this device on WhatsApp's side and wipes the stored session. */
   logout(): Promise<void>;
   /**

@@ -89,7 +89,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   const kind = view === 'opportunities' ? 'opportunity' : 'job';
   const from = parseSources(parsed.from, JOB_SOURCES);
   const paging = readPaging(parsed);
-  const [summary, otherSummary, everything, list, decisions, health, newest] = await Promise.all([
+  const [summary, otherSummary, everything, list, decisions, health, newest, onboarding] = await Promise.all([
     gateway.summary(kind),
     gateway.summary(kind === 'job' ? 'opportunity' : 'job'),
     gateway.summary(),
@@ -103,7 +103,11 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
     gateway.jobs({ sort: 'decided', limit: 8 }),
     gateway.health().catch(() => null),
     gateway.jobs({ limit: 1 }),
+    // A gateway older than onboarding has no such route; the checklist is simply not shown then.
+    gateway.onboarding().catch(() => null),
   ]);
+  /** Setup is not finished: an empty list points at the checklist on the Gateway page. */
+  const setupLeft = onboarding !== null && onboarding.done < onboarding.required;
   const counts = COUNTS[view];
   const listTitle = draft ? 'Drafts waiting for you' : `${counts.find((count) => count.status === status)?.label ?? 'New'} ${view === 'opportunities' ? 'opportunities' : 'jobs'}`;
   const views: { view: View; label: string; drafts: number }[] = [
@@ -192,8 +196,16 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                   ? 'No leads to contact. Your agent records them here, for example new projects from a channel your instructions point it to.'
                   : 'No opportunities with this status yet.'
                 : status === 'new'
-                  ? 'Nothing new. New posts from the job group and jobs you forward appear here within seconds.'
+                  ? 'Nothing new. Job posts from the chats you watch, your alert email inboxes and the job sites your agent sweeps appear here within seconds. Choose those on the Sources page.'
                   : 'No jobs with this status yet.'}
+            {setupLeft && !draft ? (
+              <>
+                {' '}
+                <Link href="/gateway#setup" className="font-bold text-ink underline underline-offset-2">
+                  Start by setting up your gateway
+                </Link>
+              </>
+            ) : null}
           </p>
         ) : (
           <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto">
@@ -238,7 +250,10 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
       <div className="flex flex-col gap-2 lg:col-span-3 lg:row-span-2">
         <Module title="Agent decisions" action={{ href: '/agent', label: 'All' }}>
           {decisions.items.length === 0 ? (
-            <p className="p-3 text-[0.8125rem] text-muted">The agent has not decided anything yet.</p>
+            <p className="p-3 text-[0.8125rem] text-muted">
+              Your agent has not decided anything yet. Once it is running, each job it shortlists or skips shows here with its reason.{' '}
+              <Link href="/gateway#agent" className="underline underline-offset-2">How to start it</Link>
+            </p>
           ) : (
             <ul>
               {decisions.items.map((item) => (

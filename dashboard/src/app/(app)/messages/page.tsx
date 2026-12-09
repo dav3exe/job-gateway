@@ -55,7 +55,10 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
       </div>
       <Module title={current.label}>
         {page.items.length === 0 ? (
-          <p className="p-3 text-[0.8125rem] text-muted">No messages in this view yet.</p>
+          <p className="p-3 text-[0.8125rem] text-muted">
+            No messages in this view yet. Messages from the WhatsApp and Telegram chats you watch appear here, with image text and voice notes read for you.{' '}
+            <Link href="/sources#chats" className="underline underline-offset-2">Choose chats to watch</Link>
+          </p>
         ) : (
           page.items.map((message) => <MessageItem key={message.id} message={message} />)
         )}

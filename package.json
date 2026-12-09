@@ -1,5 +1,5 @@
 {
-  "name": "whatsapp-ai-gateway",
+  "name": "job-gateway",
   "version": "0.1.0",
   "private": true,
   "type": "module",
@@ -9,6 +9,7 @@
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import tsx src/server.ts",
+    "setup": "node --import tsx scripts/setup.ts",
     "build": "prisma generate && tsc -p tsconfig.build.json",
     "start": "node --env-file-if-exists=.env dist/server.js",
     "chats": "node --env-file-if-exists=.env --import tsx scripts/list-chats.ts",

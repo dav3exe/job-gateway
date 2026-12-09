@@ -24,6 +24,7 @@ import { ChatService } from './services/chat.service.js';
 import { JobQueryService } from './services/job-query.service.js';
 import { DraftService } from './services/draft.service.js';
 import { createSourceController } from './controllers/source.controller.js';
+import { OnboardingService } from './services/onboarding.service.js';
 import { SourceService } from './services/source.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService, type OptionalSources } from './services/session.service.js';
@@ -31,7 +32,7 @@ import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
 
 export interface AppDeps {
   prisma: PrismaClient;
-  whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>;
+  whatsapp: Pick<WhatsappAdapter, 'status' | 'logout' | 'pendingLinkCode'>;
   /** Telegram and email alerts, when turned on; reported by GET /api/health. */
   optionalSources?: OptionalSources;
   /** Owner key: the dashboard and scripts. */
@@ -67,7 +68,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
     messages: createMessageController(messages, logger, search, jobQueries),
-    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources, presence), logger),
+    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources, presence), logger, new OnboardingService(prisma, whatsapp, presence)),
     sources: createSourceController(new SourceService(prisma, events), logger),
   });
 
