@@ -66,7 +66,8 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/health` | `{ status, whatsapp, lastMessageReceivedAt }` |
 | GET | `/capabilities` | Support status per source type |
 | GET | `/chats` | Chats. Query: `type` (one or several: `individual`, `group`, `channel`), `role` (`job_source`, `self`, `none`), `monitored`, `platform`, `q` (part of the name), `suggested=true` (unwatched chats whose name mentions jobs, hiring, talent, careers, vacancies or recruiting, each with `matchedWord`), `sort` (`created`, default, or `recent`: newest message first), `cursor`, `limit`. Each chat has `lastMessage` (`{ id, type, preview, sentAt, fromMe, isForwarded }` or null), `lastMessageAt`, `jobCount` and `week: { jobs, leads }` (last 7 days); the list has `total` |
-| GET | `/chats/:id` | One chat, with the same fields |
+| GET | `/chats/:id` | One chat, with the same fields. Chats also carry `hasPicture` and `pictureUpdatedAt` |
+| GET | `/chats/:id/picture` | *Owner.* The watched chat's picture (group, channel or contact photo; PNG, JPEG, GIF, WebP or ICO), `Cache-Control: private, max-age=300`; 404 when it has none or is not watched |
 | PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null, "sendPolicy": "draft" \| "send" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
@@ -83,7 +84,8 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | POST | `/jobs/:id/draft/sent` | `{ version }`: the agent sent that approved version; 409 otherwise |
 | GET | `/sources` | Job websites for agents to search. Query: `enabled`, `cursor`, `limit` |
 | POST | `/sources` | Add a website: `{ url, name?, searchFor? }`. 409 if it is already a source |
-| GET | `/sources/:id` | One source, with `jobCount` |
+| GET | `/sources/:id` | One source, with `jobCount`, `hasLogo` and `logoUpdatedAt` |
+| GET | `/sources/:id/logo` | *Owner.* The website's logo, fetched from the site itself; 404 when it has none |
 | PATCH | `/sources/:id` | `{ name?, searchFor?, enabled?, instructions?, sendPolicy?, sweepEveryHours? }`; `instructions`, `sendPolicy` and `sweepEveryHours` (1, 3, 6, 12, 24 or 48) need the owner key (403 otherwise) |
 | POST | `/sources/:id/checks` | An agent swept it: `{ note, needsOwner? }` (sets `lastCheckedAt` and `lastCheckNote`, restarts the sweep clock) |
 | POST | `/sources/:id/sweep` | *Owner.* Sweep now: the site falls due at once and a `source.due` event wakes the agent |
@@ -311,6 +313,12 @@ Unregister-ScheduledTask -TaskName 'WhatsApp AI Gateway' -Confirm:$false
 ```
 
 After code changes, run `npm.cmd run build`, then stop and start the task.
+
+## Chat pictures and site logos
+
+For the dashboard, the gateway keeps a small picture of every **watched** chat (the group, channel or contact photo, from WhatsApp or Telegram) and the logo of every job website, under `pictures/` next to the media folder (`data/pictures` by default, git-ignored). Unwatched chats get none. They are fetched in the background (a few minutes after start, then every 15 minutes for whatever is due): chats about once a day, since WhatsApp's picture links expire, and logos about once a week. A picture that is missing or hidden is recorded as none; one the app cannot give right now is asked for again next time, keeping the old one.
+
+A site's logo comes from the site itself (the icon its home page names, else `/favicon.ico`), never from a third-party favicon service. Because agents can add sites, these fetches refuse any address on this computer or a private network (checked at connect time and after every redirect), stop after 5 seconds and 512 KB of page or 256 KB of picture, and keep only PNG, JPEG, GIF, WebP and ICO, recognised by their bytes; SVG is never kept. The owner reads them with `GET /api/chats/:id/picture` and `GET /api/sources/:id/logo`, and the dashboard shows them through its own signed-in routes `/pictures/chats/[id]` and `/pictures/sources/[id]`.
 
 ## Retention
 

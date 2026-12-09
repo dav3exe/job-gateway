@@ -168,4 +168,23 @@ export const gateway = {
     if (!response?.ok) return null;
     return { body: await response.arrayBuffer(), contentType: response.headers.get('content-type') ?? 'application/octet-stream' };
   },
+
+  /**
+   * A watched chat's picture or a job site's logo for the picture routes; null when there is none (or the
+   * gateway is older and has no such route), so the page shows the icon instead.
+   */
+  async picture(kind: 'chats' | 'sources', id: string): Promise<{ body: ArrayBuffer; contentType: string } | null> {
+    await connection();
+    const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
+    const path = kind === 'chats' ? `/api/chats/${encodeURIComponent(id)}/picture` : `/api/sources/${encodeURIComponent(id)}/logo`;
+    const response = await fetch(`${GATEWAY_URL}${path}`, {
+      cache: 'no-store',
+      headers: { Authorization: `Bearer ${GATEWAY_API_KEY}` },
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => null);
+    const contentType = response?.headers.get('content-type') ?? '';
+    // The gateway only keeps PNG, JPEG, GIF, WebP and ICO; anything else is not passed on.
+    if (!response?.ok || !/^image\/(png|jpeg|gif|webp|x-icon)(;|$)/.test(contentType)) return null;
+    return { body: await response.arrayBuffer(), contentType };
+  },
 };

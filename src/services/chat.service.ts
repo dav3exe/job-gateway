@@ -51,6 +51,10 @@ export interface ChatDto {
   jobCount: number;
   /** The same, found in the last 7 days, split into jobs and leads (opportunities). */
   week: { jobs: number; leads: number };
+  /** Whether GET /api/chats/:id/picture has a picture for it (watched chats only); else show the app's icon. */
+  hasPicture: boolean;
+  /** When that picture last changed, to avoid a stale cached copy. */
+  pictureUpdatedAt: string | null;
   /** With suggested=true: the word in the name that made it a suggestion, lower case (for example "jobs"). */
   matchedWord?: string;
   createdAt: string;
@@ -103,6 +107,8 @@ function toChatDto(chat: ChatWithCount, extras: ChatExtras, now: Date): ChatDto 
         }
       : null,
     lastMessageAt: chat.lastMessageAt?.toISOString() ?? null,
+    hasPicture: chat.monitored && chat.picturePath !== null,
+    pictureUpdatedAt: chat.pictureUpdatedAt?.toISOString() ?? null,
     jobCount: extras.jobs.length,
     week: {
       jobs: thisWeek.filter((job) => job.kind !== 'opportunity').length,

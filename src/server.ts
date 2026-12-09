@@ -1,5 +1,5 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
@@ -24,6 +24,9 @@ import { ProcessingService } from './services/processing.service.js';
 import { createWhisperTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { SourceService } from './services/source.service.js';
+import { PictureService } from './services/picture.service.js';
+import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
+import { isTelegramJid } from './telegram/normalize.js';
 import { wantsSweep } from './lib/sweep.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 
@@ -170,8 +173,24 @@ async function main(): Promise<void> {
     );
   }
 
+  // Chat pictures and site logos live next to the media folder (data/pictures by default), git-ignored with data/.
+  const pictures = new PictureService(
+    prisma,
+    {
+      chatPicture: async (chat) => {
+        if (!isTelegramJid(chat.jid)) return adapter.fetchChatPicture(chat, PICTURE_MAX_BYTES);
+        if (!telegram) throw new Error('Telegram is not enabled.');
+        const picture = await telegram.fetchChatPicture(chat.jid);
+        return picture && picture.length <= PICTURE_MAX_BYTES ? picture : null;
+      },
+      siteLogo: (url) => fetchSiteLogo(url),
+    },
+    { dir: join(dirname(mediaDir), 'pictures'), logger },
+  );
+
   const app = createApp({
     prisma,
+    pictures,
     whatsapp: adapter,
     optionalSources: { ...(telegram ? { telegram } : {}), emailAlerts: alerts },
     emailAccounts,
@@ -264,6 +283,15 @@ async function main(): Promise<void> {
   };
   setTimeout(checkSweeps, 10_000).unref();
   setInterval(checkSweeps, 60_000).unref();
+
+  // Pictures: only what is due (new watched chats and sites, then about daily or weekly), so this is cheap.
+  const refreshPictures = () => {
+    pictures.refreshDue().catch((error: unknown) => {
+      logger.error({ err: error }, 'Picture refresh failed');
+    });
+  };
+  setTimeout(refreshPictures, 2 * 60_000).unref();
+  setInterval(refreshPictures, 15 * 60_000).unref();
 
   if (env.RETENTION_DAYS > 0) {
     const retention = new RetentionService(prisma, mediaDir, logger);

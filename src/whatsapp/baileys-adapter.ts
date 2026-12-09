@@ -8,6 +8,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import pino, { type Logger } from 'pino';
 import qrcode from 'qrcode-terminal';
+import { guardedFetch } from '../lib/guarded-fetch.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { ChatRef, MediaRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
 import { useDatabaseAuthState } from './baileys-auth-store.js';
@@ -29,6 +30,18 @@ export interface BaileysAdapterOptions {
 }
 
 const MAX_BACKOFF_MS = 30_000;
+/** How long to wait for WhatsApp to answer a picture request. */
+const PICTURE_TIMEOUT_MS = 10_000;
+
+/**
+ * WhatsApp's answer when there is no picture to give: none set (404), or hidden from this account (401,
+ * 403). Baileys puts the code in `data`.
+ */
+function isNoPictureError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('data' in error)) return false;
+  const code = error.data;
+  return code === 404 || code === 401 || code === 403;
+}
 
 /** Read-only WhatsApp connection through Baileys. Never sends messages. */
 export class BaileysAdapter implements WhatsappAdapter {
@@ -86,6 +99,34 @@ export class BaileysAdapter implements WhatsappAdapter {
       { remoteJid: anchor.chatJid, id: anchor.waMessageId, fromMe: anchor.fromMe },
       anchor.sentAt.getTime(),
     );
+  }
+
+  /**
+   * The chat's small picture (group, channel or contact photo), or null when it has none or hides it. A
+   * 1:1 chat is tried under its other identity too. Rejects when WhatsApp is not connected or does not
+   * answer, so the caller tries again later. The signed picture link is never logged.
+   */
+  async fetchChatPicture(chat: { jid: string; altJid: string | null; type: string }, maxBytes: number): Promise<Buffer | null> {
+    const socket = this.socket;
+    if (!socket || this.currentStatus !== 'open') throw new Error('WhatsApp is not connected.');
+    let link: string | undefined;
+    for (const jid of [chat.jid, chat.altJid].filter((value): value is string => Boolean(value))) {
+      try {
+        link = await socket.profilePictureUrl(jid, 'preview', PICTURE_TIMEOUT_MS);
+      } catch (error) {
+        if (!isNoPictureError(error)) throw error;
+      }
+      if (link) break;
+    }
+    if (!link && chat.type === 'channel') {
+      const metadata = await socket.newsletterMetadata('jid', chat.jid);
+      link = metadata?.picture?.url ?? undefined;
+    }
+    if (!link) return null;
+    const response = await guardedFetch(link, { maxBytes, accept: 'image/*', timeoutMs: PICTURE_TIMEOUT_MS });
+    if (response.status === 404 || response.status === 410) return null;
+    if (response.status < 200 || response.status >= 300) throw new Error(`WhatsApp's picture server answered ${String(response.status)}.`);
+    return response.body;
   }
 
   async downloadMedia(ref: MediaRef, maxBytes: number): Promise<Buffer> {

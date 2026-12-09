@@ -187,4 +187,15 @@ export class TelegramAdapter {
     if (file.length > maxBytes) throw new Error('File is larger than the media limit.');
     return file;
   }
+
+  /**
+   * The chat's small (160 px) photo, or null when it has none. Rejects when Telegram is off or cannot be
+   * reached, so the caller tries again later.
+   */
+  async fetchChatPicture(jid: string): Promise<Buffer | null> {
+    if (!this.client) throw new Error('Telegram is not connected.');
+    const peer = await this.client.getPeer(Number(jid.slice(TELEGRAM_PREFIX.length)));
+    if (!peer.photo) return null;
+    return Buffer.from(await this.client.downloadAsBuffer(peer.photo.small));
+  }
 }
