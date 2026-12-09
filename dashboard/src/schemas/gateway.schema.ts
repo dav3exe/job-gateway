@@ -276,6 +276,8 @@ export const instructionsSchema = z.object({
   platforms: z.array(z.object({ platform: instructionPlatformSchema, ...levelFields, updatedAt: z.string().nullable() })),
   chats: z.array(z.object({ id: z.string(), ...levelFields })),
   sources: z.array(z.object({ id: z.string(), ...levelFields })),
+  /** Alert inboxes with their own instructions or send setting (ids only; older gateways do not send it). */
+  inboxes: z.array(z.object({ id: z.string(), ...levelFields })).catch([]),
 });
 export type Instructions = z.infer<typeof instructionsSchema>;
 

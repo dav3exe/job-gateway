@@ -10,12 +10,13 @@ import { Pager } from '@/components/pager';
 import { SourceIcon } from '@/components/source-icon';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow } from '@/components/tab-row';
-import { DONE_MESSAGES, doneSchema } from '@/lib/done-notice';
+import { doneSchema } from '@/lib/done-notice';
 import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobTitle, sourceLabel } from '@/lib/job-view';
 import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import type { Instructions, InstructionPlatform, Job, SendPolicy } from '@/schemas/gateway.schema';
+import { DoneLine } from './done-line';
 import { UndoDecision } from './undo-decision';
 
 export const metadata: Metadata = { title: 'Your agent · Job gateway' };
@@ -103,10 +104,7 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
           </p>
         ) : null}
       </PageHeader>
-      {/* Always present, so screen readers announce it when the text changes after an action. */}
-      <p role="status" className="text-xs text-muted empty:hidden">
-        {done ? DONE_MESSAGES[done] : null}
-      </p>
+      <DoneLine done={done} />
 
       {drafts.items.length > 0 ? (
         <Module id="approval" title={`Waiting for your approval (${String(waiting)})`} className="scroll-mt-2">
@@ -202,7 +200,12 @@ function Follows({ instructions }: { instructions: Instructions }) {
   const ownPlatforms = instructions.platforms.filter((level) => level.instructions || level.sendPolicy);
   const ownChats = instructions.chats.length;
   const ownSites = instructions.sources.length;
-  const extra = [ownChats > 0 ? `${String(ownChats)} ${ownChats === 1 ? 'chat' : 'chats'}` : null, ownSites > 0 ? `${String(ownSites)} job ${ownSites === 1 ? 'site' : 'sites'}` : null].filter(Boolean);
+  const ownInboxes = instructions.inboxes.length;
+  const extra = [
+    ownChats > 0 ? `${String(ownChats)} ${ownChats === 1 ? 'chat' : 'chats'}` : null,
+    ownSites > 0 ? `${String(ownSites)} job ${ownSites === 1 ? 'site' : 'sites'}` : null,
+    ownInboxes > 0 ? `${String(ownInboxes)} alert ${ownInboxes === 1 ? 'inbox' : 'inboxes'}` : null,
+  ].filter(Boolean);
 
   return (
     <dl className="grid grid-cols-1 gap-x-3 gap-y-1 p-3 text-[0.8125rem] sm:grid-cols-[9rem_1fr]">
@@ -229,7 +232,7 @@ function Follows({ instructions }: { instructions: Instructions }) {
                 {level.sendPolicy ? <span className="text-xs text-muted">· {SENDING[level.sendPolicy]}</span> : null}
               </li>
             ))}
-            {extra.length > 0 ? <li className="num">{extra.join(' and ')}</li> : null}
+            {extra.length > 0 ? <li className="num">{new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(extra.filter((part): part is string => part !== null))}</li> : null}
           </ul>
         )}
       </dd>
