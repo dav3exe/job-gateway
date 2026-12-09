@@ -30,11 +30,15 @@ model Chat {
   /// When the gateway last asked the phone to resend this chat's messages to recover missing media references.
   /// Set after one try; the resend window never moves back, so repeating it would only re-trigger phone syncs.
   mediaRefreshAt DateTime?
+  /// When the newest stored message was sent (kept up to date as messages are stored or deleted), so the chat
+  /// list can sort by it. Null for chats with no stored messages, which includes every unwatched chat.
+  lastMessageAt  DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   messages  Message[]
 
   @@index([monitored])
+  @@index([lastMessageAt])
 }
 
 model Message {
@@ -109,6 +113,10 @@ model JobPost {
   /// The website an agent found it on. Deleting the website keeps its jobs.
   sourceId        String?
   source          Source?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  /// The alert inbox it was read from (jobs found before inboxes were recorded have none). Removing the
+  /// inbox keeps its jobs.
+  emailAccountId  String?
+  emailAccount    EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: SetNull)
   /// gateway (from a chat) | agent | owner
   createdBy       String    @default("gateway")
   /// job (a post to apply to) | opportunity (a lead to reach out to directly, e.g. a newly launched project)
@@ -160,6 +168,7 @@ model JobPost {
   @@index([kind, status, createdAt])
   @@index([dedupeKey])
   @@index([sourceId])
+  @@index([emailAccountId])
   @@index([embeddedAt])
 }
 
@@ -227,8 +236,13 @@ model EmailAccount {
   lastCheckedAt DateTime?
   /// Why the last check failed (cleared by a good check). Safe to show: no password, no URLs.
   lastError     String?
+  /// How the agent should treat jobs from this inbox, in the owner's words. Set by the owner only.
+  instructions  String?
+  /// draft | send | null (follow the Alert emails platform setting, then general).
+  sendPolicy    String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  jobs          JobPost[]
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.

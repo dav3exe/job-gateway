@@ -21,6 +21,7 @@ export const jobInclude = {
   // A lead recorded from one line of a digest: the digest message and its chat.
   originMessage: { select: { id: true, chat: { select: chatSelect } } },
   source: { select: { id: true, name: true, url: true, sendPolicy: true } },
+  emailAccount: { select: { sendPolicy: true } },
 } satisfies Prisma.JobPostInclude;
 
 export type JobWithMessage = Prisma.JobPostGetPayload<{ include: typeof jobInclude }>;
@@ -74,6 +75,26 @@ export async function countJobsByStatus(prisma: PrismaClient, kind?: 'job' | 'op
     _count: { _all: true },
   });
   return Object.fromEntries(rows.map((row) => [row.status, row._count._all]));
+}
+
+/**
+ * What changed after `since`, visible jobs only: jobs found (duplicates left out), and jobs decided after it,
+ * counted by the status they have now.
+ */
+export async function countJobsSince(
+  prisma: PrismaClient,
+  since: Date,
+  kind?: 'job' | 'opportunity',
+): Promise<{ created: number; decided: Record<string, number> }> {
+  const [created, decided] = await Promise.all([
+    prisma.jobPost.count({ where: { AND: [visibleJobs()], status: { not: 'duplicate' }, createdAt: { gt: since }, ...(kind ? { kind } : {}) } }),
+    prisma.jobPost.groupBy({
+      by: ['status'],
+      where: { AND: [visibleJobs()], statusChangedAt: { gt: since }, ...(kind ? { kind } : {}) },
+      _count: { _all: true },
+    }),
+  ]);
+  return { created, decided: Object.fromEntries(decided.map((row) => [row.status, row._count._all])) };
 }
 
 /** Visible jobs with a draft in this state (drafts waiting for the owner, approved ones waiting to be sent). */

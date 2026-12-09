@@ -147,7 +147,7 @@ export class EmailAlertService {
             description: `${job.description ?? job.title}\n\n${from}`.slice(0, 20_000),
             ...(mail.date ? { postedAt: mail.date.toISOString() } : {}),
           });
-          const { created } = await this.jobs.create(body, 'gateway');
+          const { created } = await this.jobs.create(body, 'gateway', { emailAccountId: account.id });
           if (created) stats.created += 1;
         }
         await recordEmailAccountCheck(this.prisma, account.id, { lastUid: uid });
