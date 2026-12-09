@@ -1,6 +1,6 @@
 # UI redesign plan (draft, 9 Dec 2026)
 
-**Status:** being written page by page from Tolu's instructions. Pages not listed yet are still to come.
+**Status:** being written page by page from Dave's instructions. Pages not listed yet are still to come.
 
 ## What this is
 
@@ -13,7 +13,7 @@ The dashboard is moving to the simpler layout of the **"Job gateway · Mockup 1"
 - **Reuse every component that already exists; never invent a second version** (also in `CONTRIBUTING.md`, Design rules). If the dashboard already has it (`Pager`, `Module`, `StatusBadge`, `TimeAgo`, `SourceMultiSelect`, `CopyCommand`, `FormField`, the media dialog, everything in `components/ui/`), use it; if it does not quite fit, add a prop or variant to it. The same thing must never look or behave two ways on the site.
 - **The top nav bar and top status bar stay exactly as they are in the current code.** Do not copy the mockup's nav or its "WhatsApp connected · Agent working" bar.
 - **Any agent, any provider.** Name Claude Code only as an example ("Claude Code, Codex or any agent that can run commands"). The mockup still says "Open Claude Code" and shows the old `whatsapp-gateway` MCP name and a fixed folder path; do not copy those. The MCP server is `job-gateway`.
-- **Width: the two-pane pages go wider** (Tolu, 9 Dec). The mockup's narrow centred column suits Home, Agent, Sources and Gateway, but Jobs, Messages and Search (list on the left, detail on the right) use more of a laptop or wide screen, so the detail pane is not squeezed. Use one shared wider page width for those three, not a width per page.
+- **Width: the two-pane pages go wider** (Dave, 9 Dec). The mockup's narrow centred column suits Home, Agent, Sources and Gateway, but Jobs, Messages and Search (list on the left, detail on the right) use more of a laptop or wide screen, so the detail pane is not squeezed. Use one shared wider page width for those three, not a width per page.
 - **Every page responsive**: check 390, 768, 1024, 1280 and 1920 px; no sideways scroll; loading, empty and error states; keyboard and focus as today.
 - PRs go into `dev`; run gateway and dashboard tsc, lint, tests and builds before asking for review. Each PR describes what changed, page by page, with screenshots of every changed place at 390, 768, 1024, 1280 and 1920 px (see `CONTRIBUTING.md`, Pull requests and review).
 
@@ -23,14 +23,14 @@ Four people. Pages that link to each other or share data go to the same person, 
 
 | Person | Pages | Why together |
 | --- | --- | --- |
-| **Tolu** | Gateway (server) milestone, the **Gateway page** and the **Sources page** | Sources and Gateway are tied: per-source instructions are edited in Gateway's "For" dropdown and Sources links into it; Connect Telegram opens Gateway's checklist; Sources needs the new pictures, logos, per-inbox instructions and chat counts, all from Tolu's own milestone. It is the most technical page. |
-| **Person A** | **Home**, the new **Jobs** page, and the onboarding UI (Home's First visit, onboarding step 3 docs) | Home and Jobs share data, components and links ("See all", count tiles, job rows). First visit is the onboarding. |
-| **Person B** | **Search** and **Messages** | Search opens results in Messages ("Show in the chat"); both show messages, voice notes and chat pictures. |
-| **Person C** | The **shared pieces** first, then the **Agent** page | The shared pieces are small and everyone needs them, so they come first and fast. The Agent page is light and links out to Jobs and Gateway only by URL. |
+| **Dave** | Gateway (server) milestone, the **Gateway page** and the **Sources page** | Sources and Gateway are tied: per-source instructions are edited in Gateway's "For" dropdown and Sources links into it; Connect Telegram opens Gateway's checklist; Sources needs the new pictures, logos, per-inbox instructions and chat counts, all from Dave's own milestone. It is the most technical page. |
+| **Hamzat** | **Home**, the new **Jobs** page, and the onboarding UI (Home's First visit, onboarding step 3 docs) | Home and Jobs share data, components and links ("See all", count tiles, job rows). First visit is the onboarding. |
+| **Trinity** | **Search** and **Messages** | Search opens results in Messages ("Show in the chat"); both show messages, voice notes and chat pictures. |
+| **Seyi** | The **shared pieces** first, then the **Agent** page | The shared pieces are small and everyone needs them, so they come first and fast. The Agent page is light and links out to Jobs and Gateway only by URL. |
 
 **Order, so nobody waits:**
-1. **Day one, at the same time:** Person C builds the shared pieces (below) and opens a small PR for them alone; Tolu publishes the **shape** of the new gateway data (field names and routes for pictures, logos, chat last message, jobs this week, `since` counts) in this file before building it. Persons A and B start on layout with today's components.
-2. As soon as the shared-pieces PR is merged, everyone switches to it. The source picture component falls back to today's icon, so pages work and can be merged before Tolu's pictures exist; they light up when his milestone lands.
+1. **Day one, at the same time:** Seyi builds the shared pieces (below) and opens a small PR for them alone; Dave publishes the **shape** of the new gateway data (field names and routes for pictures, logos, chat last message, jobs this week, `since` counts) in this file before building it. Hamzat and Trinity start on layout with today's components.
+2. As soon as the shared-pieces PR is merged, everyone switches to it. The source picture component falls back to today's icon, so pages work and can be merged before Dave's pictures exist; they light up when his milestone lands.
 3. Pages merge in any order; none needs another page to be finished, only the agreed URLs below.
 
 **Links agreed up front** (each page builds its own side; the target page reads these):
@@ -39,11 +39,11 @@ Four people. Pages that link to each other or share data go to the same person, 
 - Gateway: `/gateway#setup` (checklist), `/gateway#setup-telegram` (its Telegram line), `/gateway?for=<general|whatsapp|telegram|web|email|chat:<id>|site:<id>|inbox:<id>>#instructions`
 - Agent: `/agent?status=<status>` and `/agent#approval`
 
-**The onboarding pieces are shared between Person A and Tolu:** Person A owns the step components (used by Home's First visit); Tolu's Gateway page shows the same checklist with them. Person A puts them in `components/` early so Tolu can reuse them.
+**The onboarding pieces are shared between Hamzat and Dave:** Hamzat owns the step components (used by Home's First visit); Dave's Gateway page shows the same checklist with them. Hamzat puts them in `components/` early so Dave can reuse them.
 
-**Teammates work on the dashboard UI only.** Do not change the gateway (`src/`, `prisma/`, the API or the MCP server). Everything the new UI needs from the gateway is built first in Tolu's milestone below; if a page still needs something from the gateway, ask Tolu instead of adding it.
+**Teammates work on the dashboard UI only.** Do not change the gateway (`src/`, `prisma/`, the API or the MCP server). Everything the new UI needs from the gateway is built first in Dave's milestone below; if a page still needs something from the gateway, ask Dave instead of adding it.
 
-### Tolu's milestone (first, right after this plan)
+### Dave's milestone (first, right after this plan)
 
 Gateway work the new pages depend on, built and merged before the UI work uses it, even before any page can show it:
 
@@ -51,11 +51,11 @@ Gateway work the new pages depend on, built and merged before the UI work uses i
 2. **Instructions and Sending choice per alert inbox** (`instructions` and `sendPolicy` on the email account, a migration that only adds columns, included in `GET /api/instructions` and `effectiveSendPolicy`), so every source can be given instructions.
 3. **Chat list data for Messages and Sources.** `GET /api/chats` returns `messageCount` only. The new chat list needs each chat's **last message (a short preview) and its time**, and Sources' "N jobs this week" needs **jobs found in that chat in the last 7 days**. Add them to the chat list response (checked in `src/services/chat.service.ts`, 9 Dec).
 4. **Counts for a time window, for Home's summary line** ("7 new jobs arrived overnight… since yesterday it applied 2 and skipped 5"). `GET /api/jobs/summary` returns totals only (checked in `job-query.service.ts`). Add an optional `since` (for example jobs created, and decisions made, since a time) so Home can say what changed since the owner's last visit or since yesterday.
-5. **The setup-script test from onboarding step 3** (runs `npm run setup` on an empty folder: keys generated, nothing printed, an existing `.env` left alone). It lives in the gateway's `tests/`, so it is Tolu's, not the Home person's.
+5. **The setup-script test from onboarding step 3** (runs `npm run setup` on an empty folder: keys generated, nothing printed, an existing `.env` left alone). It lives in the gateway's `tests/`, so it is Dave's, not the Home person's.
 6. **Check, not yet confirmed:** the Gateway "For" dropdown lists every watched source, but `GET /api/instructions` only returns sources that already have instructions. Loading a source with none (from the chats and sources lists) and saving through the existing `PATCH /api/chats/:id` and `PATCH /api/sources/:id` looks enough, but this has not been tried. Confirm before the editor is built.
-7. Anything else a page turns out to need from the gateway: the teammate asks Tolu; it is added here.
+7. Anything else a page turns out to need from the gateway: the teammate asks Dave; it is added here.
 
-## Home page (Person A)
+## Home page (Hamzat)
 
 **Follow the mockup's Home page** (both "Daily use" and "First visit" states), with these differences:
 
@@ -65,9 +65,9 @@ Gateway work the new pages depend on, built and merged before the UI work uses i
    - Agent last decided
    - Drafts to approve (link to the drafts waiting, or "None waiting")
    - Jobs stored (jobs and reposts)
-2. **Nav bar stays as it is now** (see the rule above). **Home lives at `/`**, under the existing "Jobs" nav label (decided by Tolu, 9 Dec): it replaces what `/` shows today. The full jobs list and selected job (today's `/`) move to the new Jobs page at `/jobs` (see below), where "See all" links.
+2. **Nav bar stays as it is now** (see the rule above). **Home lives at `/`**, under the existing "Jobs" nav label (decided by Dave, 9 Dec): it replaces what `/` shows today. The full jobs list and selected job (today's `/`) move to the new Jobs page at `/jobs` (see below), where "See all" links.
 3. **The "Needs you" bar can be closed.** The owner may want to ignore it (for example a draft email to review). Add a close button (accessible name such as "Dismiss"); dismissing hides that item only. A new item that needs the owner shows the bar again. Remember dismissals per item in the browser (cookie or local storage), not in the gateway.
-4. **Everything else follows the mockup:** greeting and one-line summary of what changed (the dashboard stores no owner name, so the greeting has no name, e.g. "Good morning.", unless Tolu adds a name setting; the "since yesterday" counts need item 4 of Tolu's milestone), the five counts (New, Shortlisted, Applied, Skipped, Duplicates), New jobs (a few rows, then "See all"), What your agent did (recent decisions with their reasons).
+4. **Everything else follows the mockup:** greeting and one-line summary of what changed (the dashboard stores no owner name, so the greeting has no name, e.g. "Good morning.", unless Dave adds a name setting; the "since yesterday" counts need item 4 of Dave's milestone), the five counts (New, Shortlisted, Applied, Skipped, Duplicates), New jobs (a few rows, then "See all"), What your agent did (recent decisions with their reasons).
 
 ### First visit = our onboarding
 
@@ -80,10 +80,10 @@ The mockup's "First visit" Home ("Welcome. Let's find your first jobs." with the
   - `SetupChecklist` (`dashboard/src/components/setup-checklist.tsx`), currently on the Gateway page, with Hide/Show checklist (cookie `setup_hidden`) and a count on the Gateway tab.
   - `CopyCommand` for the agent command; the Telegram login line while Telegram is off.
 - **Join them into the mockup's flow:** the Link WhatsApp step opens our QR dialog; Choose chats uses the real chat list and Watch action (the mockup's suggested chats come from chat names mentioning jobs, hiring or talent); Connect your AI agent uses our wording (any agent) and the real `agent:wait` command, and turns Done when an agent is listening (as `/api/onboarding` reports). Keep the instructions step (it is required in our onboarding even though the mockup shows three steps) and the optional inboxes and sites steps, or fold them into "More places to look"; keep the state words (Done, Needs you, Waiting, Optional) and the progress count.
-- **When Home shows First visit:** while `/api/onboarding` says setup is not complete. Once complete, Home switches to Daily use by itself. The checklist also stays on the Gateway page (Tolu, 9 Dec), hideable and shown again from there, and goes away by itself once setup is complete.
-- **Finish onboarding while there:** whatever the flow still lacks can be completed in this work, in our design. Known open items (onboarding step 3 in `PLAN.md`): README quick start and CONTRIBUTING setup section, and DESIGN.md entries for the checklist, the First visit flow and the QR dialog. (The setup-script test is gateway code, so it is in Tolu's milestone.)
+- **When Home shows First visit:** while `/api/onboarding` says setup is not complete. Once complete, Home switches to Daily use by itself. The checklist also stays on the Gateway page (Dave, 9 Dec), hideable and shown again from there, and goes away by itself once setup is complete.
+- **Finish onboarding while there:** whatever the flow still lacks can be completed in this work, in our design. Known open items (onboarding step 3 in `PLAN.md`): README quick start and CONTRIBUTING setup section, and DESIGN.md entries for the checklist, the First visit flow and the QR dialog. (The setup-script test is gateway code, so it is in Dave's milestone.)
 
-## Jobs page (new; Person A)
+## Jobs page (new; Hamzat)
 
 The mockup splits today's `/` into Home and a separate Jobs page. **We have no Jobs page yet: create it**, at **`/jobs`**, built by whoever builds Home (the two share data and components).
 
@@ -102,7 +102,7 @@ What "functional" means here, using what already exists (today's `/` page, `dash
 - **Nav:** the nav bar does not change (no new tab). The existing "Jobs" tab should also show as current on `/jobs`, so the owner can tell where they are.
 - Loading, empty ("No new jobs" with what fills the list) and error states, as on today's page.
 
-## Agent page (Person C)
+## Agent page (Seyi)
 
 Today the Agent page only lists the agent's decisions. The mockup makes it the place to **work with your agent and see what it is doing**. **Follow the mockup's Agent page ("Your agent") and keep everything it adds**, running on real data (no sample data):
 
@@ -115,7 +115,7 @@ Today the Agent page only lists the agent's decisions. The mockup makes it the p
   - On phones the table stacks into rows, as today's Agent table does.
 - Loading, empty and error states for each block.
 
-## Search page (Person B)
+## Search page (Trinity)
 
 **Follow the mockup's Search page ("Find an old post") and make it work**, with these differences:
 
@@ -130,7 +130,7 @@ Today the Agent page only lists the agent's decisions. The mockup makes it the p
   - on phones the selected result stacks under the list.
 - Keep today's states: the message when search by meaning is off on the gateway (models not downloaded), and the no-match message, reworded in the new voice. Today's "In" role picker is not in the mockup; leave it out unless the source tabs cannot cover what people use it for.
 
-## Messages page (Person B)
+## Messages page (Trinity)
 
 **Follow the mockup's chat design**: a chat list on the left (filters, "Find a chat", each chat with its picture, name, last message and time), and the selected chat on the right as a conversation (message bubbles with sender, text and time, day separators such as "Yesterday" and "Today", flyer text inside the message marked "may contain errors", and "Became a job: …" linking to the job on `/jobs`). Map our current data onto it (`gateway.messages`, chats from `gateway.chats`); it is meant to feel like a chat app people already know. "Chat settings" opens that chat on Sources. On phones, the list and the conversation are two views (list first, a back control from the chat).
 
@@ -151,13 +151,13 @@ Today the Agent page only lists the agent's decisions. The mockup makes it the p
 - **Keep how voice notes play today:** the existing player (`audio-player.tsx`, `voice-note.tsx`) and its **player bar that stays at the bottom of the screen** while a note plays and you move around. Do not replace it with an in-bubble-only player; the bubble's play button starts the existing player.
 - Loading, empty ("No messages in this view yet" with what fills it) and error states as today; paging as today, with the existing `Pager` or the current scrolling pattern.
 
-## Sources page (Tolu)
+## Sources page (Dave)
 
 **Keep the mockup's layout:** the page split into three tabs, **Chats**, **Job websites** and **Job alert emails** (each with its count, and "N needs you" in red when one needs the owner), so the owner sees one kind of source at a time. Keep its Watching / Suggested / All chats blocks, the "Good to know" side box and the Telegram side box. **But everything today's Sources page can do must still be there and work** (today's code: `dashboard/src/app/(app)/sources/`). The mockup dropped a lot; it all comes back, restyled to fit the new layout, not rebuilt.
 
 ### Everywhere on this page
 
-- **Agent instructions for every source, set from the Gateway page.** Every watched chat, job website and alert inbox must have its own instructions and Sending choice, working as today (Speak, the polish wand, "follows the level above"). **Changed by Tolu (9 Dec): they are no longer edited through a script icon beside each source here.** They are edited in the single "Instructions for your agent" editor on the Gateway page, whose "For" dropdown lists General, each platform and every watched source with its icon. On this page each source only shows, in words, whether it has its own instructions or Sending choice ("Own instructions", "Agent drafts for you" or "May send") as a link that opens the Gateway editor with that source already chosen (for example `/gateway?for=chat:<id>#instructions`). Today inboxes have no instructions at all; giving each inbox its own is gateway work in Tolu's milestone (below).
+- **Agent instructions for every source, set from the Gateway page.** Every watched chat, job website and alert inbox must have its own instructions and Sending choice, working as today (Speak, the polish wand, "follows the level above"). **Changed by Dave (9 Dec): they are no longer edited through a script icon beside each source here.** They are edited in the single "Instructions for your agent" editor on the Gateway page, whose "For" dropdown lists General, each platform and every watched source with its icon. On this page each source only shows, in words, whether it has its own instructions or Sending choice ("Own instructions", "Agent drafts for you" or "May send") as a link that opens the Gateway editor with that source already chosen (for example `/gateway?for=chat:<id>#instructions`). Today inboxes have no instructions at all; giving each inbox its own is gateway work in Dave's milestone (below).
 - **Buttons keep our current style.** The mockup's black "Stop watching" button with red text is not used; keep today's red-and-white button (the existing `ChatWatchButton` and the site and inbox controls).
 - **Real pictures instead of generic icons**, falling back to today's icon when there is none or it fails to load:
   - Chats (watched, suggested and all chats): the chat's profile or group picture (same gateway work as on the Messages page).
@@ -188,7 +188,7 @@ Use the mockup's rows and its "Add an inbox" form layout, but bring back what it
 - **App password help, short:** replace the mockup's long line ("Use an app password, not your normal one (Google Account › Security › App passwords)…") with a short hint that carries the link, as today: "Not your normal password. For Gmail, create one at **myaccount.google.com/apppasswords**" (the red link, the one allowed by `DESIGN.md`). A small question-mark icon beside the "App password" label may open a popover (existing `Popover`) with one or two lines on what an app password is and the same link; the link stays visible either way, so the owner can go straight there.
 - The mail server line set from the address, with **Change** (today's `MailServerSection`), the senders box prefilled with the defaults, and the note that emails stay unread and nothing is sent, moved or deleted.
 
-## Gateway page (Tolu)
+## Gateway page (Dave)
 
 **Follow the mockup's Gateway page**: Connections and "Instructions for your agent" side by side at the top, then the three folding sections (What it can capture, How to start an agent, Good to know). Differences:
 
@@ -198,7 +198,7 @@ Use the mockup's rows and its "Add an inbox" form layout, but bring back what it
 - **Instructions for your agent: one editor with a "For" dropdown.** Keep the mockup's dropdown (not radio buttons), with:
   - **less space between the "For" label and the dropdown** than the mockup has;
   - every option with its icon: General ("Everything"), each platform (WhatsApp, Telegram, Job websites, Alert emails), and **every watched source** (each chat, each job website, each alert inbox), grouped under their platform;
-  - this one editor replaces the script icon beside each source on the Sources page (Tolu, 9 Dec): choosing a source loads its instructions and Sending choice; `/gateway?for=<source>` opens it with that source chosen;
+  - this one editor replaces the script icon beside each source on the Sources page (Dave, 9 Dec): choosing a source loads its instructions and Sending choice; `/gateway?for=<source>` opens it with that source chosen;
   - keep everything today's `InstructionsEditor` does: Speak and live dictation, the polish wand, waiting up to 3 minutes for the agent's tidied version, "Keep my words", the Sending choice per level including "Follow the level above" (General has no follow), and Save.
 - **How to start an agent:** any-agent wording (Claude Code as one example), the `agent:wait` command with the copy button, never "the Monitor tool" as if every agent had one.
 - **Good to know:** keep it, carrying exactly today's points.
@@ -231,4 +231,4 @@ The mockup does not show these, but today's dashboard has them and they must sur
 
 ## Shared pieces to build once, before the pages split
 
-The mockup brings a few new pieces that several pages need. Build each once, as a shared component, before the page work starts, so five people do not make five versions: the page header (big title and one or two intro lines), the source picture with icon fallback (chats and websites), the tab row used on Jobs and Sources, the count tiles, the collapsible text ("See more… / See less"), and the dismissible "Needs you" bar. Person C builds these first, in one small PR, and everyone reuses them (see "Order, so nobody waits").
+The mockup brings a few new pieces that several pages need. Build each once, as a shared component, before the page work starts, so five people do not make five versions: the page header (big title and one or two intro lines), the source picture with icon fallback (chats and websites), the tab row used on Jobs and Sources, the count tiles, the collapsible text ("See more… / See less"), and the dismissible "Needs you" bar. Seyi builds these first, in one small PR, and everyone reuses them (see "Order, so nobody waits").
