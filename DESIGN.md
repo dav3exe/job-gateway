@@ -232,7 +232,7 @@ Each chat, job and message shows where it came from with a small ink glyph (14 p
 The page has an 8 px outer padding and an 8 px gap between modules. Below 1024 px everything stacks in one column; at 1024 px (`lg`) the page becomes a 12-column grid.
 
 - **Jobs (home):** the first row is the count strip (8 columns) beside the Gateway module (4 columns). The count strip is its own 5-column grid at every width (6 px gap on phones, 8 px from 640 px). The second row is the mosaic: the job list (5 columns), the Selected job module (4 columns), and a right column (3 columns) stacking Agent decisions over Search. Each spans two rows.
-- **Gateway:** Connection (5) beside What it can capture (7), then Good to know (12).
+- **Gateway:** in the narrow page column (`page-narrow`, 64 rem at most, centred): the setup checklist while setup is unfinished (12), then Connections (5) beside Instructions for your agent (7), then three folding modules at full width: What it can capture (its table grouped by app, the app's icon and name heading each group), How to start an agent (open by itself while no agent listens) and Good to know. Connections is a list of rows, the source with its icon on the left in muted and how it stands on the right in bold; a longer answer (inbox addresses, how to start an agent, Telegram's login steps) sits on its own lines under the name, and on phones every answer does. Its last line, in muted meta, counts the jobs stored and says when the last message came. The Telegram row carries the id `setup-telegram` and, while Telegram is off, its login command.
 - **Agent:** filter tabs over one full-width module with a table that scrolls sideways when narrow.
 - **Search and Messages:** a single centred column capped at 896 px (max-w-4xl), filter tabs or a search form above the results module.
 - **Sign in:** one module, 384 px wide, centred on a paper ground.
@@ -320,6 +320,12 @@ The dashboard's one container, and its signature.
 - **Style:** a grid row with 8 by 10 px padding, 10 px column gap and a line-soft bottom rule. Job rows show time (12 px muted, tabular), a bold title over a 12 px muted meta line (both truncated), and a badge when it is not redundant.
 - **Hover:** paper fill.
 - **Selected (`aria-current="true"`):** paper fill plus a 1 px inset ink ring.
+
+### Folding modules
+`components/folding-module.tsx` (`FoldingModule`): a module whose body folds away, on a native `<details>`. The head is the usual red-tabbed module head with a 16 px lucide Plus (closed) or Minus (open) at its right end, a paper fill on hover, and no underline while closed. A link to its id, or to anything inside it, opens it (`ScrollToHash` without an id follows the address, including later `#` links on the page).
+
+### Instructions for your agent
+One module holds the instructions editor for every level: a For select (`ui/select.tsx` with `SelectGroup`, `SelectLabel` and `SelectSeparator`: 11 px bold muted group headings, a line-soft rule between groups) lists General, the four apps and every watched chat, job website and alert inbox, each with its source icon. The choice lives in the address (`/gateway?for=chat:<id>`). While the box holds unsaved text or work in progress, the select is disabled with a muted line saying to save or cancel first. The form below it is `InstructionsForm`, the same one the Sources page opens from a chat's or site's scroll icon (`InstructionsEditor`).
 
 ### Overlays and choices
 - **Tooltip:** ink box, white 12 px medium text, 4 by 8 px padding, 2 px radius, no shadow, 20 rem wide at most, opening after 300 ms on hover or keyboard focus. Used for hints that were once `title` text; anything a hint says is also available to screen readers, because a tooltip does not open on tap.

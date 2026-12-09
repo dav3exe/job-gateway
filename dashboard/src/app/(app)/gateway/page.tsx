@@ -33,15 +33,19 @@ const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified:
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
-/** One line of Connections: the source (icon and name) on the left, how it stands on the right or below. */
-function ConnectionRow({ id, label, icon, children }: { id?: string; label: string; icon: React.ReactNode; children: React.ReactNode }) {
+/**
+ * One line of Connections: the source (icon and name) on the left and how it stands on the right; `stacked`
+ * puts a longer answer (inbox addresses, how to start an agent) on its own lines under the name. On phones
+ * every answer goes under its name.
+ */
+function ConnectionRow({ id, label, icon, stacked = false, children }: { id?: string; label: string; icon: React.ReactNode; stacked?: boolean; children: React.ReactNode }) {
   return (
     <div id={id} className="flex scroll-mt-2 flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-line-soft px-3 py-2">
       <dt className="flex items-center gap-1.5 text-muted">
         {icon}
         {label}
       </dt>
-      <dd className="min-w-0 text-right max-sm:basis-full max-sm:text-left">{children}</dd>
+      <dd className={`min-w-0 ${stacked ? 'basis-full' : 'text-right max-sm:basis-full max-sm:text-left'}`}>{children}</dd>
     </div>
   );
 }
@@ -82,31 +86,31 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
 
       <Module title="Connections" className="self-start lg:col-span-5">
         <dl className="text-[0.8125rem]">
-          <ConnectionRow label="WhatsApp" icon={<SourceIcon platform="whatsapp" decorative />}>
+          <ConnectionRow label="WhatsApp" icon={<SourceIcon platform="whatsapp" decorative />} stacked={!connected}>
             <span className={connected ? 'font-bold' : 'font-bold text-red'}>
               {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : `Not connected: ${health.whatsapp.replace('_', ' ')}`}
             </span>
             {!connected ? (
-              <p className="mt-1 text-left text-xs">
+              <p className="mt-1 text-xs">
                 If it says logged out, the device was unlinked on your phone: start the gateway by hand (<code className="bg-paper px-1">npm.cmd run dev</code>) and scan the new QR
                 code.
               </p>
             ) : null}
           </ConnectionRow>
-          <ConnectionRow id="setup-telegram" label="Telegram" icon={<SourceIcon platform="telegram" decorative />}>
+          <ConnectionRow id="setup-telegram" label="Telegram" icon={<SourceIcon platform="telegram" decorative />} stacked={!telegramOn}>
             {telegramOn ? (
               <span className="font-bold">Connected · watching {health.watching.telegram}</span>
             ) : (
-              <div className="flex flex-col items-end gap-1 max-sm:items-start">
+              <div className="flex flex-col items-start gap-1">
                 <span className="text-muted">Off (optional)</span>
-                <p className="text-left text-xs text-muted">
+                <p className="text-xs text-muted">
                   To read Telegram groups and channels: fill in the Telegram lines in .env (see README: Telegram), stop the gateway, log in once from a terminal, then start it again.
                 </p>
                 <CopyCommand command="npm.cmd run telegram:login" />
               </div>
             )}
           </ConnectionRow>
-          <ConnectionRow label="Alert emails" icon={<SourceIcon platform="email" decorative />}>
+          <ConnectionRow label="Alert emails" icon={<SourceIcon platform="email" decorative />} stacked={Boolean(inboxes && inboxes.items.length > 0)}>
             {inboxes ? (
               inboxes.items.length === 0 ? (
                 <span className="text-muted">
@@ -116,7 +120,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
                 <ul className="flex flex-col gap-0.5">
                   {inboxes.items.map((inbox) => (
                     // Address (bold) and status (plain) wrap as two pieces, so a narrow screen puts the status under the whole address.
-                    <li key={inbox.id} className={`flex flex-wrap justify-end gap-x-2 max-sm:justify-start ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
+                    <li key={inbox.id} className={`flex flex-wrap gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
                       <span className="font-bold [overflow-wrap:anywhere]">{inbox.address}</span>
                       <span className={inbox.enabled && inbox.lastError ? 'font-bold' : 'text-muted'}>
                         {!inbox.enabled ? 'Off' : inbox.lastError ? `Failing: ${inbox.lastError}` : inbox.lastCheckedAt ? <>Checked <TimeAgo iso={inbox.lastCheckedAt} /></> : 'First check pending'}
@@ -150,7 +154,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
               )}
             </span>
           </ConnectionRow>
-          <ConnectionRow id="agent" label="Your agent" icon={<Bot aria-hidden className="size-4" strokeWidth={1.5} />}>
+          <ConnectionRow id="agent" label="Your agent" icon={<Bot aria-hidden className="size-4" strokeWidth={1.5} />} stacked={health.agents.listening === 0}>
             {health.agents.listening > 0 ? (
               <span className="font-bold">
                 Listening{health.agents.listening > 1 ? ` (${String(health.agents.listening)} watchers)` : ''}
