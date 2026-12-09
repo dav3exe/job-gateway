@@ -121,7 +121,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
               ) : (
                 <ul className="flex w-full min-w-0 flex-col gap-0.5">
                   {inboxes.items.map((inbox) => (
-                    // One line per inbox: the address gives way ("…") so the status always shows in full.
+                    // One line per inbox: just the address (when it was last checked is in its hint), with Off or Failing when so.
                     <li key={inbox.id} className={`flex min-w-0 justify-end gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
                       <Tooltip>
                         <TooltipTrigger asChild>
@@ -130,7 +130,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
                             {inbox.address}
                           </span>
                         </TooltipTrigger>
-                        <TooltipContent>{inbox.address}</TooltipContent>
+                        <TooltipContent>{`${inbox.address}${inbox.lastCheckedAt ? `\nLast checked ${formatFull(inbox.lastCheckedAt)}` : ''}`}</TooltipContent>
                       </Tooltip>
                       {inbox.enabled && inbox.lastError ? (
                         // A failure says so in words at once; its reason, which can be long, shows in full on hover or focus.
@@ -142,12 +142,9 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
                           </TooltipTrigger>
                           <TooltipContent>{`Failing: ${inbox.lastError}`}</TooltipContent>
                         </Tooltip>
-                      ) : (
-                        // Short and small: when it was last checked ("18 min ago"; the exact time on hover). "Checked" is for screen readers.
-                        <span className="shrink-0 self-center text-xs whitespace-nowrap text-muted">
-                          {!inbox.enabled ? 'Off' : inbox.lastCheckedAt ? <><span className="sr-only">checked </span><TimeAgo iso={inbox.lastCheckedAt} /></> : 'Not checked yet'}
-                        </span>
-                      )}
+                      ) : !inbox.enabled ? (
+                        <span className="shrink-0 whitespace-nowrap text-muted">Off</span>
+                      ) : null}
                     </li>
                   ))}
                 </ul>
