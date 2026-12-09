@@ -7,6 +7,7 @@ import { sendPolicyTable, type SendPolicyTable } from '../lib/send-policy.js';
 import type { Caller } from '../middleware/api-key.js';
 import {
   countJobsByStatus,
+  countJobsSince,
   countJobsWithDraft,
   createJob,
   findJobById,
@@ -29,6 +30,11 @@ const STATUSES: JobStatus[] = ['new', 'shortlisted', 'skipped', 'applied', 'dupl
 export type JobSummary = Record<JobStatus, number> & {
   /** Drafts waiting for the owner (pending) and approved ones the agent has not sent yet. */
   drafts: { pending: number; approved: number };
+  /**
+   * Only with ?since=: jobs found after that time (duplicates left out), and jobs decided after it by the
+   * status they have now (a job shortlisted and then applied counts once, as applied).
+   */
+  since?: { at: string; created: number; decided: { shortlisted: number; applied: number; skipped: number } };
 };
 
 /** contacted and replied describe reaching out to a lead, so only opportunities may have them. */
@@ -59,7 +65,11 @@ export class JobQueryService {
    * chat message (fromMessageId). Safe to repeat: the same listing url returns the stored job with
    * created false. A repost of a job already listed is stored as "duplicate" pointing at the original.
    */
-  async create(body: CreateJobBody, caller: Caller | 'gateway'): Promise<{ job: JobDto; created: boolean }> {
+  async create(
+    body: CreateJobBody,
+    caller: Caller | 'gateway',
+    origin: { emailAccountId?: string } = {},
+  ): Promise<{ job: JobDto; created: boolean }> {
     if (body.messageId !== undefined) return this.createFromMessage(body, body.messageId, caller);
     // The schema guarantees url and description when messageId is absent.
     if (body.url === undefined || body.description === undefined) throw new AppError(400, 'VALIDATION_ERROR', 'Send url and description.');
@@ -95,6 +105,8 @@ export class JobQueryService {
         postedAt: body.postedAt ?? null,
         sourceId: body.sourceId ?? null,
         originMessageId: body.fromMessageId ?? null,
+        // Only the gateway's own alert email reader passes this; it is not part of the API body.
+        emailAccountId: origin.emailAccountId ?? null,
         createdBy: caller,
         status,
         duplicateOfId: original?.id ?? null,
@@ -199,14 +211,27 @@ export class JobQueryService {
   }
 
   /** Counts per status (every status, 0 when none) and drafts waiting, for one kind or all jobs. */
-  async summary(kind?: 'job' | 'opportunity'): Promise<JobSummary> {
-    const [counts, pending, approved] = await Promise.all([
+  async summary(kind?: 'job' | 'opportunity', since?: Date): Promise<JobSummary> {
+    const [counts, pending, approved, changed] = await Promise.all([
       countJobsByStatus(this.prisma, kind),
       countJobsWithDraft(this.prisma, 'pending', kind),
       countJobsWithDraft(this.prisma, 'approved', kind),
+      since ? countJobsSince(this.prisma, since, kind) : undefined,
     ]);
     const byStatus = Object.fromEntries(STATUSES.map((status) => [status, counts[status] ?? 0])) as Record<JobStatus, number>;
-    return { ...byStatus, drafts: { pending, approved } };
+    const summary: JobSummary = { ...byStatus, drafts: { pending, approved } };
+    if (since && changed) {
+      summary.since = {
+        at: since.toISOString(),
+        created: changed.created,
+        decided: {
+          shortlisted: changed.decided.shortlisted ?? 0,
+          applied: changed.decided.applied ?? 0,
+          skipped: changed.decided.skipped ?? 0,
+        },
+      };
+    }
+    return summary;
   }
 
   /** Jobs by id in the given order (used to return search hits); unknown ids are left out. */

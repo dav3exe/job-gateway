@@ -1,4 +1,4 @@
-import type { Chat } from '../generated/prisma/client.js';
+import type { Chat, Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { ChatType } from '../schemas/normalized-event.schema.js';
@@ -21,15 +21,52 @@ export function createChat(
 }
 
 export interface ChatFilters {
-  type?: ChatType;
+  type?: ChatType[];
   /** "none" selects chats without a role. */
   role?: ChatRole | 'none';
   monitored?: boolean;
   platform?: ChatPlatform[];
   q?: string;
+  /** Unwatched chats whose name suggests jobs (see SUGGESTION_STEMS). */
+  suggested?: boolean;
+  /** created: newest chat first (default). recent: newest message first, chats with none last. */
+  sort?: 'created' | 'recent';
 }
 
-/** Newest first, by creation time then id. Returns one extra row so the caller can tell if more exist. */
+/**
+ * Parts of a chat name that suggest it posts jobs: job(s), hiring, talent, career(s), vacancy or vacancies,
+ * recruit(ing, ment, ers). Matched anywhere in the name, case-insensitive for ASCII.
+ */
+export const SUGGESTION_STEMS = ['job', 'hiring', 'talent', 'career', 'vacanc', 'recruit'] as const;
+
+/**
+ * In the recent order, chats with no message time sort last. Their cursor carries this time instead of
+ * null, so the cursor format stays the same; no stored message is ever this old.
+ */
+export const NO_MESSAGE_TIME = new Date(0);
+
+function chatWhere(filters: ChatFilters): Prisma.ChatWhereInput {
+  return {
+    ...(filters.type && filters.type.length > 0 ? { type: { in: filters.type } } : {}),
+    ...(filters.role ? { role: filters.role === 'none' ? null : filters.role } : {}),
+    ...(filters.suggested ? { monitored: false } : filters.monitored !== undefined ? { monitored: filters.monitored } : {}),
+    ...chatPlatformWhere(filters.platform),
+    AND: [
+      ...(filters.q ? [{ name: { contains: filters.q } }] : []),
+      ...(filters.suggested ? [{ OR: SUGGESTION_STEMS.map((stem) => ({ name: { contains: stem } })) }] : []),
+    ],
+  };
+}
+
+function cursorWhere(sort: ChatFilters['sort'], cursor: { at: Date; id: string }): Prisma.ChatWhereInput {
+  if (sort !== 'recent') return { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] };
+  if (cursor.at.getTime() === NO_MESSAGE_TIME.getTime()) return { lastMessageAt: null, id: { lt: cursor.id } };
+  return {
+    OR: [{ lastMessageAt: { lt: cursor.at } }, { lastMessageAt: cursor.at, id: { lt: cursor.id } }, { lastMessageAt: null }],
+  };
+}
+
+/** One page in the chosen order, id as tie-breaker. Returns one extra row so the caller can tell if more exist. */
 export function findChatsPage(
   prisma: PrismaClient,
   filters: ChatFilters,
@@ -37,20 +74,70 @@ export function findChatsPage(
   limit: number,
 ) {
   return prisma.chat.findMany({
-    where: {
-      ...(filters.type ? { type: filters.type } : {}),
-      ...(filters.role ? { role: filters.role === 'none' ? null : filters.role } : {}),
-      ...(filters.monitored !== undefined ? { monitored: filters.monitored } : {}),
-      ...chatPlatformWhere(filters.platform),
-      ...(filters.q ? { name: { contains: filters.q } } : {}),
-      ...(cursor
-        ? { OR: [{ createdAt: { lt: cursor.at } }, { createdAt: cursor.at, id: { lt: cursor.id } }] }
-        : {}),
-    },
-    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+    where: { AND: [chatWhere(filters), ...(cursor ? [cursorWhere(filters.sort, cursor)] : [])] },
+    orderBy:
+      filters.sort === 'recent'
+        ? [{ lastMessageAt: { sort: 'desc', nulls: 'last' } }, { id: 'desc' }]
+        : [{ createdAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
     include: { _count: { select: { messages: true } } },
   });
+}
+
+/** How many chats match the filters, across every page. */
+export function countChats(prisma: PrismaClient, filters: ChatFilters): Promise<number> {
+  return prisma.chat.count({ where: chatWhere(filters) });
+}
+
+/** The newest stored message of each of these chats, for the chat list's preview line. */
+export async function findLastMessages(prisma: PrismaClient, chats: { id: string; lastMessageAt: Date | null }[]) {
+  const rows = await Promise.all(
+    chats
+      .filter((chat) => chat.lastMessageAt !== null)
+      .map((chat) =>
+        prisma.message.findFirst({
+          where: { chatId: chat.id },
+          orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, chatId: true, type: true, text: true, ocrText: true, transcript: true, sentAt: true, fromMe: true, isForwarded: true },
+        }),
+      ),
+  );
+  return new Map(rows.flatMap((row) => (row ? [[row.chatId, row] as const] : [])));
+}
+
+/**
+ * Jobs and leads found in these chats (posted there, or picked out of a digest there), duplicates left out,
+ * with when each was found, for the all-time and last-7-days counts.
+ */
+export async function findChatJobs(prisma: PrismaClient, chatIds: string[]) {
+  if (chatIds.length === 0) return [];
+  const rows = await prisma.jobPost.findMany({
+    where: {
+      status: { not: 'duplicate' },
+      OR: [{ message: { chatId: { in: chatIds } } }, { messageId: null, originMessage: { chatId: { in: chatIds } } }],
+    },
+    select: { kind: true, createdAt: true, message: { select: { chatId: true } }, originMessage: { select: { chatId: true } } },
+  });
+  return rows.flatMap((row) => {
+    const chatId = row.message?.chatId ?? row.originMessage?.chatId;
+    return chatId ? [{ chatId, kind: row.kind, createdAt: row.createdAt }] : [];
+  });
+}
+
+/** A message was stored: move the chat's newest message time forward, never back. */
+export async function noteMessageTime(prisma: PrismaClient, chatId: string, sentAt: Date): Promise<void> {
+  await prisma.chat.updateMany({
+    where: { id: chatId, OR: [{ lastMessageAt: null }, { lastMessageAt: { lt: sentAt } }] },
+    data: { lastMessageAt: sentAt },
+  });
+}
+
+/** Messages were deleted: set each chat's newest message time again from what is left. */
+export async function refreshMessageTimes(prisma: PrismaClient, chatIds: string[]): Promise<void> {
+  for (const chatId of new Set(chatIds)) {
+    const newest = await prisma.message.findFirst({ where: { chatId }, orderBy: { sentAt: 'desc' }, select: { sentAt: true } });
+    await prisma.chat.updateMany({ where: { id: chatId }, data: { lastMessageAt: newest?.sentAt ?? null } });
+  }
 }
 
 export function findChatById(prisma: PrismaClient, id: string) {
@@ -81,6 +168,11 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
         name: keep.name ?? drop.name,
         instructions: keep.instructions ?? drop.instructions,
         sendPolicy: keep.sendPolicy ?? drop.sendPolicy,
+        // The messages moved across, so the newer of the two newest message times is the kept chat's.
+        lastMessageAt:
+          keep.lastMessageAt && drop.lastMessageAt
+            ? new Date(Math.max(keep.lastMessageAt.getTime(), drop.lastMessageAt.getTime()))
+            : (keep.lastMessageAt ?? drop.lastMessageAt),
         ...(!keep.altJid && otherIdentity ? { altJid: otherIdentity } : {}),
       },
     });

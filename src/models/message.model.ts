@@ -58,6 +58,12 @@ export function countMessages(prisma: PrismaClient, chatId: string): Promise<num
   return prisma.message.count({ where: { chatId } });
 }
 
+/** What a message is shown with: its chat, and the job or lead it became. */
+export const messageInclude = {
+  chat: { select: { role: true, name: true, jid: true } },
+  job: { select: { id: true, status: true, extracted: true } },
+} satisfies Prisma.MessageInclude;
+
 export interface MessageFilters {
   q?: string;
   chatId?: string;
@@ -98,7 +104,7 @@ export function findMessagesPage(
     },
     orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
     take: limit + 1,
-    include: { chat: { select: { role: true, name: true, jid: true } } },
+    include: messageInclude,
   });
 }
 

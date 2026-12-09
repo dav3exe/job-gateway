@@ -70,6 +70,8 @@ export interface JobDto {
     mediaUrl: string | null;
     /** The listing's own page, for jobs from a website, or the lead's site or profile. */
     url: string | null;
+    /** The alert inbox an email job was read from (join with GET /api/instructions inboxes); null otherwise. */
+    inboxId: string | null;
   };
 }
 
@@ -120,6 +122,7 @@ export function toJobDto(job: JobWithMessage, table: SendPolicyTable): JobDto {
       deletedAt: message.deletedAt?.toISOString() ?? null,
       mediaUrl: message.mediaStatus === 'downloaded' ? `/api/messages/${message.id}/media` : null,
       url: null,
+      inboxId: null,
     };
     effectiveSendPolicy = resolveSendPolicy(table, chatPlatform(message.chat.jid), message.chat.sendPolicy);
   } else {
@@ -142,9 +145,12 @@ export function toJobDto(job: JobWithMessage, table: SendPolicyTable): JobDto {
       deletedAt: null,
       mediaUrl: null,
       url: job.url,
+      inboxId: fromChat ? null : job.emailAccountId,
     };
-    // A digest lead follows its chat (so C4's setting covers C4's leads); a website job follows its source.
-    effectiveSendPolicy = resolveSendPolicy(table, platform, fromChat ? fromChat.sendPolicy : job.source?.sendPolicy);
+    // A digest lead follows its chat (so C4's setting covers C4's leads); a website job follows its source, and
+    // an email job its inbox.
+    const own = fromChat ? fromChat.sendPolicy : platform === 'email' ? job.emailAccount?.sendPolicy : job.source?.sendPolicy;
+    effectiveSendPolicy = resolveSendPolicy(table, platform, own);
   }
 
   return {

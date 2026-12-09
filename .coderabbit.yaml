@@ -1,0 +1,30 @@
+# CodeRabbit review settings. Pull requests go into dev (see CONTRIBUTING.md).
+language: en-US
+reviews:
+  profile: chill
+  request_changes_workflow: false
+  high_level_summary: true
+  auto_review:
+    enabled: true
+    drafts: false
+    base_branches:
+      - dev
+  path_filters:
+    - "!**/package-lock.json"
+    - "!src/generated/**"
+    - "!dashboard/.next/**"
+    - "!dist/**"
+  path_instructions:
+    - path: "src/**"
+      instructions: >-
+        Gateway code: TypeScript strict, no any. The gateway never sends messages itself.
+        Check input is validated, secrets never reach logs or responses, and Baileys/Telegram
+        sessions are never exposed.
+    - path: "dashboard/**"
+      instructions: >-
+        Must follow DESIGN.md and dashboard/AGENTS.md: reuse existing components, no new
+        look or wording, responsive at phone to wide widths, loading/empty/error states.
+    - path: "tests/**"
+      instructions: "Tests must not be weakened, skipped or deleted to make them pass."
+    - path: "docs/**"
+      instructions: "Plain wording, no hype. Keep docs/agent-guide.md in step with API changes."

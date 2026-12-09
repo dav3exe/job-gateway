@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../lib/prisma.js';
+import { findInboxesWithInstructions } from '../models/email-account.model.js';
 import { asPolicy, resolveSendPolicy, sendPolicyTable, type SendPolicy } from '../lib/send-policy.js';
 import {
   findChatsWithInstructions,
@@ -61,16 +62,27 @@ export interface InstructionsDto {
     sendPolicy: SendPolicy | null;
     effectiveSendPolicy: SendPolicy;
   }[];
+  /**
+   * Alert inboxes with instructions or a send setting. Join on a job's post.inboxId. Ids only: inbox addresses
+   * are the owner's and are never given to agents.
+   */
+  inboxes: {
+    id: string;
+    instructions: string | null;
+    sendPolicy: SendPolicy | null;
+    effectiveSendPolicy: SendPolicy;
+  }[];
 }
 
 export class InstructionsService {
   constructor(private readonly prisma: PrismaClient) {}
 
   async get(): Promise<InstructionsDto> {
-    const [settings, chats, sources] = await Promise.all([
+    const [settings, chats, sources, inboxes] = await Promise.all([
       findPlatformSettings(this.prisma),
       findChatsWithInstructions(this.prisma),
       findSourcesWithInstructions(this.prisma),
+      findInboxesWithInstructions(this.prisma),
     ]);
     const table = sendPolicyTable(settings);
     const byTarget = new Map(settings.map((setting) => [setting.platform, setting]));
@@ -110,6 +122,11 @@ export class InstructionsService {
         ...source,
         sendPolicy: asPolicy(source.sendPolicy),
         effectiveSendPolicy: resolveSendPolicy(table, 'web', source.sendPolicy),
+      })),
+      inboxes: inboxes.map((inbox) => ({
+        ...inbox,
+        sendPolicy: asPolicy(inbox.sendPolicy),
+        effectiveSendPolicy: resolveSendPolicy(table, 'email', inbox.sendPolicy),
       })),
     };
   }
