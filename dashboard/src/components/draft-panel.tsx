@@ -1,10 +1,13 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { approveDraft, sendDraftBack } from '@/app/(app)/actions';
 import { FormField } from '@/components/form-field';
+import { withDone, type Done } from '@/lib/done-notice';
 import { formatFull } from '@/lib/format';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
 import type { Draft } from '@/schemas/gateway.schema';
@@ -28,6 +31,16 @@ type Result = { ok: boolean; message: string } | null;
 interface DraftPanelProps {
   jobId: string;
   draft: Draft;
+  /**
+   * `detail` (default): inside a job's details, read first, then Approve, Edit or Send back.
+   * `approval`: one of the drafts waiting on the Agent page; it names the job it is for, its text is
+   * open for editing at once, and the choices are "Approve and let it send" and "Ask for changes".
+   */
+  variant?: 'detail' | 'approval';
+  /** The job this draft is for, linked to it (approval variant). */
+  forJob?: { title: string; href: string };
+  /** Another control is the view's one primary (red) button, for example an earlier draft in the list. */
+  quiet?: boolean;
 }
 
 /**
@@ -37,7 +50,7 @@ interface DraftPanelProps {
  * the edit form takes the new text and closes, and a message saying why (for example a refused
  * approval of the old version) stays on screen.
  */
-export function DraftPanel({ jobId, draft }: DraftPanelProps) {
+export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = false }: DraftPanelProps) {
   const [mode, setMode] = useState<Mode>('read');
   const [result, setResult] = useState<Result>(null);
   const [pending, startTransition] = useTransition();
@@ -53,17 +66,25 @@ export function DraftPanel({ jobId, draft }: DraftPanelProps) {
 
   const edit = useForm<DraftEditInput>({
     resolver: zodResolver(draftEditSchema),
-    // values (not defaultValues) so the form follows the current draft when a new version arrives.
+    // defaultValues fill the fields in the first render (before the page's script runs);
+    // values keep the form on the current draft when a new version arrives.
+    defaultValues: { subject: draft.subject ?? '', text: draft.text ?? '' },
     values: { subject: draft.subject ?? '', text: draft.text ?? '' },
   });
   const back = useForm<DraftBackInput>({ resolver: zodResolver(draftBackSchema), defaultValues: { note: '' } });
 
-  const run = (action: () => Promise<{ ok: boolean; message: string }>) => {
+  const router = useRouter();
+  /**
+   * `done` (approval variant): the draft leaves the waiting list once this succeeds, taking this panel
+   * with it, so the page's own status line says what happened instead.
+   */
+  const run = (action: () => Promise<{ ok: boolean; message: string }>, done?: Done) => {
     setResult(null);
     startTransition(async () => {
       const outcome = await action();
       setResult(outcome);
       if (outcome.ok) setMode('read');
+      if (outcome.ok && done && variant === 'approval') router.replace(withDone(done), { scroll: false });
     });
   };
 
@@ -71,10 +92,80 @@ export function DraftPanel({ jobId, draft }: DraftPanelProps) {
     run(() => approveDraft(jobId, draft.version, values));
   });
   const onSendBack = back.handleSubmit((values) => {
-    run(() => sendDraftBack(jobId, draft.version, values));
+    run(() => sendDraftBack(jobId, draft.version, values), 'sent-back');
+  });
+  // Approval variant: the text is edited in place; only changed text is sent as your version.
+  const onApproveInPlace = edit.handleSubmit((values) => {
+    const changed = values.text !== (draft.text ?? '') || (values.subject ?? '') !== (draft.subject ?? '');
+    run(() => approveDraft(jobId, draft.version, changed ? values : undefined), 'approved');
   });
 
   const showSubject = draft.channel === 'email' || Boolean(draft.subject);
+
+  if (variant === 'approval') {
+    return (
+      <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-2 border-b border-line-soft p-3 last:border-b-0">
+        <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-0.5 text-[0.8125rem]">
+          <dt className="text-muted">For</dt>
+          <dd id={`${idBase}-title`} className="font-bold">
+            {forJob ? (
+              <Link href={forJob.href} className="underline underline-offset-2">
+                {forJob.title}
+              </Link>
+            ) : (
+              'A job'
+            )}
+          </dd>
+          <dt className="text-muted">Via</dt>
+          <dd>{draft.channel ? (CHANNELS[draft.channel] ?? draft.channel) : 'Not said'}</dd>
+          <dt className="text-muted">To</dt>
+          <dd className="break-all">{draft.to ?? 'Not said'}</dd>
+        </dl>
+
+        {mode === 'back' ? (
+          <>
+            <p className="max-h-40 overflow-y-auto overscroll-contain bg-paper p-2 text-[0.8125rem] leading-relaxed whitespace-pre-line">{draft.text}</p>
+            <form onSubmit={(event) => void onSendBack(event)} noValidate className="flex flex-col gap-2">
+              <FormField id={`${idBase}-note`} label="What should your agent change?" error={back.formState.errors.note?.message}>
+                {(control) => <Textarea {...control} rows={3} className="resize-y" {...back.register('note')} />}
+              </FormField>
+              <div className="flex flex-wrap gap-1.5">
+                <Button type="submit" disabled={pending} aria-busy={pending}>
+                  {pending ? 'Sending…' : 'Ask for changes'}
+                </Button>
+                <Button type="button" disabled={pending} onClick={() => { setMode('read'); }}>
+                  Cancel
+                </Button>
+              </div>
+            </form>
+          </>
+        ) : (
+          <form onSubmit={(event) => void onApproveInPlace(event)} noValidate className="flex flex-col gap-2">
+            {showSubject ? (
+              <FormField id={`${idBase}-subject`} label="Subject" error={edit.formState.errors.subject?.message}>
+                {(control) => <Input {...control} type="text" {...edit.register('subject')} />}
+              </FormField>
+            ) : null}
+            <FormField id={`${idBase}-text`} label="Message" hint="Change anything you like: your version is what your agent sends, word for word." error={edit.formState.errors.text?.message}>
+              {(control) => <Textarea {...control} rows={8} className="resize-y" {...edit.register('text')} />}
+            </FormField>
+            <div className="flex flex-wrap gap-1.5">
+              <Button type="submit" variant={quiet ? 'default' : 'primary'} disabled={pending} aria-busy={pending}>
+                {pending ? 'Approving…' : 'Approve and let it send'}
+              </Button>
+              <Button type="button" disabled={pending} onClick={() => { setResult(null); setMode('back'); }}>
+                Ask for changes
+              </Button>
+            </div>
+          </form>
+        )}
+
+        <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
+          {result?.message}
+        </p>
+      </section>
+    );
+  }
 
   return (
     <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-2 border border-line p-2.5">

@@ -57,6 +57,7 @@ export async function approveDraft(jobId: string, version: number, edits?: Draft
     return draftFailure(error, 'Could not approve the draft.');
   }
   revalidatePath('/');
+  revalidatePath('/agent');
   return { ok: true, message: 'Approved. Your agent sends it and marks it sent.' };
 }
 
@@ -73,6 +74,7 @@ export async function sendDraftBack(jobId: string, version: number, input: Draft
     return draftFailure(error, 'Could not send the draft back.');
   }
   revalidatePath('/');
+  revalidatePath('/agent');
   return { ok: true, message: 'Sent back. Your agent rewrites it and it comes back here.' };
 }
 

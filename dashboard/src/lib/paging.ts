@@ -16,7 +16,8 @@ export interface Paging {
 }
 
 export function readPaging(params: { cursor?: string | undefined; trail?: string | undefined }): Paging {
-  return { cursor: params.cursor, trail: params.trail ? params.trail.split('~') : [] };
+  // Page 2 has an empty trail ("trail="): page 1 starts with no cursor. It still means a page lies before.
+  return { cursor: params.cursor, trail: params.trail !== undefined ? params.trail.split('~') : [] };
 }
 
 /** Adds the paging of `paging` to URL params (page 1 adds nothing). */
