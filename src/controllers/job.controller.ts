@@ -40,8 +40,8 @@ export function createJobController(jobs: JobQueryService, drafts: DraftService,
 
     summary: async (req: Request, res: Response): Promise<void> => {
       try {
-        const { kind } = summaryQuerySchema.parse(req.query);
-        res.json({ data: await jobs.summary(kind) });
+        const { kind, since } = summaryQuerySchema.parse(req.query);
+        res.json({ data: await jobs.summary(kind, since) });
       } catch (error) {
         sendError(res, error, logger);
       }

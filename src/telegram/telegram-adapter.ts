@@ -47,7 +47,13 @@ export function toMessageLike(message: Message, meId: number): TelegramMessageLi
   if (media?.type === 'photo') {
     mapped = { kind: 'photo' };
   } else if (media?.type === 'document' || media?.type === 'voice' || media?.type === 'audio' || media?.type === 'video') {
-    mapped = { kind: 'document', mimeType: media.mimeType, size: media.fileSize, fileName: media.type === 'document' ? (media.fileName ?? undefined) : undefined };
+    mapped = {
+      kind: 'document',
+      mimeType: media.mimeType,
+      size: media.fileSize,
+      fileName: media.type === 'document' ? (media.fileName ?? undefined) : undefined,
+      seconds: media.type === 'voice' || media.type === 'audio' ? media.duration : undefined,
+    };
   } else if (media) {
     mapped = { kind: 'other' };
   }
