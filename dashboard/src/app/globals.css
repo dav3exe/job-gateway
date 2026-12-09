@@ -11,6 +11,8 @@
   --color-line-soft: #e0e0e0;
   --color-muted: #6e6e6e;
   --color-faint: #8a8a90;
+  /* The page behind the modules in the roomier look on trial below (the mockup's grey). */
+  --color-page: #f7f8fa;
 }
 
 @layer base {
@@ -333,4 +335,40 @@
   .filter-tab[aria-current="page"] .filter-tab-alert {
     color: #fff;
   }
+}
+
+/*
+ * TRIAL, Gateway page only (Dave, 9 Dec 2026): the mockup's roomier look, to judge before deciding
+ * whether it becomes the dashboard's rules. A grey page behind white modules, a 1280 px column with
+ * 24 px between modules, and text one step larger (13 px reading text becomes 15, 12 px notes 13,
+ * 11 px labels 12, module heads 15 with 12 by 16 px padding). Unlayered on purpose, so it wins over the
+ * utility classes inside the page. Adopted: these values move into the tokens and DESIGN.md and this
+ * block goes. Dropped: delete this block and the look-roomy class on the Gateway page.
+ */
+body:has(.look-roomy) {
+  background: var(--color-page);
+}
+.look-roomy {
+  max-width: 80rem;
+  gap: 1rem;
+  padding-top: 1rem;
+}
+@media (min-width: 640px) {
+  .look-roomy {
+    gap: 1.5rem;
+    padding: 2rem 1rem 0;
+  }
+}
+.look-roomy .module-head {
+  font-size: 0.9375rem;
+  padding: 0.75rem 1rem;
+}
+.look-roomy .text-\[0\.8125rem\] {
+  font-size: 0.9375rem;
+}
+.look-roomy .text-xs {
+  font-size: 0.8125rem;
+}
+.look-roomy .text-\[0\.6875rem\] {
+  font-size: 0.75rem;
 }

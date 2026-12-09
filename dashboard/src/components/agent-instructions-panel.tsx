@@ -43,7 +43,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
 
   return (
     <Module id="instructions" title="Instructions for your agent" className={className}>
-      <div className="flex flex-col gap-2 p-3 text-[0.8125rem]">
+      <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
         <p className="text-xs text-muted">
           General applies to everything: the roles you want, what to avoid, how the agent should work. An app, chat, website or inbox can add its own, which refine the general
           ones. The agent reads them before it works and cannot change them.

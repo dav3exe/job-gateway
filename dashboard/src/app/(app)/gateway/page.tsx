@@ -40,7 +40,7 @@ type SearchParams = Promise<Record<string, string | string[] | undefined>>;
  */
 function ConnectionRow({ id, label, icon, stacked = false, children }: { id?: string; label: string; icon: React.ReactNode; stacked?: boolean; children: React.ReactNode }) {
   return (
-    <div id={id} className="flex scroll-mt-2 flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-line-soft px-3 py-2">
+    <div id={id} className="flex scroll-mt-2 flex-wrap items-start justify-between gap-x-3 gap-y-1 border-b border-line-soft px-4 py-3">
       <dt className="flex items-center gap-1.5 text-muted">
         {icon}
         {label}
@@ -79,8 +79,12 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];
 
   return (
-    <div className="page-narrow grid grid-cols-1 gap-2 lg:grid-cols-12">
-      <h1 className="sr-only">Gateway</h1>
+    <div className="page-narrow look-roomy grid grid-cols-1 gap-2 lg:grid-cols-12">
+      {/* Until the shared PageHeader (PR #10) is merged; then it replaces this block. */}
+      <header className="lg:col-span-12">
+        <h1 className="text-[1.625rem] leading-tight font-bold sm:text-[2rem]">Gateway</h1>
+        <p className="mt-1.5 text-base text-muted">What&apos;s connected, and what your agent should do.</p>
+      </header>
       <ScrollToHash />
       {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} /> : null}
 
@@ -171,7 +175,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
             )}
           </ConnectionRow>
         </dl>
-        <p className="num px-3 py-2 text-xs text-muted">
+        <p className="num px-4 py-3 text-xs text-muted">
           {summary.new + summary.shortlisted + summary.applied + summary.skipped + summary.contacted + summary.replied} jobs stored plus {summary.duplicate} duplicates · last message{' '}
           {health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'none yet'}
         </p>
@@ -188,10 +192,10 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
           <table className="w-full border-collapse text-[0.8125rem] @max-xl:block">
             <thead className="@max-xl:hidden">
               <tr className="border-b border-line text-left text-xs text-muted">
-                <th scope="col" className="px-3 py-1.5 font-bold">App</th>
-                <th scope="col" className="px-3 py-1.5 font-bold">Source</th>
-                <th scope="col" className="px-3 py-1.5 font-bold">Status</th>
-                <th scope="col" className="px-3 py-1.5 font-bold">Note</th>
+                <th scope="col" className="px-4 py-2 font-bold">App</th>
+                <th scope="col" className="px-4 py-2 font-bold">Source</th>
+                <th scope="col" className="px-4 py-2 font-bold">Status</th>
+                <th scope="col" className="px-4 py-2 font-bold">Note</th>
               </tr>
             </thead>
             {captureApps.map((app) => {
@@ -199,22 +203,22 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
               return (
                 <tbody key={app} className="border-b border-line last:border-b-0 @max-xl:block">
                   {rows.map((row, index) => (
-                    <tr key={row.source} className="border-b border-line-soft align-top last:border-b-0 @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:gap-x-2 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2">
+                    <tr key={row.source} className="border-b border-line-soft align-top last:border-b-0 @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:gap-x-2 @max-xl:gap-y-1 @max-xl:px-4 @max-xl:py-3">
                       {index === 0 ? (
-                        <th scope="rowgroup" rowSpan={rows.length} className="px-3 py-2 text-left font-bold whitespace-nowrap @max-xl:col-span-2 @max-xl:p-0">
+                        <th scope="rowgroup" rowSpan={rows.length} className="px-4 py-3 text-left font-bold whitespace-nowrap @max-xl:col-span-2 @max-xl:p-0">
                           <span className="flex items-center gap-1.5">
                             <SourceIcon platform={app} decorative />
                             {APP_NAMES[app]}
                           </span>
                         </th>
                       ) : null}
-                      <th scope="row" className="px-3 py-2 text-left font-normal whitespace-nowrap @max-xl:p-0">
+                      <th scope="row" className="px-4 py-3 text-left font-normal whitespace-nowrap @max-xl:p-0">
                         {row.label}
                       </th>
-                      <td className={`px-3 py-2 whitespace-nowrap @max-xl:p-0 @max-xl:text-right ${row.capability.status === 'supported' ? '' : 'font-bold text-red'}`}>
+                      <td className={`px-4 py-3 whitespace-nowrap @max-xl:p-0 @max-xl:text-right ${row.capability.status === 'supported' ? '' : 'font-bold text-red'}`}>
                         {STATUS_WORDS[row.capability.status] ?? row.capability.status}
                       </td>
-                      <td className="px-3 py-2 text-muted @max-xl:col-span-2 @max-xl:p-0">{row.capability.note}</td>
+                      <td className="px-4 py-3 text-muted @max-xl:col-span-2 @max-xl:p-0">{row.capability.note}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -225,7 +229,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
       </FoldingModule>
 
       <FoldingModule id="start-agent" title="How to start an agent" defaultOpen={health.agents.listening === 0} className="lg:col-span-12">
-        <div className="flex max-w-prose flex-col gap-2 p-3 text-[0.8125rem]">
+        <div className="flex max-w-prose flex-col gap-2 p-4 text-[0.8125rem]">
           <p>
             Open your AI agent (for example Claude Code, Codex or any agent that can run commands) in this project folder and ask it to connect to the gateway. It reads the
             agent guide, then runs this as a background command, which wakes it for each new job, due sweep and dictation:
@@ -239,7 +243,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
       </FoldingModule>
 
       <FoldingModule id="good-to-know" title="Good to know" className="lg:col-span-12">
-        <ul className="list-disc space-y-1 py-3 pr-3 pl-8 text-[0.8125rem]">
+        <ul className="list-disc space-y-1.5 py-4 pr-4 pl-9 text-[0.8125rem]">
           <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your agent does the applying and the outreach; unless you choose otherwise, it drafts each message for you to approve first.</li>
           <li>
             Alert emails come from the inboxes on the <Link href="/sources" className="underline">Sources</Link> page, checked every 30 minutes unless set otherwise: only mail from each inbox&apos;s
