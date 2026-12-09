@@ -19,14 +19,27 @@ The dashboard is moving to the simpler layout of the **"Job gateway · Mockup 1"
 
 ## Who does what, and in what order
 
-| Part | Who |
-| --- | --- |
-| **Gateway (server) work for the redesign: Tolu's milestone, first** | Tolu |
-| Home page and the new Jobs page | one teammate |
-| Agent page | one teammate |
-| Search page and Messages page | one teammate |
-| Sources page | one teammate |
-| Gateway page | Tolu |
+Four people. Pages that link to each other or share data go to the same person, so each person can work without waiting on another.
+
+| Person | Pages | Why together |
+| --- | --- | --- |
+| **Tolu** | Gateway (server) milestone, the **Gateway page** and the **Sources page** | Sources and Gateway are tied: per-source instructions are edited in Gateway's "For" dropdown and Sources links into it; Connect Telegram opens Gateway's checklist; Sources needs the new pictures, logos, per-inbox instructions and chat counts, all from Tolu's own milestone. It is the most technical page. |
+| **Person A** | **Home**, the new **Jobs** page, and the onboarding UI (Home's First visit, onboarding step 3 docs) | Home and Jobs share data, components and links ("See all", count tiles, job rows). First visit is the onboarding. |
+| **Person B** | **Search** and **Messages** | Search opens results in Messages ("Show in the chat"); both show messages, voice notes and chat pictures. |
+| **Person C** | The **shared pieces** first, then the **Agent** page | The shared pieces are small and everyone needs them, so they come first and fast. The Agent page is light and links out to Jobs and Gateway only by URL. |
+
+**Order, so nobody waits:**
+1. **Day one, at the same time:** Person C builds the shared pieces (below) and opens a small PR for them alone; Tolu publishes the **shape** of the new gateway data (field names and routes for pictures, logos, chat last message, jobs this week, `since` counts) in this file before building it. Persons A and B start on layout with today's components.
+2. As soon as the shared-pieces PR is merged, everyone switches to it. The source picture component falls back to today's icon, so pages work and can be merged before Tolu's pictures exist; they light up when his milestone lands.
+3. Pages merge in any order; none needs another page to be finished, only the agreed URLs below.
+
+**Links agreed up front** (each page builds its own side; the target page reads these):
+- Jobs: `/jobs?status=<status>&job=<id>` and `/jobs?view=opportunities`
+- Messages: `/messages?chat=<id>&message=<id>` and the filters `?filter=all|groups|yours|voice`
+- Gateway: `/gateway#setup` (checklist), `/gateway#setup-telegram` (its Telegram line), `/gateway?for=<general|whatsapp|telegram|web|email|chat:<id>|site:<id>|inbox:<id>>#instructions`
+- Agent: `/agent?status=<status>` and `/agent#approval`
+
+**The onboarding pieces are shared between Person A and Tolu:** Person A owns the step components (used by Home's First visit); Tolu's Gateway page shows the same checklist with them. Person A puts them in `components/` early so Tolu can reuse them.
 
 **Teammates work on the dashboard UI only.** Do not change the gateway (`src/`, `prisma/`, the API or the MCP server). Everything the new UI needs from the gateway is built first in Tolu's milestone below; if a page still needs something from the gateway, ask Tolu instead of adding it.
 
@@ -42,7 +55,7 @@ Gateway work the new pages depend on, built and merged before the UI work uses i
 6. **Check, not yet confirmed:** the Gateway "For" dropdown lists every watched source, but `GET /api/instructions` only returns sources that already have instructions. Loading a source with none (from the chats and sources lists) and saving through the existing `PATCH /api/chats/:id` and `PATCH /api/sources/:id` looks enough, but this has not been tried. Confirm before the editor is built.
 7. Anything else a page turns out to need from the gateway: the teammate asks Tolu; it is added here.
 
-## Home page
+## Home page (Person A)
 
 **Follow the mockup's Home page** (both "Daily use" and "First visit" states), with these differences:
 
@@ -70,7 +83,7 @@ The mockup's "First visit" Home ("Welcome. Let's find your first jobs." with the
 - **When Home shows First visit:** while `/api/onboarding` says setup is not complete. Once complete, Home switches to Daily use by itself. The checklist also stays on the Gateway page (Tolu, 9 Dec), hideable and shown again from there, and goes away by itself once setup is complete.
 - **Finish onboarding while there:** whatever the flow still lacks can be completed in this work, in our design. Known open items (onboarding step 3 in `PLAN.md`): README quick start and CONTRIBUTING setup section, and DESIGN.md entries for the checklist, the First visit flow and the QR dialog. (The setup-script test is gateway code, so it is in Tolu's milestone.)
 
-## Jobs page (new; same person as Home)
+## Jobs page (new; Person A)
 
 The mockup splits today's `/` into Home and a separate Jobs page. **We have no Jobs page yet: create it**, at **`/jobs`**, built by whoever builds Home (the two share data and components).
 
@@ -89,7 +102,7 @@ What "functional" means here, using what already exists (today's `/` page, `dash
 - **Nav:** the nav bar does not change (no new tab). The existing "Jobs" tab should also show as current on `/jobs`, so the owner can tell where they are.
 - Loading, empty ("No new jobs" with what fills the list) and error states, as on today's page.
 
-## Agent page
+## Agent page (Person C)
 
 Today the Agent page only lists the agent's decisions. The mockup makes it the place to **work with your agent and see what it is doing**. **Follow the mockup's Agent page ("Your agent") and keep everything it adds**, running on real data (no sample data):
 
@@ -102,7 +115,7 @@ Today the Agent page only lists the agent's decisions. The mockup makes it the p
   - On phones the table stacks into rows, as today's Agent table does.
 - Loading, empty and error states for each block.
 
-## Search page (same person as Messages)
+## Search page (Person B)
 
 **Follow the mockup's Search page ("Find an old post") and make it work**, with these differences:
 
@@ -117,7 +130,7 @@ Today the Agent page only lists the agent's decisions. The mockup makes it the p
   - on phones the selected result stacks under the list.
 - Keep today's states: the message when search by meaning is off on the gateway (models not downloaded), and the no-match message, reworded in the new voice. Today's "In" role picker is not in the mockup; leave it out unless the source tabs cannot cover what people use it for.
 
-## Messages page (same person as Search)
+## Messages page (Person B)
 
 **Follow the mockup's chat design**: a chat list on the left (filters, "Find a chat", each chat with its picture, name, last message and time), and the selected chat on the right as a conversation (message bubbles with sender, text and time, day separators such as "Yesterday" and "Today", flyer text inside the message marked "may contain errors", and "Became a job: …" linking to the job on `/jobs`). Map our current data onto it (`gateway.messages`, chats from `gateway.chats`); it is meant to feel like a chat app people already know. "Chat settings" opens that chat on Sources. On phones, the list and the conversation are two views (list first, a back control from the chat).
 
@@ -138,7 +151,7 @@ Today the Agent page only lists the agent's decisions. The mockup makes it the p
 - **Keep how voice notes play today:** the existing player (`audio-player.tsx`, `voice-note.tsx`) and its **player bar that stays at the bottom of the screen** while a note plays and you move around. Do not replace it with an in-bubble-only player; the bubble's play button starts the existing player.
 - Loading, empty ("No messages in this view yet" with what fills it) and error states as today; paging as today, with the existing `Pager` or the current scrolling pattern.
 
-## Sources page
+## Sources page (Tolu)
 
 **Keep the mockup's layout:** the page split into three tabs, **Chats**, **Job websites** and **Job alert emails** (each with its count, and "N needs you" in red when one needs the owner), so the owner sees one kind of source at a time. Keep its Watching / Suggested / All chats blocks, the "Good to know" side box and the Telegram side box. **But everything today's Sources page can do must still be there and work** (today's code: `dashboard/src/app/(app)/sources/`). The mockup dropped a lot; it all comes back, restyled to fit the new layout, not rebuilt.
 
@@ -218,4 +231,4 @@ The mockup does not show these, but today's dashboard has them and they must sur
 
 ## Shared pieces to build once, before the pages split
 
-The mockup brings a few new pieces that several pages need. Build each once, as a shared component, before the page work starts, so five people do not make five versions: the page header (big title and one or two intro lines), the source picture with icon fallback (chats and websites), the tab row used on Jobs and Sources, the count tiles, the collapsible text ("See more… / See less"), and the dismissible "Needs you" bar. Whoever builds Home and Jobs goes first and builds these; everyone else reuses them.
+The mockup brings a few new pieces that several pages need. Build each once, as a shared component, before the page work starts, so five people do not make five versions: the page header (big title and one or two intro lines), the source picture with icon fallback (chats and websites), the tab row used on Jobs and Sources, the count tiles, the collapsible text ("See more… / See less"), and the dismissible "Needs you" bar. Person C builds these first, in one small PR, and everyone reuses them (see "Order, so nobody waits").
