@@ -52,7 +52,9 @@ export function parseAttributes(tag: string): Map<string, string> {
 
 /** The inside of every <link ...> tag, found with indexOf in one pass over the page. */
 function linkTags(html: string): string[] {
-  const lower = html.toLowerCase();
+  // ASCII-only lower case keeps every character's position, so the offsets found here fit the original
+  // text (toLowerCase turns some letters, such as İ, into two).
+  const lower = html.replace(/[A-Z]/g, (letter) => letter.toLowerCase());
   const tags: string[] = [];
   let from = 0;
   for (;;) {

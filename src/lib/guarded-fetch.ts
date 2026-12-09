@@ -151,6 +151,11 @@ function requestOnce(url: URL, options: GuardedFetchOptions, signal: AbortSignal
       },
     );
     request.on('error', reject);
+    // A site answering 101 (switching protocols) gets no response callback; without this the fetch would never settle.
+    request.on('upgrade', (_response, socket) => {
+      socket.destroy();
+      reject(new Error('The site tried to switch protocols.'));
+    });
     request.end();
   });
 }

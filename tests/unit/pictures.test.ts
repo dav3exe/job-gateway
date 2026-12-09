@@ -145,6 +145,12 @@ describe('logoCandidates', () => {
     expect(list.at(-1)).toBe('https://jobs.example/favicon.ico');
   });
 
+  it('finds the icon after letters that change length when lower-cased', () => {
+    const html = '<title>İİİİ Jobs</title><LINK REL="icon" HREF="/real.png">';
+
+    expect(logoCandidates(html, page).map((url) => url.href)).toEqual(['https://jobs.example/real.png', 'https://jobs.example/favicon.ico']);
+  });
+
   it('falls back to /favicon.ico when the page names no icon', () => {
     expect(logoCandidates('<html><head><title>Jobs</title></head></html>', page).map((url) => url.href)).toEqual(['https://jobs.example/favicon.ico']);
   });
