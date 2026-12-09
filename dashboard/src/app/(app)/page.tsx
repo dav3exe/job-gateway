@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Search } from 'lucide-react';
 import { z } from 'zod';
+import { CountTiles } from '@/components/count-tiles';
 import { JobDetail } from '@/components/job-detail';
 import { Module } from '@/components/module';
 import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
@@ -14,6 +15,7 @@ import { Pager } from '@/components/pager';
 import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import { SourceIcon } from '@/components/source-icon';
 import { StatusBadge } from '@/components/status-badge';
+import { TabRow } from '@/components/tab-row';
 import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
@@ -123,23 +125,18 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
     <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
       <h1 className="sr-only">Jobs</h1>
 
-      <div className="grid grid-cols-5 gap-1.5 sm:gap-2 lg:col-span-8">
-        {counts.map((count) => (
-          <Link
-            key={count.status}
-            href={href(count.status, { view, from })}
-            aria-current={!draft && status === count.status ? 'page' : undefined}
-            className={`module block p-1.5 no-underline sm:p-2 ${!draft && status === count.status ? 'is-active' : ''}`}
-          >
-            <span className="flex items-center gap-1 text-[0.6875rem] font-bold sm:gap-1.5 sm:text-xs">
-              <span aria-hidden className={`h-3 w-1 shrink-0 ${count.status === 'new' ? 'bg-red' : 'bg-ink'}`} />
-              <span className="sm:hidden">{count.short}</span>
-              <span className="hidden sm:inline">{count.label}</span>
-            </span>
-            <span className={`num mt-1 block text-xl font-bold sm:text-2xl ${count.status === 'new' && summary.new > 0 ? 'text-red' : ''}`}>{summary[count.status]}</span>
-          </Link>
-        ))}
-      </div>
+      <CountTiles
+        className="lg:col-span-8"
+        tiles={counts.map((count) => ({
+          key: count.status,
+          label: count.label,
+          short: count.short,
+          value: summary[count.status],
+          href: href(count.status, { view, from }),
+          current: !draft && status === count.status,
+          signal: count.status === 'new',
+        }))}
+      />
 
       <Module title="Gateway" className="lg:col-span-4" action={{ href: '/gateway', label: 'Details' }}>
         <dl className="grid grid-cols-[8rem_1fr] gap-x-2 gap-y-0.5 p-2 text-[0.8125rem]">
@@ -172,19 +169,21 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
 
       <Module title={listTitle} className="lg:col-span-5 lg:row-span-2">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-2.5 py-1.5">
-          <nav aria-label="Jobs or opportunities" className="flex">
-            {views.map((option) => (
-              <Link
-                key={option.view}
-                href={href('new', { view: option.view, from })}
-                aria-current={view === option.view && !draft ? 'page' : undefined}
-                className="filter-tab -ml-px first:ml-0"
-              >
-                {option.label}
-                {option.drafts > 0 ? <span className="num"> · {option.drafts} to approve</span> : null}
-              </Link>
-            ))}
-          </nav>
+          <TabRow
+            label="Jobs or opportunities"
+            joined
+            tabs={views.map((option) => ({
+              key: option.view,
+              href: href('new', { view: option.view, from }),
+              current: view === option.view && !draft,
+              label: (
+                <>
+                  {option.label}
+                  {option.drafts > 0 ? <span className="num"> · {option.drafts} to approve</span> : null}
+                </>
+              ),
+            }))}
+          />
           <SourceMultiSelect options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
         </div>
         {list.items.length === 0 ? (

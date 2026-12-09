@@ -4,7 +4,7 @@ import type { Metadata } from 'next';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import Link from 'next/link';
+import { TabRow } from '@/components/tab-row';
 import { z } from 'zod';
 import { gateway } from '@/lib/gateway';
 import { safeHref } from '@/lib/job-view';
@@ -229,17 +229,23 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         >
           <SweepSummaryLine sites={allSites} />
           {allSites.length >= SITE_FILTER_FROM ? (
-            <nav aria-label="Filter job sites" className="flex flex-wrap gap-0 px-3 pt-2">
-              {([
-                [undefined, `All ${String(siteCounts.all)}`],
-                ['attention', `Need attention ${String(siteCounts.attention)}`],
-                ['paused', `Paused ${String(siteCounts.paused)}`],
-              ] as const).map(([value, text]) => (
-                <Link key={text} href={siteFilterHref(value)} scroll={false} aria-current={siteFilter === value ? 'page' : undefined} className="filter-tab num -ml-px first:ml-0">
-                  {text}
-                </Link>
-              ))}
-            </nav>
+            <TabRow
+              label="Filter job sites"
+              joined
+              scroll={false}
+              className="px-3 pt-2"
+              tabs={([
+                [undefined, 'All', siteCounts.all],
+                ['attention', 'Need attention', siteCounts.attention],
+                ['paused', 'Paused', siteCounts.paused],
+              ] as const).map(([value, text, count]) => ({
+                key: text,
+                href: siteFilterHref(value),
+                current: siteFilter === value,
+                label: text,
+                count,
+              }))}
+            />
           ) : null}
           {sites.items.length === 0 ? (
             <p className="p-3 text-[0.8125rem] text-muted">No job sites yet. Paste one and your agent searches it the next time it looks for jobs.</p>

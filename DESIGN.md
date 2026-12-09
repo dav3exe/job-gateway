@@ -196,7 +196,7 @@ A near-monochrome system of ink, white and cool grays, with one saturated utilit
 The top-nav tab hover uses a literal dark gray (#2a2a2a) that is not a token; treat it as part of the nav tab, not as a palette colour.
 
 ### Named Rules
-**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, the Stop watching button of every watched chat or job site and the Stop checking button of every alert email inbox that is on, on the Sources page (red means watched; Tolu's choice on 5 Dec 2026, names stay ink), the myaccount.google.com/apppasswords link (underlined on hover and keyboard focus) in the App password hint of the inbox form (Tolu's choice on 6 Dec 2026, the only red link), and the alarm family. Nothing else is red: no other red links, and no red headings, icons, fills or borders outside this list.
+**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, the Stop watching button of every watched chat or job site and the Stop checking button of every alert email inbox that is on, on the Sources page (red means watched; Tolu's choice on 5 Dec 2026, names stay ink), the myaccount.google.com/apppasswords link (underlined on hover and keyboard focus) in the App password hint of the inbox form (Tolu's choice on 6 Dec 2026, the only red link), the 4 px bar before "Needs you" in the Needs you bar, the "· N needs you" text on a filter tab (only when N is above 0, always with its words; white on the current tab), and the alarm family. Nothing else is red: no other red links, and no red headings, icons, fills or borders outside this list.
 
 **The Alarm Rule.** Red text means something is broken or needs action, and it always says so in words: WhatsApp not connected (text and the square in the top bar), a capture source that is not working, a deleted post, a form or search error, and the border of an invalid field. It is never used for emphasis or for a merely unusual value.
 
@@ -212,7 +212,7 @@ Each chat, job and message shows where it came from with a small ink glyph (14 p
 **Character:** One family at small sizes, with weight doing the hierarchy work. Bold 700 marks titles, labels and counts; 500 marks navigation and quiet links; 400 is reading text.
 
 ### Hierarchy
-- **Display** (700, 24 px at 640 px and up, 20 px below, tabular): the count numerals in the count modules only.
+- **Display** (700, 24 px at 640 px and up, 20 px below, tabular for counts): the count numerals in the count modules, and the page title in the page header.
 - **Headline** (700, 16 px, 1.375): the selected job's title. The largest text in a module.
 - **Title** (700, 13 px, 1.3): module heads, buttons, and bold row titles.
 - **Body** (400, 14 px, 1.5): the base size set on body; nav tabs (500) and form fields.
@@ -221,6 +221,8 @@ Each chat, job and message shows where it came from with a small ink glyph (14 p
 - **Label** (700, 11 px, letter-spacing 0.02em for badges): status badges, the "Read from the image. May contain errors." captions, the "Agent note" label, and the short count labels on phones.
 
 ### Named Rules
+**The Page Header Rule.** A page opens with at most one page header: its title in Display (700, 20 px on phones, 24 px from 640 px, `text-xl sm:text-2xl`) and one or two intro lines in Body (14 px) muted. Nothing in the redesign goes above this type scale: Display is the largest text anywhere (Dave, 9 Dec 2026).
+
 **The Tabular Numbers Rule.** Every count, time, date and match score uses tabular numerals (the `num` utility), so columns of numbers line up and do not shift as values change.
 
 **The Honest Caption Rule.** Machine-read text (OCR and voice transcripts) always sits in a paper box under an 11 px bold muted caption that says it may contain errors.
@@ -267,11 +269,27 @@ The dashboard's one container, and its signature.
 - **Head:** 13 px bold title with 6 by 10 px padding and a line underline, led by the 4 px red tab. An optional head link (12 px, 500, muted) sits at the far right.
 - **Active:** the border turns ink (150 ms ease-out) when the module is the Selected job module with a job in it, when it is the active count module, or whenever anything inside it has keyboard focus.
 
+### Page header
+`components/page-header.tsx` (`PageHeader`). One per page, above its modules: the page title (Display size, see The Page Header Rule) and one or two intro lines in 14 px muted text, capped at 42 rem wide. An optional link sits at the right, level with the intro, in 13 px bold ink underlined with a lucide ArrowUpRight ("Go to new jobs"). It is not a hero: no background, border, picture or extra height, only 8 px above (16 px from 640 px) and 4 px below.
+
 ### Count modules
+`components/count-tiles.tsx` (`CountTiles`), the only way to draw them.
 - A module without a head: a short label with its 4 px bar, then a 20 or 24 px bold tabular count. Each is a link that filters the job list; the current filter gets the ink border. The New numeral turns red only when there are new jobs. On phones the labels shorten (Short, Skip, Dupes).
+- The strip has one equal column per tile at every width (6 px gap on phones, 8 px from 640 px).
+
+### Needs you bar
+`components/needs-you-bar.tsx` (`NeedsYouBar`). One thing waiting on the owner, above the page's modules.
+- A module without a head, one row (wrapping on phones): "Needs you" in 13 px bold led by the 4 px red bar, the sentence saying what waits (13 px, with " · N more" in muted when several wait), the action as the view's primary button, and an icon Dismiss button (lucide X).
+- Dismiss hides that item in this browser only (a cookie, like Hide checklist). Each item has its own key, so a new item, or the same draft rewritten, shows the bar again.
+
+### Source pictures
+`components/source-picture.tsx` (`SourcePicture`). A watched chat's picture or a job site's logo: square, a 1 px line border, cropped to fill, at 16, 32 or 40 px. With no picture, or one that fails to load, it shows the platform icon instead (in a paper box with the same border at 32 and 40 px, bare at 16 px), so a row never shows a broken image. It takes the chat (`hasPicture`, `pictureUpdatedAt`) or the site (`hasLogo`, `logoUpdatedAt`) and loads the picture from the session-checked dashboard routes `/pictures/chats/[id]` and `/pictures/sources/[id]`, never straight from the gateway.
+
+### Expandable text
+`components/expandable-text.tsx` (`ExpandableText`). Long text such as a voice note transcript, folded to 2 lines with "See more…" under it (12 px medium, ink, underlined); open, it reads "See less". The button only appears when the text is cut off, carries `aria-expanded`, and screen readers get the whole text either way.
 
 ### Buttons
-`ui/button.tsx` (variants `default` and `primary`, sizes `default`, `icon` and `sm`; `asChild` keeps a link a link).
+`ui/button.tsx` (variants `default`, `primary` and `text`, sizes `default`, `icon`, `sm` and `text`; `text` is underlined words with no box, as in "See more…"; `asChild` keeps a link a link).
 - **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
 - **Default:** white with ink text; hover fills paper.
 - **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.
@@ -295,7 +313,7 @@ The dashboard's one container, and its signature.
 
 ### Navigation
 - **Top-nav tabs:** white 14 px medium text on the ink bar, 40 px tall, 10 px side padding (14 px from 640 px). Hover darkens to #2a2a2a; the current page (`aria-current="page"`) fills red. A tab can carry a count badge (Sources: job sites that need you), a red box with white bold tabular numerals; on the current tab, which is already red, the badge turns ink so it stays visible. The agent indicator in the top bar uses lucide Bot in a 22 px box: lucide draws it 16 of 24 units tall, so it stands 16 px high, level with the 16 px filled WhatsApp and Telegram marks.
-- **Filter tabs:** 12 px medium, 1 px line border, 4 by 10 px padding, square; the current filter fills ink with white text.
+- **Filter tabs:** `components/tab-row.tsx` (`TabRow`), the only way to draw them. 12 px medium, 1 px line border, 4 by 10 px padding, square; the current filter fills ink with white text. Tabs stand 4 px apart, or share their borders as one strip (`joined`). A tab can show its count in tabular numerals ("Chats 12") and, when something in it waits on the owner, "· N needs you" in bold red (white on the current tab).
 - **Skip link:** hidden above the viewport, drops in at the top left on focus as a white box with an ink border.
 
 ### List rows

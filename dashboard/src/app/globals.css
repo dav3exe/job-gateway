@@ -38,7 +38,7 @@
     outline-offset: 2px;
   }
   /* On the ink top bar an ink ring would vanish; it turns white there. */
-  header :focus-visible {
+  header.bg-ink :focus-visible {
     outline-color: #fff;
     outline-offset: -2px;
   }
@@ -314,6 +314,14 @@
   .filter-tab[aria-current="page"] {
     background: var(--color-ink);
     border-color: var(--color-ink);
+    color: #fff;
+  }
+  /* "N needs you" on a tab is red; on the current tab (ink) it turns white so it still reads. */
+  .filter-tab-alert {
+    color: var(--color-red);
+    font-weight: 700;
+  }
+  .filter-tab[aria-current="page"] .filter-tab-alert {
     color: #fff;
   }
 }

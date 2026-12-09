@@ -19,6 +19,8 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-white text-ink hover:bg-paper',
         primary: 'border-red bg-red text-white hover:border-red-deep hover:bg-red-deep',
+        /** Underlined words with no box, for a small inline control such as "See more…". Use with `size="text"`. */
+        text: 'border-0 bg-transparent font-medium text-ink underline underline-offset-2',
       },
       size: {
         default: 'min-h-9 px-3.5 py-1.5',
@@ -26,6 +28,8 @@ const buttonVariants = cva(
         icon: 'size-9 shrink-0 p-0',
         /** 32 px tall, 12 px text: for buttons repeated on every row of a long list (job sites). */
         sm: 'min-h-8 px-2.5 py-1 text-xs',
+        /** No padding or height, 12 px text: for the `text` variant. */
+        text: 'p-0 text-xs',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },
