@@ -17,6 +17,9 @@ const STEP_TITLE: Record<OnboardingStep['id'], string> = {
   agent: 'Start your agent',
 };
 
+/** Steps that do not count towards "N of M required steps done". */
+const OPTIONAL_STEPS: ReadonlySet<OnboardingStep['id']> = new Set(['inboxes', 'sites']);
+
 const STATE_WORD: Record<OnboardingStep['state'], string> = { done: 'Done', needs_you: 'Needs you', waiting: 'Waiting', optional: 'Optional' };
 
 /** The state in words: a quiet tick when done, red only when the owner has to act, grey otherwise. */
@@ -99,6 +102,8 @@ export function SetupChecklist({ onboarding, hidden }: { onboarding: Onboarding;
             <StateBadge state={step.state} />
             <p className="min-w-0 flex-1">
               <span className={step.state === 'done' ? 'text-muted' : 'font-bold'}>{STEP_TITLE[step.id]}</span>
+              {/* Done or not, an optional step says so, so the count above adds up. (Not yet done, its state already reads Optional.) */}
+              {OPTIONAL_STEPS.has(step.id) && step.state === 'done' ? <span className="text-xs text-muted"> (optional)</span> : null}
               <span className="text-xs text-muted"> · {step.detail}</span>
             </p>
             <div className="flex min-w-0 empty:hidden max-sm:basis-full max-sm:pl-[6.25rem]">
