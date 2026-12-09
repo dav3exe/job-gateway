@@ -188,10 +188,12 @@ function mediaOf(content: Content): MediaInfo | undefined {
   if (!media) return undefined;
   const fileSize = toNumber(media.fileLength);
   const fileName = content.documentMessage?.fileName ?? undefined;
+  const seconds = content.audioMessage?.seconds ?? undefined;
   return {
     ...(media.mimetype ? { mimetype: media.mimetype } : {}),
     ...(fileSize !== undefined ? { fileSize } : {}),
     ...(fileName ? { fileName } : {}),
+    ...(seconds !== undefined ? { seconds } : {}),
   };
 }
 

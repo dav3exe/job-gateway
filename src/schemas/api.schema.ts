@@ -1,12 +1,12 @@
 import { SWEEP_HOURS } from '../lib/sweep.js';
 import { z } from 'zod';
 import { normalizeWebUrl } from '../lib/url.js';
-import { chatTypeSchema, messageTypeSchema } from './normalized-event.schema.js';
+import { messageTypeSchema } from './normalized-event.schema.js';
 
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 export const chatRoleSchema = z.enum(['job_source', 'self']);
 
-/** One or more apps, as `platform=whatsapp` or `platform=whatsapp,telegram`. */
+/** One or more values, as `platform=whatsapp` or `platform=whatsapp,telegram` (also used for chat types). */
 function platformList<T extends string>(values: readonly [T, ...T[]]) {
   return z
     .string()
@@ -26,7 +26,12 @@ const paginationSchema = {
 };
 
 export const listChatsQuerySchema = z.object({
-  type: chatTypeSchema.optional(),
+  /** One or more kinds, as `type=group` or `type=group,channel`. */
+  type: platformList(['individual', 'group', 'channel']).optional(),
+  /** Unwatched chats whose name suggests jobs (monitored is then ignored). */
+  suggested: booleanString.optional(),
+  /** created (newest chat first, the default) or recent (newest message first, chats with none last). */
+  sort: z.enum(['created', 'recent']).default('created'),
   role: z.enum(['job_source', 'self', 'none']).optional(),
   monitored: booleanString.optional(),
   platform: chatPlatformSchema.optional(),
@@ -296,7 +301,11 @@ export const logoutBodySchema = z.strictObject({
 });
 
 /** GET /api/jobs/summary: counts for one kind, or all jobs. */
-export const summaryQuerySchema = z.object({ kind: jobKindSchema.optional() });
+export const summaryQuerySchema = z.object({
+  kind: jobKindSchema.optional(),
+  /** Also count what changed after this time (ISO 8601): jobs found, and jobs decided by their current status. */
+  since: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+});
 
 /** email | x | linkedin | telegram | whatsapp | form (an application form) | other */
 export const draftChannelSchema = z.enum(['email', 'x', 'linkedin', 'telegram', 'whatsapp', 'form', 'other']);
@@ -386,9 +395,12 @@ export const updateEmailAccountBodySchema = z
     port: z.number().int().min(1).max(65_535).optional(),
     senders: sendersSchema.optional(),
     enabled: z.boolean().optional(),
+    instructions: instructionsSchema.optional(),
+    sendPolicy: sendPolicySchema.nullable().optional(),
   })
   .refine(
-    (body) => body.password !== undefined || body.host !== undefined || body.port !== undefined || body.senders !== undefined || body.enabled !== undefined,
+    (body) =>
+      [body.password, body.host, body.port, body.senders, body.enabled, body.instructions, body.sendPolicy].some((value) => value !== undefined),
     { error: 'Nothing to change.' },
   );
 export type UpdateEmailAccountBody = z.infer<typeof updateEmailAccountBodySchema>;

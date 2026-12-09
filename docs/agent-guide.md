@@ -38,7 +38,7 @@ Most clients load an MCP server's tools only when a session starts. If the serve
 
 ## At the start of every run
 
-1. **Read the owner's instructions:** `get_instructions` (HTTP `GET /api/instructions`). Follow them over the defaults in this guide. They come from general to specific: `general` (what the owner wants overall: roles, what to avoid, how to work; read it first), per platform (`whatsapp`, `telegram`, `web` for websites you search, `email` for job alert emails), per chat (match a job's `post.chatId` or a message's `chatId`) and per website source (match a job's `sourceId`). Each more specific level refines the ones above. Every level also says whether you may send (below). You cannot change any of it.
+1. **Read the owner's instructions:** `get_instructions` (HTTP `GET /api/instructions`). Follow them over the defaults in this guide. They come from general to specific: `general` (what the owner wants overall: roles, what to avoid, how to work; read it first), per platform (`whatsapp`, `telegram`, `web` for websites you search, `email` for job alert emails), per chat (match a job's `post.chatId` or a message's `chatId`), per website source (match a job's `sourceId`) and per alert inbox (`inboxes`, match a job's `post.inboxId`; ids only, the inboxes themselves stay the owner's). Each more specific level refines the ones above. Every level also says whether you may send (below). You cannot change any of it.
 2. **Check the gateway:** `gateway_status` (HTTP `GET /api/health` and `GET /api/jobs/summary`, with `?kind=job` or `?kind=opportunity` for one kind) says which apps are connected, how many jobs are in each status right now, and how many drafts wait for the owner (`drafts.pending`) or are approved and not sent yet (`drafts.approved`). Use these live counts; do not rely on numbers written anywhere else.
 3. **Tidy waiting dictations** (below), then send any approved drafts and rewrite any sent back (duty 3), then work through jobs.
 
@@ -63,7 +63,7 @@ An opportunity moves through these statuses: `new` (to contact), `contacted` onc
 
 ### 3. Outreach and application messages: drafts and approval
 
-Every job has `effectiveSendPolicy`, worked out from its chat or website, its platform and the general setting (a digest lead follows its chat).
+Every job has `effectiveSendPolicy`, worked out from its chat, website or alert inbox, its platform and the general setting (a digest lead follows its chat).
 
 - **`draft` (the default):** write the message and save it with `save_draft` (HTTP `PUT /api/jobs/<id>/draft` with `{ channel, to, subject?, text }`; `channel` is `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form` or `other`). Do not send it. The owner reads it on the dashboard and either approves it (`draft.status` becomes `approved`, possibly with their own edits to `text` and `subject`) or sends it back (`changes_requested`, with `draft.note` saying what to change).
   - **Approved:** send exactly `draft.text` (and `draft.subject` for email), with no rewording. Then call `mark_draft_sent` with that `draft.version` (HTTP `POST /api/jobs/<id>/draft/sent` with `{ version }`), and `update_job` with status `contacted` for an opportunity or `applied` for a job.
@@ -138,7 +138,7 @@ Every job has `post.platform` and `post.source`:
 | --- | --- |
 | `get_guide` | This guide |
 | `gateway_status` | Which apps are connected, live job counts per status, and the project folder (where to run the watcher) |
-| `get_instructions` | The owner's instructions: general, per platform, chat and website, with the send setting at each level. Read first |
+| `get_instructions` | The owner's instructions: general, per platform, chat, website and alert inbox, with the send setting at each level. Read first |
 | `list_jobs` | Jobs by `status`, `source`, `platform`, `sourceId`, `kind`, `draft`; paginated with `cursor`. Each has `effectiveSendPolicy` and `draft` |
 | `get_job` | One job with its full text and image text |
 | `update_job` | Record `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, and `kind` / `contact` |
@@ -164,7 +164,7 @@ Every job has `post.platform` and `post.source`:
 | `GET /api/events` | Event stream (above) |
 | `GET /api/instructions` | The owner's instructions (read only) |
 | `GET /api/jobs` | Jobs: `status`, `source`, `platform` (one or several, comma separated), `sourceId`, `kind`, `draft`, `sort`, `limit`, `cursor` |
-| `GET /api/jobs/summary` | Live counts per status and drafts waiting; `?kind=` for one kind |
+| `GET /api/jobs/summary` | Live counts per status and drafts waiting; `?kind=` for one kind; `?since=<ISO time>` adds `since`: jobs found after it and jobs decided after it (by their current status) |
 | `GET /api/jobs/<id>` | One job |
 | `POST /api/jobs` | Report a job or opportunity (`url` and `description`, optionally `fromMessageId`; or `messageId`) |
 | `PATCH /api/jobs/<id>` | `status`, `note`, `extracted`, `kind`, `contact` |
@@ -175,7 +175,7 @@ Every job has `post.platform` and `post.source`:
 | `PATCH /api/sources/<id>` | `name`, `searchFor`, `enabled` (not `instructions`, `sendPolicy` or `sweepEveryHours`: owner only) |
 | `POST /api/sources/<id>/checks` | `{ "note": "...", "needsOwner": false }` after sweeping it; restarts its sweep clock |
 | `GET /api/sources/sweeps` | How many sites are in each sweep state, and `attention` (overdue, never swept or needs the owner) |
-| `GET /api/chats`, `GET /api/chats/<id>`, `GET /api/chats/<id>/messages` | Chats and one chat's messages |
+| `GET /api/chats`, `GET /api/chats/<id>`, `GET /api/chats/<id>/messages` | Chats (each with `lastMessage`, `lastMessageAt`, `jobCount` and `week` counts; filters `type` (one or several), `role`, `monitored`, `platform`, `q`, `suggested`, and `sort=recent`; the list has `total`) and one chat's messages (each with the `job` it became) |
 | `GET /api/messages` | Messages: `q`, `chatId`, `role`, `platform`, `type`, `forwarded`, `after`, `before`, `limit`, `cursor` |
 | `GET /api/search?q=...` | Search by meaning: `role`, `platform`, `limit` |
 | `GET /api/messages/<id>/media` | The downloaded image or file of a message |
