@@ -1,0 +1,103 @@
+import type { AgentPresence } from '../lib/agent-presence.js';
+import type { PrismaClient } from '../lib/prisma.js';
+import type { WhatsappAdapter } from '../whatsapp/whatsapp-adapter.js';
+
+/**
+ * done: finished. needs_you: waiting on the owner (scan the code, pick chats, write instructions).
+ * waiting: set up, waiting on something outside (a quiet group's first message, an agent to connect).
+ * optional: not needed to start, not done yet.
+ */
+export type StepState = 'done' | 'needs_you' | 'waiting' | 'optional';
+
+export interface OnboardingStep {
+  id: 'whatsapp' | 'chats' | 'inboxes' | 'sites' | 'instructions' | 'agent';
+  state: StepState;
+  required: boolean;
+  /** A short fact for the step's line, such as "2 chats watched" or "Scan the code". */
+  detail: string;
+}
+
+export interface OnboardingStatus {
+  steps: OnboardingStep[];
+  /** Required steps done. */
+  done: number;
+  required: number;
+  /** A job (not a duplicate) has been stored: the moment the setup has paid off. */
+  firstJob: boolean;
+  /** Every required step done and the first job in: the checklist can go away by itself. */
+  complete: boolean;
+  /** Watched groups and channels with no stored message yet (WhatsApp sends history only after a new post). */
+  quietChats: { id: string; name: string }[];
+}
+
+const plural = (count: number, word: string, many = `${word}s`) => `${String(count)} ${count === 1 ? word : many}`;
+
+/** Where a new owner stands, worked out from data the gateway already has; nothing is stored. */
+export class OnboardingService {
+  constructor(
+    private readonly prisma: PrismaClient,
+    private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'pendingLinkCode'>,
+    private readonly presence?: AgentPresence,
+  ) {}
+
+  async status(): Promise<OnboardingStatus> {
+    const [watched, inboxes, sites, general, jobs] = await Promise.all([
+      this.prisma.chat.findMany({
+        where: { monitored: true },
+        select: { id: true, name: true, jid: true, type: true, role: true, _count: { select: { messages: true } } },
+      }),
+      this.prisma.emailAccount.count({ where: { enabled: true } }),
+      this.prisma.source.count({ where: { enabled: true } }),
+      this.prisma.platformSetting.findUnique({ where: { platform: 'general' }, select: { instructions: true } }),
+      this.prisma.jobPost.count({ where: { status: { not: 'duplicate' } } }),
+    ]);
+
+    const whatsappState = this.whatsapp.status();
+    const linkWaiting = this.whatsapp.pendingLinkCode?.() ?? null;
+    const whatsapp: OnboardingStep =
+      whatsappState === 'open'
+        ? { id: 'whatsapp', state: 'done', required: true, detail: 'Linked' }
+        : linkWaiting
+          ? { id: 'whatsapp', state: 'needs_you', required: true, detail: 'Scan the code with your phone' }
+          : { id: 'whatsapp', state: 'waiting', required: true, detail: whatsappState === 'logged_out' ? 'Unlinked: restart the gateway to get a new code' : 'Starting the link' };
+
+    // Job sources are the groups and channels the owner chose (role job_source); their own saved chats do not count.
+    const sources = watched.filter((chat) => chat.role === 'job_source');
+    const quietChats = sources
+      .filter((chat) => chat._count.messages === 0)
+      .map((chat) => ({ id: chat.id, name: chat.name ?? chat.jid }));
+    const chats: OnboardingStep =
+      sources.length === 0
+        ? { id: 'chats', state: 'needs_you', required: true, detail: 'No job groups or channels watched yet' }
+        : quietChats.length === sources.length
+          ? { id: 'chats', state: 'waiting', required: true, detail: `${plural(sources.length, 'chat')} watched, waiting for a first message` }
+          : { id: 'chats', state: 'done', required: true, detail: `${plural(sources.length, 'chat')} watched` };
+
+    const instructionsText = general?.instructions?.trim() ?? '';
+    const listening = this.presence?.snapshot().listening ?? 0;
+
+    const steps: OnboardingStep[] = [
+      whatsapp,
+      chats,
+      { id: 'inboxes', state: inboxes > 0 ? 'done' : 'optional', required: false, detail: inboxes > 0 ? `${plural(inboxes, 'inbox', 'inboxes')} on` : 'No alert email inbox yet' },
+      { id: 'sites', state: sites > 0 ? 'done' : 'optional', required: false, detail: sites > 0 ? `${plural(sites, 'site')} watched` : 'No job site yet' },
+      {
+        id: 'instructions',
+        state: instructionsText ? 'done' : 'needs_you',
+        required: true,
+        detail: instructionsText ? 'Written' : 'Not written yet',
+      },
+      { id: 'agent', state: listening > 0 ? 'done' : 'waiting', required: true, detail: listening > 0 ? 'Listening' : 'No agent listening yet' },
+    ];
+    const required = steps.filter((step) => step.required);
+    const done = required.filter((step) => step.state === 'done').length;
+    return {
+      steps,
+      done,
+      required: required.length,
+      firstJob: jobs > 0,
+      complete: done === required.length && jobs > 0,
+      quietChats,
+    };
+  }
+}

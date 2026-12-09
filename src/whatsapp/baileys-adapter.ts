@@ -34,6 +34,8 @@ const MAX_BACKOFF_MS = 30_000;
 export class BaileysAdapter implements WhatsappAdapter {
   private socket: WASocket | undefined;
   private currentStatus: ConnectionStatus = 'starting';
+  /** The QR code waiting to be scanned, in memory only (never stored or logged). */
+  private linkCode: { code: string; issuedAt: Date } | null = null;
   private reconnectAttempt = 0;
   private stopping = false;
   /** Serialises all sink calls so history chats are stored before their messages. */
@@ -43,6 +45,10 @@ export class BaileysAdapter implements WhatsappAdapter {
   constructor(private readonly options: BaileysAdapterOptions) {
     // Baileys' own logs can contain raw JIDs, so they default to silent.
     this.baileysLogger = pino({ level: options.baileysLogLevel });
+  }
+
+  pendingLinkCode(): { code: string; issuedAt: Date } | null {
+    return this.linkCode;
   }
 
   status(): ConnectionStatus {
@@ -164,11 +170,13 @@ export class BaileysAdapter implements WhatsappAdapter {
   ): Promise<void> {
     const { logger } = this.options;
     if (update.qr) {
-      logger.info('Scan this QR code: WhatsApp > Linked devices > Link a device');
+      this.linkCode = { code: update.qr, issuedAt: new Date() };
+      logger.info('Scan this QR code (or link from the dashboard): WhatsApp > Linked devices > Link a device');
       qrcode.generate(update.qr, { small: true });
     }
 
     if (update.connection === 'open') {
+      this.linkCode = null;
       this.currentStatus = 'open';
       this.reconnectAttempt = 0;
       logger.info({ newLogin: update.isNewLogin === true }, 'WhatsApp connected');
@@ -182,6 +190,7 @@ export class BaileysAdapter implements WhatsappAdapter {
     const statusCode = statusCodeOf(update.lastDisconnect?.error);
     if (statusCode === DisconnectReason.loggedOut) {
       this.currentStatus = 'logged_out';
+      this.linkCode = null;
       // The linked device was removed on the phone. The stored keys are now useless.
       await clearAuth();
       this.options.onFatal('Logged out: the linked device was removed. Restart to link again.', true);

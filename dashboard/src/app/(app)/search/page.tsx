@@ -3,6 +3,7 @@ import Loading from '../loading';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { parseSources } from '@/lib/sources';
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { z } from 'zod';
 import { JobHit } from '@/components/job-hit';
 import { MessageItem } from '@/components/message-item';
@@ -72,7 +73,10 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
       {query && !problem ? (
         <Module title={`Closest matches for "${query}"`}>
           {hits.length === 0 ? (
-            <p className="p-3 text-[0.8125rem] text-muted">Nothing stored yet to search.</p>
+            <p className="p-3 text-[0.8125rem] text-muted">
+              No matches. Try other words; search looks at job posts, message text, text read from images and voice notes, by meaning as well as by words. If you have only just set up, nothing may be stored yet: posts arrive from the chats, inboxes and job sites you choose.{' '}
+              <Link href="/sources" className="underline underline-offset-2">Choose sources</Link>
+            </p>
           ) : (
             hits.map((hit) => ('job' in hit ? <JobHit key={hit.job.id} job={hit.job} score={hit.score} /> : <MessageItem key={hit.message.id} message={hit.message} score={hit.score} />))
           )}

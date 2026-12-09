@@ -1,10 +1,12 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { z } from 'zod';
 import { gateway, GatewayError } from '@/lib/gateway';
 import { deleteSession, requireSession } from '@/lib/session';
+import { SETUP_HIDDEN_COOKIE } from '@/lib/setup-hidden';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
 import { settableStatusSchema } from '@/schemas/gateway.schema';
 
@@ -71,6 +73,18 @@ export async function sendDraftBack(jobId: string, version: number, input: Draft
   }
   revalidatePath('/');
   return { ok: true, message: 'Sent back. Your agent rewrites it and it comes back here.' };
+}
+
+/** Hides or shows the "Set up your gateway" checklist (and the Gateway tab's count) in this browser. */
+export async function setSetupHidden(hidden: boolean): Promise<void> {
+  await requireSession();
+  const store = await cookies();
+  if (z.boolean().parse(hidden)) {
+    store.set(SETUP_HIDDEN_COOKIE, '1', { httpOnly: true, sameSite: 'lax', secure: false, path: '/', maxAge: 365 * 24 * 60 * 60 });
+  } else {
+    store.delete(SETUP_HIDDEN_COOKIE);
+  }
+  revalidatePath('/', 'layout');
 }
 
 export async function signOut(): Promise<void> {

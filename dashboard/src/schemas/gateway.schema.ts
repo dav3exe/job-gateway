@@ -31,6 +31,28 @@ export const sweepSummarySchema = z.object({
   scheduled: z.number(),
 });
 export type SweepSummary = z.infer<typeof sweepSummarySchema>;
+
+/** One setup step; mirrors the gateway's OnboardingStep. */
+export const onboardingStepSchema = z.object({
+  id: z.enum(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent']),
+  state: z.enum(['done', 'needs_you', 'waiting', 'optional']),
+  required: z.boolean(),
+  detail: z.string(),
+});
+export type OnboardingStep = z.infer<typeof onboardingStepSchema>;
+/** Where setup stands; mirrors the gateway's OnboardingStatus. */
+export const onboardingSchema = z.object({
+  steps: z.array(onboardingStepSchema),
+  done: z.number(),
+  required: z.number(),
+  firstJob: z.boolean(),
+  complete: z.boolean(),
+  quietChats: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+export type Onboarding = z.infer<typeof onboardingSchema>;
+/** The WhatsApp QR code waiting to be scanned (SVG), or null once linked. */
+export const linkCodeSchema = z.object({ status: z.string(), svg: z.string().nullable(), issuedAt: z.string().nullable() });
+export type LinkCode = z.infer<typeof linkCodeSchema>;
 export type Source = z.infer<typeof sourceSchema>;
 
 export const healthSchema = z.object({

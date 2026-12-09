@@ -9,6 +9,7 @@ import { TopNav } from '@/components/top-nav';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { gateway } from '@/lib/gateway';
 import { requireSession } from '@/lib/session';
+import { isSetupHidden } from '@/lib/setup-hidden';
 import { signOut } from './actions';
 import Loading from './loading';
 
@@ -112,9 +113,24 @@ async function SweepBadge() {
     summary.needs_you ? `${String(summary.needs_you)} need you` : '',
   ].filter(Boolean).join(', ');
   return (
-    <span className="nav-badge num ml-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
       {summary.attention}
       <span className="sr-only">{` job sites: ${words}`}</span>
+    </span>
+  );
+}
+
+/** A count on the Gateway tab of the required setup steps still to do; it goes away once they are done or the checklist is hidden. */
+async function SetupBadge() {
+  await requireSession();
+  if (await isSetupHidden()) return null;
+  const onboarding = await gateway.onboarding().catch(() => null);
+  const left = onboarding ? onboarding.required - onboarding.done : 0;
+  if (left <= 0) return null;
+  return (
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+      {left}
+      <span className="sr-only">{` setup ${left === 1 ? 'step' : 'steps'} left`}</span>
     </span>
   );
 }
@@ -142,6 +158,11 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
                 '/sources': (
                   <Suspense fallback={null}>
                     <SweepBadge />
+                  </Suspense>
+                ),
+                '/gateway': (
+                  <Suspense fallback={null}>
+                    <SetupBadge />
                   </Suspense>
                 ),
               }}

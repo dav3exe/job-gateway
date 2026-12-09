@@ -1,20 +1,22 @@
-# WhatsApp AI Gateway
+# Job Gateway
 
-A local, read-only service that collects job posts for an AI job-application agent. It reads chosen **WhatsApp** and **Telegram** chats as your own linked account, takes jobs agents report from **websites**, and reads **job alert emails** (LinkedIn, Indeed, The HR Hub) from the inboxes you add on the dashboard. Everything is stored in SQLite on this computer, images are read with local OCR, voice notes are transcribed locally, and it all becomes one jobs list served to agents through a local API and MCP server, with a dashboard for you. It never sends messages and never applies to anything.
+A local service that gathers job posts from everywhere you look for work into one jobs list for your AI agent, whichever agent or AI provider you use. It reads **job alert emails** (LinkedIn, Indeed, The HR Hub) from the inboxes you add, takes jobs your agent finds on the **job sites** you list, and reads the **Telegram** and **WhatsApp** groups and channels you choose, as your own account. Everything is stored in SQLite on this computer; images are read with local OCR and voice notes transcribed locally. Agents work the list through a local REST API or MCP server, and you follow and steer them from a dashboard. The gateway itself never sends messages and never applies to anything: your agent does that, only as your instructions allow.
 
-It uses [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted. It is not a Meta product. Telegram is read through `@mtcute/node`, a user client, which Telegram allows with your own API id.
+(It started as a WhatsApp-only gateway, so some older notes in `PLAN.md` still call it the WhatsApp AI Gateway.)
+
+**About the chat sources:** WhatsApp is read through [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted; it is not a Meta product. Telegram is read through `@mtcute/node`, a user client, which Telegram allows with your own API id. Both are optional: alert emails and job sites work without them.
 
 ## What it captures
 
 | Source | Status | Notes |
 | --- | --- | --- |
-| WhatsApp 1:1 chats | supported | Your second number (forwards and notes). Live, after being offline, and from history. |
-| WhatsApp groups | supported | Text, image flyers (local OCR), documents, voice notes (local transcription). |
-| WhatsApp channels | unverified | Not observed. Do not rely on it. |
+| Job alert emails | supported | Verified on 6 Dec 2026: two Gmail inboxes read over IMAP and 177 jobs taken from real LinkedIn alert emails. The HR Hub and Indeed tested only on sample emails so far. |
+| Job sites | supported | Jobs your agent reports (`POST /api/jobs`), from sites you list on the dashboard. |
 | Telegram groups and channels | supported | The ones you choose. Catch-up on start verified. |
 | Telegram Saved Messages | supported | Always watched as your forwards and notes. Other people's DMs are never stored. |
-| Websites | supported | Jobs your agent reports (`POST /api/jobs`), from sites you list on the dashboard. |
-| Job alert emails | supported | Verified on 6 Dec 2026: two Gmail inboxes read over IMAP and 177 jobs taken from real LinkedIn alert emails. The HR Hub and Indeed tested only on sample emails so far. |
+| WhatsApp groups | supported | Text, image flyers (local OCR), documents, voice notes (local transcription). |
+| WhatsApp 1:1 chats | supported | Your second number (forwards and notes). Live, after being offline, and from history. |
+| WhatsApp channels | unverified | Not observed. Do not rely on it. |
 
 Only **watched** (monitored) chats have their messages stored. Every other chat is listed (so it can be picked on the dashboard's Sources page) but its messages are dropped.
 
@@ -190,7 +192,7 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 
 **Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
 
-**Watcher.** Agents run `npm.cmd run agent:wait` (or `dictation:wait`, `jobs:wait`) as a background command: it stays quiet, then prints what there is to do (dictations to tidy, new jobs, approved or sent-back drafts, job sites due a sweep) and exits, which wakes the agent; the agent handles it and starts it again. In Claude Code that is Bash with `run_in_background`. **Never run it under the Monitor tool:** Monitor stops after 30 minutes and the agent goes deaf without noticing. `npm.cmd run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for watching in a terminal.
+**Watcher.** Agents run `npm.cmd run agent:wait` (or `dictation:wait`, `jobs:wait`) as a background command: it stays quiet, then prints what there is to do (dictations to tidy, new jobs, approved or sent-back drafts, job sites due a sweep) and exits, which wakes the agent; the agent handles it and starts it again. How depends on the agent's app; in Claude Code, for example, it is Bash with `run_in_background`. **Never run it under a tool that stops watching after a time limit** (such as Claude Code's Monitor tool, which stops after 30 minutes): the agent goes deaf without noticing. `npm.cmd run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for watching in a terminal.
 
 | Tool | What it does |
 | --- | --- |
@@ -212,14 +214,14 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | `list_dictations` | Instructions you dictated, waiting to be tidied (raw speech-to-text) |
 | `submit_dictation` | Send back the tidied text; it replaces your words in the instructions box |
 
-Build it, then register it with Claude Code for all your sessions:
+Build it, then register it with your agent's MCP client. Any client that runs MCP servers over stdio works; the command below is the example for Claude Code (other apps take the same `node <path>/dist/mcp/server.js` in their MCP settings):
 
 ```powershell
 npm.cmd run build
 ```
 
 ```powershell
-claude mcp add --scope user whatsapp-gateway -- node "C:\Users\PC\Documents\WEB DEV\PERSONAL PROJECTS\whatsapp-ai-gateway\dist\mcp\server.js"
+claude mcp add --scope user job-gateway -- node "<path to this folder>\dist\mcp\server.js"
 ```
 
 Run `npm.cmd run build` again after pulling changes, since the MCP server runs from `dist`.
@@ -248,7 +250,7 @@ On the dashboard's Sources page, "Watch for jobs" makes a group a job source and
 
 Tell the agent how to work, in your own words, from general to specific: **General** (everything: the roles you want, what to avoid, how to work; first row on the Gateway page), per platform (WhatsApp, Telegram, Job sites, Alert emails, on the Gateway page), per chat (under each watched chat on the Sources page) and per job site (in its row on the Sources page). Each box also has **Sending**: "Draft only, I approve" (the agent writes applications and messages and asks you first), "Agent may send", or "Follow" the level above. A chat or site follows its app, an app follows General, and General is draft until you choose otherwise; the gateway itself never sends. The agent reads them with `get_instructions` (or `GET /api/instructions`) and matches a job's `post.chatId` or `sourceId`; a chat's or site's own instructions are more specific than the platform's. Only the owner key can change them. Up to 10,000 characters each; saving an empty box removes them. Each is opened with a small scroll icon next to the chat, site or platform (filled when instructions are set). In the box you can type, or press Speak to dictate. In Chrome (and Edge) dictation uses the browser's own speech recognition, which in Chrome is Google's speech service: **your voice is sent to Google** to be turned into text. It copes with accents far better than the small local model, and no language is set, so the browser's default is used. Browsers without speech recognition (Firefox) fall back to the gateway's local Whisper model (English only), where the audio never leaves the computer.
 
-While you speak, your words show in grey. **Typed text is saved exactly as you write it**, with no agent involved. When you press **Stop** after speaking, your words join the box and the **whole** box goes to your AI agent (the Claude Code session connected to the gateway's MCP server, so no API key is needed), including what was already there. While it works, a soft shimmer moves across the box with the label "Your AI agent is polishing your words", the box is read-only, Speak is replaced by "Save unlocks when it's done", and Save is disabled. Its version then replaces the text in the box: read it, change anything by hand, and press Save, or "Keep my words" to go back to yours. The wand button next to Speak sends typed or voice-typed text (Windows Win+H types straight into the box, so the page cannot tell it from typing) for the same polish. The agent never saves your instructions itself, because it is the one that follows them. For the agent to notice at once, its session runs `npm.cmd run agent:wait` (or `dictation:wait`) as a background command, never under the Monitor tool: it exits with a line for every text to polish, and the agent starts it again after answering. If no agent answers in 3 minutes (or you press Stop waiting), Save unlocks with your own words.
+While you speak, your words show in grey. **Typed text is saved exactly as you write it**, with no agent involved. When you press **Stop** after speaking, your words join the box and the **whole** box goes to your AI agent (whichever agent is connected to the gateway, such as a Claude Code session using its MCP server, so the dashboard needs no AI API key of its own), including what was already there. While it works, a soft shimmer moves across the box with the label "Your AI agent is polishing your words", the box is read-only, Speak is replaced by "Save unlocks when it's done", and Save is disabled. Its version then replaces the text in the box: read it, change anything by hand, and press Save, or "Keep my words" to go back to yours. The wand button next to Speak sends typed or voice-typed text (Windows Win+H types straight into the box, so the page cannot tell it from typing) for the same polish. The agent never saves your instructions itself, because it is the one that follows them. For the agent to notice at once, its session runs `npm.cmd run agent:wait` (or `dictation:wait`) as a background command, never under a tool with a time limit such as Claude Code's Monitor tool: it exits with a line for every text to polish, and the agent starts it again after answering. If no agent answers in 3 minutes (or you press Stop waiting), Save unlocks with your own words.
 
 A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out to directly, such as a newly launched project whose team is not complete). Opportunities carry a `contact` (X handle, email or site). Example: tell the agent that the C4 channel posts new Web3 launches; it reads that channel with `list_messages` and `chatId`, and records each launch with `report_job` using the post's `messageId`, `kind: "opportunity"` and the project's contact. The dashboard shows them as "Opportunity" with a Contact link.
 

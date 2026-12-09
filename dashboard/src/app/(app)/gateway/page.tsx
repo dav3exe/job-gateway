@@ -4,9 +4,11 @@ import Loading from '../loading';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { Module } from '@/components/module';
+import { SetupChecklist } from '@/components/setup-checklist';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
 import { formatFull } from '@/lib/format';
+import { isSetupHidden } from '@/lib/setup-hidden';
 import { gateway } from '@/lib/gateway';
 import { InstructionsEditor } from '@/components/instructions-editor';
 import { savePlatformInstructions } from './actions';
@@ -32,7 +34,7 @@ function levelSummary(instructions: string | null, sendPolicy: string | null, ef
 const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified: 'Not verified', unsupported: 'Not supported' };
 
 async function GatewayContent() {
-  const [health, capabilities, summary, instructions, inboxes, sweeps] = await Promise.all([
+  const [health, capabilities, summary, instructions, inboxes, sweeps, onboarding, setupHidden] = await Promise.all([
     gateway.health(),
     gateway.capabilities(),
     gateway.summary(),
@@ -40,6 +42,8 @@ async function GatewayContent() {
     // A gateway started before inboxes existed has no such route; the summary line below covers it.
     gateway.emailInboxes().catch(() => null),
     gateway.sweepSummary().catch(() => null),
+    gateway.onboarding().catch(() => null),
+    isSetupHidden(),
   ]);
   const connected = health.whatsapp === 'open';
   const telegramOn = health.telegram === 'open';
@@ -48,6 +52,7 @@ async function GatewayContent() {
   return (
     <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
       <h1 className="sr-only">Gateway</h1>
+      {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} telegramOn={telegramOn} /> : null}
       <Module title="Connection" className="lg:col-span-5">
         {/* A size container: under 28 rem each label sits above its value, so long inbox addresses get the full width. */}
         <div className="@container">
@@ -118,7 +123,7 @@ async function GatewayContent() {
                     {health.agents.lastLeftAt ? <span className="font-normal text-muted"> · last one left <TimeAgo iso={health.agents.lastLeftAt} /></span> : null}
                   </p>
                   <p>New jobs, due sweeps and dictations wait until an agent picks them up.</p>
-                  <p>To start one, open a Claude Code session in this project folder and ask it to connect to the gateway. It runs this as a background command, which wakes it for each new thing (never under the Monitor tool, which stops after 30 minutes):</p>
+                  <p>To start one, open your AI agent (for example Claude Code, Codex or any agent that can run commands) in this project folder and ask it to connect to the gateway. It runs this as a background command, which wakes it for each new thing (never under a tool that stops watching after a time limit, such as Claude Code&apos;s Monitor tool):</p>
                   <code className="self-start bg-paper px-2 py-1 font-mono text-xs">npm.cmd run agent:wait</code>
                 </div>
               )}
@@ -174,7 +179,7 @@ async function GatewayContent() {
         </div>
       </Module>
 
-      <Module title="Instructions for your agent" className="lg:col-span-12">
+      <Module id="instructions" title="Instructions for your agent" className="scroll-mt-2 lg:col-span-12">
         <p className="border-b border-line-soft p-3 text-xs text-muted">
           General instructions apply to everything: the roles you want, what to avoid, how the agent should work. Each app can add its own, like
           &ldquo;only index WhatsApp jobs at night&rdquo;, and a chat or job site can add more on the Sources page; the more specific ones refine the general

@@ -17,7 +17,7 @@ import {
   summarySchema,
   type InstructionTarget,
   type SendPolicy,
-  type SettableStatus, sweepSummarySchema } from '@/schemas/gateway.schema';
+  type SettableStatus, sweepSummarySchema, onboardingSchema, linkCodeSchema } from '@/schemas/gateway.schema';
 import { connection } from 'next/server';
 import { gatewayEnv } from './env';
 
@@ -113,6 +113,10 @@ export const gateway = {
   /** Sweep now: the site falls due at once and the agent's watcher is woken. */
   sweepJobSite: (id: string) => call(`/api/sources/${encodeURIComponent(id)}/sweep`, jobSiteSchema, { method: 'POST' }),
   sweepSummary: () => call('/api/sources/sweeps', sweepSummarySchema),
+  /** Where first-run setup stands (owner key only). */
+  onboarding: () => call('/api/onboarding', onboardingSchema),
+  /** The WhatsApp QR code to scan while one is waiting (owner key only, never cached). */
+  linkCode: () => call('/api/session/link-code', linkCodeSchema),
   instructions: () => call('/api/instructions', instructionsSchema),
   /** General instructions or one platform's, with the send setting (null follows the level above). */
   setPlatformInstructions: (target: InstructionTarget, instructions: string | null, sendPolicy: SendPolicy | null) =>

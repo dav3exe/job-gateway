@@ -3,12 +3,12 @@
  *
  *   npm run agent:wait        (--until-work) stays quiet, then prints the work lines and EXITS when
  *                             something arrives. Run it as a background command that wakes the agent
- *                             when it exits (Claude Code: Bash with run_in_background), handle the
+ *                             when it exits (for example Claude Code's Bash with run_in_background), handle the
  *                             work, then start it again. This is the way to run it for agents.
  *   npm run agent:watch       runs for ever, one line per thing to do, for a person watching a terminal.
  *
- * Never run it under Claude Code's Monitor tool: Monitor stops after 30 minutes, and the agent goes
- * deaf without noticing. (Tolu's rule, 8 Dec 2026.)
+ * Never run it under a tool that stops watching after a time limit (such as Claude Code's Monitor tool,
+ * which stops after 30 minutes): the agent goes deaf without noticing.
  *
  *   agent:wait / agent:watch          dictations to tidy, new jobs, drafts the owner approved or sent back, and job sites due a sweep
  *   dictation:wait / dictation:watch  dictations only
