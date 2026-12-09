@@ -287,7 +287,7 @@ The dashboard's one container, and its signature.
 - Dismiss hides that item in this browser only (a cookie, like Hide checklist). Each item has its own key, so a new item, or the same draft rewritten, shows the bar again.
 
 ### Source pictures
-`components/source-picture.tsx` (`SourcePicture`). A watched chat's picture or a job site's logo: square, a 1 px line border, cropped to fill, at 16, 32 or 40 px. With no picture, or one that fails to load, it shows the platform icon instead (in a paper box with the same border at 32 and 40 px, bare at 16 px), so a row never shows a broken image. Pictures always come through a dashboard route that checks the session.
+`components/source-picture.tsx` (`SourcePicture`). A watched chat's picture or a job site's logo: square, a 1 px line border, cropped to fill, at 16, 32 or 40 px. With no picture, or one that fails to load, it shows the platform icon instead (in a paper box with the same border at 32 and 40 px, bare at 16 px), so a row never shows a broken image. It takes the chat (`hasPicture`, `pictureUpdatedAt`) or the site (`hasLogo`, `logoUpdatedAt`) and loads the picture from the session-checked dashboard routes `/pictures/chats/[id]` and `/pictures/sources/[id]`, never straight from the gateway.
 
 ### Expandable text
 `components/expandable-text.tsx` (`ExpandableText`). Long text such as a voice note transcript, folded to 2 lines with "See more…" under it (12 px medium, ink, underlined); open, it reads "See less". The button only appears when the text is cut off, carries `aria-expanded`, and screen readers get the whole text either way.

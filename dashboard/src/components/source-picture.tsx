@@ -15,21 +15,46 @@ const BOX = {
 
 const ICON = { sm: 'size-3.5', md: 'size-4', lg: 'size-5' } as const;
 
+/** The fields a watched chat carries for its picture (docs/ui-redesign-plan.md, "The data shape", 1). */
+export interface PictureChat {
+  id: string;
+  hasPicture?: boolean;
+  pictureUpdatedAt?: string | null;
+}
+
+/** The fields a job site carries for its logo. */
+export interface PictureSite {
+  id: string;
+  hasLogo?: boolean;
+  logoUpdatedAt?: string | null;
+}
+
 interface SourcePictureProps {
   platform: SourcePlatform;
-  /**
-   * The chat's picture or the site's logo, from a dashboard route that checks the session.
-   * Absent, empty or failing to load, the platform icon is shown instead.
-   */
-  src?: string | null;
+  /** A chat: its picture, when it has one. */
+  chat?: PictureChat;
+  /** A job site: its logo, when it has one. Alert inboxes pass neither and keep the envelope icon. */
+  site?: PictureSite;
   /** Empty when the source's name is written beside the picture, as it usually is. */
   alt?: string;
   size?: keyof typeof BOX;
   className?: string;
 }
 
+/**
+ * The session-checked dashboard address of the picture, or null when there is none. Until the gateway
+ * sends the fields they are missing, which means no picture. `v` changes when the picture is refreshed,
+ * so the browser does not show an old one from its cache.
+ */
+function pictureSrc(chat: PictureChat | undefined, site: PictureSite | undefined): string | null {
+  if (chat?.hasPicture) return `/pictures/chats/${encodeURIComponent(chat.id)}${chat.pictureUpdatedAt ? `?v=${encodeURIComponent(chat.pictureUpdatedAt)}` : ''}`;
+  if (site?.hasLogo) return `/pictures/sources/${encodeURIComponent(site.id)}${site.logoUpdatedAt ? `?v=${encodeURIComponent(site.logoUpdatedAt)}` : ''}`;
+  return null;
+}
+
 /** A chat's picture or a job site's logo, falling back to the platform icon. */
-export function SourcePicture({ platform, src, alt = '', size = 'md', className }: SourcePictureProps) {
+export function SourcePicture({ platform, chat, site, alt = '', size = 'md', className }: SourcePictureProps) {
+  const src = pictureSrc(chat, site);
   const ref = useRef<HTMLImageElement>(null);
   // Remembers which address failed, so a new address is tried again without resetting by hand.
   const [failed, setFailed] = useState<string | null>(null);
