@@ -8,7 +8,7 @@ import { FormField } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
 import { fieldClasses } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Textarea } from '@/components/ui/textarea';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAgentTidy } from '@/hooks/use-agent-tidy';
@@ -20,6 +20,9 @@ import { instructionsFormSchema, type InstructionsFormInput } from '@/schemas/in
 export type SaveResult = { ok: boolean; message: string };
 
 export const POLICY_WORDS: Record<SendPolicy, string> = { draft: 'drafts for you to approve', send: 'may send' };
+
+/** The Sending choices in words: draft means you approve each application or message before it goes out. */
+const SENDING_WORDS: Record<SendPolicy, string> = { draft: 'I approve first', send: 'Agent sends' };
 
 export interface InstructionsFormProps {
   /** Unique per form on the page; used for element ids. */
@@ -228,15 +231,17 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
           </>
         )}
       </FormField>
-      <div className="instructions-row">
-        <Label htmlFor={policyId} className="font-normal text-muted">
+      <div className="instructions-row" role="group" aria-labelledby={`${policyId}-label`}>
+        <span id={`${policyId}-label`} className="text-muted">
           Sending
-        </Label>
+        </span>
+        {/* Who sends an application or message: you approve each one first, or the agent sends it itself. One line where it fits. */}
         <Controller
           control={control}
           name="sendPolicy"
           render={({ field }) => (
-            <Select
+            <RadioGroup
+              ref={field.ref}
               name={field.name}
               value={field.value}
               disabled={pending}
@@ -244,16 +249,25 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 const parsed = instructionsFormSchema.shape.sendPolicy.safeParse(next);
                 if (parsed.success) field.onChange(parsed.data);
               }}
+              onBlur={field.onBlur}
+              aria-labelledby={`${policyId}-label`}
+              className="flex flex-wrap items-center gap-x-4 gap-y-1.5"
             >
-              <SelectTrigger id={policyId} ref={field.ref} onBlur={field.onBlur} className="w-full min-w-0 sm:w-auto sm:min-w-[16rem] sm:justify-self-start">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {inherits ? <SelectItem value="inherit">{`Follow ${inherits.label} (${inherits.policy === 'send' ? 'may send' : 'drafts for you'})`}</SelectItem> : null}
-                <SelectItem value="draft">{`Draft it, I approve${inherits ? '' : ' (default)'}`}</SelectItem>
-                <SelectItem value="send">Agent may send</SelectItem>
-              </SelectContent>
-            </Select>
+              {inherits ? (
+                <Label htmlFor={`${policyId}-inherit`} className="flex items-center gap-1.5 font-normal">
+                  <RadioGroupItem id={`${policyId}-inherit`} value="inherit" />
+                  {`Same as ${inherits.label} (${SENDING_WORDS[inherits.policy]})`}
+                </Label>
+              ) : null}
+              <Label htmlFor={`${policyId}-draft`} className="flex items-center gap-1.5 font-normal">
+                <RadioGroupItem id={`${policyId}-draft`} value="draft" />
+                {SENDING_WORDS.draft}
+              </Label>
+              <Label htmlFor={`${policyId}-send`} className="flex items-center gap-1.5 font-normal">
+                <RadioGroupItem id={`${policyId}-send`} value="send" />
+                {SENDING_WORDS.send}
+              </Label>
+            </RadioGroup>
           )}
         />
       </div>
