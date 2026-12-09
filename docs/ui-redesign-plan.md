@@ -55,6 +55,47 @@ Gateway work the new pages depend on, built and merged before the UI work uses i
 6. **Check, not yet confirmed:** the Gateway "For" dropdown lists every watched source, but `GET /api/instructions` only returns sources that already have instructions. Loading a source with none (from the chats and sources lists) and saving through the existing `PATCH /api/chats/:id` and `PATCH /api/sources/:id` looks enough, but this has not been tried. Confirm before the editor is built.
 7. Anything else a page turns out to need from the gateway: the teammate asks Dave; it is added here.
 
+### The data shape (published 9 Dec, before it is built)
+
+Build against these names now. Until Dave's milestone is merged the fields are missing, so treat a missing field as "none" (optional chaining, and optional calls ending in `.catch(() => null)`, as today). Fields are only ever added, never renamed. Items under **Open** are not decided yet: do not build on them.
+
+**1. Pictures and logos** (Sources, Messages, Gateway "For" dropdown)
+- Gateway, owner key only (the agent key gets 403):
+  - `GET /api/chats/:id/picture`: the chat's picture (group, channel or contact photo). `GET /api/sources/:id/logo`: the website's logo. Both answer the image with `Cache-Control: private, max-age=300`, or 404 `NOT_FOUND` when there is none.
+  - Each chat adds `hasPicture: boolean` and `pictureUpdatedAt: string | null`; each source adds `hasLogo: boolean` and `logoUpdatedAt: string | null`.
+  - Only watched chats get pictures (see Open, b). Alert inboxes have no picture; they keep the envelope icon.
+- Dashboard, the only URLs the browser uses (session-checked, like `/media/[messageId]`): `/pictures/chats/[id]` and `/pictures/sources/[id]`, with `?v=<pictureUpdatedAt>` (or `logoUpdatedAt`) so a refreshed picture is not served from the cache. A 404 passes through.
+- The shared source picture component (Seyi) takes the chat or site with its `platform`, `type` and `hasPicture` or `hasLogo` and its updated time, shows the picture when there is one, and falls back to today's icon when there is none or the image fails to load. It works before the milestone: no field means the icon.
+
+**2. Chat list** (`GET /api/chats` and `GET /api/chats/:id`, each chat adds)
+- `lastMessage: { id, type, preview, sentAt, fromMe, isForwarded } | null`: the newest stored message. `preview` is its first 120 characters (text, else text read from the image, else the voice transcript), or null when it has none (then show the type word, for example "Voice note"). Null for unwatched chats, which store no messages.
+- `lastMessageAt: string | null`: when that message was sent (kept on the chat, indexed, so the list can sort by it).
+- `jobCount: number`: jobs and leads found in this chat, duplicates left out.
+- `week: { jobs: number, leads: number }`: jobs (`kind=job`) and leads (`kind=opportunity`) found in the last 7 days, duplicates left out. Both counts include leads picked out of a digest in this chat.
+- New query options: `sort=recent` (newest message first, chats with none last; the default stays `created`), `type` accepting several values (`type=group,channel` for the Groups filter), and `suggested=true` (unwatched chats whose name contains jobs, job, hiring, talent, careers, vacancies or recruit; each such chat adds `matchedWord`, for the "jobs" tag on Sources).
+- The list response adds `total`: how many chats match the filters across all pages (for "407" and "3 watched").
+
+**3. Messages** (`GET /api/messages` and `GET /api/chats/:id/messages`, each message adds)
+- `job: { id, title, status } | null`: the job or lead this message became, for "Became a job: …" (title is the job's role, else null).
+- `media.seconds: number | null`: a voice note's length, from WhatsApp and Telegram, for the "0:42" before it plays. Null for notes stored before the milestone.
+
+**4. Alert inboxes: instructions, Sending and their jobs**
+- Today a job from an alert email does not record which inbox it came from, so neither per-inbox Sending nor "177 jobs" per inbox can work. The migration (columns only) adds `EmailAccount.instructions`, `EmailAccount.sendPolicy` and `JobPost.emailAccountId` (kept as null when the inbox is removed; its jobs stay).
+- `PATCH /api/email-accounts/:id` (owner only, as now) accepts `instructions` and `sendPolicy`. Each inbox adds `instructions`, `sendPolicy`, `effectiveSendPolicy` and `jobCount`.
+- A job adds `post.inboxId: string | null`. An email job's `effectiveSendPolicy` follows its inbox, then Alert emails, then General.
+- `GET /api/instructions` adds `inboxes: [{ id, instructions, sendPolicy, effectiveSendPolicy }]` for inboxes with their own instructions or Sending, **without the address**: agents never see inbox addresses (they join on `post.inboxId`). The dashboard takes names and addresses from the owner-only `GET /api/email-accounts`.
+- Jobs found before the milestone cannot be matched to their inbox: their `inboxId` is null (they follow Alert emails), and an inbox's `jobCount` counts from the milestone on.
+
+**5. Home's summary line** (`GET /api/jobs/summary`)
+- New optional `since=<ISO time>`. The response then adds `since: { at, created, decided: { shortlisted, applied, skipped } }`: jobs found after that time (duplicates left out), and jobs decided after it, by their current status. A job shortlisted and then applied counts once, as applied. Home keeps the owner's last visit itself (in the browser), not the gateway.
+
+**6. The Gateway "For" dropdown** (Dave's page)
+- No new route if item 6 of the milestone holds: the list comes from `GET /api/chats?monitored=true`, `GET /api/sources` and `GET /api/email-accounts`, and saving uses `PUT /api/instructions/:platform`, `PATCH /api/chats/:id`, `PATCH /api/sources/:id` and `PATCH /api/email-accounts/:id`.
+
+**Open (Dave decides; do not build on these yet)**
+- **a. Sender names in Messages** ("Seun: Applied…" in the chat list, "Kemi" on a bubble). Nothing stores them today, and it would mean keeping other people's display names. Until decided: no sender label, and your own messages say "You".
+- **b. Unwatched chats on Sources** (Suggested and All chats): the mockup shows their pictures and "Active today", but unwatched chats keep only their name and type. Until decided: the icon and no "Active …" line. The option on the table is keeping only the time of their latest message, never its content.
+
 ## Home page (Hamzat)
 
 **Follow the mockup's Home page** (both "Daily use" and "First visit" states), with these differences:
