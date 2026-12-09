@@ -85,6 +85,18 @@ export function SetupChecklist({ onboarding, hidden }: { onboarding: Onboarding;
       </Module>
     );
   }
+  const renderStep = (step: OnboardingStep) => (
+    <li key={step.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-3 py-2.5 text-[0.8125rem] last:border-b-0">
+      <StateBadge state={step.state} />
+      <p className="min-w-0 flex-1">
+        <span className={step.state === 'done' ? 'text-muted' : 'font-bold'}>{STEP_TITLE[step.id]}</span>
+        <span className="text-xs text-muted"> · {step.detail}</span>
+      </p>
+      <div className="flex min-w-0 empty:hidden max-sm:basis-full max-sm:pl-[6.25rem]">
+        <StepAction step={step} />
+      </div>
+    </li>
+  );
   return (
     <Module id="setup" title="Set up your gateway" className="scroll-mt-2 lg:col-span-12">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem]">
@@ -96,22 +108,10 @@ export function SetupChecklist({ onboarding, hidden }: { onboarding: Onboarding;
           <Button type="submit" size="sm">Hide checklist</Button>
         </form>
       </div>
-      <ol>
-        {onboarding.steps.map((step) => (
-          <li key={step.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-3 py-2.5 text-[0.8125rem] last:border-b-0">
-            <StateBadge state={step.state} />
-            <p className="min-w-0 flex-1">
-              <span className={step.state === 'done' ? 'text-muted' : 'font-bold'}>{STEP_TITLE[step.id]}</span>
-              {/* Done or not, an optional step says so, so the count above adds up. (Not yet done, its state already reads Optional.) */}
-              {OPTIONAL_STEPS.has(step.id) && step.state === 'done' ? <span className="text-xs text-muted"> (optional)</span> : null}
-              <span className="text-xs text-muted"> · {step.detail}</span>
-            </p>
-            <div className="flex min-w-0 empty:hidden max-sm:basis-full max-sm:pl-[6.25rem]">
-              <StepAction step={step} />
-            </div>
-          </li>
-        ))}
-      </ol>
+      {/* The required steps, which the count above is about, then the optional ones in their own group. */}
+      <ol aria-label="Required steps">{onboarding.steps.filter((step) => !OPTIONAL_STEPS.has(step.id)).map(renderStep)}</ol>
+      <h3 className="border-t border-line px-3 pt-2.5 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted">Optional</h3>
+      <ul aria-label="Optional steps">{onboarding.steps.filter((step) => OPTIONAL_STEPS.has(step.id)).map(renderStep)}</ul>
       {/* Telegram (optional) is set up from its line in Connections on this page (#setup-telegram), which stays after setup is done. */}
     </Module>
   );
