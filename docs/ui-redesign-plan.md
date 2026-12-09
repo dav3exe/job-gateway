@@ -93,9 +93,9 @@ Build against these names now. Until Dave's milestone is merged the fields are m
 **6. The Gateway "For" dropdown** (Dave's page)
 - No new route if item 6 of the milestone holds: the list comes from `GET /api/chats?monitored=true`, `GET /api/sources` and `GET /api/email-accounts`, and saving uses `PUT /api/instructions/:platform`, `PATCH /api/chats/:id`, `PATCH /api/sources/:id` and `PATCH /api/email-accounts/:id`.
 
-**Open (Dave decides; do not build on these yet)**
-- **a. Sender names in Messages** ("Seun: Applied…" in the chat list, "Kemi" on a bubble). Nothing stores them today, and it would mean keeping other people's display names. Until decided: no sender label, and your own messages say "You".
-- **b. Unwatched chats on Sources** (Suggested and All chats): the mockup shows their pictures and "Active today", but unwatched chats keep only their name and type. Until decided: the icon and no "Active …" line. The option on the table is keeping only the time of their latest message, never its content.
+**Decided (Dave, 9 Dec, evening)**
+- **a. Sender names in Messages: yes.** Messages show who sent each post ("Seun: Applied…" in the chat list, "Kemi" on a bubble). This needs gateway work in Dave's milestone: store the sender's display name for messages in watched chats only (WhatsApp `pushName`, Telegram first and last name), never their phone number or id, and add `senderName: string | null` to each message and to the chat list's `lastMessage`. Until it lands, show no sender label (your own messages say "You").
+- **b. Unwatched chats on Sources: the default.** Suggested and All chats show the app's icon and no "Active …" line; nothing more is stored about chats that are not watched.
 
 ## Home page (Hamzat)
 
