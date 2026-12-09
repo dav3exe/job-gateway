@@ -4,7 +4,7 @@ import { unauthorized } from '@/lib/route-auth';
 
 /**
  * Serves a chat picture or site logo from the gateway to a signed-in browser, so the gateway key never
- * reaches it. Cached privately for 5 minutes; the page adds ?v=<updated time> when the picture changes.
+ * reaches it. Not cached, like media: a cached copy would still show after signing out.
  */
 export async function pictureResponse(kind: 'chats' | 'sources', id: string): Promise<Response> {
   const denied = await unauthorized();
@@ -17,7 +17,7 @@ export async function pictureResponse(kind: 'chats' | 'sources', id: string): Pr
     headers: {
       'Content-Type': file.contentType,
       'Content-Length': String(file.body.byteLength),
-      'Cache-Control': 'private, max-age=300',
+      'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
       'Content-Disposition': 'inline',
     },

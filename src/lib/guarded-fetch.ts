@@ -103,6 +103,8 @@ export interface GuardedFetchOptions {
   accept: string;
   timeoutMs?: number;
   maxRedirects?: number;
+  /** Stops the fetch early too (for a deadline shared by several fetches). */
+  signal?: AbortSignal;
 }
 
 function requestOnce(url: URL, options: GuardedFetchOptions, signal: AbortSignal): Promise<{ status: number; location: string | null; contentType: string | null; body: Buffer }> {
@@ -158,7 +160,8 @@ function requestOnce(url: URL, options: GuardedFetchOptions, signal: AbortSignal
  * their status, for the caller to judge.
  */
 export async function guardedFetch(target: string | URL, options: GuardedFetchOptions): Promise<GuardedResponse> {
-  const signal = AbortSignal.timeout(options.timeoutMs ?? 5000);
+  const timeout = AbortSignal.timeout(options.timeoutMs ?? 5000);
+  const signal = options.signal ? AbortSignal.any([timeout, options.signal]) : timeout;
   let url = new URL(target);
   for (let hop = 0; hop <= (options.maxRedirects ?? 3); hop += 1) {
     if (url.protocol !== 'http:' && url.protocol !== 'https:') throw new BlockedAddressError(url.protocol);

@@ -2,7 +2,7 @@ import type { LookupAddress } from 'node:dns';
 import { describe, expect, it } from 'vitest';
 import { BlockedAddressError, guardedFetch, guardedLookup, isBlockedAddress } from '../../src/lib/guarded-fetch.js';
 import { mimeForExt, sniffImage } from '../../src/lib/image-type.js';
-import { fetchSiteLogo, logoCandidates, type Fetcher } from '../../src/lib/site-logo.js';
+import { fetchSiteLogo, logoCandidates, parseAttributes, type Fetcher } from '../../src/lib/site-logo.js';
 
 /** Synthetic picture bytes: only the first bytes matter to the check. */
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]);
@@ -99,6 +99,25 @@ describe('guardedFetch', () => {
   );
 });
 
+describe('parseAttributes', () => {
+  it('reads quoted, single-quoted and unquoted values, keeps slashes inside values, and lower-cases names', () => {
+    expect(Object.fromEntries(parseAttributes(` REL="Icon" href='/a/b.png' sizes=32x32 data-x=/c/d.ico /`))).toEqual({
+      rel: 'Icon',
+      href: '/a/b.png',
+      sizes: '32x32',
+      'data-x': '/c/d.ico',
+    });
+  });
+
+  it('stays fast on hostile tags: a huge name without "=", and many unclosed link tags', () => {
+    const started = performance.now();
+    parseAttributes(` ${'a'.repeat(128 * 1024)}`);
+    logoCandidates('<link '.repeat(80_000), new URL('https://jobs.example/'));
+    logoCandidates(`<link rel="icon" ${'x'.repeat(400 * 1024)}`, new URL('https://jobs.example/'));
+    expect(performance.now() - started).toBeLessThan(1000);
+  });
+});
+
 describe('logoCandidates', () => {
   const page = new URL('https://jobs.example/careers');
 
@@ -115,6 +134,15 @@ describe('logoCandidates', () => {
       'https://jobs.example/static/icon-32.png',
       'https://jobs.example/favicon.ico',
     ]);
+  });
+
+  it('tries at most five icons, /favicon.ico last, however many the page names', () => {
+    const html = Array.from({ length: 1000 }, (_, n) => `<link rel="icon" href="/icon-${String(n)}.png">`).join('');
+
+    const list = logoCandidates(html, page).map((url) => url.href);
+
+    expect(list).toHaveLength(5);
+    expect(list.at(-1)).toBe('https://jobs.example/favicon.ico');
   });
 
   it('falls back to /favicon.ico when the page names no icon', () => {
@@ -160,6 +188,26 @@ describe('fetchSiteLogo', () => {
   it('falls back to /favicon.ico, and returns null when there is no picture at all', async () => {
     expect(await fetchSiteLogo('https://jobs.example/', fakeWeb({ 'https://jobs.example/': { body: '' }, 'https://jobs.example/favicon.ico': { body: ICO } }))).toEqual(ICO);
     expect(await fetchSiteLogo('https://jobs.example/', fakeWeb({ 'https://jobs.example/': { body: '' } }))).toBeNull();
+  });
+
+  it('rejects instead of saying "no logo" when every icon timed out or the server failed, so the saved one is kept', async () => {
+    const timingOut: Fetcher = (url) =>
+      url.pathname === '/' ? Promise.resolve({ url, status: 200, contentType: null, body: Buffer.from('<link rel="icon" href="/i.png">') }) : Promise.reject(new Error('The operation was aborted due to timeout'));
+    const failing = fakeWeb({ 'https://jobs.example/': { status: 503, body: 'Down' } });
+
+    await expect(fetchSiteLogo('https://jobs.example/', timingOut)).rejects.toThrow('timeout');
+    await expect(fetchSiteLogo('https://jobs.example/', failing)).rejects.toThrow('503');
+  });
+
+  it('gives up when the whole fetch passes its deadline', async () => {
+    const slow: Fetcher = (url, options) =>
+      new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () => {
+          reject(new Error(`aborted ${url.href}`));
+        });
+      });
+
+    await expect(fetchSiteLogo('https://jobs.example/', slow, 50)).rejects.toThrow('aborted');
   });
 
   it('returns null for an address that is not allowed, and rejects when the site cannot be reached (to try again later)', async () => {

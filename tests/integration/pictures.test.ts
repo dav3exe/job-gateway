@@ -130,8 +130,24 @@ describe('chat pictures', () => {
 
     const row = await db.prisma.chat.findUniqueOrThrow({ where: { id: chat.id } });
     expect(row.picturePath).toBe(`${chat.id}.png`);
-    expect(row.pictureCheckedAt?.toISOString()).toBe('2026-12-01T10:00:00.000Z');
     expect(existsSync(join(dir, 'chats', `${chat.id}.png`))).toBe(true);
+    // Due again an hour later, not on every run.
+    expect(await pictures.refreshDue(new Date('2026-12-03T10:30:00Z'))).toEqual({ checked: 0, failed: 0 });
+    answers.set(chat.jid, PNG_2);
+    expect(await pictures.refreshDue(new Date('2026-12-03T11:01:00Z'))).toEqual({ checked: 1, failed: 0 });
+  });
+
+  it('does not let chats that keep failing take every place in later runs', async () => {
+    pictures = new PictureService(db.prisma, fakeSources, { dir, logger: silentLogger, gapMs: 0, perRun: 1 });
+    const failing = await watchedChat('tg:-1001');
+    const waiting = await watchedChat('e2@g.us');
+    answers.set(failing.jid, new Error('Telegram is not enabled.'));
+    answers.set(waiting.jid, PNG);
+
+    expect(await pictures.refreshDue(new Date('2026-12-03T10:00:00Z'))).toEqual({ checked: 0, failed: 1 });
+    expect(await pictures.refreshDue(new Date('2026-12-03T10:15:00Z'))).toEqual({ checked: 1, failed: 0 });
+
+    expect((await db.prisma.chat.findUniqueOrThrow({ where: { id: waiting.id } })).picturePath).toBe(`${waiting.id}.png`);
   });
 
   it('asks again only once a day has passed, and moves the updated time only when the picture changed', async () => {

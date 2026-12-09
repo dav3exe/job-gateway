@@ -25,6 +25,8 @@ export interface PictureOptions {
 }
 
 const DAY_MS = 86_400_000;
+/** A picture that could not be fetched is asked for again after this long, behind the others that are due. */
+const RETRY_MS = 3_600_000;
 
 export interface PictureFile {
   path: string;
@@ -112,14 +114,22 @@ export class PictureService {
           await this.prisma.chat.updateMany({ where: { id: chat.id }, data: { pictureCheckedAt: now, ...this.columns('picture', data, now) } });
         });
         if (ok) checked += 1;
-        else failed += 1;
+        else {
+          failed += 1;
+          // Its check time moves so it is due again in an hour: it keeps its saved picture, and chats that keep
+          // failing (Telegram switched off, say) cannot take every place in the next runs.
+          await this.prisma.chat.updateMany({ where: { id: chat.id }, data: { pictureCheckedAt: this.retryAt(now, this.chatEveryMs) } });
+        }
       }
       for (const site of sites) {
         const ok = await this.refreshOne('sites', site.id, site.logoPath, () => this.sources.siteLogo(site.url), async (data) => {
           await this.prisma.source.updateMany({ where: { id: site.id }, data: { logoCheckedAt: now, ...this.columns('logo', data, now) } });
         });
         if (ok) checked += 1;
-        else failed += 1;
+        else {
+          failed += 1;
+          await this.prisma.source.updateMany({ where: { id: site.id }, data: { logoCheckedAt: this.retryAt(now, this.logoEveryMs) } });
+        }
       }
       await this.removeUnwatched();
       await this.removeOrphans();
@@ -128,6 +138,11 @@ export class PictureService {
     } finally {
       this.running = false;
     }
+  }
+
+  /** A check time that makes an item due again RETRY_MS from now. */
+  private retryAt(now: Date, everyMs: number): Date {
+    return new Date(now.getTime() - everyMs + Math.min(RETRY_MS, everyMs));
   }
 
   /** The path and updated-time columns after a check: changed only when the saved picture changed. */
