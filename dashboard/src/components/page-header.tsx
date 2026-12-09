@@ -17,7 +17,7 @@ export function PageHeader({ title, id, children, action }: PageHeaderProps) {
   return (
     <header className="flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pt-2 pb-1 sm:pt-4">
       <div className="min-w-0 max-w-2xl">
-        <h1 id={id} tabIndex={id ? -1 : undefined} className="text-2xl leading-tight font-bold sm:text-3xl">
+        <h1 id={id} tabIndex={id ? -1 : undefined} className="text-xl leading-tight font-bold sm:text-2xl">
           {title}
         </h1>
         {children ? <div className="mt-1.5 text-muted">{children}</div> : null}

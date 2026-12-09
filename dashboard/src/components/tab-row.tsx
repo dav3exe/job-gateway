@@ -39,7 +39,8 @@ export function TabRow({ label, tabs, joined = false, scroll, className }: TabRo
         >
           {tab.label}
           {tab.count !== undefined ? <span className="num"> {tab.count}</span> : null}
-          {tab.needsYou ? <span className="filter-tab-alert num"> · {tab.needsYou} needs you</span> : null}
+          {/* Red only with its words, and only when something actually waits. */}
+          {tab.needsYou !== undefined && tab.needsYou > 0 ? <span className="filter-tab-alert num"> · {tab.needsYou} needs you</span> : null}
         </Link>
       ))}
     </nav>

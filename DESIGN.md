@@ -12,11 +12,6 @@ colors:
   muted: "#6e6e6e"
   faint: "#8a8a90"
 typography:
-  page-title:
-    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
-    fontSize: "1.875rem"
-    fontWeight: 700
-    lineHeight: 1.25
   display:
     fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
     fontSize: "1.5rem"
@@ -201,7 +196,7 @@ A near-monochrome system of ink, white and cool grays, with one saturated utilit
 The top-nav tab hover uses a literal dark gray (#2a2a2a) that is not a token; treat it as part of the nav tab, not as a palette colour.
 
 ### Named Rules
-**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, the Stop watching button of every watched chat or job site and the Stop checking button of every alert email inbox that is on, on the Sources page (red means watched; Tolu's choice on 5 Dec 2026, names stay ink), the myaccount.google.com/apppasswords link (underlined on hover and keyboard focus) in the App password hint of the inbox form (Tolu's choice on 6 Dec 2026, the only red link), the 4 px bar before "Needs you" in the Needs you bar, the "· N needs you" text on a filter tab (white on the current tab), and the alarm family. Nothing else is red: no other red links, and no red headings, icons, fills or borders outside this list.
+**The Countable Red Rule.** Red appears only in these places: the 4 px module-head tab, the active nav tab, the one primary button in a view, NEW (its badge, the red bar on the New count module, and the New count numeral only when it is above zero), text selection, the Stop watching button of every watched chat or job site and the Stop checking button of every alert email inbox that is on, on the Sources page (red means watched; Tolu's choice on 5 Dec 2026, names stay ink), the myaccount.google.com/apppasswords link (underlined on hover and keyboard focus) in the App password hint of the inbox form (Tolu's choice on 6 Dec 2026, the only red link), the 4 px bar before "Needs you" in the Needs you bar, the "· N needs you" text on a filter tab (only when N is above 0, always with its words; white on the current tab), and the alarm family. Nothing else is red: no other red links, and no red headings, icons, fills or borders outside this list.
 
 **The Alarm Rule.** Red text means something is broken or needs action, and it always says so in words: WhatsApp not connected (text and the square in the top bar), a capture source that is not working, a deleted post, a form or search error, and the border of an invalid field. It is never used for emphasis or for a merely unusual value.
 
@@ -217,8 +212,7 @@ Each chat, job and message shows where it came from with a small ink glyph (14 p
 **Character:** One family at small sizes, with weight doing the hierarchy work. Bold 700 marks titles, labels and counts; 500 marks navigation and quiet links; 400 is reading text.
 
 ### Hierarchy
-- **Page title** (700, 30 px at 640 px and up, 24 px below, 1.25): the one title at the top of a page, in the page header only.
-- **Display** (700, 24 px at 640 px and up, 20 px below, tabular): the count numerals in the count modules only.
+- **Display** (700, 24 px at 640 px and up, 20 px below, tabular for counts): the count numerals in the count modules, and the page title in the page header.
 - **Headline** (700, 16 px, 1.375): the selected job's title. The largest text in a module.
 - **Title** (700, 13 px, 1.3): module heads, buttons, and bold row titles.
 - **Body** (400, 14 px, 1.5): the base size set on body; nav tabs (500) and form fields.
@@ -227,6 +221,8 @@ Each chat, job and message shows where it came from with a small ink glyph (14 p
 - **Label** (700, 11 px, letter-spacing 0.02em for badges): status badges, the "Read from the image. May contain errors." captions, the "Agent note" label, and the short count labels on phones.
 
 ### Named Rules
+**The Page Header Rule.** A page opens with at most one page header: its title in Display (700, 20 px on phones, 24 px from 640 px, `text-xl sm:text-2xl`) and one or two intro lines in Body (14 px) muted. Nothing in the redesign goes above this type scale: Display is the largest text anywhere (Dave, 9 Dec 2026).
+
 **The Tabular Numbers Rule.** Every count, time, date and match score uses tabular numerals (the `num` utility), so columns of numbers line up and do not shift as values change.
 
 **The Honest Caption Rule.** Machine-read text (OCR and voice transcripts) always sits in a paper box under an 11 px bold muted caption that says it may contain errors.
@@ -274,7 +270,7 @@ The dashboard's one container, and its signature.
 - **Active:** the border turns ink (150 ms ease-out) when the module is the Selected job module with a job in it, when it is the active count module, or whenever anything inside it has keyboard focus.
 
 ### Page header
-`components/page-header.tsx` (`PageHeader`). One per page, above its modules: the page title (Page title size) and one or two intro lines in 14 px muted text, capped at 42 rem wide. An optional link sits at the right, level with the intro, in 13 px bold ink underlined with a lucide ArrowUpRight ("Go to new jobs"). It is not a hero: no background, border, picture or extra height, only 8 px above (16 px from 640 px) and 4 px below.
+`components/page-header.tsx` (`PageHeader`). One per page, above its modules: the page title (Display size, see The Page Header Rule) and one or two intro lines in 14 px muted text, capped at 42 rem wide. An optional link sits at the right, level with the intro, in 13 px bold ink underlined with a lucide ArrowUpRight ("Go to new jobs"). It is not a hero: no background, border, picture or extra height, only 8 px above (16 px from 640 px) and 4 px below.
 
 ### Count modules
 `components/count-tiles.tsx` (`CountTiles`), the only way to draw them.
