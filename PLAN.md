@@ -475,6 +475,12 @@ As built (steps 1 and 2, 9 Dec 2026), with what differs from the plan above:
 
 The gateway no longer centres on WhatsApp, so the project, the folder, the GitHub repository (`dav3exe/job-gateway`) and the MCP server (`job-gateway`; tools are `mcp__job-gateway__*`) were renamed. MCP clients must register it again under the new name and path. The Windows scheduled task keeps its old name "WhatsApp AI Gateway" (it is switched off).
 
+### UI redesign (planned 9 Dec 2026, not started)
+
+The dashboard moves to the simpler layout of the "Job gateway · Mockup 1" artifact, page by page, split between teammates; the full plan is `docs/ui-redesign-plan.md`. Teammates change the dashboard only.
+
+**Tolu's milestone, first:** the gateway work the new pages need: (1) source pictures (WhatsApp and Telegram chat pictures, job website logos), stored locally and served owner-only; (2) instructions and a Sending choice per alert inbox; (3) each chat's last message, its time and jobs this week in the chat list; (4) job counts since a given time for Home's summary; (5) the setup-script test from onboarding step 3. Full list in the plan. Then Tolu builds the Gateway page. Onboarding step 3 is done by whoever builds Home (its First visit state is the onboarding).
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |
