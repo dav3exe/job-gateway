@@ -39,6 +39,8 @@ interface SourcePictureProps {
   alt?: string;
   size?: keyof typeof BOX;
   className?: string;
+  /** The fallback icon is hidden from screen readers too, where the app's name is already written beside it. */
+  decorative?: boolean;
 }
 
 /**
@@ -53,7 +55,7 @@ function pictureSrc(chat: PictureChat | undefined, site: PictureSite | undefined
 }
 
 /** A chat's picture or a job site's logo, falling back to the platform icon. */
-export function SourcePicture({ platform, chat, site, alt = '', size = 'md', className }: SourcePictureProps) {
+export function SourcePicture({ platform, chat, site, alt = '', size = 'md', className, decorative = false }: SourcePictureProps) {
   const src = pictureSrc(chat, site);
   const ref = useRef<HTMLImageElement>(null);
   // Remembers which address failed, so a new address is tried again without resetting by hand.
@@ -66,10 +68,10 @@ export function SourcePicture({ platform, chat, site, alt = '', size = 'md', cla
   }, [src]);
 
   if (!src || failed === src) {
-    if (size === 'sm') return <SourceIcon platform={platform} className={cn(ICON.sm, className)} />;
+    if (size === 'sm') return <SourceIcon platform={platform} className={cn(ICON.sm, className)} decorative={decorative} />;
     return (
       <span className={cn('inline-flex shrink-0 items-center justify-center border border-line bg-paper', BOX[size], className)}>
-        <SourceIcon platform={platform} className={ICON[size]} />
+        <SourceIcon platform={platform} className={ICON[size]} decorative={decorative} />
       </span>
     );
   }

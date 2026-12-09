@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import type { SourcePlatform } from '@/components/source-icon';
+import type { PictureChat, PictureSite } from '@/components/source-picture';
 import type { Chat, EmailInbox, Instructions, JobSite, SendPolicy } from '@/schemas/gateway.schema';
 
 /**
@@ -21,6 +22,8 @@ export interface InstructionsChoice {
   /** What the instructions are about, for the box's label ("Reerac Group 5", "WhatsApp"). */
   subject: string;
   icon: SourcePlatform | null;
+  /** The chat's picture or the site's logo, shown instead of the icon when there is one. */
+  picture?: { chat?: PictureChat; site?: PictureSite };
   instructions: string | null;
   sendPolicy: SendPolicy | null;
   /** The level above, for "Follow ..."; null for general. */
@@ -65,6 +68,7 @@ export function instructionsChoices(instructions: Instructions, chats: Chat[], s
         label: name,
         subject: name,
         icon: app,
+        picture: { chat: { id: chat.id, hasPicture: chat.hasPicture, pictureUpdatedAt: chat.pictureUpdatedAt } },
         instructions: chat.instructions,
         sendPolicy: chat.sendPolicy,
         inherits: follow(app),
@@ -72,7 +76,7 @@ export function instructionsChoices(instructions: Instructions, chats: Chat[], s
     }
   }
   for (const site of [...sites].sort((a, b) => byName(a.name, b.name))) {
-    choices.push({ value: `site:${site.id}`, group: 'Job websites', label: site.name, subject: site.name, icon: 'web', instructions: site.instructions, sendPolicy: site.sendPolicy, inherits: follow('web') });
+    choices.push({ value: `site:${site.id}`, group: 'Job websites', label: site.name, subject: site.name, icon: 'web', picture: { site: { id: site.id, hasLogo: site.hasLogo, logoUpdatedAt: site.logoUpdatedAt } }, instructions: site.instructions, sendPolicy: site.sendPolicy, inherits: follow('web') });
   }
   for (const inbox of inboxes) {
     choices.push({ value: `inbox:${inbox.id}`, group: 'Alert emails', label: inbox.address, subject: inbox.address, icon: 'email', instructions: inbox.instructions, sendPolicy: inbox.sendPolicy, inherits: follow('email') });

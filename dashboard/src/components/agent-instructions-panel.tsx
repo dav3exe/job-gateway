@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { saveInstructionsFor } from '@/app/(app)/gateway/actions';
 import { InstructionsForm } from '@/components/instructions-form';
 import { Module } from '@/components/module';
-import { SourceIcon } from '@/components/source-icon';
+import { SourcePicture } from '@/components/source-picture';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
 import type { InstructionsChoice } from '@/lib/instructions-for';
@@ -66,7 +66,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
                     .map((entry) => (
                       <SelectItem key={entry.value} value={entry.value}>
                         <span className="flex min-w-0 items-center gap-1.5">
-                          {entry.icon ? <SourceIcon platform={entry.icon} decorative /> : null}
+                          {entry.icon ? <SourcePicture platform={entry.icon} chat={entry.picture?.chat} site={entry.picture?.site} size="sm" decorative /> : null}
                           <span className="truncate">{entry.label}</span>
                           {entry.instructions || entry.sendPolicy ? <span className="sr-only">(has its own instructions)</span> : null}
                         </span>

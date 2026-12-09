@@ -172,6 +172,9 @@ export const jobSiteSchema = z.object({
   /** The sweep schedule: the owner's interval, when the next sweep is due, and how the site stands. */
   sweep: sweepSchema,
   jobCount: z.number(),
+  /** Whether the gateway keeps the site's logo; older gateways do not send it. */
+  hasLogo: z.boolean().catch(false),
+  logoUpdatedAt: z.string().nullable().catch(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -213,6 +216,9 @@ export const chatSchema = z.object({
   /** draft | send, or null to follow its app's setting. */
   sendPolicy: z.enum(['draft', 'send']).nullable().catch(null),
   messageCount: z.number(),
+  /** Whether the gateway keeps a picture for it (watched chats only); older gateways do not send it. */
+  hasPicture: z.boolean().catch(false),
+  pictureUpdatedAt: z.string().nullable().catch(null),
 });
 export type Chat = z.infer<typeof chatSchema>;
 
