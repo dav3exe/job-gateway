@@ -104,7 +104,7 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
         ) : null}
       </PageHeader>
       {/* Always present, so screen readers announce it when the text changes after an action. */}
-      <p role="status" className="text-[0.8125rem] font-bold empty:hidden">
+      <p role="status" className="text-xs text-muted empty:hidden">
         {done ? DONE_MESSAGES[done] : null}
       </p>
 
@@ -142,7 +142,12 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
             <table className={STACK.table}>
               <thead className={STACK.head}>
                 <tr className="border-b border-line text-left text-xs text-muted">
-                  <th scope="col" className="px-2.5 py-1.5 font-bold">Decision</th>
+                  {/* Filtered to one status, the badge would repeat on every row (DESIGN.md, Status badges). */}
+                  {status ? null : (
+                    <th scope="col" className="px-2.5 py-1.5 font-bold">
+                      Decision
+                    </th>
+                  )}
                   <th scope="col" className="px-2.5 py-1.5 font-bold">Job</th>
                   <th scope="col" className="px-2.5 py-1.5 font-bold">The agent&apos;s reason</th>
                   <th scope="col" className="px-2.5 py-1.5 font-bold">When</th>
@@ -154,9 +159,11 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
               <tbody className={STACK.body}>
                 {decisions.map((job) => (
                   <tr key={job.id} className={STACK.row}>
-                    <td className={`${STACK.cell} @max-3xl:order-1`}>
-                      <StatusBadge status={job.status} />
-                    </td>
+                    {status ? null : (
+                      <td className={`${STACK.cell} @max-3xl:order-1`}>
+                        <StatusBadge status={job.status} />
+                      </td>
+                    )}
                     <td className={`${STACK.cell} @3xl:max-w-[18rem] @max-3xl:order-3 @max-3xl:col-span-2`}>
                       <Link href={jobHref(job)} className="font-bold">
                         {jobTitle(job)}

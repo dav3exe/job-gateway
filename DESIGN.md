@@ -233,7 +233,7 @@ The page has an 8 px outer padding and an 8 px gap between modules. Below 1024 p
 
 - **Jobs (home):** the first row is the count strip (8 columns) beside the Gateway module (4 columns). The count strip is its own 5-column grid at every width (6 px gap on phones, 8 px from 640 px). The second row is the mosaic: the job list (5 columns), the Selected job module (4 columns), and a right column (3 columns) stacking Agent decisions over Search. Each spans two rows.
 - **Gateway:** Connection (5) beside What it can capture (7), then Good to know (12).
-- **Agent:** filter tabs over one full-width module with a table that scrolls sideways when narrow.
+- **Agent:** a single centred column capped at 896 px (max-w-4xl): the page header, then Waiting for your approval (only when drafts wait), What your agent follows, and Every decision, whose filter tabs sit inside the module over its table. Below about 48 rem of table width each decision stacks into a row instead of scrolling sideways.
 - **Search and Messages:** a single centred column capped at 896 px (max-w-4xl), filter tabs or a search form above the results module.
 - **Sign in:** one module, 384 px wide, centred on a paper ground.
 
@@ -292,7 +292,7 @@ The dashboard's one container, and its signature.
 `ui/button.tsx` (variants `default`, `primary` and `text`, sizes `default`, `icon`, `sm` and `text`; `text` is underlined words with no box, as in "See more…"; `asChild` keeps a link a link).
 - **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
 - **Default:** white with ink text; hover fills paper.
-- **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.
+- **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, Sign in, and the first draft's Approve and let it send on the Agent page (later drafts get the default button).
 - **Pressed (aria-pressed):** ink fill with white text. The decision buttons show the job's current status as pressed, and a pressed Shortlist drops its red.
 - **Icon (size icon):** 36 px square, for a button holding only an icon (dialog Close, player controls).
 - **Small (size sm):** 32 px tall, 4 by 10 px padding, 12 px bold, for buttons repeated on every row of a long list (the job sites' Sweep now, Stop watching and Remove).
