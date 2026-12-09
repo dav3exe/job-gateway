@@ -3,7 +3,7 @@
 import { zodResolver } from '@hookform/resolvers/zod';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useState, useTransition } from 'react';
+import { useEffect, useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { approveDraft, sendDraftBack } from '@/app/(app)/actions';
 import { FormField } from '@/components/form-field';
@@ -62,6 +62,8 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
   if (draft.version !== seenVersion) {
     setSeenVersion(draft.version);
     setMode('read');
+    // The approval form is always open, so say why anything typed has gone (the form resets below).
+    if (variant === 'approval') setResult({ ok: true, message: 'Your agent saved a new version, shown here now. Check it before you approve.' });
   }
 
   const edit = useForm<DraftEditInput>({
@@ -72,6 +74,16 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
     values: { subject: draft.subject ?? '', text: draft.text ?? '' },
   });
   const back = useForm<DraftBackInput>({ resolver: zodResolver(draftBackSchema), defaultValues: { note: '' } });
+
+  // `values` only updates the fields when the subject or text differ, so a new version that changes
+  // only the recipient or channel would keep text typed for the old one. Reset both forms per version.
+  const { reset: resetEdit } = edit;
+  const { reset: resetBack } = back;
+  const { subject: draftSubject, text: draftText, version: draftVersion } = draft;
+  useEffect(() => {
+    resetEdit({ subject: draftSubject ?? '', text: draftText ?? '' });
+    resetBack({ note: '' });
+  }, [draftVersion, draftSubject, draftText, resetEdit, resetBack]);
 
   const router = useRouter();
   /**
