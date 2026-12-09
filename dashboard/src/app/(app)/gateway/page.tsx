@@ -79,7 +79,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];
 
   return (
-    <div className="page-narrow look-roomy grid grid-cols-1 gap-2 lg:grid-cols-12">
+    <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
       {/* Until the shared PageHeader (PR #10) is merged; then it replaces this block. */}
       <header className="lg:col-span-12">
         <h1 className="text-[1.625rem] leading-tight font-bold sm:text-[2rem]">Gateway</h1>

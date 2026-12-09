@@ -11,7 +11,7 @@
   --color-line-soft: #e0e0e0;
   --color-muted: #6e6e6e;
   --color-faint: #8a8a90;
-  /* The page behind the modules in the roomier look on trial below (the mockup's grey). */
+  /* The page behind the modules on pages in the page shell (the mockup's grey). */
   --color-page: #f7f8fa;
 }
 
@@ -58,15 +58,6 @@
 
 @layer components {
   /* The world's signature: hairline-ruled modules, each headed by a small red tab. */
-  /*
-   * The narrow page column (Home, Agent, Sources, Gateway): centred, 64 rem at most. The two-pane pages
-   * (Jobs, Messages, Search) use a wider one.
-   */
-  .page-narrow {
-    width: 100%;
-    max-width: 64rem;
-    margin-inline: auto;
-  }
   .module {
     background: #fff;
     border: 1px solid var(--color-line);
@@ -338,37 +329,42 @@
 }
 
 /*
- * TRIAL, Gateway page only (Dave, 9 Dec 2026): the mockup's roomier look, to judge before deciding
- * whether it becomes the dashboard's rules. A grey page behind white modules, a 1280 px column with
- * 24 px between modules, and text one step larger (13 px reading text becomes 15, 12 px notes 13,
- * 11 px labels 12, module heads 15 with 12 by 16 px padding). Unlayered on purpose, so it wins over the
- * utility classes inside the page. Adopted: these values move into the tokens and DESIGN.md and this
- * block goes. Dropped: delete this block and the look-roomy class on the Gateway page.
+ * The page shell (rule since 9 Dec 2026, DESIGN.md "Page shell"): the redesigned pages' look, from the
+ * mockup. A grey page behind white modules, a 1280 px column (1536 px with is-wide, for the two-pane pages
+ * Jobs, Messages and Search) with 24 px between modules, and text one step larger than the older pages:
+ * reading text 15 px, notes 13, labels 12, module heads 15 with 12 by 16 px padding. Each page takes it
+ * when it is rebuilt; once every page has, these sizes become the global defaults and the scope goes.
+ * Unlayered on purpose, so it wins over the utility classes inside the page (shared components included).
  */
-body:has(.look-roomy) {
+body:has(.page-shell) {
   background: var(--color-page);
 }
-.look-roomy {
+.page-shell {
+  width: 100%;
   max-width: 80rem;
+  margin-inline: auto;
   gap: 1rem;
   padding-top: 1rem;
 }
+.page-shell.is-wide {
+  max-width: 96rem;
+}
 @media (min-width: 640px) {
-  .look-roomy {
+  .page-shell {
     gap: 1.5rem;
     padding: 2rem 1rem 0;
   }
 }
-.look-roomy .module-head {
+.page-shell .module-head {
   font-size: 0.9375rem;
   padding: 0.75rem 1rem;
 }
-.look-roomy .text-\[0\.8125rem\] {
+.page-shell .text-\[0\.8125rem\] {
   font-size: 0.9375rem;
 }
-.look-roomy .text-xs {
+.page-shell .text-xs {
   font-size: 0.8125rem;
 }
-.look-roomy .text-\[0\.6875rem\] {
+.page-shell .text-\[0\.6875rem\] {
   font-size: 0.75rem;
 }
