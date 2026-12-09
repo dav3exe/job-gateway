@@ -98,6 +98,8 @@ export interface GuardedResponse {
 
 export interface GuardedFetchOptions {
   maxBytes: number;
+  /** Keep the first maxBytes of a longer body instead of failing (for a page whose head is all that is needed). */
+  truncate?: boolean;
   accept: string;
   timeoutMs?: number;
   maxRedirects?: number;
@@ -128,6 +130,12 @@ function requestOnce(url: URL, options: GuardedFetchOptions, signal: AbortSignal
         response.on('data', (chunk: Buffer) => {
           size += chunk.length;
           if (size > options.maxBytes) {
+            if (options.truncate) {
+              chunks.push(chunk.subarray(0, chunk.length - (size - options.maxBytes)));
+              response.destroy();
+              resolve({ status, location, contentType, body: Buffer.concat(chunks) });
+              return;
+            }
             response.destroy(new TooLargeError(options.maxBytes));
             return;
           }

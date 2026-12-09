@@ -142,6 +142,21 @@ describe('fetchSiteLogo', () => {
     expect(await fetchSiteLogo('https://jobs.example/search?q=react', web)).toEqual(PNG);
   });
 
+  it('reads only the start of a long home page, where its icon links are', async () => {
+    const asked: { href: string; truncate: boolean | undefined }[] = [];
+    const web: Fetcher = (url, options) => {
+      asked.push({ href: url.href, truncate: options.truncate });
+      const body = url.pathname === '/' ? Buffer.from('<link rel="icon" href="/icon.png">') : PNG;
+      return Promise.resolve({ url, status: 200, contentType: null, body });
+    };
+
+    expect(await fetchSiteLogo('https://jobs.example/', web)).toEqual(PNG);
+    expect(asked).toEqual([
+      { href: 'https://jobs.example/', truncate: true },
+      { href: 'https://jobs.example/icon.png', truncate: undefined },
+    ]);
+  });
+
   it('falls back to /favicon.ico, and returns null when there is no picture at all', async () => {
     expect(await fetchSiteLogo('https://jobs.example/', fakeWeb({ 'https://jobs.example/': { body: '' }, 'https://jobs.example/favicon.ico': { body: ICO } }))).toEqual(ICO);
     expect(await fetchSiteLogo('https://jobs.example/', fakeWeb({ 'https://jobs.example/': { body: '' } }))).toBeNull();

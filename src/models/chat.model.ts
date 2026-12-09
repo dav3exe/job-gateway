@@ -107,7 +107,8 @@ export async function findLastMessages(prisma: PrismaClient, chats: { id: string
 
 /**
  * Jobs and leads found in these chats (posted there, or picked out of a digest there), duplicates left out,
- * with when each was found, for the all-time and last-7-days counts.
+ * with when their post was sent in the chat, for the all-time and last-7-days counts. The post time, not
+ * when the gateway found it: a chat caught up from its history did not post all of it this week.
  */
 export async function findChatJobs(prisma: PrismaClient, chatIds: string[]) {
   if (chatIds.length === 0) return [];
@@ -116,11 +117,11 @@ export async function findChatJobs(prisma: PrismaClient, chatIds: string[]) {
       status: { not: 'duplicate' },
       OR: [{ message: { chatId: { in: chatIds } } }, { messageId: null, originMessage: { chatId: { in: chatIds } } }],
     },
-    select: { kind: true, createdAt: true, message: { select: { chatId: true } }, originMessage: { select: { chatId: true } } },
+    select: { kind: true, message: { select: { chatId: true, sentAt: true } }, originMessage: { select: { chatId: true, sentAt: true } } },
   });
   return rows.flatMap((row) => {
-    const chatId = row.message?.chatId ?? row.originMessage?.chatId;
-    return chatId ? [{ chatId, kind: row.kind, createdAt: row.createdAt }] : [];
+    const post = row.message ?? row.originMessage;
+    return post ? [{ chatId: post.chatId, kind: row.kind, postedAt: post.sentAt }] : [];
   });
 }
 

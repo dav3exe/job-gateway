@@ -1,7 +1,7 @@
 import { BlockedAddressError, guardedFetch, type GuardedFetchOptions, type GuardedResponse } from './guarded-fetch.js';
 import { sniffImage } from './image-type.js';
 
-/** Enough for any home page's head; the rest of the page is not needed. */
+/** Read at most this much of a home page: icon links sit in its head, which can follow a lot of inline CSS. */
 const PAGE_MAX_BYTES = 512 * 1024;
 /** Logos are small; anything bigger is not kept. */
 export const PICTURE_MAX_BYTES = 256 * 1024;
@@ -56,14 +56,12 @@ export async function fetchSiteLogo(siteUrl: string, fetcher: Fetcher = guardedF
   const home = new URL('/', siteUrl);
   let candidates: URL[];
   try {
-    const page = await fetcher(home, { maxBytes: PAGE_MAX_BYTES, accept: 'text/html' });
+    const page = await fetcher(home, { maxBytes: PAGE_MAX_BYTES, accept: 'text/html', truncate: true });
     const html = page.status >= 200 && page.status < 300 ? page.body.toString('utf8') : '';
     candidates = logoCandidates(html, page.url);
   } catch (error) {
     if (error instanceof BlockedAddressError) return null;
-    // A page too large to read still has a favicon to try.
-    if (!(error instanceof Error && error.name === 'TooLargeError')) throw error;
-    candidates = [new URL('/favicon.ico', home)];
+    throw error;
   }
   for (const candidate of candidates) {
     try {
