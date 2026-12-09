@@ -8,8 +8,9 @@ import { gateway, GatewayError } from '@/lib/gateway';
 import { deleteSession, requireSession } from '@/lib/session';
 import { NEEDS_YOU_COOKIE, needsYouKeySchema, parseDismissed, serializeDismissed } from '@/lib/needs-you';
 import { SETUP_HIDDEN_COOKIE } from '@/lib/setup-hidden';
+import { statusLabel } from '@/components/status-badge';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
-import { settableStatusSchema } from '@/schemas/gateway.schema';
+import { jobStatusSchema, settableStatusSchema } from '@/schemas/gateway.schema';
 
 const setStatusSchema = z.object({ jobId: z.string().min(1).max(64), status: settableStatusSchema });
 
@@ -28,6 +29,33 @@ export async function setJobStatus(jobId: string, status: string): Promise<Actio
   revalidatePath('/');
   revalidatePath('/agent');
   return { ok: true, message: `Marked ${parsed.data.status}.` };
+}
+
+const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema });
+
+/**
+ * Agent page Undo: puts a decided job back to New, but only if it still has the decision the row
+ * showed. If the agent decided again since the page loaded, nothing changes and the list reloads, so
+ * a newer decision is not wiped out. The gateway has no conditional update, so a decision landing in
+ * the moment between the check and the write can still be overwritten.
+ */
+export async function undoDecision(jobId: string, shown: string): Promise<ActionResult> {
+  await requireSession();
+  const parsed = undoSchema.safeParse({ jobId, shown });
+  if (!parsed.success) return { ok: false, message: 'That decision cannot be undone.' };
+  try {
+    const job = await gateway.job(parsed.data.jobId);
+    if (job.status !== parsed.data.shown) {
+      revalidatePath('/agent');
+      return { ok: false, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded. The list shows it now.` };
+    }
+    await gateway.updateJob(parsed.data.jobId, { status: 'new' });
+  } catch (error) {
+    return { ok: false, message: error instanceof GatewayError ? error.message : 'Could not undo the decision.' };
+  }
+  revalidatePath('/');
+  revalidatePath('/agent');
+  return { ok: true, message: 'Put back to New.' };
 }
 
 const draftRefSchema = z.object({ jobId: z.string().min(1).max(64), version: z.number().int().min(1) });

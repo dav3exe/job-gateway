@@ -2,15 +2,17 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { setJobStatus } from '@/app/(app)/actions';
+import { undoDecision } from '@/app/(app)/actions';
 import { Button } from '@/components/ui/button';
 import { withDone } from '@/lib/done-notice';
+import type { JobStatus } from '@/schemas/gateway.schema';
 
 /**
- * Puts a decided job back to New. On success the row leaves the list and the page's status line says
- * so; a failure stays beside the button in words.
+ * Puts a decided job back to New, only if it still has the decision this row shows (`status`). On
+ * success the row leaves the list and the page's status line says so; a failure, including a decision
+ * that changed meanwhile, stays beside the button in words.
  */
-export function UndoDecision({ jobId, jobTitle }: { jobId: string; jobTitle: string }) {
+export function UndoDecision({ jobId, jobTitle, status }: { jobId: string; jobTitle: string; status: JobStatus }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -26,7 +28,7 @@ export function UndoDecision({ jobId, jobTitle }: { jobId: string; jobTitle: str
         onClick={() => {
           setError(null);
           startTransition(async () => {
-            const result = await setJobStatus(jobId, 'new');
+            const result = await undoDecision(jobId, status);
             if (result.ok) router.replace(withDone('undone'), { scroll: false });
             else setError(result.message);
           });
