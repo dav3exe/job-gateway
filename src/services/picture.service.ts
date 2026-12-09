@@ -1,4 +1,5 @@
-import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { randomBytes } from 'node:crypto';
+import { mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import type { Logger } from 'pino';
 import { notFound } from '../lib/errors.js';
@@ -175,10 +176,20 @@ export class PictureService {
     if (name && data && changed) {
       const path = this.fileOf(kind, name);
       if (!path) return false;
-      await writeFile(path, data);
+      // Written beside it, then swapped in: a request never reads a half-written picture, and a failed write
+      // leaves the old one as it was.
+      const temporary = `${path}.${randomBytes(6).toString('hex')}.tmp`;
+      try {
+        await writeFile(temporary, data);
+        await rename(temporary, path);
+      } catch (error) {
+        await rm(temporary, { force: true });
+        throw error;
+      }
     }
-    if (currentPath && current !== name) await rm(currentPath, { force: true });
+    // The new name is recorded before the old file goes, so a failed update never points at a missing file.
     await save({ name, changed });
+    if (currentPath && current !== name) await rm(currentPath, { force: true });
     return true;
   }
 

@@ -185,6 +185,8 @@ export const gateway = {
     const contentType = response?.headers.get('content-type') ?? '';
     // The gateway only keeps PNG, JPEG, GIF, WebP and ICO; anything else is not passed on.
     if (!response?.ok || !/^image\/(png|jpeg|gif|webp|x-icon)(;|$)/.test(contentType)) return null;
-    return { body: await response.arrayBuffer(), contentType };
+    // The body can still fail after the headers (the gateway closes a response whose file read failed).
+    const body = await response.arrayBuffer().catch(() => null);
+    return body ? { body, contentType } : null;
   },
 };

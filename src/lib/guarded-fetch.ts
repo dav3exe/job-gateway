@@ -123,7 +123,8 @@ function requestOnce(url: URL, options: GuardedFetchOptions, signal: AbortSignal
         const location = typeof response.headers.location === 'string' ? response.headers.location : null;
         const contentType = response.headers['content-type'] ?? null;
         if (status >= 300 && status < 400) {
-          response.resume();
+          // Its body is not needed and is not size-checked, so it is closed, not read.
+          response.destroy();
           resolve({ status, location, contentType, body: Buffer.alloc(0) });
           return;
         }
