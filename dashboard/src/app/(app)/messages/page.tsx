@@ -444,11 +444,12 @@ async function Conversation({
       ) : (
         // Reversed column: the conversation opens scrolled to its newest message, as chat apps do.
         // Focusable so the keyboard can scroll it.
-        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-20rem))] flex-col-reverse overflow-y-auto focus-visible:-outline-offset-2">
-        <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-2 p-2.5">
+        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-20rem))] flex-col-reverse overflow-y-auto bg-page focus-visible:-outline-offset-2">
+        {/* The page grey behind the bubbles, as in the mockup, so the conversation reads as a chat, not a list. */}
+        <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-3 p-3 sm:p-4">
           {days.map((day) => (
-            <li key={day.label} className="flex flex-col gap-2">
-              <h3 className="flex items-center gap-2 text-[0.6875rem] font-bold text-muted before:h-px before:flex-1 before:bg-line-soft after:h-px after:flex-1 after:bg-line-soft">
+            <li key={day.label} className="flex flex-col gap-3">
+              <h3 className="self-center border border-line bg-white px-2 py-0.5 text-[0.6875rem] font-bold text-muted">
                 {day.label}
               </h3>
               {day.messages.map((message) => (
