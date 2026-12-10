@@ -132,6 +132,19 @@ export async function setSetupHidden(hidden: boolean): Promise<void> {
 }
 
 /** Hides one "Needs you" item in this browser; a new item shows the bar again. */
+/**
+ * Forgets dismissals that no longer apply (an alert inbox that works again), so its next failure shows the
+ * Needs you bar again. Nothing on screen changes, so nothing is revalidated.
+ */
+export async function forgetNeedsYou(keys: string[]): Promise<void> {
+  await requireSession();
+  const forget = new Set(z.array(needsYouKeySchema).max(50).catch([]).parse(keys));
+  if (forget.size === 0) return;
+  const store = await cookies();
+  const kept = parseDismissed(store.get(NEEDS_YOU_COOKIE)?.value).filter((existing) => !forget.has(existing));
+  store.set(NEEDS_YOU_COOKIE, serializeDismissed(kept), { httpOnly: true, sameSite: 'lax', secure: false, path: '/', maxAge: 365 * 24 * 60 * 60 });
+}
+
 export async function dismissNeedsYou(key: string): Promise<void> {
   await requireSession();
   const parsed = needsYouKeySchema.safeParse(key);

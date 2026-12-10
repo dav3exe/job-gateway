@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { CountTiles } from '@/components/count-tiles';
+import { ForgetDismissals } from '@/components/forget-dismissals';
 import { JobRow } from '@/components/job-row';
 import { Module } from '@/components/module';
 import { NeedsYouBar, type NeedsYouItem } from '@/components/needs-you-bar';
@@ -14,6 +15,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle } from '@/lib/job-view';
+import { dismissedNeedsYou } from '@/lib/needs-you';
 import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { UnwatchedChatRow } from './sources/chat-rows';
 import Loading from './loading';
@@ -105,8 +107,12 @@ function shortHash(text: string): string {
   return (hash >>> 0).toString(36);
 }
 
-/** Pages through decisions until enough real ones are found: an undone decision (back to New) sorts among them. */
-async function latestDecisions(): Promise<Job[]> {
+/**
+ * Pages through decisions until enough real ones are found: an undone decision (back to New) sorts among
+ * them. `complete` is false when it stopped at the call limit with more left, so an empty result means
+ * only that the latest changes held no decision.
+ */
+async function latestDecisions(): Promise<{ items: Job[]; complete: boolean }> {
   const items: Job[] = [];
   let cursor: string | undefined;
   for (let call = 0; call < MAX_DECISION_CALLS; call += 1) {
@@ -115,7 +121,7 @@ async function latestDecisions(): Promise<Job[]> {
     cursor = page.nextCursor ?? undefined;
     if (!cursor || items.length >= DECISIONS_SHOWN) break;
   }
-  return items.slice(0, DECISIONS_SHOWN);
+  return { items: items.slice(0, DECISIONS_SHOWN), complete: cursor === undefined || items.length >= DECISIONS_SHOWN };
 }
 
 /** Everything waiting on the owner, most pressing first; the bar shows one at a time. */
@@ -144,7 +150,7 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
   for (const inbox of failingInboxes) {
     items.push({
       // The inbox and its error: dismissing one failure never hides another inbox's, or a different error.
-      // (The gateway does not record when a failure began, so the same error returning keeps its dismissal.)
+      // Once the inbox works again Home forgets the dismissal, so a later failure shows again.
       key: `inbox-failing:${inbox.id}:${shortHash(inbox.lastError ?? '')}`,
       message: (
         <>
@@ -196,10 +202,15 @@ function NewJobs({ jobs, waiting }: { jobs: Job[]; waiting: number }) {
   );
 }
 
-function AgentDid({ jobs }: { jobs: Job[] }) {
+function AgentDid({ jobs, complete }: { jobs: Job[]; complete: boolean }) {
   return (
     <Module title="What your agent did" action={{ href: '/agent', label: 'All decisions' }}>
-      {jobs.length === 0 ? (
+      {jobs.length === 0 && !complete ? (
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">
+          No decisions among the latest changes to your jobs.{' '}
+          <Link href="/agent" className="font-bold text-ink underline underline-offset-2">See every decision</Link>
+        </p>
+      ) : jobs.length === 0 ? (
         <p className="px-4 py-3 text-[0.8125rem] text-muted">
           Nothing yet. Once your agent is running, each job it shortlists, applies to or skips shows here with its reason.{' '}
           <Link href="/gateway#start-agent" className="font-bold text-ink underline underline-offset-2">How to start it</Link>
@@ -337,8 +348,11 @@ async function HomeContent() {
   // with any setup step still left as an item in the Needs you bar, rather than "find your first jobs".
   if (onboarding && !onboarding.firstJob) return <FirstVisit onboarding={onboarding} />;
 
-  const decisions = decided;
+  const decisions = decided.items;
   const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inbox.enabled && inbox.lastError);
+  // An inbox that works again forgets its dismissal, so a later failure (even the same error) shows again.
+  const working = new Set((inboxes?.items ?? []).filter((inbox) => !inbox.lastError).map((inbox) => inbox.id));
+  const recovered = [...(await dismissedNeedsYou())].filter((key) => key.startsWith('inbox-failing:') && working.has(key.split(':')[1] ?? ''));
 
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
@@ -349,6 +363,7 @@ async function HomeContent() {
       </div>
       <div className="empty:hidden lg:col-span-12">
         <NeedsYouBar items={needsYouItems(drafts?.items ?? [], failingInboxes, onboarding)} />
+        {recovered.length > 0 ? <ForgetDismissals keys={recovered} /> : null}
       </div>
       <CountTiles
         className="lg:col-span-12"
@@ -363,7 +378,7 @@ async function HomeContent() {
       />
       <NewJobs jobs={newJobs.items} waiting={summary.new} />
       <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-4">
-        <AgentDid jobs={decisions} />
+        <AgentDid jobs={decisions} complete={decided.complete} />
         <GatewayBox
           health={health}
           everything={everything}
