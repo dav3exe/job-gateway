@@ -16,7 +16,7 @@ import { TabRow, type Tab } from '@/components/tab-row';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { foundIn, jobCompany, jobLocation, jobTitle } from '@/lib/job-view';
-import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import { parseSources } from '@/lib/sources';
 import { jobStatusSchema, type Job, type JobStatus } from '@/schemas/gateway.schema';
 import Loading from './loading';
@@ -246,7 +246,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
           )}
           <Pager
             label="Job pages"
-            page={paging.trail.length + 1}
+            page={pageNumber(paging)}
             newerHref={(() => {
               const newer = newerPage(paging);
               return newer ? href(status, { view, job: selectedId, from, paging: newer, draft }) : null;
