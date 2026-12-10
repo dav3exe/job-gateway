@@ -51,6 +51,12 @@ function span(ms: number): string {
   return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
 }
 
+/** "26 h" for a span of an hour or more (minutes dropped), "40 min" under an hour. */
+function shortSpan(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  return minutes < 60 ? `${String(minutes)} min` : `${String(Math.floor(minutes / 60))} h`;
+}
+
 /**
  * The clock, re-read every 30 s, so a scheduled site falls due and its timing moves while the page is open.
  * The server's clock drew the first paint; it is read again right after the page loads, so the ring and
@@ -73,7 +79,7 @@ function useNow(): number {
 }
 
 /** The server worked the state out when the page loaded; a scheduled site can fall due since. */
-function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: string | null; progress: number } {
+function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: string | null; phoneDetail: string | null; progress: number } {
   const dueAt = sweep.nextDueAt ? new Date(sweep.nextDueAt).getTime() : null;
   const state: SweepState = sweep.state === 'scheduled' && dueAt !== null && dueAt <= now ? 'due' : sweep.state;
   const periodMs = sweep.everyHours * 3_600_000;
@@ -85,7 +91,9 @@ function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: stri
   else if (state === 'due') detail = 'waiting for your agent';
   else if (state === 'needs_you') detail = 'sign in on the site';
   else if (state === 'paused') detail = 'not being swept';
-  return { state, detail, progress };
+  // Phones (Tolu, 10 Dec 2026): the next sweep in whole hours, "in 26 h", so it fits beside the interval.
+  const phoneDetail = state === 'scheduled' && dueAt !== null ? `in ${shortSpan(dueAt - now)}` : detail;
+  return { state, detail, phoneDetail, progress };
 }
 
 /** A job site's row, and under it, when the site asked for a sign-in, the note the page passes in. */
@@ -96,7 +104,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
 
-  const { state, detail, progress } = liveSweep(site.sweep, now);
+  const { state, detail, phoneDetail, progress } = liveSweep(site.sweep, now);
   const tone = STATES[state].tone;
   const href = safeHref(site.url);
   const summary = instructionsSummary(site.instructions, site.sendPolicy);
@@ -190,8 +198,14 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
             </svg>
             <span className={cn('shrink-0 font-bold whitespace-nowrap', tone === 'red' && 'text-red', tone === 'muted' && 'font-normal text-muted')}>{STATES[state].word}</span>
             {detail ? (
-              <span className="num min-w-0 truncate text-xs text-muted" suppressHydrationWarning>
-                {detail}
+              <span className="num min-w-0 truncate text-xs text-muted">
+                {/* Phones (a list under 32 rem) get the short form. */}
+                <span className="@max-lg:hidden" suppressHydrationWarning>
+                  {detail}
+                </span>
+                <span className="hidden @max-lg:inline" suppressHydrationWarning>
+                  {phoneDetail}
+                </span>
               </span>
             ) : null}
           </div>
