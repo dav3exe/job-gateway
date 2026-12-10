@@ -3,8 +3,26 @@
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, type ReactNode } from 'react';
 
-/** Session key naming the job this panel wrote into the address by itself (see RevealOnSmallScreens). */
-export const PINNED_KEY = 'job-pinned';
+/**
+ * The job this panel is writing into the address by itself (the first job, not a tap). Kept in memory,
+ * not in Web Storage (which some browsers block), and only for that one navigation: RevealOnSmallScreens
+ * reads it when the selection lands and it is gone right after, so a later explicit pick of the same job
+ * (from Search, say) still scrolls to it on a phone.
+ */
+let autoPicked: string | null = null;
+
+/** True when this selection is the panel's own pick; clears the note once the current effects have run. */
+export function isAutoPicked(jobId: string): boolean {
+  if (autoPicked !== jobId) {
+    autoPicked = null;
+    return false;
+  }
+  // Effects can run twice in a row (React's development checks), so clear after this task, not now.
+  setTimeout(() => {
+    if (autoPicked === jobId) autoPicked = null;
+  }, 0);
+  return true;
+}
 
 interface JobDetailsPanelProps {
   jobId: string;
@@ -36,7 +54,7 @@ export function JobDetailsPanel({ jobId, chosen, className, children }: JobDetai
   useEffect(() => {
     if (chosen) return;
     // Tell RevealOnSmallScreens this selection was not a tap, so a phone does not jump past the list.
-    sessionStorage.setItem(PINNED_KEY, jobId);
+    autoPicked = jobId;
     const params = new URLSearchParams(searchParams.toString());
     params.set('job', jobId);
     router.replace(`${pathname}?${params.toString()}`, { scroll: false });
