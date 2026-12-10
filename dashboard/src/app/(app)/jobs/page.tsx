@@ -263,7 +263,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
         >
           {selected ? (
             // At desktop width the whole job scrolls inside its module, so the page itself fits one screen.
-            <JobDetailsPanel jobId={selected.id} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               <JobDetail job={selected} />
             </JobDetailsPanel>
           ) : (
