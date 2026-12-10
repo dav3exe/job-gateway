@@ -5,11 +5,13 @@ import { ChevronRight } from 'lucide-react';
 import { z } from 'zod';
 import { JobDetail } from '@/components/job-detail';
 import { Module } from '@/components/module';
+import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { StatusBadge } from '@/components/status-badge';
+import { TabRow, type Tab } from '@/components/tab-row';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { foundIn, jobCompany, jobLocation, jobTitle } from '@/lib/job-view';
@@ -128,6 +130,17 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
     { view: 'jobs', label: 'Jobs', count: total(kind === 'job' ? summary : otherSummary) },
     { view: 'opportunities', label: 'Opportunities', count: total(kind === 'opportunity' ? summary : otherSummary) },
   ];
+  const viewTabs: Tab[] = views.map((option) => ({
+    key: option.view,
+    href: href('new', { view: option.view, from }),
+    current: view === option.view && !draft,
+    label: option.label,
+    count: option.count,
+  }));
+  // Drafts waiting for you stay reachable here until the Agent page takes over approving them.
+  if (everything.drafts.pending > 0) {
+    viewTabs.push({ key: 'drafts', href: href('new', { view, from, draft: 'pending' }), current: Boolean(draft), label: 'Drafts to approve', count: everything.drafts.pending });
+  }
   const listTitle = draft
     ? 'Drafts waiting for you'
     : view === 'opportunities'
@@ -144,45 +157,29 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
 
   return (
     <div className="page-wide flex flex-col gap-2">
-      <header className="px-1 pt-2 pb-1">
-        <h1 className="text-2xl leading-tight font-bold">Jobs</h1>
-        <p className="mt-1 max-w-prose text-sm text-muted">{INTRO[view]}</p>
-      </header>
+      <PageHeader title="Jobs">
+        <p>{INTRO[view]}</p>
+      </PageHeader>
 
-      <nav aria-label="Jobs or opportunities" className="flex flex-wrap gap-1.5">
-        <span className="flex">
-          {views.map((option) => (
-            <Link
-              key={option.view}
-              href={href('new', { view: option.view, from })}
-              aria-current={view === option.view && !draft ? 'page' : undefined}
-              className="filter-tab -ml-px first:ml-0"
-            >
-              {option.label} <span className="num">{option.count}</span>
-            </Link>
-          ))}
-        </span>
-        {everything.drafts.pending > 0 ? (
-          <Link href={href('new', { view, from, draft: 'pending' })} aria-current={draft ? 'page' : undefined} className="filter-tab">
-            Drafts to approve <span className="num">{everything.drafts.pending}</span>
-          </Link>
-        ) : null}
-      </nav>
+      <TabRow label="Jobs or opportunities" tabs={viewTabs} />
 
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <nav aria-label="Status" className="flex flex-wrap">
-          {counts.map((count) => (
-            <Link
-              key={count.status}
-              href={href(count.status, { view, from })}
-              aria-current={!draft && status === count.status ? 'page' : undefined}
-              className="filter-tab -ml-px first:ml-0"
-            >
-              <span className="sm:hidden">{count.short}</span>
-              <span className="hidden sm:inline">{count.label}</span> <span className="num">{summary[count.status]}</span>
-            </Link>
-          ))}
-        </nav>
+        <TabRow
+          label="Status"
+          joined
+          tabs={counts.map((count) => ({
+            key: count.status,
+            href: href(count.status, { view, from }),
+            current: !draft && status === count.status,
+            label: (
+              <>
+                <span className="sm:hidden">{count.short}</span>
+                <span className="hidden sm:inline">{count.label}</span>
+              </>
+            ),
+            count: summary[count.status],
+          }))}
+        />
         <SourceMultiSelect options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
       </div>
 
