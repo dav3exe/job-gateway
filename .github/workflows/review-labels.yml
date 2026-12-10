@@ -60,19 +60,22 @@ jobs:
           # (comment-only reviews change nothing). This is worked out here rather than read from
           # GitHub's review decision, which can be empty when the branch requires no approvals.
           reviews="$(gh api --paginate "repos/$GH_REPO/pulls/$PR/reviews" --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED") | "\(.user.login) \(.state) \(.id) \(.commit_id)"')"
-          # The newest change request still standing: "reviewer CHANGES_REQUESTED id commit", or empty.
-          standing="$(awk '{ last[$1] = $0; at[$1] = NR } END { best = 0; for (r in last) { split(last[r], f, " "); if (f[2] == "CHANGES_REQUESTED" && at[r] > best) { best = at[r]; pick = last[r] } } if (best) print pick }' <<< "$reviews")"
+          # Every change request still standing, one per line: "reviewer CHANGES_REQUESTED id commit".
+          standing="$(awk '{ last[$1] = $0 } END { for (r in last) { split(last[r], f, " "); if (f[2] == "CHANGES_REQUESTED") print last[r] } }' <<< "$reviews")"
           if [ -z "$standing" ]; then
             drop "$CHANGES"
             drop "$READY"
             exit 0
           fi
-          read -r reviewer _ review_id review_commit <<< "$standing"
           head="$(gh pr view "$PR" --json headRefOid --jq '.headRefOid')"
+          # The ones made on the latest commit, oldest first. Any one of them keeps the red label,
+          # whatever order the reviews came in.
+          on_head="$(awk -v head="$head" '$4 == head' <<< "$standing")"
+          on_head="$(sort -k3,3n <<< "$on_head")"
 
-          if [ "$review_commit" != "$head" ]; then
-            # Commits pushed since the review: back to the reviewer. Add before removing, so a failure
-            # in between leaves a label for the next run to correct.
+          if [ -z "$on_head" ]; then
+            # Commits pushed since every standing change request: back to the reviewers. Add before
+            # removing, so a failure in between leaves a label for the next run to correct.
             add "$READY"
             drop "$CHANGES"
             exit 0
@@ -80,11 +83,14 @@ jobs:
 
           add "$CHANGES"
           drop "$READY"
-          # One mention per review asking for changes, found again by the marker, so a re-run neither
-          # skips it nor sends it twice.
-          marker="<!-- review-labels:$review_id -->"
+          # One mention per review asking for changes on the latest commit, each found again by its own
+          # marker, so a re-run neither skips one (even after a run that failed before commenting) nor
+          # sends one twice.
           comments="$(gh api --paginate "repos/$GH_REPO/issues/$PR/comments" --jq '.[].body')"
-          if ! grep -Fq -- "$marker" <<< "$comments"; then
-            gh pr comment "$PR" --body "@$AUTHOR $reviewer requested changes on this pull request, so it has the **$CHANGES** label. Fix the points in the review and push; the label then changes to **$READY**.
-          $marker"
-          fi
+          while read -r reviewer _ review_id _; do
+            marker="<!-- review-labels:$review_id -->"
+            if ! grep -Fq -- "$marker" <<< "$comments"; then
+              gh pr comment "$PR" --body "@$AUTHOR $reviewer requested changes on this pull request, so it has the **$CHANGES** label. Fix the points in the review and push; the label then changes to **$READY**.
+          $marker" < /dev/null
+            fi
+          done <<< "$on_head"
