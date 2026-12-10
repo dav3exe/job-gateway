@@ -31,7 +31,7 @@ export function UndoDecision({ jobId, jobTitle, status, changedAt }: { jobId: st
           setError(null);
           startTransition(async () => {
             const result = await undoDecision(jobId, status, changedAt);
-            if (result.ok) router.replace(withDone('undone'), { scroll: false });
+            if (result.ok) router.replace(withDone('alreadyNew' in result ? 'already-new' : 'undone'), { scroll: false });
             else if ('changed' in result) router.replace(withDone('not-undone'), { scroll: false });
             else setError(result.message);
           });

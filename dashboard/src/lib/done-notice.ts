@@ -5,13 +5,14 @@ import { z } from 'zod';
  * back, a decision undone, or an Undo refused because the decision changed and the refresh moved it). It rides in the URL as `done`, so the page can say so in its status line
  * after the refresh that removes the item, and survives the minute's auto refresh.
  */
-export const doneSchema = z.enum(['approved', 'sent-back', 'undone', 'not-undone']);
+export const doneSchema = z.enum(['approved', 'sent-back', 'undone', 'already-new', 'not-undone']);
 export type Done = z.infer<typeof doneSchema>;
 
 export const DONE_MESSAGES: Record<Done, string> = {
   approved: 'Approved. Your agent sends it and marks it sent.',
   'sent-back': 'Sent back. Your agent rewrites it and it comes back here.',
   undone: 'Put back to New. It waits in New jobs for your agent again.',
+  'already-new': 'It was already back to New, so there was nothing to undo.',
   'not-undone': 'Not undone: the decision changed since this page loaded, so it was left as it is.',
 };
 

@@ -31,8 +31,11 @@ export async function setJobStatus(jobId: string, status: string): Promise<Actio
   return { ok: true, message: `Marked ${parsed.data.status}.` };
 }
 
-/** An Undo refused because the decision changed since the page loaded; the refresh may move the row. */
-export type UndoResult = ActionResult | { ok: false; message: string; changed: true };
+/**
+ * An Undo refused because the decision changed since the page loaded (the refresh may move the row),
+ * or one with nothing to do because the job was already back to New.
+ */
+export type UndoResult = ActionResult | { ok: false; message: string; changed: true } | { ok: true; message: string; alreadyNew: true };
 
 const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema, shownAt: z.string().max(40).nullable() });
 
@@ -40,8 +43,8 @@ const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatus
  * Agent page Undo: puts a decided job back to New, but only if it still has the very decision the row
  * showed: the same status made at the same time (`shownAt`, its statusChangedAt), so a decision that
  * changed and changed back is not wiped out either. If it changed, nothing changes and the list
- * reloads. A job already back to New counts as done, so retrying an Undo whose answer was lost does
- * not report a failure. The gateway has no conditional update, so a decision landing in the moment
+ * reloads. A job already back to New (an Undo whose answer was lost, or Back to new elsewhere) writes
+ * nothing and says it was already New, not that this Undo did it. The gateway has no conditional update, so a decision landing in the moment
  * between the check and the write can still be overwritten.
  */
 export async function undoDecision(jobId: string, shown: string, shownAt: string | null): Promise<UndoResult> {
@@ -53,7 +56,7 @@ export async function undoDecision(jobId: string, shown: string, shownAt: string
     if (job.status === 'new') {
       revalidatePath('/');
       revalidatePath('/agent');
-      return { ok: true, message: 'Put back to New.' };
+      return { ok: true, alreadyNew: true, message: 'It was already back to New.' };
     }
     if (job.status !== parsed.data.shown || job.statusChangedAt !== parsed.data.shownAt) {
       revalidatePath('/agent');
