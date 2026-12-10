@@ -222,24 +222,29 @@ function ResultRow({ hit, words, href, current }: { hit: SearchHit; words: strin
 
 /** How many messages before a result are shown with it, so it reads in its chat. */
 const CONTEXT_BEFORE = 2;
-/** Reading the context: pages of this size, at most this many (enough for many messages sharing one time). */
+/** Reading the context: pages of this size (the first is usually enough). */
 const CONTEXT_PAGE_SIZE = 20;
-const CONTEXT_PAGES = 5;
 
 /** The result with the messages sent just before it in its chat, oldest first; the result alone when they cannot be read. */
 async function contextOf(message: Message): Promise<Message[]> {
   // Newest first, up to just after the result. Messages sent in the same millisecond can come before the
   // result in this list, so the ones before it in the chat are those after it here (the gateway's own order).
-  // When many share its time, more pages are read until the result and the messages before it are in hand.
+  // Pages are read until the result and the messages before it are in hand, or none are left. The gateway's
+  // cursors are opaque, so this follows nextCursor rather than building one. It stops early once a page has
+  // gone past the result's time without it: the list is in time order, so it cannot come later.
   const before = new Date(new Date(message.sentAt).getTime() + 1).toISOString();
+  const sentAt = new Date(message.sentAt).getTime();
   const items: Message[] = [];
   let cursor: string | undefined;
-  for (let read = 0; read < CONTEXT_PAGES; read += 1) {
+  for (;;) {
     const page = await gateway.chatMessages(message.chatId, { before, limit: CONTEXT_PAGE_SIZE, ...(cursor ? { cursor } : {}) }).catch(() => null);
     if (!page) break;
     items.push(...page.items);
-    const at = items.findIndex((item) => item.id === message.id);
-    if ((at >= 0 && items.length > at + CONTEXT_BEFORE) || !page.nextCursor) break;
+    const found = items.findIndex((item) => item.id === message.id);
+    if (found >= 0 && items.length > found + CONTEXT_BEFORE) break;
+    const last = items.at(-1);
+    if (found < 0 && last && new Date(last.sentAt).getTime() < sentAt) break;
+    if (!page.nextCursor || page.items.length === 0) break;
     cursor = page.nextCursor;
   }
   const at = items.findIndex((item) => item.id === message.id);
