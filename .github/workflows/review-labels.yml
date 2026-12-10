@@ -1,0 +1,96 @@
+name: Review labels
+
+# Keeps two labels in step with reviews, so anyone can see at a glance where a pull request stands:
+# - "changes requested" (red): a reviewer (a person or the review bot) asked for changes on the latest
+#   commit. The author is also @mentioned once per such review, because GitHub sends no email for a label.
+# - "ready for re-review" (yellow): changes were requested, and the author has pushed commits since.
+# Both labels go once the pull request has no review asking for changes: the same reviewer approves, or
+# the owner dismisses the review (Reviews section of the pull request, "..." on the review, Dismiss review).
+#
+# Every run works the labels out from the pull request as it stands now (each reviewer's latest verdict
+# and the latest commit), not from the event that started it. So a run that was
+# cancelled, failed half way or is re-run later cannot leave the labels wrong: the next run puts them right.
+# Uses only the GitHub CLI already on the runner; nothing from the pull request is checked out or run.
+
+on:
+  pull_request_review:
+    types: [submitted, dismissed]
+  pull_request:
+    types: [synchronize]
+
+permissions:
+  contents: read
+
+# Each run reads the current state, so only the newest one for a pull request needs to finish.
+concurrency:
+  group: review-labels-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  labels:
+    name: Update review labels
+    runs-on: ubuntu-latest
+    # Pull requests into dev or main only (like CI). Pull requests from forks get a read-only token, so
+    # labels cannot be changed for them.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      contains(fromJSON('["dev", "main"]'), github.event.pull_request.base.ref)
+    permissions:
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.pull_request.number }}
+      AUTHOR: ${{ github.event.pull_request.user.login }}
+      CHANGES: changes requested
+      READY: ready for re-review
+    steps:
+      - name: Update labels
+        run: |
+          set -euo pipefail
+          # Every lookup is read in full into a variable first (a failed lookup stops the run), then
+          # searched with no pipe, so an early grep exit cannot break a pipeline under pipefail.
+          labels="$(gh pr view "$PR" --json labels --jq '.labels[].name')"
+          has() { grep -Fxq -- "$1" <<< "$labels"; }
+          add() { has "$1" || gh pr edit "$PR" --add-label "$1"; }
+          drop() { if has "$1"; then gh pr edit "$PR" --remove-label "$1"; fi; }
+
+          # Each reviewer's standing verdict is their latest approval, change request or dismissal
+          # (comment-only reviews change nothing). This is worked out here rather than read from
+          # GitHub's review decision, which can be empty when the branch requires no approvals.
+          reviews="$(gh api --paginate "repos/$GH_REPO/pulls/$PR/reviews" --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED") | "\(.user.login) \(.state) \(.id) \(.commit_id)"')"
+          # Every change request still standing, one per line: "reviewer CHANGES_REQUESTED id commit".
+          standing="$(awk '{ last[$1] = $0 } END { for (r in last) { split(last[r], f, " "); if (f[2] == "CHANGES_REQUESTED") print last[r] } }' <<< "$reviews")"
+          if [ -z "$standing" ]; then
+            drop "$CHANGES"
+            drop "$READY"
+            exit 0
+          fi
+          head="$(gh pr view "$PR" --json headRefOid --jq '.headRefOid')"
+          # The ones made on the latest commit, oldest first. Any one of them keeps the red label,
+          # whatever order the reviews came in.
+          on_head="$(awk -v head="$head" '$4 == head' <<< "$standing")"
+          on_head="$(sort -k3,3n <<< "$on_head")"
+
+          if [ -z "$on_head" ]; then
+            # Commits pushed since every standing change request: back to the reviewers. Add before
+            # removing, so a failure in between leaves a label for the next run to correct.
+            add "$READY"
+            drop "$CHANGES"
+            exit 0
+          fi
+
+          add "$CHANGES"
+          drop "$READY"
+          # One mention per review asking for changes on the latest commit, each found again by its own
+          # marker, so a re-run neither skips one (even after a run that failed before commenting) nor
+          # sends one twice.
+          comments="$(gh api --paginate "repos/$GH_REPO/issues/$PR/comments" --jq '.[].body')"
+          while read -r reviewer _ review_id _; do
+            marker="<!-- review-labels:$review_id -->"
+            if ! grep -Fq -- "$marker" <<< "$comments"; then
+              gh pr comment "$PR" --body "@$AUTHOR $reviewer requested changes on this pull request, so it has the **$CHANGES** label. Fix the points in the review and push; the label then changes to **$READY**.
+          $marker" < /dev/null
+            fi
+          done <<< "$on_head"
