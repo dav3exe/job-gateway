@@ -35,6 +35,10 @@ const VOICE_LIMIT = 50;
 const PAGE_SIZE = 30;
 /** How many older pages are read to find a message linked to by id (from Search or a voice note) before giving up. */
 const FIND_PAGES = 10;
+/** Pages read past a linked message's time while messages still share that time. */
+const TIED_PAGES = 20;
+/** In the paging, the start of the page that ends at a linked message's sent time (not a gateway cursor). */
+const AT_PAGE = '.';
 
 const paramsSchema = z.object({
   filter: z.enum(['all', 'groups', 'yours', 'voice']).catch('all').default('all'),
@@ -293,7 +297,16 @@ async function Conversation({
   const chat = listed ?? (await gateway.chat(chatId).catch(() => null));
   let paging = asked;
   // An old link can name a chat that was removed (the gateway answers 404) or is no longer watched (no messages are readable).
-  const first = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, ...(paging.cursor ? { cursor: paging.cursor } : {}) }).catch((error: unknown) => {
+  // A linked message's page (the page that ends at its sent time) has no gateway cursor, so the paging
+  // keeps it as AT_PAGE and the links carry the time; this reads either kind of page start.
+  const atTime = sentAt ? new Date(new Date(sentAt).getTime() + 1).toISOString() : undefined;
+  if (paging.cursor === AT_PAGE && !atTime) paging = { trail: [] };
+  const start = paging;
+  // Pages after it keep the time as well (the gateway's cursor already lies before it; this only makes it explicit).
+  const fromLink = Boolean(atTime) && [paging.cursor, ...paging.trail].includes(AT_PAGE);
+  const startOf = (cursor: string | undefined) =>
+    cursor === AT_PAGE ? { before: atTime } : cursor ? { cursor, ...(fromLink ? { before: atTime } : {}) } : {};
+  const first = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, ...startOf(paging.cursor) }).catch((error: unknown) => {
     if (error instanceof GatewayError && (error.status === 404 || error.status === 400)) return null;
     throw error;
   });
@@ -312,16 +325,24 @@ async function Conversation({
   let page = first;
   const holds = (items: Message[]) => messageId !== undefined && items.some((item) => item.id === messageId);
   // With its sent time, read the page that ends at the message (newest first, up to just after it). It
-  // counts as an older page: Newer goes back to the newest messages.
-  if (messageId && sentAt && !asked.cursor && !holds(page.items)) {
-    const before = new Date(new Date(sentAt).getTime() + 1).toISOString();
-    const around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, before }).catch(() => null);
+  // counts as an older page: Newer goes back to the newest messages. Many messages can share its time and
+  // come before it in this order, so later pages are read while they are still at that time.
+  if (messageId && sentAt && atTime && !paging.cursor && !holds(page.items)) {
+    const time = new Date(sentAt).getTime();
+    let found: Paging = { cursor: AT_PAGE, trail: [''] };
+    let around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, before: atTime }).catch(() => null);
+    for (let read = 1; around && !holds(around.items) && around.nextCursor && read < TIED_PAGES; read += 1) {
+      const last = around.items.at(-1);
+      if (!last || new Date(last.sentAt).getTime() < time) break;
+      found = olderPage(found, around.nextCursor);
+      around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor: around.nextCursor, before: atTime }).catch(() => null);
+    }
     if (around && holds(around.items)) {
       page = around;
-      paging = { trail: [''] };
+      paging = found;
     }
   }
-  if (messageId && !asked.cursor && !holds(page.items)) {
+  if (messageId && !paging.cursor && !holds(page.items)) {
     for (let tries = 1; tries < FIND_PAGES && page.nextCursor && !page.items.some((item) => item.id === messageId); tries += 1) {
       const cursor = page.nextCursor;
       const older = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor }).catch(() => null);
@@ -332,14 +353,18 @@ async function Conversation({
     // Not found (too far back, or a page could not be read): open the chat at its newest page as usual.
     if (!holds(page.items)) {
       page = first;
-      paging = asked;
+      paging = start;
     }
   }
   // Only this chat's messages are shown as its conversation.
   page = { ...page, items: page.items.filter((item) => item.chatId === chatId) };
 
   const name = chat ? chatName(chat) : 'Chat';
-  const here = (at: Paging) => messagesHref({ ...place, chat: chatId, paging: at });
+  // Pages reached from a linked message keep its id and time in their links, so Newer can rebuild the
+  // linked message's page; the newest page drops them.
+  const linked = [paging.cursor, ...paging.trail].includes(AT_PAGE);
+  const here = (at: Paging) =>
+    messagesHref({ ...place, chat: chatId, paging: at, ...(linked && at.cursor ? { message: messageId, at: sentAt } : {}) });
   const newer = newerPage(paging);
   const days = groupByDay([...page.items].reverse());
 
