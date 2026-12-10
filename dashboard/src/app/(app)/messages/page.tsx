@@ -35,8 +35,6 @@ const VOICE_LIMIT = 50;
 const PAGE_SIZE = 30;
 /** How many older pages are read to find a message linked to by id (from Search or a voice note) before giving up. */
 const FIND_PAGES = 10;
-/** Pages read past a linked message's time while messages still share that time. */
-const TIED_PAGES = 20;
 /** In the paging, the start of the page that ends at a linked message's sent time (not a gateway cursor). */
 const AT_PAGE = '.';
 
@@ -331,7 +329,8 @@ async function Conversation({
     const time = new Date(sentAt).getTime();
     let found: Paging = { cursor: AT_PAGE, trail: [''] };
     let around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, before: atTime }).catch(() => null);
-    for (let read = 1; around && !holds(around.items) && around.nextCursor && read < TIED_PAGES; read += 1) {
+    // No page limit: each page read is still at the message's time, so this ends when that time is passed.
+    while (around && !holds(around.items) && around.nextCursor && around.items.length > 0) {
       const last = around.items.at(-1);
       if (!last || new Date(last.sentAt).getTime() < time) break;
       found = olderPage(found, around.nextCursor);
