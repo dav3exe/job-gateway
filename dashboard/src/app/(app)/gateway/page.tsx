@@ -194,7 +194,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
         </p>
       </Module>
 
-      <AgentInstructionsPanel key={initial} choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
+      <AgentInstructionsPanel choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
 
       <FoldingModule id="capture" title="What it can capture" className="lg:col-span-12">
         {/*

@@ -19,7 +19,10 @@ export interface InstructionsChoice {
   group: string;
   /** The words in the dropdown. */
   label: string;
-  /** What the instructions are about, for the box's label ("Reerac Group 5", "WhatsApp"). */
+  /**
+   * What the instructions are about, for the box's label ("Reerac Group 5", "WhatsApp"). It is also sent
+   * to the agent with Polish and Speak, so it never holds an inbox address.
+   */
   subject: string;
   icon: SourcePlatform | null;
   /** The chat's picture or the site's logo, shown instead of the icon when there is one. */
@@ -79,7 +82,9 @@ export function instructionsChoices(instructions: Instructions, chats: Chat[], s
     choices.push({ value: `site:${site.id}`, group: 'Job websites', label: site.name, subject: site.name, icon: 'web', picture: { site: { id: site.id, hasLogo: site.hasLogo, logoUpdatedAt: site.logoUpdatedAt } }, instructions: site.instructions, sendPolicy: site.sendPolicy, inherits: follow('web') });
   }
   for (const inbox of inboxes) {
-    choices.push({ value: `inbox:${inbox.id}`, group: 'Alert emails', label: inbox.address, subject: inbox.address, icon: 'email', instructions: inbox.instructions, sendPolicy: inbox.sendPolicy, inherits: follow('email') });
+    // The address is the owner's label only. `subject` goes to the agent with Polish and Speak
+    // (GET /api/dictation is open to the agent key), and agents never see inbox addresses.
+    choices.push({ value: `inbox:${inbox.id}`, group: 'Alert emails', label: inbox.address, subject: 'this alert inbox', icon: 'email', instructions: inbox.instructions, sendPolicy: inbox.sendPolicy, inherits: follow('email') });
   }
   return choices;
 }

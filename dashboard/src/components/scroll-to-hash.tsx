@@ -25,7 +25,13 @@ function reveal(id: string): void {
 export function ScrollToHash({ id, changeKey = '' }: { id?: string; changeKey?: string }) {
   useEffect(() => {
     const go = () => {
-      const hash = decodeURIComponent(window.location.hash.slice(1));
+      let hash: string;
+      try {
+        hash = decodeURIComponent(window.location.hash.slice(1));
+      } catch {
+        // A malformed fragment (#%) names nothing on the page.
+        return;
+      }
       if (!hash || (id !== undefined && hash !== id)) return;
       reveal(hash);
     };

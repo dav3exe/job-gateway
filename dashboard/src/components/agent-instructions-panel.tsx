@@ -29,6 +29,14 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
   const [value, setValue] = useState(initial);
   /** Unsaved text or work in progress (recording, polishing, saving): the dropdown waits so nothing is lost. */
   const [locked, setLocked] = useState(false);
+  // The panel stays mounted when the address changes, so text typed while a For change is on its way
+  // survives the answer. It follows the address only when that names another choice (Back, or a
+  // ?for= link on this page) and nothing unsaved is in the box.
+  const [seenInitial, setSeenInitial] = useState(initial);
+  if (initial !== seenInitial) {
+    setSeenInitial(initial);
+    if (!locked) setValue(initial);
+  }
   const choice = choices.find((entry) => entry.value === value) ?? choices[0];
   if (!choice) return null;
 

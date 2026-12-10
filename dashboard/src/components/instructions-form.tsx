@@ -215,7 +215,8 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 {...fieldProps}
                 rows={4}
                 hidden={dictating}
-                readOnly={agentWorking}
+                // Also while saving: the saved text becomes the form's value when the save lands, so anything typed meanwhile would vanish.
+                readOnly={agentWorking || pending}
                 placeholder="The roles you want, where, what to skip, how to apply…"
                 className={`min-w-[16rem] resize-y ${agentWorking ? 'text-muted' : ''}`}
                 {...register('instructions')}

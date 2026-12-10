@@ -83,6 +83,25 @@ function query(params: Record<string, string | number | undefined>): string {
   return text ? `?${text}` : '';
 }
 
+/** Most pages read for one whole list (200 each), so a broken cursor cannot loop forever. */
+const MAX_LIST_PAGES = 25;
+
+/**
+ * Every item of a cursor-paged list, for pages that need the whole list at once (the For dropdown,
+ * the Sources lists). `path` has no query string of its own; params go in `params`.
+ */
+async function allPages<T extends z.ZodType>(path: string, item: T, params: Record<string, string | number | undefined> = {}): Promise<{ items: z.infer<T>[]; nextCursor: null }> {
+  const items: z.infer<T>[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+    const result = await call(`${path}${query({ ...params, limit: 200, cursor })}`, pageOf(item));
+    items.push(...result.items);
+    if (!result.nextCursor) break;
+    cursor = result.nextCursor;
+  }
+  return { items, nextCursor: null };
+}
+
 export const gateway = {
   health: () => call('/api/health', healthSchema),
   capabilities: () => call('/api/capabilities', capabilitiesSchema),
@@ -100,12 +119,14 @@ export const gateway = {
   messages: (params: { role?: string; platform?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
     call(`/api/messages${query(params)}`, pageOf(messageSchema)),
   search: (params: { q: string; role?: string; platform?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
-  watchedChats: () => call('/api/chats?monitored=true&limit=200', pageOf(chatSchema)),
+  /** Every watched chat (all pages), so none past the first 200 drops out of the For dropdown or Sources. */
+  watchedChats: () => allPages('/api/chats', chatSchema, { monitored: 'true' }),
   groupChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'group', limit: 200, ...params })}`, pageOf(chatSchema)),
   channelChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'channel', limit: 200, ...params })}`, pageOf(chatSchema)),
   updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>
     call(`/api/chats/${encodeURIComponent(id)}`, chatSchema, { method: 'PATCH', body: JSON.stringify(body) }),
-  jobSites: () => call('/api/sources?limit=200', pageOf(jobSiteSchema)),
+  /** Every job site (all pages). */
+  jobSites: () => allPages('/api/sources', jobSiteSchema),
   addJobSite: (body: { url: string; searchFor?: string }) =>
     call('/api/sources', jobSiteSchema, { method: 'POST', body: JSON.stringify(body) }),
   updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null; sendPolicy?: SendPolicy | null; sweepEveryHours?: number }) =>
