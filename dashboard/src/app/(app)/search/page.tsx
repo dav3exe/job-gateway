@@ -51,7 +51,7 @@ function searchHref({ q, app, result }: { q?: string | undefined; app?: SourceKe
 
 /** The link that opens a message in its chat on Messages (the agreed address), scrolled to it. */
 function inChatHref(message: Message): string {
-  return `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}#msg-${message.id}`;
+  return `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}&at=${encodeURIComponent(message.sentAt)}#msg-${message.id}`;
 }
 
 const jobHref = (id: string) => `/jobs?job=${encodeURIComponent(id)}`;
@@ -222,14 +222,26 @@ function ResultRow({ hit, words, href, current }: { hit: SearchHit; words: strin
 
 /** How many messages before a result are shown with it, so it reads in its chat. */
 const CONTEXT_BEFORE = 2;
+/** Reading the context: pages of this size, at most this many (enough for many messages sharing one time). */
+const CONTEXT_PAGE_SIZE = 20;
+const CONTEXT_PAGES = 5;
 
 /** The result with the messages sent just before it in its chat, oldest first; the result alone when they cannot be read. */
 async function contextOf(message: Message): Promise<Message[]> {
   // Newest first, up to just after the result. Messages sent in the same millisecond can come before the
   // result in this list, so the ones before it in the chat are those after it here (the gateway's own order).
+  // When many share its time, more pages are read until the result and the messages before it are in hand.
   const before = new Date(new Date(message.sentAt).getTime() + 1).toISOString();
-  const page = await gateway.chatMessages(message.chatId, { before, limit: CONTEXT_BEFORE + 10 }).catch(() => null);
-  const items = page?.items ?? [];
+  const items: Message[] = [];
+  let cursor: string | undefined;
+  for (let read = 0; read < CONTEXT_PAGES; read += 1) {
+    const page = await gateway.chatMessages(message.chatId, { before, limit: CONTEXT_PAGE_SIZE, ...(cursor ? { cursor } : {}) }).catch(() => null);
+    if (!page) break;
+    items.push(...page.items);
+    const at = items.findIndex((item) => item.id === message.id);
+    if ((at >= 0 && items.length > at + CONTEXT_BEFORE) || !page.nextCursor) break;
+    cursor = page.nextCursor;
+  }
   const at = items.findIndex((item) => item.id === message.id);
   if (at < 0) return [message];
   return [...items.slice(at + 1, at + 1 + CONTEXT_BEFORE).reverse(), message];
