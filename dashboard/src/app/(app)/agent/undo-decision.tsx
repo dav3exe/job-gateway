@@ -8,12 +8,13 @@ import { withDone } from '@/lib/done-notice';
 import type { JobStatus } from '@/schemas/gateway.schema';
 
 /**
- * Puts a decided job back to New, only if it still has the decision this row shows (`status`). On
+ * Puts a decided job back to New, only if it still has the decision this row shows (`status`, made at
+ * `changedAt`). On
  * success the row leaves the list and the page's status line says so. A decision that changed meanwhile
  * is said in that status line too, since the refresh can take the row (and anything beside it) away;
  * any other failure keeps the row, so it stays beside the button in words.
  */
-export function UndoDecision({ jobId, jobTitle, status }: { jobId: string; jobTitle: string; status: JobStatus }) {
+export function UndoDecision({ jobId, jobTitle, status, changedAt }: { jobId: string; jobTitle: string; status: JobStatus; changedAt: string | null }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -29,7 +30,7 @@ export function UndoDecision({ jobId, jobTitle, status }: { jobId: string; jobTi
         onClick={() => {
           setError(null);
           startTransition(async () => {
-            const result = await undoDecision(jobId, status);
+            const result = await undoDecision(jobId, status, changedAt);
             if (result.ok) router.replace(withDone('undone'), { scroll: false });
             else if ('changed' in result) router.replace(withDone('not-undone'), { scroll: false });
             else setError(result.message);

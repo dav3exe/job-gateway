@@ -207,7 +207,7 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
                       {job.statusChangedAt ? formatFull(job.statusChangedAt) : ''}
                     </td>
                     <td className={`${STACK.cell} text-right @max-3xl:order-5 @max-3xl:col-span-2 @max-3xl:justify-self-end`}>
-                      <UndoDecision jobId={job.id} jobTitle={jobTitle(job)} status={job.status} />
+                      <UndoDecision jobId={job.id} jobTitle={jobTitle(job)} status={job.status} changedAt={job.statusChangedAt} />
                     </td>
                   </tr>
                 ))}

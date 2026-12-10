@@ -34,21 +34,28 @@ export async function setJobStatus(jobId: string, status: string): Promise<Actio
 /** An Undo refused because the decision changed since the page loaded; the refresh may move the row. */
 export type UndoResult = ActionResult | { ok: false; message: string; changed: true };
 
-const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema });
+const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema, shownAt: z.string().max(40).nullable() });
 
 /**
- * Agent page Undo: puts a decided job back to New, but only if it still has the decision the row
- * showed. If the agent decided again since the page loaded, nothing changes and the list reloads, so
- * a newer decision is not wiped out. The gateway has no conditional update, so a decision landing in
- * the moment between the check and the write can still be overwritten.
+ * Agent page Undo: puts a decided job back to New, but only if it still has the very decision the row
+ * showed: the same status made at the same time (`shownAt`, its statusChangedAt), so a decision that
+ * changed and changed back is not wiped out either. If it changed, nothing changes and the list
+ * reloads. A job already back to New counts as done, so retrying an Undo whose answer was lost does
+ * not report a failure. The gateway has no conditional update, so a decision landing in the moment
+ * between the check and the write can still be overwritten.
  */
-export async function undoDecision(jobId: string, shown: string): Promise<UndoResult> {
+export async function undoDecision(jobId: string, shown: string, shownAt: string | null): Promise<UndoResult> {
   await requireSession();
-  const parsed = undoSchema.safeParse({ jobId, shown });
+  const parsed = undoSchema.safeParse({ jobId, shown, shownAt });
   if (!parsed.success) return { ok: false, message: 'That decision cannot be undone.' };
   try {
     const job = await gateway.job(parsed.data.jobId);
-    if (job.status !== parsed.data.shown) {
+    if (job.status === 'new') {
+      revalidatePath('/');
+      revalidatePath('/agent');
+      return { ok: true, message: 'Put back to New.' };
+    }
+    if (job.status !== parsed.data.shown || job.statusChangedAt !== parsed.data.shownAt) {
       revalidatePath('/agent');
       return { ok: false, changed: true, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded, so it was left as it is.` };
     }
