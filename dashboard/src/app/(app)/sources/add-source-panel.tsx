@@ -9,7 +9,7 @@ interface AddSourcePanelProps {
   id: string;
   /** The button's words when the form is closed ("Add a website"). */
   label: string;
-  /** Open from the start, for example while there is nothing on the list yet. */
+  /** Open from the start, for example while there is nothing on the list yet; opens again whenever it turns true (the last one removed). */
   defaultOpen?: boolean;
   /** A line at the left of the button row (the sweep summary). */
   summary?: ReactNode;
@@ -24,6 +24,14 @@ interface AddSourcePanelProps {
 export function AddSourcePanel({ id, label, defaultOpen = false, summary, children }: AddSourcePanelProps) {
   const [open, setOpen] = useState(defaultOpen);
   const formId = useId();
+
+  // The list became empty (its last item removed): open the form again, set while rendering as React
+  // advises for state that follows a prop. Hidden, not removed, so any text already typed in it stays.
+  const [openByDefault, setOpenByDefault] = useState(defaultOpen);
+  if (defaultOpen !== openByDefault) {
+    setOpenByDefault(defaultOpen);
+    if (defaultOpen) setOpen(true);
+  }
 
   // A link that names the panel opens it (the page then scrolls to it with ScrollToHash).
   useEffect(() => {

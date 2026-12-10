@@ -14,7 +14,10 @@ export default function AppError({ reset }: { error: Error & { digest?: string }
       </h1>
       <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
         <p>The usual cause is that the gateway on this computer is not running. Start it in a terminal in the gateway folder, wait a few seconds, then try again:</p>
+        <p className="text-muted">On Windows:</p>
         <code className="block bg-paper px-2 py-1.5">npm.cmd start</code>
+        <p className="text-muted">On macOS or Linux:</p>
+        <code className="block bg-paper px-2 py-1.5">npm start</code>
         <p className="text-muted">If the gateway is running and this keeps happening, check data/logs/gateway.log in the gateway folder.</p>
         <Button type="button" className="self-start" onClick={reset}>
           Try again

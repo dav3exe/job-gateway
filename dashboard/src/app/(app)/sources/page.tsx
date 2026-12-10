@@ -159,12 +159,12 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Where your jobs come from" id="sources-title">
-        Choose the chats, websites and alert emails the gateway reads. Anything you don&apos;t choose is ignored and never saved.
+        Choose the chats, websites and alert emails the gateway reads. Anything you don&apos;t choose is ignored, and no new messages from it are saved.
       </PageHeader>
       <BackToTop headingId="sources-title" />
       <TabFromHash hasTab={parsed.tab !== undefined} />
       {/* Links to a section or a form (#add-site, #not-watching) land on it once the tab has streamed in. */}
-      <ScrollToHash />
+      <ScrollToHash changeKey={tab} />
 
       <TabRow
         label="Kinds of source"
@@ -185,7 +185,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
       />
 
       {tab === 'chats' ? <ChatsTab watched={watched.items} q={q} app={app} apps={apps} page={parsed.page} watchingPage={parsed.watching} /> : null}
-      {tab === 'sites' ? <SitesTab allSites={allSites} filter={allSites.length >= SITE_FILTER_FROM ? parsed.sites : undefined} /> : null}
+      {tab === 'sites' ? <SitesTab allSites={allSites} filter={allSites.length >= SITE_FILTER_FROM ? parsed.sites : undefined} keep={{ q, app }} /> : null}
       {tab === 'inboxes' ? <InboxesTab inboxes={inboxes} /> : null}
     </div>
   );
@@ -337,7 +337,9 @@ async function ChatsTab({
       <div className="order-3 grid min-w-0 grid-cols-1 items-start gap-[inherit] sm:grid-cols-2 lg:order-none lg:col-span-4 lg:flex lg:flex-col">
         <Module title="Good to know">
           <ul className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
-            <GoodToKnow icon={Eye}>Only watched chats are saved. Messages in every other chat are dropped.</GoodToKnow>
+            <GoodToKnow icon={Eye}>
+              Only watched chats are saved: new messages in every other chat are dropped. Stop watching a chat and the messages already saved from it are hidden from you and your agent, but kept until they are purged.
+            </GoodToKnow>
             <GoodToKnow icon={MessageSquareOff}>Watching starts now: earlier WhatsApp posts are not fetched.</GoodToKnow>
             <GoodToKnow icon={Lock}>Messages, flyers and voice notes never leave this computer.</GoodToKnow>
             <GoodToKnow icon={Smartphone}>
@@ -367,7 +369,12 @@ function TelegramBox({ health }: { health: Health | null }) {
   return (
     <Module title="Telegram">
       <div className="flex flex-col items-start gap-3 px-4 py-3 text-[0.8125rem]">
-        {state === 'open' ? (
+        {state === null ? (
+          <p>
+            <span className="font-bold">Status unknown</span>
+            <span className="text-muted"> · The gateway did not say whether Telegram is connected. Reload the page to try again.</span>
+          </p>
+        ) : state === 'open' ? (
           <p>
             <span className="font-bold">Connected</span>
             <span className="num text-muted">
@@ -377,7 +384,7 @@ function TelegramBox({ health }: { health: Health | null }) {
         ) : (
           <>
             <p>
-              {state === null || state === 'off' ? (
+              {state === 'off' ? (
                 <span className="font-bold">Off</span>
               ) : (
                 <span className="font-bold text-red">Not connected right now</span>
@@ -469,14 +476,26 @@ function UnwatchedChatRow({ chat, id }: { chat: Chat; id?: string | undefined })
   );
 }
 
-function SitesTab({ allSites, filter }: { allSites: JobSite[]; filter: 'attention' | 'paused' | undefined }) {
+function SitesTab({
+  allSites,
+  filter,
+  keep,
+}: {
+  allSites: JobSite[];
+  filter: 'attention' | 'paused' | undefined;
+  /** The chat search and app filter, carried along so going back to Chats still finds them. */
+  keep: { q?: string | undefined; app?: string | undefined };
+}) {
   const counts = {
     all: allSites.length,
     attention: allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length,
     paused: allSites.filter((site) => site.sweep.state === 'paused').length,
   };
   const siteList = allSites.filter((site) => (filter === 'attention' ? NEEDS_ATTENTION.has(site.sweep.state) : filter === 'paused' ? site.sweep.state === 'paused' : true));
-  const filterHref = (value: 'attention' | 'paused' | undefined) => (value ? `/sources?tab=sites&sites=${value}` : '/sources?tab=sites');
+  const filterHref = (value: 'attention' | 'paused' | undefined) => {
+    const href = tabHref('sites', keep);
+    return value ? `${href}&sites=${value}` : href;
+  };
 
   return (
     <Module id="job-sites" title={`Your job websites (${String(allSites.length)})`} className="scroll-mt-4">

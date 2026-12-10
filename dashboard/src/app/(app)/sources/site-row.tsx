@@ -211,10 +211,10 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
           </Select>
         </td>
 
-        {/* Last sweep: how long ago, and the agent's note in a popover. Phones show only the note icon. */}
-        <td className={cn(CELL, '@max-4xl:flex @max-4xl:w-8 @max-4xl:shrink-0 @max-4xl:justify-center')}>
+        {/* Last sweep: how long ago, and the agent's note in a popover. Phones (a list under 32 rem) show only the note icon. */}
+        <td className={cn(CELL, '@max-4xl:flex @max-4xl:shrink-0 @max-4xl:justify-center @max-lg:w-8')}>
           <div className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted">
-            <span className="num @max-4xl:hidden">
+            <span className="num @max-lg:hidden">
               <TimeAgo iso={site.lastCheckedAt} never="Not yet" />
             </span>
             {site.lastCheckNote ? (

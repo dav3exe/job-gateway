@@ -189,7 +189,8 @@ function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox
           ref={fixButton}
           type="button"
           aria-label={`Fix sign-in for ${inbox.address}`}
-          disabled={disabled}
+          // Not while a save is on its way: its finish would close a dialog opened again meanwhile.
+          disabled={disabled || pending}
           onClick={() => {
             atPassword.current = true;
             openedByFix.current = true;
@@ -200,7 +201,7 @@ function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox
         </Button>
       ) : null}
       <DialogTrigger asChild>
-        <Button type="button" aria-label={`Edit ${inbox.address}`} disabled={disabled}>
+        <Button type="button" aria-label={`Edit ${inbox.address}`} disabled={disabled || pending}>
           Edit
         </Button>
       </DialogTrigger>
