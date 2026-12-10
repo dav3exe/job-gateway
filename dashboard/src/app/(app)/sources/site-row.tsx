@@ -219,13 +219,9 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
             {site.lastCheckNote ? (
               <Popover>
                 <PopoverTrigger asChild>
-                  <button
-                    type="button"
-                    aria-label={`Read the agent's note for ${site.name}`}
-                    className={cn('-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[2px] text-ink hover:bg-paper', state === 'needs_you' && 'text-red')}
-                  >
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Read the agent's note for ${site.name}`} className={cn('-my-1 size-6', state === 'needs_you' && 'text-red')}>
                     <NotepadText aria-hidden className="size-4" strokeWidth={1.5} />
-                  </button>
+                  </Button>
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
                   <p className="border-b border-line px-3 py-2 text-xs font-bold">

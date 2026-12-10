@@ -44,7 +44,10 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
     if (!locked) setValue(initial);
     setPicked(false);
   }
-  const unresolved = notice !== null && !picked;
+  // The editor waits for a choice only while it follows the address (no other choice picked, nothing
+  // unsaved). A form with unsaved text is never taken away, so its draft and its lock on the dropdown stay
+  // together and Save or Cancel are still there to release it.
+  const unresolved = notice !== null && !picked && !locked && value === initial;
   const choice = choices.find((entry) => entry.value === value) ?? choices[0];
   if (!choice) return null;
 
