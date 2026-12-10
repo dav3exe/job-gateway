@@ -2,7 +2,7 @@
 
 import { Ellipsis, FileText, NotepadText, Pause, Trash } from 'lucide-react';
 import Link from 'next/link';
-import { useEffect, useState, useTransition, type ReactNode } from 'react';
+import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { SourcePicture } from '@/components/source-picture';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
@@ -103,6 +103,14 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
   const [result, setResult] = useState<Result | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
+  /** Keep closes the question and puts the keyboard back on Remove…, inside the menu that is still open. */
+  const removeItem = useRef<HTMLButtonElement>(null);
+  const backToRemove = useRef(false);
+  useEffect(() => {
+    if (confirming || !backToRemove.current) return;
+    backToRemove.current = false;
+    removeItem.current?.focus();
+  }, [confirming]);
 
   const { state, detail, phoneDetail, progress } = liveSweep(site.sweep, now);
   const tone = STATES[state].tone;
@@ -329,6 +337,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                         type="button"
                         size="sm"
                         onClick={() => {
+                          backToRemove.current = true;
                           setConfirming(false);
                         }}
                       >
@@ -362,6 +371,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                       </Button>
                     ) : null}
                     <Button
+                      ref={removeItem}
                       type="button"
                       variant="menu"
                       size="menu"

@@ -47,12 +47,19 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
   // The editor waits for a choice only while it follows the address (no other choice picked, nothing
   // unsaved). A form with unsaved text is never taken away, so its draft and its lock on the dropdown stay
   // together and Save or Cancel are still there to release it.
-  const unresolved = notice !== null && !picked && !locked && value === initial;
-  const choice = choices.find((entry) => entry.value === value) ?? choices[0];
-  if (!choice) return null;
+  //
+  // The chosen source can also drop out of the list after it was picked (its list failed to load on the
+  // refresh, or it was removed meanwhile). It never falls back to General: the last loaded copy of that
+  // source is kept, so its form, any draft in it and its Save stay bound to that source; with no copy the
+  // editor waits for a choice like an address that names a missing source.
+  const found = choices.find((entry) => entry.value === value);
+  const [kept, setKept] = useState<InstructionsChoice | null>(found ?? null);
+  if (found && found !== kept) setKept(found);
+  const choice = found ?? (kept?.value === value ? kept : null);
+  const unresolved = choice === null || (notice !== null && !picked && !locked && value === initial);
+  const waitingNotice = notice ?? 'That source could not be found: its list may not have loaded, or it was removed.';
 
   const groups = [...new Set(choices.map((entry) => entry.group))];
-  const formId = `instructions-${choice.value.replace(/[^a-z0-9]/gi, '-')}`;
 
   const choose = (next: string) => {
     setValue(next);
@@ -69,7 +76,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
             For
           </Label>
           {/* An empty value shows the placeholder while the asked-for source could not be found. */}
-          <Select value={unresolved ? '' : choice.value} onValueChange={choose} disabled={locked}>
+          <Select value={unresolved || choice === null ? '' : choice.value} onValueChange={choose} disabled={locked}>
             <SelectTrigger id="instructions-for" className="w-full min-w-0 sm:w-auto sm:min-w-[16rem] sm:max-w-full sm:justify-self-start" aria-describedby={locked ? 'instructions-for-locked' : undefined}>
               <SelectValue placeholder="Choose who these are for" />
             </SelectTrigger>
@@ -99,14 +106,14 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
             </span>
           ) : null}
         </div>
-        {unresolved ? (
+        {unresolved || choice === null ? (
           <p role="status" className="text-xs text-muted">
-            {notice} Choose who these instructions are for above.
+            {waitingNotice} Choose who these instructions are for above.
           </p>
         ) : (
           <InstructionsForm
             key={choice.value}
-            id={formId}
+            id={`instructions-${choice.value.replace(/[^a-z0-9]/gi, '-')}`}
             subject={choice.subject}
             instructions={choice.instructions}
             sendPolicy={choice.sendPolicy}

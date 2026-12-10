@@ -348,7 +348,9 @@ async function ChatsTab({
               Only watched chats are saved: new messages in every other chat are dropped. Stop watching a chat and the messages already saved from it are hidden from you and your agent, but kept until they are purged.
             </GoodToKnow>
             <GoodToKnow icon={MessageSquareOff}>Watching starts now: earlier WhatsApp posts are not fetched.</GoodToKnow>
-            <GoodToKnow icon={Lock}>Messages, flyers and voice notes never leave this computer.</GoodToKnow>
+            <GoodToKnow icon={Lock}>
+              Messages, flyers and voice notes are stored, read and transcribed on this computer. Your agent can read them through the gateway, so an agent that runs online sends what it reads to its service.
+            </GoodToKnow>
             <GoodToKnow icon={Smartphone}>
               Your WhatsApp second number and your Telegram Saved Messages are always watched, as your forwards and notes. <strong>Use a second WhatsApp number if you can.</strong> The connection is unofficial, and WhatsApp may restrict the number.
             </GoodToKnow>
