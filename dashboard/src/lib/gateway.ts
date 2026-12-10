@@ -97,9 +97,11 @@ async function allPages<T extends z.ZodType>(
   path: string,
   item: T,
   params: Record<string, string | number | undefined> = {},
+  /** Where to start: a `nextCursor` an earlier call returned with `truncated`, for the next batch. */
+  from?: string,
 ): Promise<{ items: z.infer<T>[]; nextCursor: string | null; truncated: boolean }> {
   const items: z.infer<T>[] = [];
-  let cursor: string | undefined;
+  let cursor: string | undefined = from;
   for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
     const result = await call(`${path}${query({ ...params, limit: 200, cursor })}`, pageOf(item));
     items.push(...result.items);
@@ -136,9 +138,9 @@ export const gateway = {
   /** Every watched chat (all pages), so none past the first 200 drops out of the For dropdown or Sources. */
   watchedChats: () => allPages('/api/chats', chatSchema, { monitored: 'true' }),
   /** Every group (all pages), matching the name and app when given. */
-  groupChats: (params: { q?: string; platform?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'group', ...params }),
+  groupChats: ({ from, ...params }: { q?: string; platform?: string; from?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'group', ...params }, from),
   /** Every channel (all pages), matching the name and app when given. */
-  channelChats: (params: { q?: string; platform?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'channel', ...params }),
+  channelChats: ({ from, ...params }: { q?: string; platform?: string; from?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'channel', ...params }, from),
   /** Unwatched groups and channels whose name suggests jobs, each with its matchedWord, and how many there are. */
   suggestedChats: (params: { platform?: string } = {}) => call(`/api/chats${query({ suggested: 'true', type: 'group,channel', limit: 50, ...params })}`, chatPageSchema),
   updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>

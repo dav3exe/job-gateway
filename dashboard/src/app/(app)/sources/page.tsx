@@ -49,6 +49,12 @@ const paramsSchema = z.object({
   page: z.coerce.number().int().min(1).max(1000).catch(1).default(1),
   /** The page of the Watching list. */
   watching: z.coerce.number().int().min(1).max(1000).catch(1).default(1),
+  /**
+   * All chats past its first batch (a list longer than the safe limit): where groups and channels go on
+   * (cursors the gateway gave), or "end" for a list that had no more. Absent: the first batch.
+   */
+  groupsFrom: z.string().max(500).optional().catch(undefined),
+  channelsFrom: z.string().max(500).optional().catch(undefined),
   /** Job sites filter: those that need you (overdue, never swept, needs you) or the paused ones. */
   sites: z.enum(['attention', 'paused']).optional().catch(undefined),
 });
@@ -190,7 +196,7 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         }))}
       />
 
-      {tab === 'chats' ? <ChatsTab watched={watched.items} q={q} app={app} apps={apps} page={parsed.page} watchingPage={parsed.watching} /> : null}
+      {tab === 'chats' ? <ChatsTab watched={watched.items} q={q} app={app} apps={apps} page={parsed.page} watchingPage={parsed.watching} from={{ groups: parsed.groupsFrom, channels: parsed.channelsFrom }} /> : null}
       {tab === 'sites' ? <SitesTab allSites={allSites} filter={allSites.length >= SITE_FILTER_FROM ? parsed.sites : undefined} keep={{ q, app }} /> : null}
       {tab === 'inboxes' ? <InboxesTab inboxes={inboxes} /> : null}
     </div>
@@ -213,6 +219,7 @@ function ChatsTab({
   apps,
   page,
   watchingPage,
+  from,
 }: {
   watched: Chat[];
   q: string | undefined;
@@ -220,6 +227,7 @@ function ChatsTab({
   apps: ('whatsapp' | 'telegram')[];
   page: number;
   watchingPage: number;
+  from: Batch;
 }) {
   // Your own two chats (second number, Saved Messages) stay first; every other watched group, channel and
   // chat follows in alphabetical order across both apps, so a newly watched one lands in its place.
@@ -232,7 +240,7 @@ function ChatsTab({
   // After unwatching, an address can name a page past the end: show the last one instead.
   const watchingPages = Math.max(1, Math.ceil(watchedChats.length / WATCHED_PER_PAGE));
   const watchingAt = Math.min(watchingPage, watchingPages);
-  const watchingPageHref = (to: number) => chatsHref({ q, app, page, watching: to }, 'chats');
+  const watchingPageHref = (to: number) => chatsHref({ q, app, page, watching: to, from }, 'chats');
 
   return (
     // Below 1024 px the two columns dissolve into one (display: contents) and order puts Good to know and
@@ -265,7 +273,7 @@ function ChatsTab({
         </Module>
 
         <Suspense fallback={<LoadingModule title="All chats" className="order-4 lg:order-none" />}>
-          <ChatChoices watchedIds={watched.map((chat) => chat.id)} q={q} app={app} apps={apps} page={page} watchingAt={watchingAt} />
+          <ChatChoices watchedIds={watched.map((chat) => chat.id)} q={q} app={app} apps={apps} page={page} watchingAt={watchingAt} from={from} />
         </Suspense>
       </div>
 
@@ -305,13 +313,24 @@ function LoadingModule({ title, className }: { title: string; className?: string
   );
 }
 
+/** Which batch of All chats is shown: where groups and channels start (see groupsFrom in paramsSchema). */
+interface Batch {
+  groups?: string | undefined;
+  channels?: string | undefined;
+}
+
+/** Marks a list that had no more chats, so the next batch leaves it out instead of starting it again. */
+const BATCH_END = 'end';
+
 /** Each chat list has its own page in the address; moving one keeps the other where it was. */
-function chatsHref(at: { q: string | undefined; app: string | undefined; page: number; watching: number }, hash: string): string {
+function chatsHref(at: { q: string | undefined; app: string | undefined; page: number; watching: number; from?: Batch }, hash: string): string {
   const params = new URLSearchParams();
   if (at.q) params.set('q', at.q);
   if (at.app) params.set('app', at.app);
   if (at.page > 1) params.set('page', String(at.page));
   if (at.watching > 1) params.set('watching', String(at.watching));
+  if (at.from?.groups) params.set('groupsFrom', at.from.groups);
+  if (at.from?.channels) params.set('channelsFrom', at.from.channels);
   const text = params.toString();
   return `${text ? `/sources?${text}` : '/sources'}#${hash}`;
 }
@@ -327,6 +346,7 @@ async function ChatChoices({
   apps,
   page,
   watchingAt,
+  from,
 }: {
   watchedIds: string[];
   q: string | undefined;
@@ -334,12 +354,15 @@ async function ChatChoices({
   apps: ('whatsapp' | 'telegram')[];
   page: number;
   watchingAt: number;
+  from: Batch;
 }) {
   const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
+  const noMore = { items: [] as Chat[], nextCursor: null, truncated: false };
   // These lists can fail on their own (they load every page); All chats then says what went wrong.
+  // Past the first batch a list starts at its saved cursor, or is left out once it had no more.
   const [groups, channels, suggested] = await Promise.all([
-    gateway.groupChats(chatFilter).catch(() => null),
-    gateway.channelChats(chatFilter).catch(() => null),
+    from.groups === BATCH_END ? noMore : gateway.groupChats({ ...chatFilter, ...(from.groups ? { from: from.groups } : {}) }).catch(() => null),
+    from.channels === BATCH_END ? noMore : gateway.channelChats({ ...chatFilter, ...(from.channels ? { from: from.channels } : {}) }).catch(() => null),
     // A gateway older than the suggested filter: the block is simply not shown.
     gateway.suggestedChats(app ? { platform: app } : {}).catch(() => null),
   ]);
@@ -355,7 +378,13 @@ async function ChatChoices({
   // Watching a chat from the last page can leave fewer pages than the address names: show the last one.
   const pages = Math.max(1, Math.ceil(otherChats.length / CHATS_PER_PAGE));
   const pageAt = Math.min(page, pages);
-  const chatPageHref = (to: number) => chatsHref({ q, app, page: to, watching: watchingAt }, NOT_WATCHING_ID);
+  const chatPageHref = (to: number) => chatsHref({ q, app, page: to, watching: watchingAt, from }, NOT_WATCHING_ID);
+  const laterBatch = Boolean(from.groups || from.channels);
+  // The next batch goes on where each list stopped; a list that had no more is marked done.
+  const nextBatch: Batch = {
+    groups: groups?.truncated && groups.nextCursor ? groups.nextCursor : BATCH_END,
+    channels: channels?.truncated && channels.nextCursor ? channels.nextCursor : BATCH_END,
+  };
 
   return (
     <>
@@ -388,9 +417,21 @@ async function ChatChoices({
             </div>
             <Button type="submit">Filter</Button>
           </form>
-          {truncated ? (
-            <p className="border-b border-line-soft px-4 py-2 text-xs text-muted">
-              Only the first {otherChats.length} chats are listed. Find a chat by name, or choose one app, to reach the others.
+          {truncated || laterBatch ? (
+            <p className="flex flex-wrap gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 text-xs text-muted">
+              <span>
+                {truncated ? `There are more chats than these ${String(otherChats.length)}. Find one by name, choose one app, or show the next ones.` : 'These are the last chats of the list.'}
+              </span>
+              {truncated ? (
+                <Link href={chatsHref({ q, app, page: 1, watching: watchingAt, from: nextBatch }, NOT_WATCHING_ID)} className="font-bold text-ink underline underline-offset-2">
+                  Show the next chats
+                </Link>
+              ) : null}
+              {laterBatch ? (
+                <Link href={chatsHref({ q, app, page: 1, watching: watchingAt }, NOT_WATCHING_ID)} className="text-ink underline underline-offset-2">
+                  Back to the first chats
+                </Link>
+              ) : null}
             </p>
           ) : null}
           {listFailed ? (
