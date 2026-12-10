@@ -62,6 +62,16 @@ const clock = (seconds: number) => `${String(Math.floor(seconds / 60))}:${String
 export function InstructionsForm({ id, subject, instructions, sendPolicy, inherits, save, onSaved, onCancel, onLockChange, autoFocus = false, active = true }: InstructionsFormProps) {
   const savedPolicy: InstructionsFormInput['sendPolicy'] = sendPolicy ?? (inherits ? 'inherit' : 'draft');
   const savedValues: InstructionsFormInput = { instructions: instructions ?? '', sendPolicy: savedPolicy };
+  /**
+   * What this form saved last, for Cancel, until fresh saved values arrive from the page. The page's copy can
+   * lag behind a save (its list did not refresh), and Cancel must not bring back text from before the save.
+   */
+  const [lastSaved, setLastSaved] = useState<InstructionsFormInput | null>(null);
+  const [seenSaved, setSeenSaved] = useState({ instructions, sendPolicy });
+  if (seenSaved.instructions !== instructions || seenSaved.sendPolicy !== sendPolicy) {
+    setSeenSaved({ instructions, sendPolicy });
+    setLastSaved(null);
+  }
   const [status, setStatus] = useState<SaveResult | null>(null);
   const [pending, startTransition] = useTransition();
   const policyId = `${id}-policy`;
@@ -159,6 +169,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
       if (!result.ok) return;
       setPhase('edit');
       reset(values);
+      setLastSaved(values);
       onSaved?.(result);
     });
   });
@@ -171,7 +182,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
       onCancel();
       return;
     }
-    reset(savedValues);
+    reset(lastSaved ?? savedValues);
     setStatus({ ok: true, message: 'Your saved instructions are back.' });
   };
 

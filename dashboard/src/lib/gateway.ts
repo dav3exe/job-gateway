@@ -90,17 +90,23 @@ const MAX_LIST_PAGES = 25;
 /**
  * Every item of a cursor-paged list, for pages that need the whole list at once (the For dropdown,
  * the Sources lists). `path` has no query string of its own; params go in `params`.
+ * Past MAX_LIST_PAGES pages it stops: `truncated` is then true and `nextCursor` is where the rest begins,
+ * so a page can say the list is not complete instead of showing it as whole.
  */
-async function allPages<T extends z.ZodType>(path: string, item: T, params: Record<string, string | number | undefined> = {}): Promise<{ items: z.infer<T>[]; nextCursor: null }> {
+async function allPages<T extends z.ZodType>(
+  path: string,
+  item: T,
+  params: Record<string, string | number | undefined> = {},
+): Promise<{ items: z.infer<T>[]; nextCursor: string | null; truncated: boolean }> {
   const items: z.infer<T>[] = [];
   let cursor: string | undefined;
   for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
     const result = await call(`${path}${query({ ...params, limit: 200, cursor })}`, pageOf(item));
     items.push(...result.items);
-    if (!result.nextCursor) break;
+    if (!result.nextCursor) return { items, nextCursor: null, truncated: false };
     cursor = result.nextCursor;
   }
-  return { items, nextCursor: null };
+  return { items, nextCursor: cursor ?? null, truncated: true };
 }
 
 export const gateway = {

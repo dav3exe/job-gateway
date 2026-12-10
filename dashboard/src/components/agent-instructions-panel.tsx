@@ -78,7 +78,8 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
           {/* An empty value shows the placeholder while the asked-for source could not be found. */}
           <Select value={unresolved || choice === null ? '' : choice.value} onValueChange={choose} disabled={locked}>
             <SelectTrigger id="instructions-for" className="w-full min-w-0 sm:w-auto sm:min-w-[16rem] sm:max-w-full sm:justify-self-start" aria-describedby={locked ? 'instructions-for-locked' : undefined}>
-              <SelectValue placeholder="Choose who these are for" />
+              {/* A source kept from its last loaded copy has no item in the list to show: its name stands in. */}
+              <SelectValue placeholder="Choose who these are for">{!found && choice !== null && !unresolved ? choice.label : undefined}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {groups.map((group, index) => (

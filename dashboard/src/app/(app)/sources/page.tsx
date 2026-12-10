@@ -172,15 +172,21 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
           key: entry.key,
           href: tabHref(entry.key, { q, app }),
           current: tab === entry.key,
-          // Shorter words on phones, so the three tabs share one line.
+          // Phones: shorter words, and "N needs you" on a second line inside its tab, so the three tabs
+          // still share one row at 320 px with every word kept. From 640 px all of it is on one line.
           label: (
             <>
               <span className="sm:hidden">{entry.short}</span>
               <span className="hidden sm:inline">{entry.label}</span>
+              {entry.count !== undefined ? <span className="num"> {entry.count}</span> : null}
+              {'needsYou' in entry && entry.needsYou !== undefined && entry.needsYou > 0 ? (
+                <span className="filter-tab-alert num block sm:inline">
+                  <span className="hidden sm:inline"> · </span>
+                  {entry.needsYou} needs you
+                </span>
+              ) : null}
             </>
           ),
-          ...(entry.count !== undefined ? { count: entry.count } : {}),
-          ...('needsYou' in entry ? { needsYou: entry.needsYou } : {}),
         }))}
       />
 
@@ -200,7 +206,7 @@ function weekWords(week: Chat['week']): string {
   return parts.length === 0 ? 'No jobs this week' : `${parts.join(' · ')} this week`;
 }
 
-async function ChatsTab({
+function ChatsTab({
   watched,
   q,
   app,
@@ -215,17 +221,6 @@ async function ChatsTab({
   page: number;
   watchingPage: number;
 }) {
-  const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
-  // The lists of chats to choose from can fail on their own (they load every page); Watching, with its
-  // Stop watching buttons, still shows, and All chats says what went wrong.
-  const [groups, channels, suggested, health] = await Promise.all([
-    gateway.groupChats(chatFilter).catch(() => null),
-    gateway.channelChats(chatFilter).catch(() => null),
-    // A gateway older than the suggested filter: the block is simply not shown.
-    gateway.suggestedChats(app ? { platform: app } : {}).catch(() => null),
-    gateway.health().catch(() => null),
-  ]);
-
   // Your own two chats (second number, Saved Messages) stay first; every other watched group, channel and
   // chat follows in alphabetical order across both apps, so a newly watched one lands in its place.
   const watchedChats = [...watched].sort(
@@ -233,34 +228,18 @@ async function ChatsTab({
       Number(b.role === 'self') - Number(a.role === 'self') ||
       (a.role === 'self' ? a.platform.localeCompare(b.platform) : byName(a.name ?? 'Unnamed group', b.name ?? 'Unnamed group')),
   );
-  // WhatsApp channels cannot be read, so only Telegram channels are offered.
-  const readable = (chat: Chat) => chat.type !== 'channel' || chat.platform === 'telegram';
-  const listFailed = groups === null || channels === null;
-  const otherChats = [...(groups?.items ?? []), ...(channels?.items ?? []).filter(readable)]
-    .filter((chat) => !chat.monitored)
-    .sort((a, b) => a.platform.localeCompare(b.platform) || byName(a.name ?? '', b.name ?? ''));
-  const suggestedChats = (suggested?.items ?? []).filter(readable).sort((a, b) => byName(a.name ?? '', b.name ?? ''));
 
   // After unwatching, an address can name a page past the end: show the last one instead.
   const watchingPages = Math.max(1, Math.ceil(watchedChats.length / WATCHED_PER_PAGE));
   const watchingAt = Math.min(watchingPage, watchingPages);
-
-  // Each list has its own page in the address; moving one keeps the other where it was.
-  const chatsHref = (pages: { page: number; watching: number }, hash: string) => {
-    const params = new URLSearchParams();
-    if (q) params.set('q', q);
-    if (app) params.set('app', app);
-    if (pages.page > 1) params.set('page', String(pages.page));
-    if (pages.watching > 1) params.set('watching', String(pages.watching));
-    const text = params.toString();
-    return `${text ? `/sources?${text}` : '/sources'}#${hash}`;
-  };
-  const chatPageHref = (to: number) => chatsHref({ page: to, watching: watchingAt }, NOT_WATCHING_ID);
-  const watchingPageHref = (to: number) => chatsHref({ page, watching: to }, 'chats');
+  const watchingPageHref = (to: number) => chatsHref({ q, app, page, watching: to }, 'chats');
 
   return (
     // Below 1024 px the two columns dissolve into one (display: contents) and order puts Good to know and
     // Telegram after Suggested, before the long All chats list, instead of under every chat on the page.
+    // Watching shows as soon as the watched list is in; the chats to choose from (every page of groups and
+    // channels) and Telegram's state stream in behind their own loading boxes, so a slow or failing list
+    // never holds back Stop watching.
     <div className="grid grid-cols-1 items-start gap-[inherit] lg:grid-cols-12">
       <div className="contents lg:col-span-8 lg:flex lg:min-w-0 lg:flex-col lg:gap-[inherit]">
         <Module id="chats" title={`Watching (${String(watchedChats.length)})`} className="order-1 scroll-mt-4 lg:order-none">
@@ -285,6 +264,98 @@ async function ChatsTab({
           />
         </Module>
 
+        <Suspense fallback={<LoadingModule title="All chats" className="order-4 lg:order-none" />}>
+          <ChatChoices watchedIds={watched.map((chat) => chat.id)} q={q} app={app} apps={apps} page={page} watchingAt={watchingAt} />
+        </Suspense>
+      </div>
+
+      {/* Tablets: the two boxes side by side; laptops: the right-hand column. */}
+      <div className="order-3 grid min-w-0 grid-cols-1 items-start gap-[inherit] sm:grid-cols-2 lg:order-none lg:col-span-4 lg:flex lg:flex-col">
+        <Module title="Good to know">
+          <ul className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
+            <GoodToKnow icon={Eye}>
+              Only watched chats are saved: new messages in every other chat are dropped. Stop watching a chat and the messages already saved from it are hidden from you and your agent, but kept until they are purged.
+            </GoodToKnow>
+            <GoodToKnow icon={MessageSquareOff}>Watching starts now: earlier WhatsApp posts are not fetched.</GoodToKnow>
+            <GoodToKnow icon={Lock}>
+              Messages, flyers and voice notes are stored, read and transcribed on this computer. Your agent can read them through the gateway, so an agent that runs online sends what it reads to its service.
+            </GoodToKnow>
+            <GoodToKnow icon={Smartphone}>
+              Your WhatsApp second number and your Telegram Saved Messages are always watched, as your forwards and notes. <strong>Use a second WhatsApp number if you can.</strong> The connection is unofficial, and WhatsApp may restrict the number.
+            </GoodToKnow>
+            <GoodToKnow icon={ShieldCheck}>Only you choose which chats are watched and what your agent&apos;s instructions say. Agents cannot change either.</GoodToKnow>
+          </ul>
+        </Module>
+        <Suspense fallback={<LoadingModule title="Telegram" />}>
+          <TelegramStatus />
+        </Suspense>
+      </div>
+    </div>
+  );
+}
+
+/** A module's head over a short muted line, while its data streams in. */
+function LoadingModule({ title, className }: { title: string; className?: string }) {
+  return (
+    <Module title={title} className={className}>
+      <p aria-busy="true" className="px-4 py-3 text-[0.8125rem] text-muted">
+        Loading…
+      </p>
+    </Module>
+  );
+}
+
+/** Each chat list has its own page in the address; moving one keeps the other where it was. */
+function chatsHref(at: { q: string | undefined; app: string | undefined; page: number; watching: number }, hash: string): string {
+  const params = new URLSearchParams();
+  if (at.q) params.set('q', at.q);
+  if (at.app) params.set('app', at.app);
+  if (at.page > 1) params.set('page', String(at.page));
+  if (at.watching > 1) params.set('watching', String(at.watching));
+  const text = params.toString();
+  return `${text ? `/sources?${text}` : '/sources'}#${hash}`;
+}
+
+/**
+ * Suggested and All chats: the chats you can start watching. A chat that the watched list (read a moment
+ * earlier) shows in Watching is left out of both, so no chat offers Stop watching and Watch for jobs at once.
+ */
+async function ChatChoices({
+  watchedIds,
+  q,
+  app,
+  apps,
+  page,
+  watchingAt,
+}: {
+  watchedIds: string[];
+  q: string | undefined;
+  app: string | undefined;
+  apps: ('whatsapp' | 'telegram')[];
+  page: number;
+  watchingAt: number;
+}) {
+  const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
+  // These lists can fail on their own (they load every page); All chats then says what went wrong.
+  const [groups, channels, suggested] = await Promise.all([
+    gateway.groupChats(chatFilter).catch(() => null),
+    gateway.channelChats(chatFilter).catch(() => null),
+    // A gateway older than the suggested filter: the block is simply not shown.
+    gateway.suggestedChats(app ? { platform: app } : {}).catch(() => null),
+  ]);
+  const inWatching = new Set(watchedIds);
+  // WhatsApp channels cannot be read, so only Telegram channels are offered.
+  const offered = (chat: Chat) => (chat.type !== 'channel' || chat.platform === 'telegram') && !chat.monitored && !inWatching.has(chat.id);
+  const listFailed = groups === null || channels === null;
+  const truncated = Boolean(groups?.truncated || channels?.truncated);
+  const otherChats = [...(groups?.items ?? []), ...(channels?.items ?? [])]
+    .filter(offered)
+    .sort((a, b) => a.platform.localeCompare(b.platform) || byName(a.name ?? '', b.name ?? ''));
+  const suggestedChats = (suggested?.items ?? []).filter(offered).sort((a, b) => byName(a.name ?? '', b.name ?? ''));
+  const chatPageHref = (to: number) => chatsHref({ q, app, page: to, watching: watchingAt }, NOT_WATCHING_ID);
+
+  return (
+    <>
         {suggestedChats.length > 0 ? (
           <Module title={`Suggested (${String(suggestedChats.length)})`} className="order-2 lg:order-none">
             <p className="border-b border-line-soft px-4 py-2 text-xs text-muted">Chats you are not watching whose names mention jobs, hiring or talent.</p>
@@ -312,6 +383,11 @@ async function ChatsTab({
             </div>
             <Button type="submit">Filter</Button>
           </form>
+          {truncated ? (
+            <p className="border-b border-line-soft px-4 py-2 text-xs text-muted">
+              Only the first {otherChats.length} chats are listed. Find a chat by name, or choose one app, to reach the others.
+            </p>
+          ) : null}
           {listFailed ? (
             <p role="alert" className="px-4 py-3 text-[0.8125rem] text-red">
               Could not load the chats to choose from. Reload the page to try again; the chats you watch above are not affected.
@@ -338,29 +414,14 @@ async function ChatsTab({
             olderHref={page * CHATS_PER_PAGE < otherChats.length ? chatPageHref(page + 1) : null}
           />
         </Module>
-      </div>
-
-      {/* Tablets: the two boxes side by side; laptops: the right-hand column. */}
-      <div className="order-3 grid min-w-0 grid-cols-1 items-start gap-[inherit] sm:grid-cols-2 lg:order-none lg:col-span-4 lg:flex lg:flex-col">
-        <Module title="Good to know">
-          <ul className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
-            <GoodToKnow icon={Eye}>
-              Only watched chats are saved: new messages in every other chat are dropped. Stop watching a chat and the messages already saved from it are hidden from you and your agent, but kept until they are purged.
-            </GoodToKnow>
-            <GoodToKnow icon={MessageSquareOff}>Watching starts now: earlier WhatsApp posts are not fetched.</GoodToKnow>
-            <GoodToKnow icon={Lock}>
-              Messages, flyers and voice notes are stored, read and transcribed on this computer. Your agent can read them through the gateway, so an agent that runs online sends what it reads to its service.
-            </GoodToKnow>
-            <GoodToKnow icon={Smartphone}>
-              Your WhatsApp second number and your Telegram Saved Messages are always watched, as your forwards and notes. <strong>Use a second WhatsApp number if you can.</strong> The connection is unofficial, and WhatsApp may restrict the number.
-            </GoodToKnow>
-            <GoodToKnow icon={ShieldCheck}>Only you choose which chats are watched and what your agent&apos;s instructions say. Agents cannot change either.</GoodToKnow>
-          </ul>
-        </Module>
-        <TelegramBox health={health} />
-      </div>
-    </div>
+    </>
   );
+}
+
+/** Telegram's state, read on its own so a slow health check never holds back the chats. */
+async function TelegramStatus() {
+  const health = await gateway.health().catch(() => null);
+  return <TelegramBox health={health} />;
 }
 
 function GoodToKnow({ icon: Icon, children }: { icon: typeof Eye; children: React.ReactNode }) {
