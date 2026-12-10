@@ -114,11 +114,11 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
   const place = { filter, q };
 
   return (
-    <div className="page-wide flex flex-col gap-2">
+    <div className="page-shell is-wide flex flex-col">
       <PageHeader title="Messages">
         <p>What came in from the chats you watch, with flyer text and voice notes read for you.</p>
       </PageHeader>
-      <div className="grid grid-cols-1 items-start gap-2 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
         {/* On phones the list and the conversation are two views: the list until a chat is chosen. */}
         <div className={chosen ? 'hidden lg:block' : ''}>
           <Module title={isVoice ? 'Voice notes' : 'Chats'}>
@@ -352,7 +352,7 @@ async function Conversation({
       ) : (
         // Reversed column: the conversation opens scrolled to its newest message, as chat apps do.
         // Focusable so the keyboard can scroll it.
-        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-17rem))] flex-col-reverse overflow-y-auto focus-visible:-outline-offset-2">
+        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-20rem))] flex-col-reverse overflow-y-auto focus-visible:-outline-offset-2">
         <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-2 p-2.5">
           {days.map((day) => (
             <li key={day.label} className="flex flex-col gap-2">
@@ -388,9 +388,9 @@ function groupByDay(messages: Message[]): { label: string; messages: Message[] }
 /** In the shape of the two panes, so nothing jumps when the chats arrive. */
 function MessagesLoading() {
   return (
-    <div className="page-wide flex flex-col gap-2" aria-busy="true" aria-label="Loading">
+    <div className="page-shell is-wide flex flex-col" aria-busy="true" aria-label="Loading">
       <div className="h-[4.5rem]" />
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
         <div className="module h-[32rem]" />
         <div className="module hidden h-[32rem] lg:block" />
       </div>

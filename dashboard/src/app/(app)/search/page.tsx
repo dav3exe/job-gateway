@@ -111,7 +111,7 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
   const selected = hits.find((hit) => hitId(hit) === result) ?? hits[0];
 
   return (
-    <div className="page-wide flex flex-col gap-2">
+    <div className="page-shell is-wide flex flex-col">
       <PageHeader title="Search">
         <p>Find an old post by what it means, even when it used other words.</p>
       </PageHeader>
@@ -168,7 +168,7 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
           </p>
         </Module>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-2 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
           <Module title="Results">
             <p className="num border-b border-line-soft px-2.5 py-1.5 text-xs text-muted">
               {hits.length} result{hits.length === 1 ? '' : 's'}
@@ -225,10 +225,14 @@ const CONTEXT_BEFORE = 2;
 
 /** The result with the messages sent just before it in its chat, oldest first; the result alone when they cannot be read. */
 async function contextOf(message: Message): Promise<Message[]> {
+  // Newest first, up to just after the result. Messages sent in the same millisecond can come before the
+  // result in this list, so the ones before it in the chat are those after it here (the gateway's own order).
   const before = new Date(new Date(message.sentAt).getTime() + 1).toISOString();
-  const page = await gateway.chatMessages(message.chatId, { before, limit: CONTEXT_BEFORE + 1 }).catch(() => null);
+  const page = await gateway.chatMessages(message.chatId, { before, limit: CONTEXT_BEFORE + 10 }).catch(() => null);
   const items = page?.items ?? [];
-  return items.some((item) => item.id === message.id) ? [...items].reverse() : [message];
+  const at = items.findIndex((item) => item.id === message.id);
+  if (at < 0) return [message];
+  return [...items.slice(at + 1, at + 1 + CONTEXT_BEFORE).reverse(), message];
 }
 
 /** A message in its chat (the messages just before it, then it, ruled in ink); "Show in the chat" goes to it on Messages. */
@@ -297,10 +301,10 @@ function SelectedJob({ job, words }: { job: Job; words: string[] }) {
 /** In the shape of the page, so nothing jumps when the results arrive. */
 function SearchLoading() {
   return (
-    <div className="page-wide flex flex-col gap-2" aria-busy="true" aria-label="Loading">
+    <div className="page-shell is-wide flex flex-col" aria-busy="true" aria-label="Loading">
       <div className="h-[4.5rem]" />
       <div className="module h-9" />
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
         <div className="module h-[28rem]" />
         <div className="module hidden h-[28rem] lg:block" />
       </div>
