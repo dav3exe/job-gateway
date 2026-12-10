@@ -5,7 +5,8 @@ import { useEffect } from 'react';
 /** Opens any folded section holding the target, then glides to it (instantly under reduced motion). */
 function reveal(id: string): void {
   const target = document.getElementById(id);
-  if (!target) return;
+  // The skip link's target (<main>) is not a section: the browser's own jump already put focus there.
+  if (!target || target.tagName === 'MAIN') return;
   for (let node: HTMLElement | null = target; node; node = node.parentElement) {
     if (node instanceof HTMLDetailsElement) node.open = true;
   }
