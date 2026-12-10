@@ -38,6 +38,11 @@ export interface InboxCheckStats {
 export class EmailAlertService {
   /** Inboxes being read right now, so a timer tick and a dashboard change never read one twice at once. */
   private readonly reading = new Set<string>();
+  /**
+   * Inboxes changed on the dashboard (a new password, say) while they were being read: the read in
+   * progress used the old settings, so each is read once more as soon as it finishes.
+   */
+  private readonly again = new Set<string>();
 
   constructor(
     private readonly prisma: PrismaClient,
@@ -72,19 +77,28 @@ export class EmailAlertService {
     return total;
   }
 
-  /** Checks one inbox in the background, for example right after it was added on the dashboard. */
+  /**
+   * Checks one inbox in the background, for example right after it was added or given a new password on
+   * the dashboard. If it is being read right now, it is read again once that read finishes.
+   */
   checkSoon(id: string): void {
     void findEmailAccountById(this.prisma, id)
-      .then((account) => (account?.enabled ? this.checkInbox(account) : undefined))
+      .then((account) => (account?.enabled ? this.checkInbox(account, { again: true }) : undefined))
       .catch((error: unknown) => {
         this.logger.error({ err: error }, 'Job alert email check failed');
       });
   }
 
-  /** Reads one inbox and records the outcome on it. Never throws: the error is stored as lastError. */
-  private async checkInbox(account: EmailAccount): Promise<InboxCheckStats> {
+  /**
+   * Reads one inbox and records the outcome on it. Never throws: the error is stored as lastError.
+   * again: when the inbox is being read already, read it once more afterwards instead of skipping it.
+   */
+  private async checkInbox(account: EmailAccount, { again = false }: { again?: boolean } = {}): Promise<InboxCheckStats> {
     const empty: InboxCheckStats = { emails: 0, listed: 0, created: 0 };
-    if (this.reading.has(account.id)) return empty;
+    if (this.reading.has(account.id)) {
+      if (again) this.again.add(account.id);
+      return empty;
+    }
     this.reading.add(account.id);
     try {
       const stats = await this.readInbox(account);
@@ -98,10 +112,12 @@ export class EmailAlertService {
       return empty;
     } finally {
       this.reading.delete(account.id);
+      if (this.again.delete(account.id)) this.checkSoon(account.id);
     }
   }
 
-  private async readInbox(account: EmailAccount): Promise<InboxCheckStats> {
+  /** Protected so a test can stand in for the IMAP read. */
+  protected async readInbox(account: EmailAccount): Promise<InboxCheckStats> {
     const stats: InboxCheckStats = { emails: 0, listed: 0, created: 0 };
     const senders = sendersFromText(account.senders);
     if (senders.length === 0) return stats;
