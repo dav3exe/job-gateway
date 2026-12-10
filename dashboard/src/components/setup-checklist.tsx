@@ -48,9 +48,9 @@ function StepAction({ step }: { step: OnboardingStep }) {
     case 'chats':
       return <Link href="/sources#chats" className="head-link">Choose chats</Link>;
     case 'inboxes':
-      return <Link href="/sources#alert-inboxes" className="head-link">Add an inbox</Link>;
+      return <Link href="/sources?tab=inboxes#add-inbox" className="head-link">Add an inbox</Link>;
     case 'sites':
-      return <Link href="/sources#job-sites" className="head-link">Add a site</Link>;
+      return <Link href="/sources?tab=sites#add-site" className="head-link">Add a site</Link>;
     case 'instructions':
       return <Link href="/gateway#instructions" className="head-link">Write them</Link>;
     case 'agent':

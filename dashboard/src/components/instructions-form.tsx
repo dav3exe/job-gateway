@@ -19,8 +19,6 @@ import { instructionsFormSchema, type InstructionsFormInput, type InstructionsSa
 
 export type SaveResult = { ok: boolean; message: string };
 
-export const POLICY_WORDS: Record<SendPolicy, string> = { draft: 'drafts for you to approve', send: 'may send' };
-
 /** The Sending choices in words: draft means you approve each application or message before it goes out. */
 const SENDING_WORDS: Record<SendPolicy, string> = { draft: 'I approve first', send: 'Agent sends' };
 

@@ -195,6 +195,8 @@ export const emailInboxSchema = z.object({
   instructions: z.string().nullable().catch(null),
   /** draft | send, or null to follow the Alert emails setting. */
   sendPolicy: z.enum(['draft', 'send']).nullable().catch(null),
+  /** Jobs found through this inbox since the gateway started recording it; null from older gateways. */
+  jobCount: z.number().nullable().catch(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });
@@ -219,6 +221,14 @@ export const chatSchema = z.object({
   /** Whether the gateway keeps a picture for it (watched chats only); older gateways do not send it. */
   hasPicture: z.boolean().catch(false),
   pictureUpdatedAt: z.string().nullable().catch(null),
+  /** When its newest stored message was sent (null for unwatched chats and older gateways). */
+  lastMessageAt: z.string().nullable().catch(null),
+  /** Jobs and leads found in the chat, duplicates left out. */
+  jobCount: z.number().catch(0),
+  /** Jobs and leads posted in the chat in the last 7 days, duplicates left out. */
+  week: z.object({ jobs: z.number(), leads: z.number() }).catch({ jobs: 0, leads: 0 }),
+  /** Suggested chats only: the word in its name that suggests jobs ("jobs", "hiring"). */
+  matchedWord: z.string().optional().catch(undefined),
 });
 export type Chat = z.infer<typeof chatSchema>;
 
@@ -248,6 +258,9 @@ export const messageSchema = z.object({
 export type Message = z.infer<typeof messageSchema>;
 
 export const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+
+/** A page of chats, with how many match the filters across all pages (0 from older gateways). */
+export const chatPageSchema = pageOf(chatSchema).extend({ total: z.number().catch(0) });
 
 /** A search result: a message, or (from website and alert-email sources) a job. */
 export const searchHitsSchema = z.object({

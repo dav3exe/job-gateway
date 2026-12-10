@@ -1,35 +1,40 @@
 import { Suspense } from 'react';
-import Loading from '../loading';
 import type { Metadata } from 'next';
-import { Module } from '@/components/module';
-import { TimeAgo } from '@/components/time-ago';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
-import { TabRow } from '@/components/tab-row';
+import Link from 'next/link';
+import { Eye, Lock, MessageSquareOff, ShieldCheck, Smartphone } from 'lucide-react';
 import { z } from 'zod';
-import { gateway } from '@/lib/gateway';
-import { safeHref } from '@/lib/job-view';
-import { SourceIcon, SourceTag } from '@/components/source-icon';
 import { BackToTop } from '@/components/back-to-top';
+import { Module } from '@/components/module';
+import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { ScrollToHash } from '@/components/scroll-to-hash';
+import { SourceTag } from '@/components/source-icon';
 import { SourceMultiSelect } from '@/components/source-multi-select';
-import { parseSources } from '@/lib/sources';
-import { InstructionsEditor } from '@/components/instructions-editor';
-import { saveChatInstructions, saveSiteInstructions } from './actions';
-import { ChatWatchButton } from './chat-watch-button';
-import { JobSiteControls } from './job-site-controls';
-import { JobSiteForm } from './job-site-form';
-import { SiteSweep } from './site-sweep';
-import { EmailInboxForm } from './email-inbox-form';
-import { EmailInboxControls } from './email-inbox-controls';
+import { SourcePicture } from '@/components/source-picture';
+import { TabRow } from '@/components/tab-row';
+import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { emailServiceOf } from '@/lib/email-service';
+import { gateway } from '@/lib/gateway';
+import { parseSources } from '@/lib/sources';
+import type { Chat, EmailInbox, Health, JobSite } from '@/schemas/gateway.schema';
+import { AddSourcePanel } from './add-source-panel';
+import { ChatWatchButton } from './chat-watch-button';
+import { EmailInboxControls } from './email-inbox-controls';
+import { EmailInboxForm } from './email-inbox-form';
+import { InstructionsLink } from './instructions-link';
+import { JobSiteForm } from './job-site-form';
+import { SiteRow } from './site-row';
+import { TabFromHash } from './tab-from-hash';
 
 export const metadata: Metadata = { title: 'Sources · Job gateway' };
 
-const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Forwards and notes' };
+type TabKey = 'chats' | 'sites' | 'inboxes';
 
+const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Forwards and notes' };
 const KIND_WORDS: Record<string, string> = { group: 'group', channel: 'channel', individual: 'contact' };
 const platformOf = (platform: string) => (platform === 'telegram' ? 'telegram' : 'whatsapp');
 
@@ -37,66 +42,58 @@ const platformOf = (platform: string) => (platform === 'telegram' ? 'telegram' :
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
 
 const paramsSchema = z.object({
+  /** Which kind of source is shown; Chats when absent. */
+  tab: z.enum(['chats', 'sites', 'inboxes']).optional().catch(undefined),
   q: z.string().trim().max(100).optional().catch(undefined),
   app: z.string().max(60).optional().catch(undefined),
   page: z.coerce.number().int().min(1).max(1000).catch(1).default(1),
+  /** The page of the Watching list. */
+  watching: z.coerce.number().int().min(1).max(1000).catch(1).default(1),
   /** Job sites filter: those that need you (overdue, never swept, needs you) or the paused ones. */
   sites: z.enum(['attention', 'paused']).optional().catch(undefined),
 });
 
 /** Most urgent first, so a long list of sites starts with what needs doing. */
 const SWEEP_ORDER: Record<string, number> = { needs_you: 0, overdue: 1, never: 2, due: 3, scheduled: 4, paused: 5 };
+/** The same three states the red count on the Sources nav tab counts, so the two numbers agree. */
 const NEEDS_ATTENTION = new Set(['needs_you', 'overdue', 'never']);
 /** Filter tabs appear once the list is long enough to need them. */
 const SITE_FILTER_FROM = 6;
 
-/** Unwatched chats per page; watched ones are always listed. */
+/** Unwatched chats per page. */
 const CHATS_PER_PAGE = 25;
+/** Watched chats per page (Tolu, 10 Dec 2026). */
+const WATCHED_PER_PAGE = 10;
 
 /** Where Previous and More land: the first chat you are not watching, not the top of the page. */
 const NOT_WATCHING_ID = 'not-watching';
 
-/**
- * One column template for every source table, so names, dates and controls line up from module to module.
- * The date and the controls get fixed widths (the widest controls, Stop checking, Edit and Remove, fit on
- * one line); the name and the detail share the rest.
- */
-/** checked: the width of the third column (the job sites' Sweep column holds a picker and a button). */
-function SourceColumns({ detail, checked = 'w-32', controls = 'w-[19rem]' }: { detail?: string; checked?: string; controls?: string }) {
-  return (
-    <colgroup className="@max-5xl:hidden">
-      <col />
-      <col className={detail} />
-      <col className={checked} />
-      <col className={controls} />
-    </colgroup>
-  );
-}
+/** Rows in the page shell: 12 by 16 px, a soft rule between them. */
+const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-4 py-3 last:border-b-0';
 
 /**
- * A source list is a table only when its own area (a size container, see SourceBody) is at least 64 rem
- * wide: that is what an address, its senders, a date and three buttons need side by side. Narrower (a
- * phone, a tablet, or a laptop where the form panel takes 40%) each row stacks as a block: name, labelled
- * detail, last checked, controls, so nothing sits off screen and no address breaks mid-word. So it never
- * needs to scroll sideways. Its box is relative so the screen-reader-only labels inside cannot widen the page.
+ * The inbox list is a table only when its own area (a size container) is at least 64 rem wide: that is
+ * what an address, its senders, a date and three buttons need side by side. Narrower, each row stacks as
+ * a block (name, labelled detail, last checked, controls), so nothing sits off screen and it never scrolls
+ * sideways. Its box is relative so the screen-reader-only labels inside cannot widen the page.
  */
 const STACK = {
-  scroller: 'relative',
   table: 'w-full border-collapse text-[0.8125rem] @max-5xl:block @5xl:table-fixed',
   body: '@max-5xl:block',
-  row: 'border-b border-line-soft align-top last:border-b-0 @max-5xl:block @max-5xl:px-3 @max-5xl:py-2',
-  cell: 'px-3 py-2 @max-5xl:block @max-5xl:px-0 @max-5xl:py-1',
+  row: 'border-b border-line-soft align-top @max-5xl:block @max-5xl:px-4 @max-5xl:py-3',
+  cell: 'px-4 py-3 @max-5xl:block @max-5xl:px-0 @max-5xl:py-1',
 } as const;
 
 /**
- * The job sites list has three columns (what to look for sits under the site's name), so it is a table
- * from 42 rem of list width, which a laptop screen gives it, and stacks only on tablets and phones.
+ * The job sites list (Compact B, Tolu, 10 Dec 2026): one short row per site (SiteRow), so a long list stays
+ * short. From 56 rem of list width it is a table with fixed columns, Site | Sweep | Every | Last sweep |
+ * actions, so the buttons line up down the list; below that each site is two lines.
  */
-const SITE_STACK = {
-  table: 'w-full border-collapse text-[0.8125rem] @max-2xl:block @2xl:table-fixed',
-  body: '@max-2xl:block',
-  row: 'border-b border-line-soft align-top last:border-b-0 @max-2xl:block @max-2xl:px-3 @max-2xl:py-2',
-  cell: 'px-3 py-2 @max-2xl:block @max-2xl:px-0 @max-2xl:py-1',
+const SITE_TABLE = {
+  table: 'w-full border-collapse text-[0.8125rem] @max-4xl:block @4xl:table-fixed',
+  body: '@max-4xl:block',
+  /** Column widths: Sweep fits its longest one-line state, the actions fit Sweep now (96 px) and More (32 px). */
+  cols: ['', 'w-[16.5rem]', 'w-[5.5rem]', 'w-[7.5rem]', 'w-[10rem]'],
 } as const;
 
 /** The column's name over a stacked cell; the table head says it once the list is a table. */
@@ -104,384 +101,554 @@ function CellLabel({ children }: { children: string }) {
   return <span className="block text-xs text-muted @5xl:hidden">{children}</span>;
 }
 
-function SourceTableHead({ name, detail, checked }: { name: string; detail: string; checked: string }) {
-  return (
-    <thead className="@max-5xl:hidden">
-      <tr className="border-b border-line text-left text-xs text-muted">
-        <th scope="col" className="px-3 py-1.5 font-bold">{name}</th>
-        <th scope="col" className="px-3 py-1.5 font-bold">{detail}</th>
-        <th scope="col" className="px-3 py-1.5 font-bold">{checked}</th>
-        <th scope="col" className="px-3 py-1.5 font-bold">
-          <span className="sr-only">Controls</span>
-        </th>
-      </tr>
-    </thead>
-  );
+/** The address of a tab, keeping the chat search and app filter so coming back to Chats finds them. */
+function tabHref(tab: TabKey, keep: { q?: string | undefined; app?: string | undefined }): string {
+  const params = new URLSearchParams();
+  if (tab !== 'chats') params.set('tab', tab);
+  if (keep.q) params.set('q', keep.q);
+  if (keep.app) params.set('app', keep.app);
+  const text = params.toString();
+  return text ? `/sources?${text}` : '/sources';
 }
 
 /**
- * A source module's body: the list on the left with a note on how the source is used along its foot, and
- * the add form in a ruled panel at the right: 40% of the module, 24 to 44 rem (under the list below 1024 px).
- * The panel is a size container, so a form can use two columns when it is wide enough.
+ * What waits on the owner under a source's row, in red words with the 4 px red bar of the Needs you
+ * bar (DESIGN.md, The Countable Red Rule): a site that asked for a sign-in, an inbox that fails.
  */
-function SourceBody({ formId, formTitle, form, note, narrowForm = false, children }: { formId: string; formTitle: string; form: React.ReactNode; note: string; narrowForm?: boolean; children: React.ReactNode }) {
+function RowAlert({ title, children }: { title: string; children: React.ReactNode }) {
   return (
-    // narrowForm: a two-field form (job sites) needs less room, which leaves the list enough width to be a table on a laptop.
-    <div className={`grid grid-cols-1 ${narrowForm ? 'lg:grid-cols-[minmax(0,1fr)_minmax(19rem,min(30%,36rem))]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(24rem,min(40%,44rem))]'}`}>
-      <div className="@container flex min-w-0 flex-col">
-        {children}
-        <p className="mt-auto border-t border-line-soft p-3 text-xs text-muted">{note}</p>
-      </div>
-      <section aria-labelledby={formId} className="@container border-t border-line lg:border-t-0 lg:border-l">
-        {/* Stays in view beside a long list, so adding another source never means scrolling back up. */}
-        <div className="lg:sticky lg:top-2">
-          <h3 id={formId} className="px-3 pt-3 text-[0.8125rem] font-bold">
-            {formTitle}
-          </h3>
-          {form}
-        </div>
-      </section>
-    </div>
+    <p className="flex items-start gap-2 text-[0.8125rem]">
+      <span aria-hidden className="mt-0.5 h-3.5 w-1 shrink-0 bg-red" />
+      <span className="min-w-0 [overflow-wrap:anywhere]">
+        <span className="font-bold text-red">{title}</span> {children}
+      </span>
+    </p>
   );
 }
 
 async function SourcesContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
-  const { q, page } = parsed;
+  const tab: TabKey = parsed.tab ?? 'chats';
+  const { q } = parsed;
   const apps = parseSources(parsed.app, ['whatsapp', 'telegram'] as const);
   const app = apps.length === 1 ? apps[0] : undefined;
-  const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
-  const [sites, watched, groups, channels, instructions, inboxes] = await Promise.all([
+
+  // The tab counts need the watched chats, the sites and the inboxes on every tab; the rest only on its own.
+  const [sites, watched, inboxes] = await Promise.all([
     gateway.jobSites(),
     gateway.watchedChats(),
-    gateway.groupChats(chatFilter),
-    gateway.channelChats(chatFilter),
-    gateway.instructions(),
-    // A gateway started before inboxes existed has no such route: say so here instead of failing the page.
+    // A gateway started before inboxes existed has no such route: say so on its tab instead of failing the page.
     gateway.emailInboxes().catch(() => null),
   ]);
-  // What each app's send setting resolves to, for the "Follow" choice in a chat's or site's box.
-  const platformPolicy = new Map(instructions.platforms.map((platform) => [platform.platform, platform.effectiveSendPolicy]));
-  const inheritsFrom = (platform: 'whatsapp' | 'telegram' | 'web', label: string) => ({
-    label,
-    policy: platformPolicy.get(platform) ?? instructions.general.effectiveSendPolicy,
-  });
-  // WhatsApp channels cannot be read, so only Telegram channels are offered.
-  const offered = [...groups.items, ...channels.items.filter((chat) => chat.platform === 'telegram')];
-  // Your own chats (WhatsApp second number, Telegram Saved Messages) are pinned first: they are always watched.
-  // Your own two chats (second number, Saved Messages) stay first; every other watched group, channel and
-  // chat follows in alphabetical order across both apps, so a newly watched one lands in its place.
-  const watchedChats = [...watched.items].sort(
-    (a, b) =>
-      Number(b.role === 'self') - Number(a.role === 'self') ||
-      (a.role === 'self' ? a.platform.localeCompare(b.platform) : byName(a.name ?? 'Unnamed group', b.name ?? 'Unnamed group')),
-  );
-  // Sites you are watching first, then switched-off ones, each alphabetical.
+
   const allSites = [...sites.items].sort(
     (a, b) =>
       (SWEEP_ORDER[a.sweep.state] ?? 9) - (SWEEP_ORDER[b.sweep.state] ?? 9) ||
       (a.sweep.nextDueAt ?? '').localeCompare(b.sweep.nextDueAt ?? '') ||
       byName(a.name, b.name),
   );
-  const siteCounts = {
-    all: allSites.length,
-    attention: allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length,
-    paused: allSites.filter((site) => site.sweep.state === 'paused').length,
-  };
-  const siteFilter = allSites.length >= SITE_FILTER_FROM ? parsed.sites : undefined;
-  const siteList = allSites.filter((site) =>
-    siteFilter === 'attention' ? NEEDS_ATTENTION.has(site.sweep.state) : siteFilter === 'paused' ? site.sweep.state === 'paused' : true,
-  );
-  const siteFilterHref = (value: 'attention' | 'paused' | undefined) => {
-    const params = new URLSearchParams();
-    if (q) params.set('q', q);
-    if (app) params.set('app', app);
-    if (value) params.set('sites', value);
-    const text = params.toString();
-    return `${text ? `/sources?${text}` : '/sources'}#job-sites`;
-  };
-  const chatPageHref = (to: number) => {
-    const params = new URLSearchParams();
-    if (q) params.set('q', q);
-    if (app) params.set('app', app);
-    if (to > 1) params.set('page', String(to));
-    const text = params.toString();
-    return `${text ? `/sources?${text}` : '/sources'}#${NOT_WATCHING_ID}`;
-  };
-  const otherGroups = offered
-    .filter((chat) => !chat.monitored)
-    .sort((a, b) => a.platform.localeCompare(b.platform) || (a.name ?? '').localeCompare(b.name ?? ''));
+  const sitesNeedingYou = allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length;
+  const inboxesFailing = inboxes?.items.filter((inbox) => inbox.enabled && inbox.lastError !== null).length ?? 0;
+
+  const tabs = [
+    { key: 'chats', label: 'Chats', short: 'Chats', count: watched.items.length },
+    { key: 'sites', label: 'Job websites', short: 'Websites', count: allSites.length, needsYou: sitesNeedingYou },
+    { key: 'inboxes', label: 'Job alert emails', short: 'Alert emails', count: inboxes?.items.length, needsYou: inboxesFailing },
+  ] as const;
 
   return (
-    <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
-      <h1 id="sources-title" tabIndex={-1} className="sr-only">
-        Sources
-      </h1>
+    <div className="page-shell flex flex-col">
+      <PageHeader title="Where your jobs come from" id="sources-title">
+        Choose the chats, websites and alert emails the gateway reads. Anything you don&apos;t choose is ignored and never saved.
+      </PageHeader>
       <BackToTop headingId="sources-title" />
-      {/* Links from other pages (the setup checklist: #chats, #alert-inboxes, #job-sites) land on their section once it has streamed in. */}
+      <TabFromHash hasTab={parsed.tab !== undefined} />
+      {/* Links to a section or a form (#add-site, #not-watching) land on it once the tab has streamed in. */}
       <ScrollToHash />
 
-      <Module id="job-sites" title="Job sites" className="scroll-mt-2 lg:col-span-12">
-        <SourceBody
-          formId="add-site-title"
-          formTitle="Add a job site"
-          form={<JobSiteForm />}
-          narrowForm
-          note="Your agent sweeps each site that is on, as often as you set, and reports the jobs it finds here. When a sweep falls due the gateway wakes your agent; a site it has not swept within an hour turns red. It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, the site shows Needs you."
-        >
-          <SweepSummaryLine sites={allSites} />
-          {allSites.length >= SITE_FILTER_FROM ? (
-            <TabRow
-              label="Filter job sites"
-              joined
-              scroll={false}
-              className="px-3 pt-2"
-              tabs={([
-                [undefined, 'All', siteCounts.all],
-                ['attention', 'Need attention', siteCounts.attention],
-                ['paused', 'Paused', siteCounts.paused],
-              ] as const).map(([value, text, count]) => ({
-                key: text,
-                href: siteFilterHref(value),
-                current: siteFilter === value,
-                label: text,
-                count,
-              }))}
-            />
-          ) : null}
-          {sites.items.length === 0 ? (
-            <p className="p-3 text-[0.8125rem] text-muted">No job sites yet. Paste one and your agent searches it the next time it looks for jobs.</p>
-          ) : (
-            <div className={STACK.scroller}>
-              {/* Its own breakpoint (42 rem of list width): a table from laptop width up, so a long list stays short. */}
-              <table className={SITE_STACK.table}>
-                <colgroup className="@max-2xl:hidden">
-                  <col />
-                  <col className="w-[21rem] @3xl:w-[24rem] @5xl:w-[26rem]" />
-                  <col className="w-[13.5rem]" />
-                </colgroup>
-                <thead className="@max-2xl:hidden">
-                  <tr className="border-b border-line text-left text-xs text-muted">
-                    <th scope="col" className="px-3 py-1.5 font-bold">Site and what to look for</th>
-                    <th scope="col" className="px-3 py-1.5 font-bold">Sweep</th>
-                    <th scope="col" className="px-3 py-1.5 font-bold">
-                      <span className="sr-only">Controls</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody className={SITE_STACK.body}>
-                  {siteList.map((site) => {
-                    const href = safeHref(site.url);
-                    return (
-                      <tr key={site.id} id={`site-${site.id}`} className={`${SITE_STACK.row} scroll-mt-20 ${site.enabled ? '' : 'text-muted'}`}>
-                        <th scope="row" className={`${SITE_STACK.cell} min-w-0 text-left font-normal`}>
-                          <div className="flex flex-wrap items-center gap-1.5 font-bold">
-                            <SourceIcon platform="web" />
-                            {site.name}
-                            <InstructionsEditor id={`site-instructions-${site.id}`} subject={site.name} instructions={site.instructions} sendPolicy={site.sendPolicy} inherits={inheritsFrom('web', 'Job sites')} save={saveSiteInstructions.bind(null, site.id)} />
-                          </div>
-                          {/* Address and job count share one line, then what to look for, so each site stays short. */}
-                          <p className="flex min-w-0 gap-1 text-xs text-muted">
-                            {href ? (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <a href={href} target="_blank" rel="noreferrer noopener" className="min-w-0 truncate underline">
-                                    {site.url}
-                                  </a>
-                                </TooltipTrigger>
-                                <TooltipContent>{site.url}</TooltipContent>
-                              </Tooltip>
-                            ) : null}
-                            <span className="num shrink-0">
-                              {href ? '· ' : ''}
-                              {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'}{site.createdBy === 'agent' ? ' · added by agent' : ''}
-                            </span>
-                          </p>
-                          <p className="line-clamp-1 text-xs">
-                            <span className="text-muted">Looking for: </span>
-                            {site.searchFor ?? <span className="text-muted">anything that fits you</span>}
-                          </p>
-                        </th>
-                        <td className={`${SITE_STACK.cell} @max-2xl:max-w-xl`}>
-                          <SiteSweep id={site.id} name={site.name} sweep={site.sweep} lastCheckedAt={site.lastCheckedAt} lastCheckNote={site.lastCheckNote} />
-                        </td>
-                        <td className={`${SITE_STACK.cell} @max-2xl:pt-1.5`}>
-                          <JobSiteControls id={site.id} name={site.name} enabled={site.enabled} />
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </SourceBody>
-      </Module>
+      <TabRow
+        label="Kinds of source"
+        tabs={tabs.map((entry) => ({
+          key: entry.key,
+          href: tabHref(entry.key, { q, app }),
+          current: tab === entry.key,
+          // Shorter words on phones, so the three tabs share one line.
+          label: (
+            <>
+              <span className="sm:hidden">{entry.short}</span>
+              <span className="hidden sm:inline">{entry.label}</span>
+            </>
+          ),
+          ...(entry.count !== undefined ? { count: entry.count } : {}),
+          ...('needsYou' in entry ? { needsYou: entry.needsYou } : {}),
+        }))}
+      />
 
-      <Module id="alert-inboxes" title="Alert email inboxes" className="scroll-mt-2 lg:col-span-12">
-        {inboxes ? (
-          <SourceBody
-            formId="add-inbox-title"
-            formTitle="Add an alert email inbox"
-            form={<EmailInboxForm defaultSenders={inboxes.defaultSenders} />}
-            note="The gateway reads job alert emails (LinkedIn, Indeed, The HR Hub) from each inbox that is on, on its regular check (every 30 minutes unless set otherwise), and adds their jobs. Emails stay unread; nothing is sent, moved or deleted. The password is stored encrypted on this computer, never shown again, and never given to agents."
-          >
-            {inboxes.items.length === 0 ? (
-              <p className="p-3 text-[0.8125rem] text-muted">No inboxes yet. Add the one your job alerts arrive in, and add more if alerts go to several addresses.</p>
-            ) : (
-              <div className={STACK.scroller}>
-                <table className={STACK.table}>
-                  <SourceColumns />
-                  <SourceTableHead name="Inbox" detail="Reads mail from" checked="Last checked" />
-                  <tbody className={STACK.body}>
-                    {inboxes.items.map((inbox) => (
-                      <tr key={inbox.id} className={`${STACK.row} ${inbox.enabled ? '' : 'text-muted'}`}>
-                        <th scope="row" className={`${STACK.cell} text-left font-normal`}>
-                          <span className="flex items-center gap-1.5 font-bold [overflow-wrap:anywhere]">
-                            <SourceIcon platform="email" />
-                            {inbox.address}
-                          </span>
-                          <span className="num block text-xs text-muted">
-                            {inbox.host}:{inbox.port}
-                          </span>
-                        </th>
-                        <td className={STACK.cell}>
-                          <CellLabel>Reads mail from</CellLabel>
-                          <ul className="[overflow-wrap:anywhere]">
-                            {inbox.senders.map((sender) => (
-                              <li key={sender}>{sender}</li>
-                            ))}
-                          </ul>
-                        </td>
-                        <td className={STACK.cell}>
-                          <CellLabel>Last checked</CellLabel>
-                          {inbox.lastError && inbox.enabled ? <span className="block text-red">Failing: {inbox.lastError}</span> : null}
-                          {inbox.lastCheckedAt ? (
-                            <span className="num block">
-                              {inbox.lastError && inbox.enabled ? 'Last worked ' : null}
-                              <TimeAgo iso={inbox.lastCheckedAt} />
-                            </span>
-                          ) : inbox.lastError && inbox.enabled ? null : (
-                            <span className="text-muted">{inbox.enabled ? 'Not yet' : 'Off'}</span>
-                          )}
-                        </td>
-                        <td className={`${STACK.cell} @max-5xl:pt-1.5`}>
-                          <EmailInboxControls inbox={inbox} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </SourceBody>
-        ) : (
-          <p className="p-3 text-[0.8125rem] text-red">Could not load inboxes. Restart the gateway so it has this feature, then reload this page.</p>
-        )}
-      </Module>
-
-      <Module id="chats" title="Chats" className="scroll-mt-2 lg:col-span-12">
-        <form action="/sources" role="search" className="flex flex-wrap items-end gap-2 border-b border-line-soft p-3">
-          <div className="min-w-48 flex-1">
-            <Label htmlFor="chat-q" className="text-xs">Find a chat</Label>
-            <Input id="chat-q" name="q" type="search" defaultValue={q ?? ''} placeholder="Group or channel name" className="mt-1" />
-          </div>
-          <div className="min-w-56">
-            <span className="text-xs font-bold">Apps</span>
-            <div className="mt-1">
-              <SourceMultiSelect options={['whatsapp', 'telegram']} selected={apps} name="app" mode="form" />
-            </div>
-          </div>
-          <Button type="submit">Filter</Button>
-        </form>
-        <ul>
-          {watchedChats.map((chat) => {
-            const name = chat.role === 'self' && chat.platform !== 'telegram' ? 'Your second number' : (chat.name ?? 'Unnamed group');
-            return (
-              <li key={chat.id} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem]">
-                <span className="font-bold">{name}</span>
-                <SourceTag platform={platformOf(chat.platform)} kind={KIND_WORDS[chat.type] ?? chat.type} />
-                <span className="text-xs text-muted">· watching · {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
-                <InstructionsEditor
-                  id={`chat-instructions-${chat.id}`}
-                  subject={name}
-                  instructions={chat.instructions}
-                  sendPolicy={chat.sendPolicy}
-                  inherits={chat.platform === 'telegram' ? inheritsFrom('telegram', 'Telegram') : inheritsFrom('whatsapp', 'WhatsApp')}
-                  save={saveChatInstructions.bind(null, chat.id)}
-                />
-                {chat.messageCount === 0 && chat.role === 'job_source' ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <span tabIndex={0} className="ml-auto text-xs text-muted underline decoration-dotted underline-offset-2">
-                        Waiting for its first message
-                        <span className="sr-only">: WhatsApp only lets the gateway fetch older posts once the group has a new one.</span>
-                      </span>
-                    </TooltipTrigger>
-                    <TooltipContent>WhatsApp only lets the gateway fetch older posts once the group has a new one, so a quiet group fills in after its next post.</TooltipContent>
-                  </Tooltip>
-                ) : (
-                  <span className="num ml-auto text-xs text-muted">{chat.messageCount} messages</span>
-                )}
-                {chat.role === 'self' ? null : <ChatWatchButton id={chat.id} name={name} watched />}
-              </li>
-            );
-          })}
-          {otherGroups.slice((page - 1) * CHATS_PER_PAGE, page * CHATS_PER_PAGE).map((group, index) => {
-            const name = group.name ?? 'Unnamed group';
-            return (
-              <li
-                key={group.id}
-                id={index === 0 ? NOT_WATCHING_ID : undefined}
-                className="flex scroll-mt-2 flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] text-muted"
-              >
-                <span className="font-bold text-ink">{name}</span>
-                <SourceTag platform={platformOf(group.platform)} kind={KIND_WORDS[group.type] ?? group.type} />
-                <span className="ml-auto">
-                  <ChatWatchButton id={group.id} name={name} watched={false} />
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        <ScrollToHash id={NOT_WATCHING_ID} changeKey={`${String(page)}-${q ?? ''}-${app ?? ''}`} />
-        {watched.items.length === 0 && otherGroups.length === 0 ? (
-          <p className="p-3 text-[0.8125rem] text-muted">No groups found yet. They appear once the gateway has connected.</p>
-        ) : null}
-        <Pager
-          label="Chat pages"
-          backLabel="Previous"
-          forwardLabel="More"
-          keepScroll
-          page={page}
-          newerHref={page > 1 ? chatPageHref(page - 1) : null}
-          olderHref={page * CHATS_PER_PAGE < otherGroups.length ? chatPageHref(page + 1) : null}
-        />
-        <p className="p-3 text-xs text-muted">
-          A red Stop watching button means it is being watched. Watching a group captures its posts from now on; earlier WhatsApp posts are not fetched.
-          Your WhatsApp second number and your Telegram Saved Messages are always watched as your forwards and notes. The scroll icon holds
-          your instructions for the agent (filled when set): how to treat a chat, for example that a channel posts new project launches to reach out to rather than jobs. Only you
-          see these controls; agents cannot change which chats are watched or what the instructions say.
-        </p>
-      </Module>
+      {tab === 'chats' ? <ChatsTab watched={watched.items} q={q} app={app} apps={apps} page={parsed.page} watchingPage={parsed.watching} /> : null}
+      {tab === 'sites' ? <SitesTab allSites={allSites} filter={allSites.length >= SITE_FILTER_FROM ? parsed.sites : undefined} /> : null}
+      {tab === 'inboxes' ? <InboxesTab inboxes={inboxes} /> : null}
     </div>
   );
 }
 
-/**
- * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
- * filter or page shows the skeleton instead of waiting with nothing on screen.
- */
-export default function SourcesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** "14 jobs this week", "2 jobs · 1 lead this week", or "No jobs this week". */
+function weekWords(week: Chat['week']): string {
+  const parts = [
+    week.jobs > 0 ? `${String(week.jobs)} ${week.jobs === 1 ? 'job' : 'jobs'}` : null,
+    week.leads > 0 ? `${String(week.leads)} ${week.leads === 1 ? 'lead' : 'leads'}` : null,
+  ].filter(Boolean);
+  return parts.length === 0 ? 'No jobs this week' : `${parts.join(' · ')} this week`;
+}
+
+async function ChatsTab({
+  watched,
+  q,
+  app,
+  apps,
+  page,
+  watchingPage,
+}: {
+  watched: Chat[];
+  q: string | undefined;
+  app: string | undefined;
+  apps: ('whatsapp' | 'telegram')[];
+  page: number;
+  watchingPage: number;
+}) {
+  const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
+  const [groups, channels, suggested, health] = await Promise.all([
+    gateway.groupChats(chatFilter),
+    gateway.channelChats(chatFilter),
+    // A gateway older than the suggested filter: the block is simply not shown.
+    gateway.suggestedChats(app ? { platform: app } : {}).catch(() => null),
+    gateway.health().catch(() => null),
+  ]);
+
+  // Your own two chats (second number, Saved Messages) stay first; every other watched group, channel and
+  // chat follows in alphabetical order across both apps, so a newly watched one lands in its place.
+  const watchedChats = [...watched].sort(
+    (a, b) =>
+      Number(b.role === 'self') - Number(a.role === 'self') ||
+      (a.role === 'self' ? a.platform.localeCompare(b.platform) : byName(a.name ?? 'Unnamed group', b.name ?? 'Unnamed group')),
+  );
+  // WhatsApp channels cannot be read, so only Telegram channels are offered.
+  const readable = (chat: Chat) => chat.type !== 'channel' || chat.platform === 'telegram';
+  const otherChats = [...groups.items, ...channels.items.filter(readable)]
+    .filter((chat) => !chat.monitored)
+    .sort((a, b) => a.platform.localeCompare(b.platform) || byName(a.name ?? '', b.name ?? ''));
+  const suggestedChats = (suggested?.items ?? []).filter(readable).sort((a, b) => byName(a.name ?? '', b.name ?? ''));
+
+  // After unwatching, an address can name a page past the end: show the last one instead.
+  const watchingPages = Math.max(1, Math.ceil(watchedChats.length / WATCHED_PER_PAGE));
+  const watchingAt = Math.min(watchingPage, watchingPages);
+
+  // Each list has its own page in the address; moving one keeps the other where it was.
+  const chatsHref = (pages: { page: number; watching: number }, hash: string) => {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (app) params.set('app', app);
+    if (pages.page > 1) params.set('page', String(pages.page));
+    if (pages.watching > 1) params.set('watching', String(pages.watching));
+    const text = params.toString();
+    return `${text ? `/sources?${text}` : '/sources'}#${hash}`;
+  };
+  const chatPageHref = (to: number) => chatsHref({ page: to, watching: watchingAt }, NOT_WATCHING_ID);
+  const watchingPageHref = (to: number) => chatsHref({ page, watching: to }, 'chats');
+
   return (
-    <Suspense fallback={<Loading />}>
-      <SourcesContent searchParams={searchParams} />
-    </Suspense>
+    // Below 1024 px the two columns dissolve into one (display: contents) and order puts Good to know and
+    // Telegram after Suggested, before the long All chats list, instead of under every chat on the page.
+    <div className="grid grid-cols-1 items-start gap-[inherit] lg:grid-cols-12">
+      <div className="contents lg:col-span-8 lg:flex lg:min-w-0 lg:flex-col lg:gap-[inherit]">
+        <Module id="chats" title={`Watching (${String(watchedChats.length)})`} className="order-1 scroll-mt-4 lg:order-none">
+          {watchedChats.length === 0 ? (
+            <p className="px-4 py-3 text-[0.8125rem] text-muted">Not watching any chat yet. Watch a group or channel below and its job posts appear on Jobs from then on.</p>
+          ) : (
+            <ul>
+              {watchedChats.slice((watchingAt - 1) * WATCHED_PER_PAGE, watchingAt * WATCHED_PER_PAGE).map((chat) => (
+                <WatchedChatRow key={chat.id} chat={chat} />
+              ))}
+            </ul>
+          )}
+          <ScrollToHash id="chats" changeKey={String(watchingAt)} />
+          <Pager
+            label="Watched chat pages"
+            backLabel="Previous"
+            forwardLabel="More"
+            keepScroll
+            page={watchingAt}
+            newerHref={watchingAt > 1 ? watchingPageHref(watchingAt - 1) : null}
+            olderHref={watchingAt < watchingPages ? watchingPageHref(watchingAt + 1) : null}
+          />
+        </Module>
+
+        {suggestedChats.length > 0 ? (
+          <Module title={`Suggested (${String(suggestedChats.length)})`} className="order-2 lg:order-none">
+            <p className="border-b border-line-soft px-4 py-2 text-xs text-muted">Chats you are not watching whose names mention jobs, hiring or talent.</p>
+            <ul>
+              {suggestedChats.map((chat) => (
+                <UnwatchedChatRow key={chat.id} chat={chat} />
+              ))}
+            </ul>
+          </Module>
+        ) : null}
+
+        <Module title={`All chats (${String(otherChats.length)})`} className="order-4 lg:order-none">
+          <form action="/sources" role="search" className="flex flex-wrap items-end gap-2 border-b border-line-soft px-4 py-3">
+            <div className="min-w-48 flex-1">
+              <Label htmlFor="chat-q" className="text-xs">
+                Find a chat
+              </Label>
+              <Input id="chat-q" name="q" type="search" defaultValue={q ?? ''} placeholder="Group or channel name" className="mt-1" />
+            </div>
+            <div className="min-w-56">
+              <span className="text-xs font-bold">Apps</span>
+              <div className="mt-1">
+                <SourceMultiSelect options={['whatsapp', 'telegram']} selected={apps} name="app" mode="form" />
+              </div>
+            </div>
+            <Button type="submit">Filter</Button>
+          </form>
+          {otherChats.length === 0 ? (
+            <p className="px-4 py-3 text-[0.8125rem] text-muted">
+              {q || app ? 'No chat you are not watching matches that. Try another name or both apps.' : 'No other chats yet. Groups and channels appear here once the gateway has connected.'}
+            </p>
+          ) : (
+            <ul>
+              {otherChats.slice((page - 1) * CHATS_PER_PAGE, page * CHATS_PER_PAGE).map((chat, index) => (
+                <UnwatchedChatRow key={chat.id} chat={chat} id={index === 0 ? NOT_WATCHING_ID : undefined} />
+              ))}
+            </ul>
+          )}
+          <ScrollToHash id={NOT_WATCHING_ID} changeKey={`${String(page)}-${q ?? ''}-${app ?? ''}`} />
+          <Pager
+            label="Chat pages"
+            backLabel="Previous"
+            forwardLabel="More"
+            keepScroll
+            page={page}
+            newerHref={page > 1 ? chatPageHref(page - 1) : null}
+            olderHref={page * CHATS_PER_PAGE < otherChats.length ? chatPageHref(page + 1) : null}
+          />
+        </Module>
+      </div>
+
+      {/* Tablets: the two boxes side by side; laptops: the right-hand column. */}
+      <div className="order-3 grid min-w-0 grid-cols-1 items-start gap-[inherit] sm:grid-cols-2 lg:order-none lg:col-span-4 lg:flex lg:flex-col">
+        <Module title="Good to know">
+          <ul className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
+            <GoodToKnow icon={Eye}>Only watched chats are saved. Messages in every other chat are dropped.</GoodToKnow>
+            <GoodToKnow icon={MessageSquareOff}>Watching starts now: earlier WhatsApp posts are not fetched.</GoodToKnow>
+            <GoodToKnow icon={Lock}>Messages, flyers and voice notes never leave this computer.</GoodToKnow>
+            <GoodToKnow icon={Smartphone}>
+              Your WhatsApp second number and your Telegram Saved Messages are always watched, as your forwards and notes. <strong>Use a second WhatsApp number if you can.</strong> The connection is unofficial, and WhatsApp may restrict the number.
+            </GoodToKnow>
+            <GoodToKnow icon={ShieldCheck}>Only you choose which chats are watched and what your agent&apos;s instructions say. Agents cannot change either.</GoodToKnow>
+          </ul>
+        </Module>
+        <TelegramBox health={health} />
+      </div>
+    </div>
+  );
+}
+
+function GoodToKnow({ icon: Icon, children }: { icon: typeof Eye; children: React.ReactNode }) {
+  return (
+    <li className="flex items-start gap-2.5">
+      <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted" strokeWidth={1.5} />
+      <span>{children}</span>
+    </li>
+  );
+}
+
+/** Telegram's state in words, and when it is off, the way to turn it on (the Gateway page's checklist line). */
+function TelegramBox({ health }: { health: Health | null }) {
+  const state = health?.telegram ?? null;
+  return (
+    <Module title="Telegram">
+      <div className="flex flex-col items-start gap-3 px-4 py-3 text-[0.8125rem]">
+        {state === 'open' ? (
+          <p>
+            <span className="font-bold">Connected</span>
+            <span className="num text-muted">
+              {' · '}watching {health?.watching.telegram ?? 0} {health?.watching.telegram === 1 ? 'chat' : 'chats'}
+            </span>
+          </p>
+        ) : (
+          <>
+            <p>
+              {state === null || state === 'off' ? (
+                <span className="font-bold">Off</span>
+              ) : (
+                <span className="font-bold text-red">Not connected right now</span>
+              )}
+            </p>
+            <p className="text-muted">Read the Telegram groups and channels you choose, plus your Saved Messages. Other people&apos;s private chats are never stored.</p>
+            <Button asChild>
+              <Link href="/gateway#setup-telegram">Connect Telegram</Link>
+            </Button>
+          </>
+        )}
+      </div>
+    </Module>
+  );
+}
+
+/** A watched chat: its picture, name, kind and role, its own instructions, this week's jobs and Stop watching. */
+function WatchedChatRow({ chat }: { chat: Chat }) {
+  const self = chat.role === 'self';
+  const name = self && chat.platform !== 'telegram' ? 'Your second number' : (chat.name ?? 'Unnamed group');
+  const waiting = chat.messageCount === 0 && chat.role === 'job_source';
+  return (
+    <li className={ROW}>
+      <SourcePicture platform={platformOf(chat.platform)} chat={chat} />
+      {/* basis-0 on phones keeps the name beside its picture; from 640 px it needs 14 rem before the counts wrap under it. */}
+      <div className="min-w-0 flex-1 basis-0 sm:basis-56">
+        <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+          <SourceTag platform={platformOf(chat.platform)} kind={KIND_WORDS[chat.type] ?? chat.type} />
+          <span>· {chat.role ? (ROLE_LABELS[chat.role] ?? chat.role) : 'Messages'}</span>
+        </p>
+        {/* Its own line, as on job sites and inboxes, so the meta line above never wraps around it. */}
+        <p className="text-xs">
+          <InstructionsLink forValue={`chat:${chat.id}`} instructions={chat.instructions} sendPolicy={chat.sendPolicy} name={name} />
+        </p>
+      </div>
+      {/*
+        Phones: a line of its own under the name (indented past the 32 px picture and its 12 px gap), the counts
+        at the left and the button at the right. From 640 px it sits at the right end of the row.
+      */}
+      <div className="flex w-full items-center justify-between gap-3 pl-11 sm:ml-auto sm:w-auto sm:justify-end sm:pl-0">
+        {waiting ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <span tabIndex={0} className="text-xs text-muted underline decoration-dotted underline-offset-2">
+                Waiting for its first message
+                <span className="sr-only">: WhatsApp only lets the gateway fetch older posts once the group has a new one.</span>
+              </span>
+            </TooltipTrigger>
+            <TooltipContent>WhatsApp only lets the gateway fetch older posts once the group has a new one, so a quiet group fills in after its next post.</TooltipContent>
+          </Tooltip>
+        ) : (
+          <span className="num text-[0.8125rem] whitespace-nowrap">
+            {/* Phones have room for this week's count and the button only; the message count joins from 640 px. */}
+            <span className="hidden text-muted sm:inline">
+              {chat.messageCount} {chat.messageCount === 1 ? 'message' : 'messages'} ·{' '}
+            </span>
+            <span className={chat.week.jobs + chat.week.leads > 0 ? '' : 'text-muted'}>{weekWords(chat.week)}</span>
+          </span>
+        )}
+        {self ? <span className="text-xs whitespace-nowrap text-muted">Always watched</span> : <ChatWatchButton id={chat.id} name={name} watched />}
+      </div>
+    </li>
+  );
+}
+
+/** A chat you are not watching: the app's icon (no picture is kept for it), its name and kind, and Watch. */
+function UnwatchedChatRow({ chat, id }: { chat: Chat; id?: string | undefined }) {
+  const name = chat.name ?? 'Unnamed group';
+  return (
+    <li id={id} className={`${ROW} scroll-mt-4`}>
+      <SourcePicture platform={platformOf(chat.platform)} decorative />
+      {/* basis-0: Watch stays beside the name at every width; a long name wraps in its own column. */}
+      <div className="min-w-0 flex-1 basis-0">
+        <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+          <SourceTag platform={platformOf(chat.platform)} kind={KIND_WORDS[chat.type] ?? chat.type} />
+          {chat.matchedWord ? (
+            <span className="bg-paper px-1.5 text-ink">
+              <span className="sr-only">Its name mentions </span>&ldquo;{chat.matchedWord}&rdquo;
+            </span>
+          ) : null}
+        </p>
+      </div>
+      <div className="ml-auto">
+        <ChatWatchButton id={chat.id} name={name} watched={false} />
+      </div>
+    </li>
+  );
+}
+
+function SitesTab({ allSites, filter }: { allSites: JobSite[]; filter: 'attention' | 'paused' | undefined }) {
+  const counts = {
+    all: allSites.length,
+    attention: allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length,
+    paused: allSites.filter((site) => site.sweep.state === 'paused').length,
+  };
+  const siteList = allSites.filter((site) => (filter === 'attention' ? NEEDS_ATTENTION.has(site.sweep.state) : filter === 'paused' ? site.sweep.state === 'paused' : true));
+  const filterHref = (value: 'attention' | 'paused' | undefined) => (value ? `/sources?tab=sites&sites=${value}` : '/sources?tab=sites');
+
+  return (
+    <Module id="job-sites" title={`Your job websites (${String(allSites.length)})`} className="scroll-mt-4">
+      <AddSourcePanel id="add-site" label="Add a website" defaultOpen={allSites.length === 0} summary={<SweepSummaryLine sites={allSites} />}>
+        <JobSiteForm />
+      </AddSourcePanel>
+      {allSites.length >= SITE_FILTER_FROM ? (
+        <TabRow
+          label="Filter job sites"
+          joined
+          scroll={false}
+          className="px-4 pt-3"
+          tabs={(
+            [
+              [undefined, 'All', counts.all],
+              ['attention', 'Need attention', counts.attention],
+              ['paused', 'Paused', counts.paused],
+            ] as const
+          ).map(([value, text, count]) => ({ key: text, href: filterHref(value), current: filter === value, label: text, count }))}
+        />
+      ) : null}
+      {allSites.length === 0 ? (
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">No job sites yet. Paste one above and your agent searches it the next time it looks for jobs.</p>
+      ) : (
+        <div className="@container relative">
+          {/* Its own breakpoint (56 rem of list width): a table from laptop width up, two lines a site below it. */}
+          <table className={SITE_TABLE.table}>
+            <colgroup className="@max-4xl:hidden">
+              {SITE_TABLE.cols.map((width, index) => (
+                <col key={index} className={width || undefined} />
+              ))}
+            </colgroup>
+            <thead className="@max-4xl:hidden">
+              <tr className="border-b border-line text-left text-xs text-muted">
+                <th scope="col" className="py-2 pr-2 pl-4 font-bold">Site</th>
+                <th scope="col" className="px-2 py-2 font-bold">Sweep</th>
+                <th scope="col" className="px-2 py-2 font-bold">Every</th>
+                <th scope="col" className="px-2 py-2 font-bold">Last sweep</th>
+                <th scope="col" className="py-2 pr-4 pl-2 font-bold">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className={SITE_TABLE.body}>
+              {siteList.map((site) => (
+                <SiteRow
+                  key={site.id}
+                  site={site}
+                  alert={
+                    site.sweep.state === 'needs_you' ? (
+                      <RowAlert title="Needs you:">{site.lastCheckNote ?? 'Your agent could not search this site. It may need you to sign in to it in your browser; then press Sweep now.'}</RowAlert>
+                    ) : null
+                  }
+                />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">
+        Your agent sweeps each site that is on, as often as you set, and reports the jobs it finds here. When a sweep falls due the gateway wakes your agent; a site it has not swept within an hour turns red. It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, the site shows Needs you.
+      </p>
+    </Module>
+  );
+}
+
+function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaultSenders: string[] } | null }) {
+  if (!inboxes) {
+    return (
+      <Module id="alert-inboxes" title="Your job alert inboxes" className="scroll-mt-4">
+        <p className="px-4 py-3 text-[0.8125rem] text-red">Could not load inboxes. Restart the gateway so it has this feature, then reload this page.</p>
+      </Module>
+    );
+  }
+  return (
+    <Module id="alert-inboxes" title={`Your job alert inboxes (${String(inboxes.items.length)})`} className="scroll-mt-4">
+      <AddSourcePanel id="add-inbox" label="Add an inbox" defaultOpen={inboxes.items.length === 0}>
+        <EmailInboxForm defaultSenders={inboxes.defaultSenders} />
+      </AddSourcePanel>
+      {inboxes.items.length === 0 ? (
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">No inboxes yet. Add the one your job alerts arrive in, and add more if alerts go to several addresses.</p>
+      ) : (
+        <div className="@container relative">
+          <table className={STACK.table}>
+            <colgroup className="@max-5xl:hidden">
+              <col />
+              <col />
+              <col className="w-36" />
+              <col className="w-[22rem]" />
+            </colgroup>
+            <thead className="@max-5xl:hidden">
+              <tr className="border-b border-line text-left text-xs text-muted">
+                <th scope="col" className="px-4 py-2 font-bold">Inbox</th>
+                <th scope="col" className="px-4 py-2 font-bold">Reads mail from</th>
+                <th scope="col" className="px-4 py-2 font-bold">Last checked</th>
+                <th scope="col" className="px-4 py-2 font-bold">
+                  <span className="sr-only">Controls</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className={STACK.body}>
+              {inboxes.items.map((inbox) => (
+                <InboxRows key={inbox.id} inbox={inbox} />
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">
+        The gateway reads job alert emails (LinkedIn, Indeed, The HR Hub) from each inbox that is on, on its regular check (every 30 minutes unless set otherwise), and adds their jobs. Emails stay unread; nothing is sent, moved or deleted. The password is stored encrypted on this computer, never shown again, and never given to agents.
+      </p>
+    </Module>
+  );
+}
+
+/** An inbox's row, and under it, when it fails, the reason in words. */
+function InboxRows({ inbox }: { inbox: EmailInbox }) {
+  const failing = inbox.enabled && inbox.lastError !== null;
+  return (
+    <>
+      <tr className={`${STACK.row} ${failing ? 'border-b-0' : ''} ${inbox.enabled ? '' : 'text-muted'}`}>
+        <th scope="row" className={`${STACK.cell} text-left font-normal`}>
+          <div className="flex min-w-0 items-start gap-3">
+            <SourcePicture platform="email" emailService={emailServiceOf(inbox.host, inbox.address)} decorative />
+            <div className="min-w-0">
+              <p className="font-bold [overflow-wrap:anywhere]">{inbox.address}</p>
+              <p className="num text-xs text-muted">
+                {inbox.host}:{inbox.port}
+                {inbox.jobCount !== null ? ` · ${String(inbox.jobCount)} ${inbox.jobCount === 1 ? 'job' : 'jobs'}` : ''}
+              </p>
+              <p className="text-xs">
+                <InstructionsLink forValue={`inbox:${inbox.id}`} instructions={inbox.instructions} sendPolicy={inbox.sendPolicy} name={inbox.address} />
+              </p>
+            </div>
+          </div>
+        </th>
+        <td className={`${STACK.cell} @max-5xl:pl-11`}>
+          <CellLabel>Reads mail from</CellLabel>
+          <ul className="[overflow-wrap:anywhere]">
+            {inbox.senders.map((sender) => (
+              <li key={sender}>{sender}</li>
+            ))}
+          </ul>
+        </td>
+        <td className={`${STACK.cell} @max-5xl:pl-11`}>
+          <CellLabel>Last checked</CellLabel>
+          {inbox.lastCheckedAt ? (
+            <span className="num block">
+              {failing ? 'Last worked ' : null}
+              <TimeAgo iso={inbox.lastCheckedAt} />
+            </span>
+          ) : (
+            <span className="text-muted">{failing ? 'Never worked' : inbox.enabled ? 'Not yet' : 'Off'}</span>
+          )}
+        </td>
+        <td className={`${STACK.cell} @max-5xl:pt-1.5 @max-5xl:pl-11`}>
+          <EmailInboxControls inbox={inbox} />
+        </td>
+      </tr>
+      {failing ? (
+        <tr className={STACK.row}>
+          <td colSpan={4} className="px-4 pb-3 @max-5xl:block @max-5xl:p-0 @max-5xl:pl-11">
+            <RowAlert title="Failing:">{inbox.lastError}</RowAlert>
+          </td>
+        </tr>
+      ) : null}
+    </>
   );
 }
 
 /** "4 sites watched · 1 overdue · 1 never swept", with each problem linked to its row. */
-function SweepSummaryLine({ sites }: { sites: { id: string; name: string; sweep: { state: string } }[] }) {
+function SweepSummaryLine({ sites }: { sites: JobSite[] }) {
   const watched = sites.filter((site) => site.sweep.state !== 'paused');
   if (watched.length === 0) return null;
   const problems = [
@@ -489,11 +656,9 @@ function SweepSummaryLine({ sites }: { sites: { id: string; name: string; sweep:
     ['never', 'never swept'],
     ['needs_you', 'need you'],
   ] as const;
-  const parts = problems
-    .map(([state, words]) => ({ words, list: watched.filter((site) => site.sweep.state === state) }))
-    .filter((part) => part.list.length > 0);
+  const parts = problems.map(([state, words]) => ({ words, list: watched.filter((site) => site.sweep.state === state) })).filter((part) => part.list.length > 0);
   return (
-    <p className="px-3 pt-3 text-[0.8125rem]">
+    <p className="text-[0.8125rem]">
       <span className="num font-bold">
         {watched.length} {watched.length === 1 ? 'site' : 'sites'} watched
       </span>
@@ -507,5 +672,31 @@ function SweepSummaryLine({ sites }: { sites: { id: string; name: string; sweep:
         </span>
       ))}
     </p>
+  );
+}
+
+/** The Sources page's shape while its data loads: header, tabs, then a list beside a side column. */
+function SourcesLoading() {
+  return (
+    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
+      <PageHeader title="Where your jobs come from">Choose the chats, websites and alert emails the gateway reads.</PageHeader>
+      <div className="h-8" />
+      <div className="grid grid-cols-1 gap-[inherit] lg:grid-cols-12">
+        <div className="module h-[28rem] lg:col-span-8" />
+        <div className="module h-48 lg:col-span-4" />
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The page frame shows at once; its gateway data streams in behind this boundary, so changing a tab,
+ * filter or page shows the skeleton instead of waiting with nothing on screen.
+ */
+export default function SourcesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  return (
+    <Suspense fallback={<SourcesLoading />}>
+      <SourcesContent searchParams={searchParams} />
+    </Suspense>
   );
 }

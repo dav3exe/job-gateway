@@ -2,6 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 import {
   capabilitiesSchema,
+  chatPageSchema,
   chatSchema,
   dictationSchema,
   emailInboxListSchema,
@@ -121,8 +122,12 @@ export const gateway = {
   search: (params: { q: string; role?: string; platform?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
   /** Every watched chat (all pages), so none past the first 200 drops out of the For dropdown or Sources. */
   watchedChats: () => allPages('/api/chats', chatSchema, { monitored: 'true' }),
-  groupChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'group', limit: 200, ...params })}`, pageOf(chatSchema)),
-  channelChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'channel', limit: 200, ...params })}`, pageOf(chatSchema)),
+  /** Every group (all pages), matching the name and app when given. */
+  groupChats: (params: { q?: string; platform?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'group', ...params }),
+  /** Every channel (all pages), matching the name and app when given. */
+  channelChats: (params: { q?: string; platform?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'channel', ...params }),
+  /** Unwatched groups and channels whose name suggests jobs, each with its matchedWord, and how many there are. */
+  suggestedChats: (params: { platform?: string } = {}) => call(`/api/chats${query({ suggested: 'true', type: 'group,channel', limit: 50, ...params })}`, chatPageSchema),
   updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>
     call(`/api/chats/${encodeURIComponent(id)}`, chatSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   /** Every job site (all pages). */

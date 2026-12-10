@@ -344,6 +344,8 @@
  * when it is rebuilt; once every page has, these sizes become the global defaults and the scope goes.
  * Unlayered on purpose, so it wins over the utility classes inside the page (shared components included).
  */
+/* The root too, so a short page is grey to the bottom of the window, not only as far as its content. */
+html:has(.page-shell),
 body:has(.page-shell) {
   background: var(--color-page);
 }

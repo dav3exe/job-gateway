@@ -44,7 +44,8 @@ export function EmailInboxControls({ inbox }: { inbox: EmailInbox }) {
         >
           {inbox.enabled ? 'Stop checking' : 'Check'}
         </Button>
-        <EditEmailInbox inbox={inbox} disabled={pending} onSaved={setResult} />
+        {/* A failing inbox can usually be fixed with a new app password: the same dialog, at the password. */}
+        <EditEmailInbox inbox={inbox} disabled={pending} onSaved={setResult} fixSignIn={inbox.enabled && inbox.lastError !== null} />
         {confirming ? (
           <>
             <Button
@@ -106,9 +107,15 @@ const valuesOf = (inbox: EmailInbox): EditEmailInboxFormInput => ({
  * The inbox's senders, server and password in a dialog (Esc, a click outside and Close all close it;
  * the page behind is locked). Every opening starts from the saved values, so nothing typed and then
  * abandoned comes back. The saved password is never shown: typing a new one replaces it.
+ * fixSignIn: also a "Fix sign-in" button, which opens the same dialog with the cursor in the password field.
  */
-function EditEmailInbox({ inbox, disabled, onSaved }: { inbox: EmailInbox; disabled: boolean; onSaved: (status: Status) => void }) {
+function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox: EmailInbox; disabled: boolean; onSaved: (status: Status) => void; fixSignIn?: boolean }) {
   const [open, setOpen] = useState(false);
+  /** Opened from Fix sign-in: the dialog puts the cursor in the password field instead of its first control. */
+  const atPassword = useRef(false);
+  /** Focus goes back to the button that opened the dialog; Radix only knows the Edit trigger. */
+  const fixButton = useRef<HTMLButtonElement>(null);
+  const openedByFix = useRef(false);
   const [status, setStatus] = useState<Status>(null);
   const [pending, startTransition] = useTransition();
   const {
@@ -166,24 +173,55 @@ function EditEmailInbox({ inbox, disabled, onSaved }: { inbox: EmailInbox; disab
     });
   });
 
+  const openWith = (next: boolean) => {
+    if (next) {
+      reset(valuesOf(inbox));
+      setServerOpen(!usesKnownServer(inbox));
+      setStatus(null);
+    }
+    setOpen(next);
+  };
+
   return (
-    <Dialog
-      open={open}
-      onOpenChange={(next) => {
-        if (next) {
-          reset(valuesOf(inbox));
-          setServerOpen(!usesKnownServer(inbox));
-          setStatus(null);
-        }
-        setOpen(next);
-      }}
-    >
+    <Dialog open={open} onOpenChange={openWith}>
+      {fixSignIn ? (
+        <Button
+          ref={fixButton}
+          type="button"
+          aria-label={`Fix sign-in for ${inbox.address}`}
+          disabled={disabled}
+          onClick={() => {
+            atPassword.current = true;
+            openedByFix.current = true;
+            openWith(true);
+          }}
+        >
+          Fix sign-in
+        </Button>
+      ) : null}
       <DialogTrigger asChild>
         <Button type="button" aria-label={`Edit ${inbox.address}`} disabled={disabled}>
           Edit
         </Button>
       </DialogTrigger>
-      <DialogContent aria-describedby={`${idPrefix}-about`} className="w-[min(32rem,94vw)]">
+      <DialogContent
+        aria-describedby={`${idPrefix}-about`}
+        className="w-[min(32rem,94vw)]"
+        onOpenAutoFocus={(event) => {
+          if (!atPassword.current) return;
+          atPassword.current = false;
+          event.preventDefault();
+          setFocus('password');
+        }}
+        onCloseAutoFocus={(event) => {
+          if (!openedByFix.current) return;
+          openedByFix.current = false;
+          if (fixButton.current?.isConnected) {
+            event.preventDefault();
+            fixButton.current.focus();
+          }
+        }}
+      >
         <div className="flex items-center gap-2 border-b border-line px-3 py-1.5">
           <DialogTitle>Edit {inbox.address}</DialogTitle>
           <DialogClose asChild>

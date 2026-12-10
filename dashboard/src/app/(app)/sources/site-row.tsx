@@ -1,0 +1,371 @@
+'use client';
+
+import { Ellipsis, FileText, NotepadText, Pause, Trash } from 'lucide-react';
+import Link from 'next/link';
+import { useEffect, useState, useTransition, type ReactNode } from 'react';
+import { SourcePicture } from '@/components/source-picture';
+import { TimeAgo } from '@/components/time-ago';
+import { Button } from '@/components/ui/button';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { safeHref } from '@/lib/job-view';
+import { cn } from '@/lib/utils';
+import { SWEEP_HOURS, type JobSite, type Sweep, type SweepState } from '@/schemas/gateway.schema';
+import { removeJobSite, setJobSiteEnabled, setSiteSweepHours, sweepSiteNow } from './actions';
+import { instructionsHref, instructionsSummary } from './instructions-link';
+
+const TICK_MS = 30_000;
+/** The progress ring's radius in its 24-unit box, leaving room for the stroke. */
+const RING_RADIUS = 9.5;
+
+/**
+ * Below 56 rem of list width each row wraps into two lines that size themselves: the site fills the first
+ * line beside its buttons (134 px: Sweep now, a 6 px gap, More), then the sweep takes what is left of the
+ * second line beside the interval and the note icon, which sits in a 32 px box under More. The table itself
+ * (SITE_TABLE) lives in page.tsx. The buttons come last in the markup (the laptop's column order), so on
+ * phones the site and the buttons take order -1 to share the first line.
+ */
+const ROW = 'border-b border-line-soft @max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:gap-x-3 @max-4xl:gap-y-2 @max-4xl:px-4 @max-4xl:py-3';
+const CELL = 'px-2 py-2 align-middle @max-4xl:block @max-4xl:p-0';
+
+type Tone = 'ink' | 'red' | 'muted';
+type Result = { ok: boolean; message: string };
+
+/** Every state is a word, and red only where it needs the owner; its detail follows in muted text. */
+const STATES: Record<SweepState, { word: string; tone: Tone }> = {
+  scheduled: { word: 'On schedule', tone: 'ink' },
+  due: { word: 'Due now', tone: 'ink' },
+  overdue: { word: 'Overdue', tone: 'red' },
+  never: { word: 'Never swept', tone: 'red' },
+  needs_you: { word: 'Needs you', tone: 'red' },
+  paused: { word: 'Paused', tone: 'muted' },
+};
+
+/** "3 h 20 min" / "40 min" for a span in ms. */
+function span(ms: number): string {
+  const minutes = Math.max(1, Math.round(ms / 60_000));
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${String(minutes)} min`;
+  return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
+}
+
+/** The clock, re-read every 30 s, so a scheduled site falls due and its timing moves while the page is open. */
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setNow(Date.now());
+    }, TICK_MS);
+    return () => {
+      clearInterval(timer);
+    };
+  }, []);
+  return now;
+}
+
+/** The server worked the state out when the page loaded; a scheduled site can fall due since. */
+function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: string | null; progress: number } {
+  const dueAt = sweep.nextDueAt ? new Date(sweep.nextDueAt).getTime() : null;
+  const state: SweepState = sweep.state === 'scheduled' && dueAt !== null && dueAt <= now ? 'due' : sweep.state;
+  const periodMs = sweep.everyHours * 3_600_000;
+  const progress = state === 'scheduled' && dueAt !== null ? Math.min(1, Math.max(0, 1 - (dueAt - now) / periodMs)) : state === 'paused' ? 0 : 1;
+
+  let detail: string | null = null;
+  if (state === 'scheduled' && dueAt !== null) detail = `next in ${span(dueAt - now)}`;
+  else if (state === 'overdue' && dueAt !== null) detail = `by ${span(now - dueAt)}`;
+  else if (state === 'due') detail = 'waiting for your agent';
+  else if (state === 'needs_you') detail = 'sign in on the site';
+  else if (state === 'paused') detail = 'not being swept';
+  return { state, detail, progress };
+}
+
+/** A job site's row, and under it, when the site asked for a sign-in, the note the page passes in. */
+export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
+  const now = useNow();
+  const [pending, startTransition] = useTransition();
+  const [result, setResult] = useState<Result | null>(null);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+
+  const { state, detail, progress } = liveSweep(site.sweep, now);
+  const tone = STATES[state].tone;
+  const href = safeHref(site.url);
+  const summary = instructionsSummary(site.instructions, site.sendPolicy);
+
+  const run = (action: () => Promise<Result>) => {
+    setMenuOpen(false);
+    setConfirming(false);
+    startTransition(async () => {
+      setResult(await action());
+    });
+  };
+
+  // The ring: a 2.5 px stroke on a 9.5 px radius in a 24-unit box, drawn clockwise from the top.
+  const circumference = 2 * Math.PI * RING_RADIUS;
+  const menuItem = 'flex w-full cursor-pointer items-start gap-2 rounded-[2px] px-2 py-1.5 text-left text-[0.8125rem] hover:bg-paper disabled:cursor-progress disabled:opacity-60';
+
+  return (
+    <>
+      <tr id={`site-${site.id}`} className={cn(ROW, 'scroll-mt-20', alert ? 'border-b-0' : '', site.enabled ? '' : 'text-muted')} aria-busy={pending}>
+        {/* Site: logo, name, and one meta line (address · jobs · who added it · what to look for). */}
+        <th scope="row" className={cn(CELL, 'min-w-0 pl-4 text-left font-normal @max-4xl:-order-1 @max-4xl:shrink-0 @max-4xl:basis-[calc(100%-134px-0.75rem)]')}>
+          <div className="flex min-w-0 items-center gap-3">
+            {/* The logo opens the site, like its address. */}
+            {href ? (
+              <a href={href} target="_blank" rel="noreferrer noopener" aria-label={`Open ${site.name} in a new tab`} className="shrink-0">
+                <SourcePicture platform="web" site={site} className="size-6" />
+              </a>
+            ) : (
+              <SourcePicture platform="web" site={site} className="size-6" />
+            )}
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-bold" title={site.name}>
+                {site.name}
+              </p>
+              <p className="truncate text-xs text-muted">
+                {href ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <a href={href} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">
+                        {site.url.replace(/^https?:\/\/(www\.)?/, '')}
+                      </a>
+                    </TooltipTrigger>
+                    <TooltipContent>{site.url}</TooltipContent>
+                  </Tooltip>
+                ) : null}
+                <span className="num">
+                  {href ? ' · ' : ''}
+                  {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'}
+                </span>
+                {site.createdBy === 'agent' ? ' · added by agent' : ''}
+                {' · '}
+                <span className="sr-only">Looking for: </span>
+                <span title={site.searchFor ?? undefined}>{site.searchFor ?? 'anything that fits you'}</span>
+              </p>
+              {/* Always present so screen readers announce each action's result; hidden while empty. */}
+              <p role="status" className={cn('text-xs empty:hidden', result && !result.ok ? 'text-red' : 'text-muted')}>
+                {pending ? 'Saving…' : result?.message}
+              </p>
+            </div>
+          </div>
+        </th>
+
+        {/* Sweep: a ring that fills towards the next sweep, then the state word and its timing on one line. */}
+        <td className={cn(CELL, '@max-4xl:min-w-0 @max-4xl:flex-1')}>
+          <div className="flex min-w-0 items-center gap-2">
+            {/* Its words are beside it, so for screen readers the ring is only the progress bar. */}
+            <svg
+              role="progressbar"
+              aria-label={`Time to the next sweep of ${site.name}`}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(progress * 100)}
+              viewBox="0 0 24 24"
+              className="size-5 shrink-0 -rotate-90"
+            >
+              <circle cx="12" cy="12" r={RING_RADIUS} fill="none" strokeWidth="2.5" className="stroke-line-soft" />
+              {progress > 0 ? (
+                <circle
+                  cx="12"
+                  cy="12"
+                  r={RING_RADIUS}
+                  fill="none"
+                  strokeWidth="2.5"
+                  strokeDasharray={circumference}
+                  strokeDashoffset={circumference * (1 - progress)}
+                  className={cn('transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none', tone === 'red' ? 'stroke-red' : 'stroke-ink')}
+                />
+              ) : null}
+            </svg>
+            <span className={cn('shrink-0 font-bold whitespace-nowrap', tone === 'red' && 'text-red', tone === 'muted' && 'font-normal text-muted')}>{STATES[state].word}</span>
+            {detail ? (
+              <span className="num min-w-0 truncate text-xs text-muted" suppressHydrationWarning>
+                {detail}
+              </span>
+            ) : null}
+          </div>
+        </td>
+
+        {/* Every: the interval, editable in place. */}
+        <td className={cn(CELL, '@max-4xl:shrink-0')}>
+          <Select
+            value={String(site.sweep.everyHours)}
+            disabled={pending}
+            onValueChange={(value) => {
+              run(() => setSiteSweepHours(site.id, Number(value)));
+            }}
+          >
+            <SelectTrigger aria-label={`Sweep ${site.name} every`} className="num h-7 min-h-7 w-auto gap-1 px-1.5 py-0 text-xs">
+              {/* Children so the server sends the label too; without them it is blank until the page hydrates. */}
+              <SelectValue>{site.sweep.everyHours} h</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              {SWEEP_HOURS.map((hours) => (
+                <SelectItem key={hours} value={String(hours)}>
+                  {hours} {hours === 1 ? 'hour' : 'hours'}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </td>
+
+        {/* Last sweep: how long ago, and the agent's note in a popover. Phones show only the note icon. */}
+        <td className={cn(CELL, '@max-4xl:flex @max-4xl:w-8 @max-4xl:shrink-0 @max-4xl:justify-center')}>
+          <div className="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted">
+            <span className="num @max-4xl:hidden">
+              <TimeAgo iso={site.lastCheckedAt} never="Not yet" />
+            </span>
+            {site.lastCheckNote ? (
+              <Popover>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    aria-label={`Read the agent's note for ${site.name}`}
+                    className={cn('-my-1 inline-flex size-6 shrink-0 cursor-pointer items-center justify-center rounded-[2px] text-ink hover:bg-paper', state === 'needs_you' && 'text-red')}
+                  >
+                    <NotepadText aria-hidden className="size-4" strokeWidth={1.5} />
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
+                  <p className="border-b border-line px-3 py-2 text-xs font-bold">
+                    Agent&apos;s note
+                    {site.lastCheckedAt ? (
+                      <span className="num font-normal text-muted">
+                        {' · '}
+                        <TimeAgo iso={site.lastCheckedAt} />
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="max-h-64 overflow-y-auto px-3 py-2 text-[0.8125rem] leading-normal whitespace-pre-wrap">{site.lastCheckNote}</p>
+                </PopoverContent>
+              </Popover>
+            ) : null}
+          </div>
+        </td>
+
+        {/* Actions, fixed widths so they line up: Sweep now (Watch when the site is off) and More. */}
+        <td className={cn(CELL, 'pr-4 @max-4xl:-order-1 @max-4xl:shrink-0')}>
+          <div className="flex items-center justify-end gap-1.5">
+            {site.enabled ? (
+              <Button
+                type="button"
+                size="sm"
+                className="w-24"
+                aria-label={`Sweep ${site.name} now`}
+                disabled={pending || state === 'due'}
+                onClick={() => {
+                  run(() => sweepSiteNow(site.id));
+                }}
+              >
+                Sweep now
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                size="sm"
+                className="w-24"
+                aria-label={`Watch ${site.name}`}
+                disabled={pending}
+                onClick={() => {
+                  run(() => setJobSiteEnabled(site.id, true));
+                }}
+              >
+                Watch
+              </Button>
+            )}
+            <Popover
+              open={menuOpen}
+              onOpenChange={(open) => {
+                setMenuOpen(open);
+                if (!open) setConfirming(false);
+              }}
+            >
+              <PopoverTrigger asChild>
+                <Button type="button" size="sm" className="w-8 px-0" aria-label={`More for ${site.name}`}>
+                  <Ellipsis aria-hidden className="size-4" strokeWidth={1.5} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-64 p-1">
+                {confirming ? (
+                  // Remove keeps its second click: the menu turns into the question, with Remove focused.
+                  <div className="p-2">
+                    <p className="text-[0.8125rem]">
+                      Remove <span className="font-bold [overflow-wrap:anywhere]">{site.name}</span>? Jobs found there are kept.
+                    </p>
+                    <div className="mt-2 flex gap-1.5">
+                      <Button
+                        type="button"
+                        size="sm"
+                        autoFocus
+                        disabled={pending}
+                        onClick={() => {
+                          run(() => removeJobSite(site.id));
+                        }}
+                      >
+                        Remove
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        onClick={() => {
+                          setConfirming(false);
+                        }}
+                      >
+                        Keep
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <Link href={instructionsHref(`site:${site.id}`)} className={menuItem}>
+                      <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                      <span className="min-w-0">
+                        Instructions for your agent
+                        <span className="block text-xs text-muted">{summary ?? 'None of its own yet'}</span>
+                      </span>
+                    </Link>
+                    {site.enabled ? (
+                      <button
+                        type="button"
+                        className={menuItem}
+                        disabled={pending}
+                        onClick={() => {
+                          run(() => setJobSiteEnabled(site.id, false));
+                        }}
+                      >
+                        <Pause aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                        Stop watching
+                      </button>
+                    ) : null}
+                    <button
+                      type="button"
+                      className={menuItem}
+                      disabled={pending}
+                      onClick={() => {
+                        setConfirming(true);
+                        setResult(null);
+                      }}
+                    >
+                      <Trash aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                      Remove…
+                    </button>
+                  </>
+                )}
+              </PopoverContent>
+            </Popover>
+          </div>
+        </td>
+      </tr>
+      {alert ? (
+        <tr className="border-b border-line-soft @max-4xl:block @max-4xl:px-4 @max-4xl:pb-3">
+          {/* Under the name on a laptop; full width under the two lines on a phone. */}
+          <td colSpan={5} className="pr-4 pb-2.5 pl-13 @max-4xl:block @max-4xl:p-0">
+            {alert}
+          </td>
+        </tr>
+      ) : null}
+    </>
+  );
+}

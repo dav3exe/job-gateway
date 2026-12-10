@@ -14,6 +14,7 @@ export function ChatWatchButton({ id, name, watched }: { id: string; name: strin
       <Button
         type="button"
         variant={watched ? 'primary' : 'default'}
+        className="whitespace-nowrap"
         aria-label={watched ? `Stop watching ${name}` : `Watch ${name} for jobs`}
         disabled={pending}
         aria-busy={pending}
