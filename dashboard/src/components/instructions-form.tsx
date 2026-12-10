@@ -66,7 +66,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
    * What this form saved last, for Cancel, until fresh saved values arrive from the page. The page's copy can
    * lag behind a save (its list did not refresh), and Cancel must not bring back text from before the save.
    */
-  const [lastSaved, setLastSaved] = useState<InstructionsFormInput | null>(null);
+  const [lastSaved, setLastSaved] = useState<{ instructions: string; sendPolicy: InstructionsFormInput['sendPolicy'] | null } | null>(null);
   const [seenSaved, setSeenSaved] = useState({ instructions, sendPolicy });
   if (seenSaved.instructions !== instructions || seenSaved.sendPolicy !== sendPolicy) {
     setSeenSaved({ instructions, sendPolicy });
@@ -169,7 +169,9 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
       if (!result.ok) return;
       setPhase('edit');
       reset(values);
-      setLastSaved(values);
+      // Sending is cached only when this save sent it; otherwise Cancel uses the page's saved choice, which
+      // another tab may have changed meanwhile.
+      setLastSaved({ instructions: values.instructions, sendPolicy: dirtyFields.sendPolicy ? values.sendPolicy : null });
       onSaved?.(result);
     });
   });
@@ -182,7 +184,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
       onCancel();
       return;
     }
-    reset(lastSaved ?? savedValues);
+    reset({ instructions: lastSaved?.instructions ?? savedValues.instructions, sendPolicy: lastSaved?.sendPolicy ?? savedValues.sendPolicy });
     setStatus({ ok: true, message: 'Your saved instructions are back.' });
   };
 

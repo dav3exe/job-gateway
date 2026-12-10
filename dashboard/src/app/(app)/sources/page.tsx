@@ -352,6 +352,9 @@ async function ChatChoices({
     .filter(offered)
     .sort((a, b) => a.platform.localeCompare(b.platform) || byName(a.name ?? '', b.name ?? ''));
   const suggestedChats = (suggested?.items ?? []).filter(offered).sort((a, b) => byName(a.name ?? '', b.name ?? ''));
+  // Watching a chat from the last page can leave fewer pages than the address names: show the last one.
+  const pages = Math.max(1, Math.ceil(otherChats.length / CHATS_PER_PAGE));
+  const pageAt = Math.min(page, pages);
   const chatPageHref = (to: number) => chatsHref({ q, app, page: to, watching: watchingAt }, NOT_WATCHING_ID);
 
   return (
@@ -369,6 +372,8 @@ async function ChatChoices({
 
         <Module title={listFailed ? 'All chats' : `All chats (${String(otherChats.length)})`} className="order-4 lg:order-none">
           <form action="/sources" role="search" className="flex flex-wrap items-end gap-2 border-b border-line-soft px-4 py-3">
+            {/* Keeps the Watching list on its page; All chats starts again at its first page of results. */}
+            {watchingAt > 1 ? <input type="hidden" name="watching" value={watchingAt} /> : null}
             <div className="min-w-48 flex-1">
               <Label htmlFor="chat-q" className="text-xs">
                 Find a chat
@@ -398,20 +403,20 @@ async function ChatChoices({
             </p>
           ) : (
             <ul>
-              {otherChats.slice((page - 1) * CHATS_PER_PAGE, page * CHATS_PER_PAGE).map((chat, index) => (
+              {otherChats.slice((pageAt - 1) * CHATS_PER_PAGE, pageAt * CHATS_PER_PAGE).map((chat, index) => (
                 <UnwatchedChatRow key={chat.id} chat={chat} id={index === 0 ? NOT_WATCHING_ID : undefined} />
               ))}
             </ul>
           )}
-          <ScrollToHash id={NOT_WATCHING_ID} changeKey={`${String(page)}-${q ?? ''}-${app ?? ''}`} />
+          <ScrollToHash id={NOT_WATCHING_ID} changeKey={`${String(pageAt)}-${q ?? ''}-${app ?? ''}`} />
           <Pager
             label="Chat pages"
             backLabel="Previous"
             forwardLabel="More"
             keepScroll
-            page={page}
-            newerHref={page > 1 ? chatPageHref(page - 1) : null}
-            olderHref={page * CHATS_PER_PAGE < otherChats.length ? chatPageHref(page + 1) : null}
+            page={pageAt}
+            newerHref={pageAt > 1 ? chatPageHref(pageAt - 1) : null}
+            olderHref={pageAt < pages ? chatPageHref(pageAt + 1) : null}
           />
         </Module>
     </>
