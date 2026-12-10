@@ -7,8 +7,8 @@ name: Review labels
 # Both labels go once the pull request has no review asking for changes: the same reviewer approves, or
 # the owner dismisses the review (Reviews section of the pull request, "..." on the review, Dismiss review).
 #
-# Every run works the labels out from the pull request as it stands now (its review decision, its latest
-# commit and the latest review asking for changes), not from the event that started it. So a run that was
+# Every run works the labels out from the pull request as it stands now (each reviewer's latest verdict
+# and the latest commit), not from the event that started it. So a run that was
 # cancelled, failed half way or is re-run later cannot leave the labels wrong: the next run puts them right.
 # Uses only the GitHub CLI already on the runner; nothing from the pull request is checked out or run.
 
@@ -49,25 +49,26 @@ jobs:
       - name: Update labels
         run: |
           set -euo pipefail
+          # Every lookup is read in full into a variable first (a failed lookup stops the run), then
+          # searched with no pipe, so an early grep exit cannot break a pipeline under pipefail.
           labels="$(gh pr view "$PR" --json labels --jq '.labels[].name')"
-          has() { printf '%s\n' "$labels" | grep -Fxq "$1"; }
+          has() { grep -Fxq -- "$1" <<< "$labels"; }
           add() { has "$1" || gh pr edit "$PR" --add-label "$1"; }
           drop() { if has "$1"; then gh pr edit "$PR" --remove-label "$1"; fi; }
 
-          decision="$(gh pr view "$PR" --json reviewDecision --jq '.reviewDecision')"
-          if [ "$decision" != "CHANGES_REQUESTED" ]; then
+          # Each reviewer's standing verdict is their latest approval, change request or dismissal
+          # (comment-only reviews change nothing). This is worked out here rather than read from
+          # GitHub's review decision, which can be empty when the branch requires no approvals.
+          reviews="$(gh api --paginate "repos/$GH_REPO/pulls/$PR/reviews" --jq '.[] | select(.state == "APPROVED" or .state == "CHANGES_REQUESTED" or .state == "DISMISSED") | "\(.user.login) \(.state) \(.id) \(.commit_id)"')"
+          # The newest change request still standing: "reviewer CHANGES_REQUESTED id commit", or empty.
+          standing="$(awk '{ last[$1] = $0; at[$1] = NR } END { best = 0; for (r in last) { split(last[r], f, " "); if (f[2] == "CHANGES_REQUESTED" && at[r] > best) { best = at[r]; pick = last[r] } } if (best) print pick }' <<< "$reviews")"
+          if [ -z "$standing" ]; then
             drop "$CHANGES"
             drop "$READY"
             exit 0
           fi
-
+          read -r reviewer _ review_id review_commit <<< "$standing"
           head="$(gh pr view "$PR" --json headRefOid --jq '.headRefOid')"
-          # The newest review still asking for changes: its id, the commit it was on, and who wrote it.
-          latest="$(gh api --paginate "repos/$GH_REPO/pulls/$PR/reviews" --jq '.[] | select(.state == "CHANGES_REQUESTED") | "\(.id) \(.commit_id) \(.user.login)"' | tail -n 1)"
-          if [ -z "$latest" ]; then
-            exit 0
-          fi
-          read -r review_id review_commit reviewer <<< "$latest"
 
           if [ "$review_commit" != "$head" ]; then
             # Commits pushed since the review: back to the reviewer. Add before removing, so a failure
@@ -82,7 +83,8 @@ jobs:
           # One mention per review asking for changes, found again by the marker, so a re-run neither
           # skips it nor sends it twice.
           marker="<!-- review-labels:$review_id -->"
-          if ! gh api --paginate "repos/$GH_REPO/issues/$PR/comments" --jq '.[].body' | grep -Fq "$marker"; then
+          comments="$(gh api --paginate "repos/$GH_REPO/issues/$PR/comments" --jq '.[].body')"
+          if ! grep -Fq -- "$marker" <<< "$comments"; then
             gh pr comment "$PR" --body "@$AUTHOR $reviewer requested changes on this pull request, so it has the **$CHANGES** label. Fix the points in the review and push; the label then changes to **$READY**.
           $marker"
           fi
