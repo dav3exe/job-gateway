@@ -16,7 +16,7 @@ import { ExpandableText } from '@/components/expandable-text';
 import { gateway, GatewayError } from '@/lib/gateway';
 import { formatFull, formatWhen } from '@/lib/format';
 import { jobCompany, jobTitle, originLabel, sourceLabel } from '@/lib/job-view';
-import type { Job, Message, SearchHit } from '@/schemas/gateway.schema';
+import type { Chat, Job, Message, SearchHit } from '@/schemas/gateway.schema';
 
 export const metadata: Metadata = { title: 'Search · Job gateway' };
 
@@ -183,7 +183,7 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
           </Module>
           {selected ? (
             <div id={SELECTED_ID} className="scroll-mt-2">
-              {'job' in selected ? <SelectedJob job={selected.job} words={words} /> : <SelectedMessage message={selected.message} context={await contextOf(selected.message)} />}
+              {'job' in selected ? <SelectedJob job={selected.job} words={words} /> : <SelectedMessage message={selected.message} {...await selectedContext(selected.message)} />}
               {/* Only when a result was chosen: a fresh search keeps the list in view on a phone. */}
               {result ? <RevealOnSmallScreens targetId={SELECTED_ID} selectionKey={result} /> : null}
             </div>
@@ -226,6 +226,12 @@ const CONTEXT_BEFORE = 2;
 const CONTEXT_PAGE_SIZE = 20;
 
 /** The result with the messages sent just before it in its chat, oldest first; the result alone when they cannot be read. */
+/** The result's chat (for its picture; the platform icon if it cannot be read) and the messages before it, read together. */
+async function selectedContext(message: Message): Promise<{ chat: Chat | null; context: Message[] }> {
+  const [chat, context] = await Promise.all([gateway.chat(message.chatId).catch(() => null), contextOf(message)]);
+  return { chat, context };
+}
+
 async function contextOf(message: Message): Promise<Message[]> {
   // Newest first, up to just after the result. Messages sent in the same millisecond can come before the
   // result in this list, so the ones before it in the chat are those after it here (the gateway's own order).
@@ -253,12 +259,12 @@ async function contextOf(message: Message): Promise<Message[]> {
 }
 
 /** A message in its chat (the messages just before it, then it, ruled in ink); "Show in the chat" goes to it on Messages. */
-function SelectedMessage({ message, context }: { message: Message; context: Message[] }) {
+function SelectedMessage({ message, chat, context }: { message: Message; chat: Chat | null; context: Message[] }) {
   const name = originLabel({ role: message.chatRole, chatName: message.chatName, isForwarded: message.isForwarded });
   return (
     <Module title="Selected">
       <div className="flex items-center gap-2.5 border-b border-line-soft p-2.5">
-        <SourcePicture platform={message.platform} chat={{ id: message.chatId }} size="lg" />
+        <SourcePicture platform={message.platform} chat={chat ?? { id: message.chatId }} size="lg" />
         <div className="min-w-0">
           <p className="truncate text-[0.8125rem] font-bold">{message.chatName?.trim() || name}</p>
           <p className="num text-xs text-muted">{formatFull(message.sentAt)}</p>
@@ -301,7 +307,7 @@ function SelectedJob({ job, words }: { job: Job; words: string[] }) {
           <span className="num">· {formatFull(job.post.sentAt)}</span>
         </p>
         {job.post.text ? (
-          <ExpandableText lines={8} className="text-[0.8125rem]">
+          <ExpandableText lines={8} className="text-[0.8125rem] [overflow-wrap:anywhere]">
             <Marked text={job.post.text} words={words} />
           </ExpandableText>
         ) : null}
