@@ -15,6 +15,12 @@ updates:
       # Baileys is pinned exactly on purpose (see PLAN.md): upgrade it by hand
       # after checking the WhatsApp connection still works.
       - dependency-name: "@whiskeysockets/baileys"
+      # Type definitions follow the Node version we run, not the latest major.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Stay on TypeScript 5.x until we move up by hand (7.x failed CI).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       # Prisma's packages must stay on the same version.
       prisma:
@@ -32,6 +38,13 @@ updates:
     open-pull-requests-limit: 5
     commit-message:
       prefix: "deps(dashboard)"
+    ignore:
+      # Type definitions follow the Node version we run, not the latest major.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Stay on TypeScript 5.x until we move up by hand (7.x failed CI).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
     groups:
       next:
         patterns: ["next", "eslint-config-next"]
