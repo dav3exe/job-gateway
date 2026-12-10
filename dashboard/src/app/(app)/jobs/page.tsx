@@ -146,8 +146,12 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
     : view === 'opportunities'
       ? status === 'new'
         ? 'Leads to reach out to'
-        : `${current?.label ?? 'To contact'} leads`
-      : `${current?.label ?? 'New'} jobs`;
+        : status === 'duplicate'
+          ? 'Duplicate leads'
+          : `${current?.label ?? 'To contact'} leads`
+      : status === 'duplicate'
+        ? 'Duplicate jobs'
+        : `${current?.label ?? 'New'} jobs`;
   // The count in the list's head is exact only without a source filter (the summary counts every source).
   const listCount = draft ? everything.drafts.pending : from.length === 0 ? summary[status] : null;
   const selected: Job | undefined =
