@@ -14,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { gateway, GatewayError } from '@/lib/gateway';
 import { formatDay, formatWhen } from '@/lib/format';
-import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import type { Chat, Message } from '@/schemas/gateway.schema';
 
 export const metadata: Metadata = { title: 'Messages · Job gateway' };
@@ -264,7 +264,7 @@ function VoiceList({
   const pager = (
     <Pager
       label="Voice note pages"
-      page={paging.trail.length + 1}
+      page={pageNumber(paging)}
       newerHref={newer ? messagesHref({ filter, voice: newer }) : null}
       olderHref={nextCursor ? messagesHref({ filter, voice: olderPage(paging, nextCursor) }) : null}
     />
@@ -435,7 +435,7 @@ async function Conversation({
       </div>
       <Pager
         label="Conversation pages"
-        page={paging.trail.length + 1}
+        page={pageNumber(paging)}
         newerHref={newer ? here(newer) : null}
         olderHref={page.nextCursor ? here(olderPage(paging, page.nextCursor)) : null}
       />

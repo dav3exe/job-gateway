@@ -8,8 +8,9 @@ import { gateway, GatewayError } from '@/lib/gateway';
 import { deleteSession, requireSession } from '@/lib/session';
 import { NEEDS_YOU_COOKIE, needsYouKeySchema, parseDismissed, serializeDismissed } from '@/lib/needs-you';
 import { SETUP_HIDDEN_COOKIE } from '@/lib/setup-hidden';
+import { statusLabel } from '@/components/status-badge';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
-import { settableStatusSchema } from '@/schemas/gateway.schema';
+import { jobStatusSchema, settableStatusSchema } from '@/schemas/gateway.schema';
 
 const setStatusSchema = z.object({ jobId: z.string().min(1).max(64), status: settableStatusSchema });
 
@@ -28,6 +29,46 @@ export async function setJobStatus(jobId: string, status: string): Promise<Actio
   revalidatePath('/');
   revalidatePath('/agent');
   return { ok: true, message: `Marked ${parsed.data.status}.` };
+}
+
+/**
+ * An Undo refused because the decision changed since the page loaded (the refresh may move the row),
+ * or one with nothing to do because the job was already back to New.
+ */
+export type UndoResult = ActionResult | { ok: false; message: string; changed: true } | { ok: true; message: string; alreadyNew: true };
+
+const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema, shownAt: z.string().max(40).nullable() });
+
+/**
+ * Agent page Undo: puts a decided job back to New, but only if it still has the very decision the row
+ * showed: the same status made at the same time (`shownAt`, its statusChangedAt), so a decision that
+ * changed and changed back is not wiped out either. If it changed, nothing changes and the list
+ * reloads. A job already back to New (an Undo whose answer was lost, or Back to new elsewhere) writes
+ * nothing and says it was already New, not that this Undo did it. The gateway has no conditional update, so a decision landing in the moment
+ * between the check and the write can still be overwritten.
+ */
+export async function undoDecision(jobId: string, shown: string, shownAt: string | null): Promise<UndoResult> {
+  await requireSession();
+  const parsed = undoSchema.safeParse({ jobId, shown, shownAt });
+  if (!parsed.success) return { ok: false, message: 'That decision cannot be undone.' };
+  try {
+    const job = await gateway.job(parsed.data.jobId);
+    if (job.status === 'new') {
+      revalidatePath('/');
+      revalidatePath('/agent');
+      return { ok: true, alreadyNew: true, message: 'It was already back to New.' };
+    }
+    if (job.status !== parsed.data.shown || job.statusChangedAt !== parsed.data.shownAt) {
+      revalidatePath('/agent');
+      return { ok: false, changed: true, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded, so it was left as it is.` };
+    }
+    await gateway.updateJob(parsed.data.jobId, { status: 'new' });
+  } catch (error) {
+    return { ok: false, message: error instanceof GatewayError ? error.message : 'Could not undo the decision.' };
+  }
+  revalidatePath('/');
+  revalidatePath('/agent');
+  return { ok: true, message: 'Put back to New.' };
 }
 
 const draftRefSchema = z.object({ jobId: z.string().min(1).max(64), version: z.number().int().min(1) });
@@ -57,6 +98,7 @@ export async function approveDraft(jobId: string, version: number, edits?: Draft
     return draftFailure(error, 'Could not approve the draft.');
   }
   revalidatePath('/');
+  revalidatePath('/agent');
   return { ok: true, message: 'Approved. Your agent sends it and marks it sent.' };
 }
 
@@ -73,6 +115,7 @@ export async function sendDraftBack(jobId: string, version: number, input: Draft
     return draftFailure(error, 'Could not send the draft back.');
   }
   revalidatePath('/');
+  revalidatePath('/agent');
   return { ok: true, message: 'Sent back. Your agent rewrites it and it comes back here.' };
 }
 
