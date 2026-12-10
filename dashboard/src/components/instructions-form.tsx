@@ -15,7 +15,7 @@ import { useAgentTidy } from '@/hooks/use-agent-tidy';
 import { useDictation } from '@/hooks/use-dictation';
 import { cn } from '@/lib/utils';
 import type { SendPolicy } from '@/schemas/gateway.schema';
-import { instructionsFormSchema, type InstructionsFormInput } from '@/schemas/instructions.schema';
+import { instructionsFormSchema, type InstructionsFormInput, type InstructionsSaveInput } from '@/schemas/instructions.schema';
 
 export type SaveResult = { ok: boolean; message: string };
 
@@ -37,8 +37,11 @@ export interface InstructionsFormProps {
    * general instructions, which have no level above: there the choice is draft or send only.
    */
   inherits: { label: string; policy: SendPolicy } | null;
-  /** A server action bound to the chat, site, inbox or platform. */
-  save: (input: InstructionsFormInput) => Promise<SaveResult>;
+  /**
+   * A server action bound to the chat, site, inbox or platform. It gets sendPolicy only when it was changed
+   * in this form, so an older tab cannot undo a newer Sending choice.
+   */
+  save: (input: InstructionsSaveInput) => Promise<SaveResult>;
   /** Called after a successful save (the Sources box closes itself). Without it the form stays open with the saved text. */
   onSaved?: (result: SaveResult) => void;
   /** What Cancel does. Without it, Cancel puts the saved text back. */
@@ -72,7 +75,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
     getValues,
     setValue,
     control,
-    formState: { errors, isDirty },
+    formState: { errors, isDirty, dirtyFields },
   } = useForm<InstructionsFormInput>({ resolver: zodResolver(instructionsFormSchema), defaultValues: savedValues });
 
   const agentTidy = useAgentTidy();
@@ -153,7 +156,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
   const onSubmit = handleSubmit((values) => {
     setStatus(null);
     startTransition(async () => {
-      const result = await save(values);
+      const result = await save(dirtyFields.sendPolicy ? values : { instructions: values.instructions });
       setStatus(result);
       if (!result.ok) return;
       setPhase('edit');

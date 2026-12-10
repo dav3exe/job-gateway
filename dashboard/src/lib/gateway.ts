@@ -139,8 +139,11 @@ export const gateway = {
   /** The WhatsApp QR code to scan while one is waiting (owner key only, never cached). */
   linkCode: () => call('/api/session/link-code', linkCodeSchema),
   instructions: () => call('/api/instructions', instructionsSchema),
-  /** General instructions or one platform's, with the send setting (null follows the level above). */
-  setPlatformInstructions: (target: InstructionTarget, instructions: string | null, sendPolicy: SendPolicy | null) =>
+  /**
+   * General instructions or one platform's, with the send setting (null follows the level above).
+   * sendPolicy undefined leaves the stored setting as it is (JSON drops it).
+   */
+  setPlatformInstructions: (target: InstructionTarget, instructions: string | null, sendPolicy?: SendPolicy | null) =>
     call(`/api/instructions/${target}`, savedInstructionsSchema, { method: 'PUT', body: JSON.stringify({ instructions, sendPolicy }) }),
   /** Queues dictated text for the owner's agent to tidy. */
   queueDictation: (body: { text: string; subject?: string }) => call('/api/dictation', dictationSchema, { method: 'POST', body: JSON.stringify(body) }),
