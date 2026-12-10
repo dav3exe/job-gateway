@@ -12,7 +12,7 @@ import { SourcePicture } from '@/components/source-picture';
 import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { gateway } from '@/lib/gateway';
+import { gateway, GatewayError } from '@/lib/gateway';
 import { formatDay, formatWhen } from '@/lib/format';
 import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import type { Chat, Message } from '@/schemas/gateway.schema';
@@ -282,7 +282,24 @@ async function Conversation({
 }) {
   const chat = listed ?? (await gateway.chat(chatId).catch(() => null));
   let paging = asked;
-  let page = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, ...(paging.cursor ? { cursor: paging.cursor } : {}) });
+  // An old link can name a chat that was removed (the gateway answers 404) or is no longer watched (no messages are readable).
+  const first = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, ...(paging.cursor ? { cursor: paging.cursor } : {}) }).catch((error: unknown) => {
+    if (error instanceof GatewayError && (error.status === 404 || error.status === 400)) return null;
+    throw error;
+  });
+  if (!first || chat?.monitored === false) {
+    return (
+      <Module title={chat ? chatName(chat) : 'Chat not found'}>
+        <p className="p-3 text-[0.8125rem] text-muted">
+          {first ? 'You do not watch this chat any more, so its messages are not shown. ' : 'This chat is not on this gateway any more. '}
+          <Link href={messagesHref(place)} className="underline underline-offset-2">
+            Back to your chats
+          </Link>
+        </p>
+      </Module>
+    );
+  }
+  let page = first;
   if (messageId && !asked.cursor) {
     for (let tries = 1; tries < FIND_PAGES && page.nextCursor && !page.items.some((item) => item.id === messageId); tries += 1) {
       paging = olderPage(paging, page.nextCursor);
