@@ -7,6 +7,10 @@ reviews:
   auto_review:
     enabled: true
     drafts: false
+    # Dependabot's version bumps are checked by CI, not reviewed by CodeRabbit.
+    ignore_usernames:
+      - dependabot[bot]
+      - dependabot
     base_branches:
       - dev
   path_filters:
