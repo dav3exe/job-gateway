@@ -1,7 +1,9 @@
+import { FileText } from 'lucide-react';
 import { formatFull } from '@/lib/format';
 import { applyRoute, contactHref, foundIn, jobCompany, jobLocation, jobTitle, safeHref } from '@/lib/job-view';
 import type { Job } from '@/schemas/gateway.schema';
 import { DraftPanel } from './draft-panel';
+import { Button } from './ui/button';
 import { JobActions } from './job-actions';
 import { ImagePreview } from './message-media';
 import { SourceIcon } from './source-icon';
@@ -57,12 +59,30 @@ export function JobDetail({ job }: { job: Job }) {
         ) : null}
 
         {media && job.post.type === 'image' ? <ImagePreview src={media} alt="Job flyer as posted" buttonLabel="Open the original flyer" /> : null}
-        {media && job.post.type === 'audio' && job.post.messageId ? <VoiceNote src={media} title={`Voice note · ${foundIn(job)}`} messageId={job.post.messageId} /> : null}
+        {media && job.post.type === 'audio' && job.post.messageId ? (
+          // The docked player links back to #msg-<id> and scrolls the enclosing article into view.
+          <article id={`msg-${job.post.messageId}`} aria-label="Voice note" className="scroll-mt-2">
+            <VoiceNote src={media} title={`Voice note · ${foundIn(job)}`} messageId={job.post.messageId} />
+          </article>
+        ) : null}
+        {media && job.post.type === 'document' ? (
+          <Button asChild className="self-start">
+            <a href={media} target="_blank" rel="noreferrer">
+              <FileText aria-hidden className="size-4" strokeWidth={1.5} />
+              Open the original document
+            </a>
+          </Button>
+        ) : null}
 
         {job.post.deletedAt ? <p className="text-xs font-bold text-red">The poster deleted this message.</p> : null}
       </div>
 
       <dl className="grid grid-cols-1 gap-x-4 gap-y-2 border-t border-line-soft pt-3 text-[0.8125rem] sm:grid-cols-2">
+        {job.kind === 'opportunity' && href ? (
+          <Fact label="Link">
+            <a href={href} target="_blank" rel="noreferrer noopener" className="break-all underline">{route.value}</a>
+          </Fact>
+        ) : null}
         {job.kind === 'opportunity' ? (
           <Fact label="Contact">
             <span className="break-all">

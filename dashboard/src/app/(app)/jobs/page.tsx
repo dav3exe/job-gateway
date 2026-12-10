@@ -153,14 +153,16 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
         ? 'Duplicate jobs'
         : `${current?.label ?? 'New'} jobs`;
   // The count in the list's head is exact only without a source filter (the summary counts every source).
-  const listCount = draft ? everything.drafts.pending : from.length === 0 ? summary[status] : null;
+  const listCount = from.length > 0 ? null : draft ? everything.drafts.pending : summary[status];
   const selected: Job | undefined =
     list.items.find((item) => item.id === selectedId) ??
     (selectedId ? await gateway.job(selectedId).catch(() => undefined) : undefined) ??
     list.items[0];
 
   return (
-    <div className="page-wide flex flex-col gap-2">
+    // At desktop width the page is exactly the height left under the top bar (2.5 rem) and main's padding
+    // (0.5 rem above, 4 rem below for the voice note player), so it fits one screen and the list and job scroll inside.
+    <div className="page-wide flex flex-col gap-2 lg:h-[calc(100dvh-7rem)]">
       <PageHeader title="Jobs">
         <p>{INTRO[view]}</p>
       </PageHeader>
@@ -184,11 +186,12 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
             count: summary[count.status],
           }))}
         />
-        <SourceMultiSelect options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
+        {/* Keyed on the applied sources, so Back (which restores this page) shows what the list really uses. */}
+        <SourceMultiSelect key={from.join(',')} options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
       </div>
 
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
-        <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:col-span-5">
+      <div className="grid grid-cols-1 gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
+        <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col">
           {list.items.length === 0 ? (
             <p className="p-3 text-[0.8125rem] text-muted">
               {draft
@@ -210,7 +213,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
               ) : null}
             </p>
           ) : (
-            <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:max-h-[calc(100dvh-19rem)] lg:overflow-y-auto">
+            <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {list.items.map((item) => (
                 <li key={item.id}>
                   <Link
@@ -255,11 +258,11 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
           id="selected-job"
           title={view === 'opportunities' ? 'Selected lead' : 'Selected job'}
           aside={selected ? selected.status === 'new' ? 'Not decided yet' : <StatusBadge status={selected.status} kind={selected.kind} /> : null}
-          className={`scroll-mt-2 lg:col-span-7 ${selected ? 'is-active' : ''}`}
+          className={`scroll-mt-2 lg:col-span-7 lg:flex lg:min-h-0 lg:flex-col ${selected ? 'is-active' : ''}`}
         >
           {selected ? (
             // At desktop width the whole job scrolls inside its module, so the page itself fits one screen.
-            <div tabIndex={0} role="region" aria-label="Job details" className="scroll-panel lg:max-h-[calc(100dvh-16rem)] lg:overflow-y-auto">
+            <div tabIndex={0} role="region" aria-label="Job details" className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               <JobDetail job={selected} />
             </div>
           ) : (
