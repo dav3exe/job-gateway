@@ -45,28 +45,35 @@ function AppState({ platform, name, state, watching }: { platform: 'whatsapp' | 
 }
 
 /**
- * Whether an agent is listening for work (its watcher holds an event stream open). Without one,
- * new jobs, due sweeps and dictations wait until someone opens an agent session, so it is red.
+ * Whether an agent is listening for work (its watcher holds an event stream open), shown on the robot icon
+ * alone (Tolu, 11 Dec 2026): listening, a red circle at its bottom right counts the agents; none, the robot
+ * turns a lighter red with a line through it from top left to bottom right, because new jobs, due sweeps
+ * and dictations wait until someone starts one. The words are in the hint and for screen readers.
  */
 function AgentState({ listening, since }: { listening: number; since: string | null }) {
   const on = listening > 0;
   const words = on
-    ? `Agent listening${listening > 1 ? ` (${String(listening)} watchers)` : ''}`
+    ? `${String(listening)} agent${listening === 1 ? '' : 's'} listening`
     : 'No agent listening: new jobs and due sweeps wait. See the Gateway page to start one.';
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <Link href="/gateway#agent" className="flex min-h-10 items-center gap-1 text-white">
+        <Link href="/gateway#agent" className="flex min-h-10 items-center text-white">
           {/* 22 px box: lucide draws the robot 16 of 24 units tall, so this matches the 16 px WhatsApp and Telegram marks. */}
-          <Bot aria-hidden className="size-[1.375rem] -my-0.5" strokeWidth={1.75} />
-          {on ? (
-            <span aria-hidden className="num">{listening}</span>
-          ) : (
-            <>
-              <span aria-hidden className="inline-block size-2 bg-red" />
-              <span aria-hidden>no agent</span>
-            </>
-          )}
+          <span aria-hidden className={`relative inline-flex ${on ? '' : 'text-red-soft'}`}>
+            <Bot className="-my-0.5 size-[1.375rem]" strokeWidth={1.75} />
+            {on ? (
+              <span className="num absolute -right-1.5 -bottom-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red px-0.5 text-[0.625rem] leading-none font-bold text-white ring-2 ring-ink">
+                {listening}
+              </span>
+            ) : (
+              // The line through it, with an ink edge so it stands off the robot's own lines.
+              <svg viewBox="0 0 22 22" className="absolute inset-0 -my-0.5 size-[1.375rem]">
+                <line x1="3" y1="3" x2="19" y2="19" stroke="var(--color-ink)" strokeWidth="4.5" strokeLinecap="round" />
+                <line x1="3" y1="3" x2="19" y2="19" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+              </svg>
+            )}
+          </span>
           <span className="sr-only">{words}</span>
         </Link>
       </TooltipTrigger>
