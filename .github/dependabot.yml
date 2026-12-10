@@ -1,0 +1,53 @@
+# Dependabot version updates. Pull requests go into dev (see CONTRIBUTING.md).
+version: 2
+updates:
+  # Gateway (root package.json)
+  - package-ecosystem: npm
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    ignore:
+      # Baileys is pinned exactly on purpose (see PLAN.md): upgrade it by hand
+      # after checking the WhatsApp connection still works.
+      - dependency-name: "@whiskeysockets/baileys"
+    groups:
+      # Prisma's packages must stay on the same version.
+      prisma:
+        patterns: ["prisma", "@prisma/*"]
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # Dashboard (Next.js)
+  - package-ecosystem: npm
+    directory: /dashboard
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(dashboard)"
+    groups:
+      next:
+        patterns: ["next", "eslint-config-next"]
+      react:
+        patterns: ["react", "react-dom", "@types/react", "@types/react-dom"]
+      minor-and-patch:
+        update-types: [minor, patch]
+
+  # GitHub Actions used by the workflows
+  - package-ecosystem: github-actions
+    directory: /
+    target-branch: dev
+    schedule:
+      interval: monthly
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
