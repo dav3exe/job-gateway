@@ -321,6 +321,15 @@
     text-decoration: none;
     background: #fff;
   }
+  /*
+   * Pages with a list on the left and its details on the right (Jobs, Messages, Search) use more of a
+   * wide screen than the single-column pages, so the details pane is not squeezed. One width for all three.
+   */
+  .page-wide {
+    width: 100%;
+    max-width: 90rem;
+    margin-inline: auto;
+  }
   .filter-tab[aria-current="page"] {
     background: var(--color-ink);
     border-color: var(--color-ink);

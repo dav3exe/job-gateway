@@ -219,6 +219,13 @@ export const chatSchema = z.object({
   /** Whether the gateway keeps a picture for it (watched chats only); older gateways do not send it. */
   hasPicture: z.boolean().catch(false),
   pictureUpdatedAt: z.string().nullable().catch(null),
+  /** The newest stored message, for the chat list's preview line (null for unwatched chats and older gateways). */
+  lastMessage: z
+    .object({ id: z.string(), type: z.string(), preview: z.string().nullable(), sentAt: z.string(), fromMe: z.boolean(), isForwarded: z.boolean() })
+    .nullable()
+    .catch(null),
+  /** Jobs and leads found in this chat, duplicates left out (0 from older gateways). */
+  jobCount: z.number().catch(0),
 });
 export type Chat = z.infer<typeof chatSchema>;
 
@@ -235,7 +242,16 @@ export const messageSchema = z.object({
   mediaStatus: z.string(),
   mediaUrl: z.string().nullable(),
   /** File type and name as sent (e.g. an image sent as a document). */
-  media: z.object({ mimetype: z.string().optional(), fileName: z.string().optional(), fileSize: z.number().optional() }).nullish().catch(null),
+  media: z
+    .object({
+      mimetype: z.string().optional(),
+      fileName: z.string().optional(),
+      fileSize: z.number().optional(),
+      /** A voice note's length, shown before it plays (null for notes stored before lengths were kept). */
+      seconds: z.number().nullish().catch(null),
+    })
+    .nullish()
+    .catch(null),
   links: z.array(z.string()),
   emails: z.array(z.string()),
   isForwarded: z.boolean(),
@@ -244,10 +260,15 @@ export const messageSchema = z.object({
   origin: z.string(),
   editedAt: z.string().nullable(),
   deletedAt: z.string().nullable(),
+  /** The job or lead this message became, for "Became a job: …" (older gateways do not send it). */
+  job: z.object({ id: z.string(), title: z.string().nullable(), status: z.string() }).nullable().catch(null),
 });
 export type Message = z.infer<typeof messageSchema>;
 
 export const pageOf = <T extends z.ZodType>(item: T) => z.object({ items: z.array(item), nextCursor: z.string().nullable() });
+
+/** GET /api/chats: a page of chats plus how many match across all pages (older gateways do not send it). */
+export const chatPageSchema = z.object({ items: z.array(chatSchema), nextCursor: z.string().nullable(), total: z.number().nullable().catch(null) });
 
 /** A search result: a message, or (from website and alert-email sources) a job. */
 export const searchHitsSchema = z.object({

@@ -1,20 +1,82 @@
-import { formatFull } from '@/lib/format';
+import Link from 'next/link';
+import { formatFull, formatTime } from '@/lib/format';
 import { originLabel } from '@/lib/job-view';
+import { ExpandableText } from './expandable-text';
 import { DocumentTile, ImagePreview } from './message-media';
 import { SourceIcon } from './source-icon';
 import { VoiceNote } from './voice-note';
 import type { Message } from '@/schemas/gateway.schema';
 
-const TYPE_LABELS: Record<string, string> = { text: 'Text', image: 'Image', audio: 'Voice note', video: 'Video', document: 'Document' };
+export const TYPE_LABELS: Record<string, string> = { text: 'Text', image: 'Image', audio: 'Voice note', video: 'Video', document: 'Document' };
+
+interface MessageItemProps {
+  message: Message;
+  /** Search relevance, shown on the right of the meta line. */
+  score?: number;
+  /**
+   * row: a line in a list of messages from many chats (time, chat and kind above the text).
+   * bubble: one message in a conversation (Messages): yours on the right, the time at the foot.
+   */
+  variant?: 'row' | 'bubble';
+  /** The message the page was opened at (a link from Search or a voice note): ruled in ink. */
+  highlighted?: boolean;
+}
 
 /** One stored message with every text the gateway has for it: caption, image text, transcript. */
-export function MessageItem({ message, score }: { message: Message; score?: number }) {
+export function MessageItem({ message, score, variant = 'row', highlighted = false }: MessageItemProps) {
   const where = originLabel({ role: message.chatRole, chatName: message.chatName, isForwarded: message.isForwarded });
   const media = message.mediaUrl ? `/media/${message.id}` : null;
   // An image sent as a document is still an image: show it fitted, not in a document frame.
   const isImageFile = message.type === 'image' || (message.type === 'document' && (message.media?.mimetype ?? '').startsWith('image/'));
   const image = media && isImageFile ? media : null;
   const fileName = message.media?.fileName ?? 'Document';
+  const voice = media && message.type === 'audio' ? { src: media, title: `Voice note · ${where}` } : null;
+  const imageAlt = message.ocrText ? `Image: ${message.ocrText.slice(0, 120)}` : 'Image attached to this message';
+  const document = media && message.type === 'document' && !isImageFile ? (
+    <DocumentTile src={media} fileName={fileName} mimetype={message.media?.mimetype ?? ''} fileSize={message.media?.fileSize} />
+  ) : null;
+
+  if (variant === 'bubble') {
+    const mine = message.fromMe;
+    return (
+      <article
+        id={`msg-${message.id}`}
+        aria-label={`${mine ? 'You' : 'Message'}, ${formatFull(message.sentAt)}`}
+        className={`flex scroll-mt-16 ${mine ? 'justify-end' : 'justify-start'}`}
+      >
+        <div
+          className={`flex w-fit max-w-[min(34rem,88%)] min-w-0 flex-col gap-1.5 border px-2.5 py-2 ${mine ? 'border-line bg-paper' : 'border-line bg-white'} ${highlighted ? 'shadow-[inset_0_0_0_1px_var(--color-ink)]' : ''}`}
+        >
+          {mine || message.isForwarded ? (
+            <p className="text-[0.6875rem] font-bold text-muted">
+              {mine ? 'You' : null}
+              {mine && message.isForwarded ? ' · ' : null}
+              {message.isForwarded ? 'Forwarded' : null}
+            </p>
+          ) : null}
+          {image ? <ImagePreview src={image} alt={imageAlt} /> : null}
+          {voice ? <VoiceNote src={voice.src} title={voice.title} messageId={message.id} seconds={message.media?.seconds} inline /> : null}
+          {message.text ? <p className="text-[0.8125rem] leading-relaxed break-words whitespace-pre-line">{message.text}</p> : null}
+          <MachineText message={message} className={mine ? 'bg-white' : 'bg-paper'} />
+          {document}
+          {!message.text && !message.ocrText && !message.transcript && !media ? (
+            <p className="text-[0.8125rem] text-muted">{message.deletedAt ? 'Deleted by the sender.' : 'No readable text.'}</p>
+          ) : null}
+          {message.job ? (
+            <Link href={`/jobs?job=${encodeURIComponent(message.job.id)}`} className="text-xs font-bold underline underline-offset-2">
+              Became a job: {message.job.title ?? 'see the job'}
+            </Link>
+          ) : null}
+          <p className="num self-end text-[0.6875rem] text-muted">
+            <time dateTime={message.sentAt} title={formatFull(message.sentAt)}>
+              {formatTime(message.sentAt)}
+            </time>
+          </p>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article id={`msg-${message.id}`} className="flex scroll-mt-16 gap-3 border-b border-line-soft px-3 py-2.5 last:border-b-0">
       <div className="min-w-0 flex-1">
@@ -27,27 +89,36 @@ export function MessageItem({ message, score }: { message: Message; score?: numb
         {score !== undefined ? <span className="num ml-auto font-bold text-ink">match {score.toFixed(2)}</span> : null}
       </div>
       {message.text ? <p className="mt-1 text-[0.8125rem] leading-relaxed whitespace-pre-line">{message.text}</p> : null}
-      {message.ocrText ? (
-        <div className="mt-1.5 bg-paper p-2">
-          <p className="text-[0.6875rem] font-bold text-muted">Read from the image. May contain errors.</p>
-          <p className="mt-0.5 text-[0.8125rem] whitespace-pre-line">{message.ocrText}</p>
-        </div>
-      ) : null}
-      {message.transcript ? (
-        <div className="mt-1.5 bg-paper p-2">
-          <p className="text-[0.6875rem] font-bold text-muted">Voice note transcript. May contain errors.</p>
-          <p className="mt-0.5 text-[0.8125rem] whitespace-pre-line">{message.transcript}</p>
-        </div>
-      ) : null}
+      <MachineText message={message} className="mt-1.5 bg-paper" />
       {!message.text && !message.ocrText && !message.transcript ? (
         <p className="mt-1 text-[0.8125rem] text-muted">{message.deletedAt ? 'Deleted by the sender.' : 'No readable text.'}</p>
       ) : null}
-      {media && message.type === 'audio' ? <VoiceNote src={media} title={`Voice note · ${where}`} messageId={message.id} /> : null}
+      {voice ? <VoiceNote src={voice.src} title={voice.title} messageId={message.id} seconds={message.media?.seconds} /> : null}
       </div>
-      {image ? <ImagePreview src={image} alt={message.ocrText ? `Image: ${message.ocrText.slice(0, 120)}` : 'Image attached to this message'} /> : null}
-      {media && message.type === 'document' && !isImageFile ? (
-        <DocumentTile src={media} fileName={fileName} mimetype={message.media?.mimetype ?? ''} fileSize={message.media?.fileSize} />
-      ) : null}
+      {image ? <ImagePreview src={image} alt={imageAlt} /> : null}
+      {document}
     </article>
+  );
+}
+
+/** Text the gateway read from an image or heard in a voice note, in a paper box marked as machine-read. */
+function MachineText({ message, className = 'bg-paper' }: { message: Message; className?: string }) {
+  return (
+    <>
+      {message.ocrText ? (
+        <div className={`p-2 ${className}`}>
+          <p className="text-[0.6875rem] font-bold text-muted">Read from the image. May contain errors.</p>
+          <ExpandableText lines={4} className="mt-0.5 text-[0.8125rem]">
+            {message.ocrText}
+          </ExpandableText>
+        </div>
+      ) : null}
+      {message.transcript ? (
+        <div className={`p-2 ${className}`}>
+          <p className="text-[0.6875rem] font-bold text-muted">Transcript. May contain errors.</p>
+          <ExpandableText className="mt-0.5 text-[0.8125rem]">{message.transcript}</ExpandableText>
+        </div>
+      ) : null}
+    </>
   );
 }
