@@ -125,7 +125,7 @@ export const gateway = {
     call(`/api/chats${query({ ...params, monitored: params.monitored === undefined ? undefined : String(params.monitored) })}`, chatPageSchema),
   chat: (id: string) => call(`/api/chats/${encodeURIComponent(id)}`, chatSchema),
   /** One chat's messages, newest first. */
-  chatMessages: (id: string, params: { limit?: number; cursor?: string } = {}) =>
+  chatMessages: (id: string, params: { limit?: number; cursor?: string; before?: string } = {}) =>
     call(`/api/chats/${encodeURIComponent(id)}/messages${query(params)}`, pageOf(messageSchema)),
   /** Every watched chat (all pages), so none past the first 200 drops out of the For dropdown or Sources. */
   watchedChats: () => allPages('/api/chats', chatSchema, { monitored: 'true' }),

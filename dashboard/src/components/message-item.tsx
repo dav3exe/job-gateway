@@ -33,7 +33,7 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
   // The docked player links back to the note in its chat on Messages, which stays right whichever chat is newest.
   const voice =
     media && message.type === 'audio'
-      ? { src: media, title: `Voice note · ${where}`, back: `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}#msg-${message.id}` }
+      ? { src: media, title: `Voice note · ${where}`, back: `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}&at=${encodeURIComponent(message.sentAt)}#msg-${message.id}` }
       : null;
   const imageAlt = message.ocrText ? `Image: ${message.ocrText.slice(0, 120)}` : 'Image attached to this message';
   const document = media && message.type === 'document' && !isImageFile ? (
