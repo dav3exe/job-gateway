@@ -17,7 +17,7 @@ interface FoldingModuleProps {
 export function FoldingModule({ id, title, defaultOpen = false, className = '', children }: FoldingModuleProps) {
   return (
     <details id={id} open={defaultOpen} className={`module group scroll-mt-2 ${className}`}>
-      <summary className="module-head cursor-pointer list-none border-b-0 group-open:border-b hover:bg-paper [&::-webkit-details-marker]:hidden">
+      <summary className="module-head cursor-pointer list-none border-b-0 group-open:border-b transition-colors duration-200 ease-out hover:bg-paper [&::-webkit-details-marker]:hidden">
         <h2 className="contents">{title}</h2>
         <Plus aria-hidden size={16} strokeWidth={1.5} className="ml-auto group-open:hidden" />
         <Minus aria-hidden size={16} strokeWidth={1.5} className="ml-auto hidden group-open:block" />

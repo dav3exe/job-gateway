@@ -173,7 +173,7 @@ components:
 
 The dashboard is one working sheet, not a set of pages with hero areas. Everything Tolu needs for the job hunt (new jobs, the job they are judging, what the agent decided, search, and gateway health) is tiled as hairline-ruled modules on a white ground, each headed by a small red tab. The density is deliberate and borrowed from Japanese high-density web pages: small text, tight leading, tabular numerals, thin rules instead of cards, and no air spent on decoration. Since 9 Dec 2026 the redesigned pages sit in the page shell (Layout): a grey page behind the white modules, more room between and inside them, and text one step larger (15 px reading text). It rejects the airy SaaS dashboard of four stat cards over one table.
 
-Ink carries the structure: the top bar, the pressed state, the selected row's ring, the focus ring, and the border of a module that is in use. Red is a utility signal, never a surface colour; it marks where a module starts, which tab you are on, the one primary action, what is new, and what is broken. Grays fill and rule. Corners are square or nearly square (2 px at most), there are no elevation shadows, and motion is limited to 150 ms colour changes.
+Ink carries the structure: the top bar, the pressed state, the selected row's ring, the focus ring, and the border of a module that is in use. Red is a utility signal, never a surface colour; it marks where a module starts, which tab you are on, the one primary action, what is new, and what is broken. Grays fill and rule. Corners are square or nearly square (2 px at most), there are no elevation shadows, and motion is limited to colour changes: hover fills fade in and out over 200 ms, borders change in 150 ms.
 
 **Key Characteristics:**
 - White ground, ink structure, red only as a small signal.
@@ -181,7 +181,7 @@ Ink carries the structure: the top bar, the pressed state, the selected row's ri
 - 12-column mosaic at desktop width, one column below it.
 - Tabular numerals on every count, time and score.
 - Status always carries its word; colour is never the only cue.
-- Square geometry, no elevation, 150 ms ease-out colour transitions only.
+- Square geometry, no elevation, colour transitions only (hover fills fade over 200 ms ease-out).
 
 ## Colors
 
@@ -314,7 +314,7 @@ The dashboard's one container, and its signature.
 - **Icon (size icon):** 36 px square, for a button holding only an icon (dialog Close, player controls).
 - **Small (size sm):** 32 px tall, 4 by 10 px padding, 12 px bold, for buttons repeated on every row of a long list (the job sites' Sweep now, Stop watching and Remove).
 - **Disabled / busy:** 60% opacity with a progress cursor.
-- **Transitions:** background, border and text colour at 150 ms ease-out.
+- **Transitions:** background, border and text colour at 200 ms ease-out, so hover fades in and out.
 
 ### Inputs / Fields
 `ui/input.tsx`, `ui/textarea.tsx` and `ui/label.tsx`; the select trigger shares the same field classes.
@@ -336,7 +336,7 @@ The dashboard's one container, and its signature.
 
 ### List rows
 - **Style:** a grid row with 8 by 10 px padding, 10 px column gap and a line-soft bottom rule. Job rows show time (12 px muted, tabular), a bold title over a 12 px muted meta line (both truncated), and a badge when it is not redundant.
-- **Hover:** paper fill.
+- **Hover:** paper fill, fading in and out over 200 ms.
 - **Selected (`aria-current="true"`):** paper fill plus a 1 px inset ink ring.
 
 ### Folding modules
@@ -374,7 +374,7 @@ Built to stay scannable with many sites: sites that need attention sort first (n
 - **Do** show selection and pressed states in ink (fill, ring or module border), never in red.
 - **Do** use tabular numerals for every count, time, date and score.
 - **Do** pair every status colour with its word, and every red alarm with a sentence that says what is wrong.
-- **Do** keep transitions to colour and border changes at 150 ms ease-out, and zero them under reduced motion.
+- **Do** keep transitions to colour and border changes, fading every hover fill (rows, menu items, tabs, buttons) in and out over 200 ms ease-out, and zero them under reduced motion.
 - **Do** use lucide line icons at 16 px with a 1.5 px stroke.
 
 ### Don't:

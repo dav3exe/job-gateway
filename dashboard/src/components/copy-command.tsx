@@ -12,7 +12,7 @@ export function CopyCommand({ command }: { command: string }) {
       <button
         type="button"
         aria-label={copied ? 'Copied' : `Copy ${command}`}
-        className="inline-flex size-6 shrink-0 items-center justify-center rounded-[2px] hover:bg-line-soft"
+        className="inline-flex size-6 shrink-0 items-center justify-center rounded-[2px] transition-colors duration-200 ease-out hover:bg-line-soft"
         onClick={() => {
           void navigator.clipboard.writeText(command).then(() => {
             setCopied(true);
