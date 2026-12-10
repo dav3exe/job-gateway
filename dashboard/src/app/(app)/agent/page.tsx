@@ -104,16 +104,17 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
     gateway.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
     // An older gateway without instructions still shows the rest of the page.
     gateway.instructions().catch(() => null),
-    decisionPage(status, paging.cursor),
+    // A failed decisions call (an old or edited cursor, say) stays inside its own module.
+    decisionPage(status, paging.cursor).catch(() => null),
   ]);
   // No count matches the list exactly (the summary also counts drafts on duplicates), so past one
   // page this says only that more wait.
   const moreDrafts = drafts.nextCursor !== null;
   const newer = newerPage(paging);
-  const decisions = decided.items;
+  const decisions = decided?.items ?? [];
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-2">
+    <div className="page-shell flex flex-col">
       <PageHeader title="Your agent">
         <p>What your agent is waiting on you for, the instructions it follows, and every decision it made.</p>
         {drafts.items.length === 0 ? (
@@ -147,7 +148,14 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
           className="border-b border-line-soft px-2.5 py-1.5"
           tabs={FILTERS.map((filter) => ({ key: filter.label, href: agentHref(filter.value), current: status === filter.value, label: filter.label }))}
         />
-        {decisions.length === 0 ? (
+        {decided === null ? (
+          <p role="alert" className="p-3 text-[0.8125rem] text-muted">
+            The decisions could not be loaded.{' '}
+            <Link href={agentHref(status)} className="font-bold text-ink underline underline-offset-2">
+              Open the first page
+            </Link>
+          </p>
+        ) : decisions.length === 0 ? (
           <p className="p-3 text-[0.8125rem] text-muted">No decisions here yet. When your agent or you shortlist, apply to or skip a job, it shows here with the reason.</p>
         ) : (
           <div className={STACK.box}>
@@ -202,7 +210,7 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
           label="Decision pages"
           page={paging.trail.length + 1}
           newerHref={newer ? agentHref(status, newer) : null}
-          olderHref={decided.nextCursor ? agentHref(status, olderPage(paging, decided.nextCursor)) : null}
+          olderHref={decided?.nextCursor ? agentHref(status, olderPage(paging, decided.nextCursor)) : null}
         />
       </Module>
     </div>
@@ -257,7 +265,7 @@ function Follows({ instructions }: { instructions: Instructions }) {
 /** Agent-shaped skeleton: header, then the three blocks, so the page does not jump when data lands. */
 function AgentLoading() {
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-2" aria-busy="true" aria-label="Loading">
+    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
       <div className="h-20" />
       <div className="module h-28" />
       <div className="module h-[24rem]" />
