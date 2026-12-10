@@ -23,6 +23,8 @@ const buttonVariants = cva(
         ghost: 'border-transparent bg-transparent text-ink hover:bg-paper',
         /** Underlined words with no box, for a small inline control such as "See more…". Use with `size="text"`. */
         text: 'border-0 bg-transparent font-medium text-ink underline underline-offset-2',
+        /** A row in a small menu (a job site's More menu): icon and words at the left, paper on hover. Use with `size="menu"`. */
+        menu: 'w-full items-start justify-start border-transparent bg-transparent text-left font-normal text-ink hover:bg-paper',
       },
       size: {
         default: 'min-h-9 px-3.5 py-1.5',
@@ -32,6 +34,8 @@ const buttonVariants = cva(
         sm: 'min-h-8 px-2.5 py-1 text-xs',
         /** No padding or height, 12 px text: for the `text` variant. */
         text: 'p-0 text-xs',
+        /** 8 by 6 px, 13 px text: for the `menu` variant. */
+        menu: 'gap-2 px-2 py-1.5',
       },
     },
     defaultVariants: { variant: 'default', size: 'default' },

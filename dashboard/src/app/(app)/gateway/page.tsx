@@ -75,7 +75,16 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
   const asked = typeof params.for === 'string' ? params.for : undefined;
   const parsedFor = instructionsForSchema.safeParse(asked);
   const initial = parsedFor.success && choices.some((choice) => choice.value === parsedFor.data) ? parsedFor.data : 'general';
-  const notice = asked !== undefined && initial === 'general' && asked !== 'general' ? 'That source is not watched any more, so General is shown.' : null;
+  // Why the asked-for source is not on the list: its list did not load (it may well still exist), or it
+  // loaded without it (no longer watched, or removed). Either way the editor waits for a choice.
+  const askedKind = parsedFor.success ? (parsedFor.data.split(':')[0] ?? '') : '';
+  const listFailed = (askedKind === 'chat' && watched === null) || (askedKind === 'site' && sites === null) || (askedKind === 'inbox' && inboxes === null);
+  const notice =
+    asked === undefined || initial !== 'general' || asked === 'general'
+      ? null
+      : listFailed
+        ? 'Could not load that source just now, so its instructions cannot be shown. Reload the page to try again.'
+        : 'That source is not watched any more, or was removed.';
 
   const capabilityRows = Object.entries(capabilities).map(([source, capability]) => ({ source, capability, ...(CAPTURE_SOURCES[source] ?? { app: 'web' as const, label: source }) }));
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];
@@ -116,7 +125,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
             {inboxes ? (
               inboxes.items.length === 0 ? (
                 <span className="text-muted">
-                  No inboxes. <Link href="/sources" className="underline">Add one on Sources</Link>
+                  No inboxes. <Link href="/sources?tab=inboxes#add-inbox" className="underline">Add one on Sources</Link>
                 </span>
               ) : (
                 <ul className="flex w-full min-w-0 flex-col gap-0.5">
@@ -160,9 +169,9 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
               {!sweeps ? (
                 'Unknown'
               ) : sweeps.watched === 0 ? (
-                <>None watched. <Link href="/sources" className="underline">Add one on Sources</Link></>
+                <>None watched. <Link href="/sources?tab=sites#add-site" className="underline">Add one on Sources</Link></>
               ) : (
-                <Link href="/sources" className="underline">
+                <Link href="/sources?tab=sites" className="underline">
                   {sweeps.watched} watched
                   {sweeps.attention === 0
                     ? ', all on schedule'
@@ -259,7 +268,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
         <ul className="list-disc space-y-1.5 py-4 pr-4 pl-9 text-[0.8125rem]">
           <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your agent does the applying and the outreach; unless you choose otherwise, it drafts each message for you to approve first.</li>
           <li>
-            Alert emails come from the inboxes on the <Link href="/sources" className="underline">Sources</Link> page, checked every 30 minutes unless set otherwise: only mail from each inbox&apos;s
+            Alert emails come from the inboxes on the <Link href="/sources?tab=inboxes" className="underline">Sources</Link> page, checked every 30 minutes unless set otherwise: only mail from each inbox&apos;s
             senders is read. LinkedIn, Indeed and The HR Hub alerts become jobs. App passwords stay encrypted on this computer and agents never see them.
           </li>
           <li>On Telegram, only groups and channels you choose plus your own Saved Messages are stored. Other people&apos;s DMs never are.</li>

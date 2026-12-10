@@ -14,7 +14,11 @@ interface AgentInstructionsPanelProps {
   choices: InstructionsChoice[];
   /** The choice to open with, from /gateway?for= (already checked against the choices). */
   initial: string;
-  /** Said once when ?for= named something that is not on the list. */
+  /**
+   * Said when ?for= named a source that is not on the list (not watched any more, removed, or its list did
+   * not load). Until the owner picks a choice the editor stays closed, so nothing meant for that one source
+   * can be saved as General by mistake.
+   */
   notice: string | null;
   className?: string;
 }
@@ -33,18 +37,33 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
   // survives the answer. It follows the address only when that names another choice (Back, or a
   // ?for= link on this page) and nothing unsaved is in the box.
   const [seenInitial, setSeenInitial] = useState(initial);
+  /** The owner chose from the dropdown since the address named a source that could not be found. */
+  const [picked, setPicked] = useState(false);
   if (initial !== seenInitial) {
     setSeenInitial(initial);
     if (!locked) setValue(initial);
+    setPicked(false);
   }
-  const choice = choices.find((entry) => entry.value === value) ?? choices[0];
-  if (!choice) return null;
+  // The editor waits for a choice only while it follows the address (no other choice picked, nothing
+  // unsaved). A form with unsaved text is never taken away, so its draft and its lock on the dropdown stay
+  // together and Save or Cancel are still there to release it.
+  //
+  // The chosen source can also drop out of the list after it was picked (its list failed to load on the
+  // refresh, or it was removed meanwhile). It never falls back to General: the last loaded copy of that
+  // source is kept, so its form, any draft in it and its Save stay bound to that source; with no copy the
+  // editor waits for a choice like an address that names a missing source.
+  const found = choices.find((entry) => entry.value === value);
+  const [kept, setKept] = useState<InstructionsChoice | null>(found ?? null);
+  if (found && found !== kept) setKept(found);
+  const choice = found ?? (kept?.value === value ? kept : null);
+  const unresolved = choice === null || (notice !== null && !picked && !locked && value === initial);
+  const waitingNotice = notice ?? 'That source could not be found: its list may not have loaded, or it was removed.';
 
   const groups = [...new Set(choices.map((entry) => entry.group))];
-  const formId = `instructions-${choice.value.replace(/[^a-z0-9]/gi, '-')}`;
 
   const choose = (next: string) => {
     setValue(next);
+    setPicked(true);
     // General is the default, so it stays out of the address.
     router.replace(next === 'general' ? '/gateway' : `/gateway?for=${encodeURIComponent(next)}`, { scroll: false });
   };
@@ -56,9 +75,11 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
           <Label htmlFor="instructions-for" className="font-normal text-muted">
             For
           </Label>
-          <Select value={choice.value} onValueChange={choose} disabled={locked}>
+          {/* An empty value shows the placeholder while the asked-for source could not be found. */}
+          <Select value={unresolved || choice === null ? '' : choice.value} onValueChange={choose} disabled={locked}>
             <SelectTrigger id="instructions-for" className="w-full min-w-0 sm:w-auto sm:min-w-[16rem] sm:max-w-full sm:justify-self-start" aria-describedby={locked ? 'instructions-for-locked' : undefined}>
-              <SelectValue />
+              {/* A source kept from its last loaded copy has no item in the list to show: its name stands in. */}
+              <SelectValue placeholder="Choose who these are for">{!found && choice !== null && !unresolved ? choice.label : undefined}</SelectValue>
             </SelectTrigger>
             <SelectContent>
               {groups.map((group, index) => (
@@ -86,21 +107,22 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
             </span>
           ) : null}
         </div>
-        {notice ? (
+        {unresolved || choice === null ? (
           <p role="status" className="text-xs text-muted">
-            {notice}
+            {waitingNotice} Choose who these instructions are for above.
           </p>
-        ) : null}
-        <InstructionsForm
-          key={choice.value}
-          id={formId}
-          subject={choice.subject}
-          instructions={choice.instructions}
-          sendPolicy={choice.sendPolicy}
-          inherits={choice.inherits}
-          save={saveInstructionsFor.bind(null, choice.value)}
-          onLockChange={setLocked}
-        />
+        ) : (
+          <InstructionsForm
+            key={choice.value}
+            id={`instructions-${choice.value.replace(/[^a-z0-9]/gi, '-')}`}
+            subject={choice.subject}
+            instructions={choice.instructions}
+            sendPolicy={choice.sendPolicy}
+            inherits={choice.inherits}
+            save={saveInstructionsFor.bind(null, choice.value)}
+            onLockChange={setLocked}
+          />
+        )}
       </div>
     </Module>
   );

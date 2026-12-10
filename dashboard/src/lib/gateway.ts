@@ -90,17 +90,25 @@ const MAX_LIST_PAGES = 25;
 /**
  * Every item of a cursor-paged list, for pages that need the whole list at once (the For dropdown,
  * the Sources lists). `path` has no query string of its own; params go in `params`.
+ * Past MAX_LIST_PAGES pages it stops: `truncated` is then true and `nextCursor` is where the rest begins,
+ * so a page can say the list is not complete instead of showing it as whole.
  */
-async function allPages<T extends z.ZodType>(path: string, item: T, params: Record<string, string | number | undefined> = {}): Promise<{ items: z.infer<T>[]; nextCursor: null }> {
+async function allPages<T extends z.ZodType>(
+  path: string,
+  item: T,
+  params: Record<string, string | number | undefined> = {},
+  /** Where to start: a `nextCursor` an earlier call returned with `truncated`, for the next batch. */
+  from?: string,
+): Promise<{ items: z.infer<T>[]; nextCursor: string | null; truncated: boolean }> {
   const items: z.infer<T>[] = [];
-  let cursor: string | undefined;
+  let cursor: string | undefined = from;
   for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
     const result = await call(`${path}${query({ ...params, limit: 200, cursor })}`, pageOf(item));
     items.push(...result.items);
-    if (!result.nextCursor) break;
+    if (!result.nextCursor) return { items, nextCursor: null, truncated: false };
     cursor = result.nextCursor;
   }
-  return { items, nextCursor: null };
+  return { items, nextCursor: cursor ?? null, truncated: true };
 }
 
 export const gateway = {
@@ -129,8 +137,12 @@ export const gateway = {
     call(`/api/chats/${encodeURIComponent(id)}/messages${query(params)}`, pageOf(messageSchema)),
   /** Every watched chat (all pages), so none past the first 200 drops out of the For dropdown or Sources. */
   watchedChats: () => allPages('/api/chats', chatSchema, { monitored: 'true' }),
-  groupChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'group', limit: 200, ...params })}`, pageOf(chatSchema)),
-  channelChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'channel', limit: 200, ...params })}`, pageOf(chatSchema)),
+  /** Every group (all pages), matching the name and app when given. */
+  groupChats: ({ from, ...params }: { q?: string; platform?: string; from?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'group', ...params }, from),
+  /** Every channel (all pages), matching the name and app when given. */
+  channelChats: ({ from, ...params }: { q?: string; platform?: string; from?: string } = {}) => allPages('/api/chats', chatSchema, { type: 'channel', ...params }, from),
+  /** Unwatched groups and channels whose name suggests jobs, each with its matchedWord, and how many there are. */
+  suggestedChats: (params: { platform?: string } = {}) => call(`/api/chats${query({ suggested: 'true', type: 'group,channel', limit: 50, ...params })}`, chatPageSchema),
   updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>
     call(`/api/chats/${encodeURIComponent(id)}`, chatSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   /** Every job site (all pages). */
