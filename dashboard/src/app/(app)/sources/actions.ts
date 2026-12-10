@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { gateway, GatewayError } from '@/lib/gateway';
 import { requireSession } from '@/lib/session';
 import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
-import { instructionsFormSchema, toSendPolicy, type InstructionsFormInput } from '@/schemas/instructions.schema';
+import { instructionsSaveSchema, sendPolicyPatch, type InstructionsSaveInput } from '@/schemas/instructions.schema';
 import {
   addEmailInboxFormSchema,
   editEmailInboxFormSchema,
@@ -122,14 +122,14 @@ export async function removeJobSite(id: string): Promise<ActionResult> {
 }
 
 /** Saves your instructions for the agent about one chat; empty removes them. */
-export async function saveChatInstructions(id: string, input: InstructionsFormInput): Promise<ActionResult> {
+export async function saveChatInstructions(id: string, input: InstructionsSaveInput): Promise<ActionResult> {
   await requireSession();
   const parsedId = idSchema.safeParse(id);
-  const parsed = instructionsFormSchema.safeParse(input);
+  const parsed = instructionsSaveSchema.safeParse(input);
   if (!parsedId.success) return { ok: false, message: 'Unknown chat.' };
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the instructions.' };
   try {
-    const chat = await gateway.updateChat(parsedId.data, { instructions: parsed.data.instructions || null, sendPolicy: toSendPolicy(parsed.data.sendPolicy) });
+    const chat = await gateway.updateChat(parsedId.data, { instructions: parsed.data.instructions || null, ...sendPolicyPatch(parsed.data) });
     revalidatePath('/sources');
     return { ok: true, message: chat.instructions || chat.sendPolicy ? 'Saved. The agent follows them from its next run.' : 'Instructions removed.' };
   } catch (error) {
@@ -138,14 +138,14 @@ export async function saveChatInstructions(id: string, input: InstructionsFormIn
 }
 
 /** Saves your instructions for the agent about one job site; empty removes them. */
-export async function saveSiteInstructions(id: string, input: InstructionsFormInput): Promise<ActionResult> {
+export async function saveSiteInstructions(id: string, input: InstructionsSaveInput): Promise<ActionResult> {
   await requireSession();
   const parsedId = idSchema.safeParse(id);
-  const parsed = instructionsFormSchema.safeParse(input);
+  const parsed = instructionsSaveSchema.safeParse(input);
   if (!parsedId.success) return { ok: false, message: 'Unknown site.' };
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the instructions.' };
   try {
-    const site = await gateway.updateJobSite(parsedId.data, { instructions: parsed.data.instructions || null, sendPolicy: toSendPolicy(parsed.data.sendPolicy) });
+    const site = await gateway.updateJobSite(parsedId.data, { instructions: parsed.data.instructions || null, ...sendPolicyPatch(parsed.data) });
     revalidatePath('/sources');
     return { ok: true, message: site.instructions || site.sendPolicy ? 'Saved. The agent follows them from its next search.' : 'Instructions removed.' };
   } catch (error) {

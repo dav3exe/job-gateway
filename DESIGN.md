@@ -11,7 +11,13 @@ colors:
   line-soft: "#e0e0e0"
   muted: "#6e6e6e"
   faint: "#8a8a90"
+  page: "#f7f8fa"
 typography:
+  page-title:
+    fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
+    fontSize: "2rem"
+    fontWeight: 700
+    lineHeight: 1.25
   display:
     fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
     fontSize: "1.5rem"
@@ -25,7 +31,7 @@ typography:
     lineHeight: 1.375
   title:
     fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.9375rem"
     fontWeight: 700
     lineHeight: 1.3
   body:
@@ -35,17 +41,17 @@ typography:
     lineHeight: 1.5
   body-dense:
     fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
-    fontSize: "0.8125rem"
+    fontSize: "0.9375rem"
     fontWeight: 400
     lineHeight: 1.5
   meta:
     fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
-    fontSize: "0.75rem"
+    fontSize: "0.8125rem"
     fontWeight: 400
     lineHeight: 1.333
   label:
     fontFamily: "Noto Sans JP, Segoe UI, system-ui, sans-serif"
-    fontSize: "0.6875rem"
+    fontSize: "0.75rem"
     fontWeight: 700
     lineHeight: 1.5
     letterSpacing: "0.02em"
@@ -59,6 +65,7 @@ spacing:
   "2.5": "10px"
   "3": "12px"
   "4": "16px"
+  "6": "24px"
 components:
   module:
     backgroundColor: "{colors.ground}"
@@ -66,7 +73,7 @@ components:
     rounded: "{rounded.none}"
   module-head:
     typography: "{typography.title}"
-    padding: "6px 10px"
+    padding: "12px 16px"
   count-module:
     backgroundColor: "{colors.ground}"
     typography: "{typography.display}"
@@ -164,7 +171,7 @@ components:
 
 **Creative North Star: "The Red-Tabbed Module Mosaic"**
 
-The dashboard is one working sheet, not a set of pages with hero areas. Everything Tolu needs for the job hunt (new jobs, the job they are judging, what the agent decided, search, and gateway health) is tiled as hairline-ruled modules on a white ground, each headed by a small red tab. The density is deliberate and borrowed from Japanese high-density web pages: 13 and 14 px text, tight leading, tabular numerals, thin rules instead of cards, and no air spent on decoration. It rejects the airy SaaS dashboard of four stat cards over one table.
+The dashboard is one working sheet, not a set of pages with hero areas. Everything Tolu needs for the job hunt (new jobs, the job they are judging, what the agent decided, search, and gateway health) is tiled as hairline-ruled modules on a white ground, each headed by a small red tab. The density is deliberate and borrowed from Japanese high-density web pages: small text, tight leading, tabular numerals, thin rules instead of cards, and no air spent on decoration. Since 9 Dec 2026 the redesigned pages sit in the page shell (Layout): a grey page behind the white modules, more room between and inside them, and text one step larger (15 px reading text). It rejects the airy SaaS dashboard of four stat cards over one table.
 
 Ink carries the structure: the top bar, the pressed state, the selected row's ring, the focus ring, and the border of a module that is in use. Red is a utility signal, never a surface colour; it marks where a module starts, which tab you are on, the one primary action, what is new, and what is broken. Grays fill and rule. Corners are square or nearly square (2 px at most), there are no elevation shadows, and motion is limited to 150 ms colour changes.
 
@@ -186,7 +193,8 @@ A near-monochrome system of ink, white and cool grays, with one saturated utilit
 
 ### Neutral
 - **Ink** (ink): all body text, the top bar, the pressed and selected states, the active filter tab, the focus ring, and the border of an active module.
-- **Ground** (ground): the page and every module surface, and the text colour on ink and red fills.
+- **Page** (page, #F7F8FA): the page behind the modules, so white modules stand apart from it (pages in the page shell; see Layout).
+- **Ground** (ground): every module surface, and the text colour on ink and red fills.
 - **Paper** (paper): quiet fills: row hover and selected row, the OCR and transcript boxes, code snippets, the skipped badge, button hover, and the sign-in page backdrop.
 - **Rule** (line): module borders, module-head underline, field borders, table header rules.
 - **Soft Rule** (line-soft): row separators inside a module, and the divider above the agent note.
@@ -212,16 +220,18 @@ Each chat, job and message shows where it came from with a small ink glyph (14 p
 **Character:** One family at small sizes, with weight doing the hierarchy work. Bold 700 marks titles, labels and counts; 500 marks navigation and quiet links; 400 is reading text.
 
 ### Hierarchy
-- **Display** (700, 24 px at 640 px and up, 20 px below, tabular for counts): the count numerals in the count modules, and the page title in the page header.
+Sizes changed on 9 Dec 2026 (Tolu): the redesigned pages take the mockup's sizes, one step larger than before. Pages not yet rebuilt keep the older sizes (in brackets) until they move into the page shell.
+- **Page title** (700, 32 px from 640 px, 26 px below, line height 1.25): the page's one title, with one or two intro lines in 16 px muted under it.
+- **Display** (700, 24 px at 640 px and up, 20 px below, tabular): the count numerals in the count modules only.
 - **Headline** (700, 16 px, 1.375): the selected job's title. The largest text in a module.
-- **Title** (700, 13 px, 1.3): module heads, buttons, and bold row titles.
+- **Title** (700, 15 px [13], 1.3): module heads, buttons, and bold row titles.
 - **Body** (400, 14 px, 1.5): the base size set on body; nav tabs (500) and form fields.
-- **Body dense** (400, 13 px, 1.5): definition lists, post text, OCR text, transcripts, table cells, empty states. Most reading text in modules sits here.
-- **Meta** (400, 12 px): timestamps, source lines, table header labels, filter tabs, head links (500), status messages.
-- **Label** (700, 11 px, letter-spacing 0.02em for badges): status badges, the "Read from the image. May contain errors." captions, the "Agent note" label, and the short count labels on phones.
+- **Body dense** (400, 15 px [13], 1.5): definition lists, post text, OCR text, transcripts, table cells, empty states. Most reading text in modules sits here.
+- **Meta** (400, 13 px [12]): timestamps, source lines, table header labels, filter tabs, head links (500), status messages.
+- **Label** (700, 12 px [11], letter-spacing 0.02em for badges): status badges, the "Read from the image. May contain errors." captions, the "Agent note" label, and the short count labels on phones.
 
 ### Named Rules
-**The Page Header Rule.** A page opens with at most one page header: its title in Display (700, 20 px on phones, 24 px from 640 px, `text-xl sm:text-2xl`) and one or two intro lines in Body (14 px) muted. Nothing in the redesign goes above this type scale: Display is the largest text anywhere (Dave, 9 Dec 2026).
+**The Page Header Rule.** A page opens with at most one page header: its title in Page title (700, 26 px on phones, 32 px from 640 px, `text-[1.625rem] sm:text-[2rem]`) and one or two intro lines in 16 px muted. The page title is the largest text anywhere; nothing else on a page comes near it (Dave, 9 Dec 2026, replacing the Display-size header of earlier that day).
 
 **The Tabular Numbers Rule.** Every count, time, date and match score uses tabular numerals (the `num` utility), so columns of numbers line up and do not shift as values change.
 
@@ -229,10 +239,13 @@ Each chat, job and message shows where it came from with a small ink glyph (14 p
 
 ## Layout
 
-The page has an 8 px outer padding and an 8 px gap between modules. Below 1024 px everything stacks in one column; at 1024 px (`lg`) the page becomes a 12-column grid.
+### Page shell (the rule since 9 Dec 2026)
+Every redesigned page wraps its content in the `page-shell` class (`globals.css`): the grey page colour behind white modules, a centred column of 1280 px at most (`page-shell is-wide`, 1536 px, for the two-pane pages Jobs, Messages and Search), 32 px above the content and 16 px at the sides from 640 px (16 px above and 8 px at the sides on phones), and 24 px between modules (16 px on phones). Inside it, text takes the sizes above (reading text 15 px, notes 13, labels 12) and module heads 15 px with 12 by 16 px padding; rows and module bodies pad 12 by 16 px. The page opens with its page title and intro line (`PageHeader`). Sizes written elsewhere in this file for components (filter tabs, the Needs you bar, buttons, rows) are the older ones; inside the shell each takes one step up the same way (13 px to 15, 12 to 13, 11 to 12), so a component needs no size of its own for the shell. Each page moves into the shell when it is rebuilt; once all have, these become the defaults everywhere and the scope goes.
+
+Older pages, until they move: an 8 px outer padding and an 8 px gap between modules. Below 1024 px everything stacks in one column; at 1024 px (`lg`) the page becomes a 12-column grid.
 
 - **Jobs (home):** the first row is the count strip (8 columns) beside the Gateway module (4 columns). The count strip is its own 5-column grid at every width (6 px gap on phones, 8 px from 640 px). The second row is the mosaic: the job list (5 columns), the Selected job module (4 columns), and a right column (3 columns) stacking Agent decisions over Search. Each spans two rows.
-- **Gateway:** Connection (5) beside What it can capture (7), then Good to know (12).
+- **Gateway:** in the page shell, under its page title and intro line: the setup checklist while setup is unfinished (12; a plain list, one row per step: its state in words, a small tick and "Done" in ink for finished steps, "Needs you" in red, then the step's name, one short muted detail, and its action at the right end; the required steps first, which its count is about, then the optional ones under a small muted "Optional" heading), then Connections (5) beside Instructions for your agent (7), then three folding modules at full width: What it can capture (its table grouped by app, the app's icon and name heading each group), How to start an agent (open by itself while no agent listens) and Good to know. Connections is a list of rows, the source with its icon on the left in muted and how it stands at the right end in bold, one line per answer: each alert inbox is just its address (ending in "…" when it does not fit; its hint, on hover or keyboard focus, gives the full address and when it was last checked), with "Off" in muted when switched off; a failing inbox says "Failing:" in red, its reason in full on hover; no agent reads "No agent listening" in red with a "How to start one" link. Its last line, in muted meta, counts the jobs stored and says when the last message came. The Telegram row carries the id `setup-telegram` and, while Telegram is off, its login command.
 - **Agent:** filter tabs over one full-width module with a table that scrolls sideways when narrow.
 - **Search and Messages:** a single centred column capped at 896 px (max-w-4xl), filter tabs or a search form above the results module.
 - **Sign in:** one module, 384 px wide, centred on a paper ground.
@@ -270,7 +283,7 @@ The dashboard's one container, and its signature.
 - **Active:** the border turns ink (150 ms ease-out) when the module is the Selected job module with a job in it, when it is the active count module, or whenever anything inside it has keyboard focus.
 
 ### Page header
-`components/page-header.tsx` (`PageHeader`). One per page, above its modules: the page title (Display size, see The Page Header Rule) and one or two intro lines in 14 px muted text, capped at 42 rem wide. An optional link sits at the right, level with the intro, in 13 px bold ink underlined with a lucide ArrowUpRight ("Go to new jobs"). It is not a hero: no background, border, picture or extra height, only 8 px above (16 px from 640 px) and 4 px below.
+`components/page-header.tsx` (`PageHeader`). One per page, the first thing in its page shell, above its modules: the page title (Page title size, see The Page Header Rule) and one or two intro lines in 16 px muted text, capped at 42 rem wide. An optional link sits at the right, level with the intro, in bold ink underlined with a lucide ArrowUpRight ("Go to new jobs"). It is not a hero: no background, border, picture or extra height; the page shell gives the room above it and its gap the room below.
 
 ### Count modules
 `components/count-tiles.tsx` (`CountTiles`), the only way to draw them.
@@ -289,7 +302,7 @@ The dashboard's one container, and its signature.
 `components/expandable-text.tsx` (`ExpandableText`). Long text such as a voice note transcript, folded to 2 lines with "See more…" under it (12 px medium, ink, underlined); open, it reads "See less". The button only appears when the text is cut off, carries `aria-expanded`, and screen readers get the whole text either way.
 
 ### Buttons
-`ui/button.tsx` (variants `default`, `primary` and `text`, sizes `default`, `icon`, `sm` and `text`; `text` is underlined words with no box, as in "See more…"; `asChild` keeps a link a link).
+`ui/button.tsx` (variants `default`, `primary`, `ghost` (no border or fill until hovered, for an icon-only helper such as the polish wand, and a quiet Cancel) and `text`, sizes `default`, `icon`, `sm` and `text`; `text` is underlined words with no box, as in "See more…"; `asChild` keeps a link a link).
 - **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
 - **Default:** white with ink text; hover fills paper.
 - **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.
@@ -320,6 +333,12 @@ The dashboard's one container, and its signature.
 - **Style:** a grid row with 8 by 10 px padding, 10 px column gap and a line-soft bottom rule. Job rows show time (12 px muted, tabular), a bold title over a 12 px muted meta line (both truncated), and a badge when it is not redundant.
 - **Hover:** paper fill.
 - **Selected (`aria-current="true"`):** paper fill plus a 1 px inset ink ring.
+
+### Folding modules
+`components/folding-module.tsx` (`FoldingModule`): a module whose body folds away, on a native `<details>`. The head is the usual red-tabbed module head with a 16 px lucide Plus (closed) or Minus (open) at its right end, a paper fill on hover, and no underline while closed. A link to its id, or to anything inside it, opens it (`ScrollToHash` without an id follows the address, including later `#` links on the page).
+
+### Instructions for your agent
+One module holds the instructions editor for every level, with as little text as it can: a For row (`instructions-row`: the word in a 72 px muted column, the select beside it at its own width) and a Sending row (the same column, then its radio buttons on one line, wrapping on phones: "Same as WhatsApp (I approve first)", "I approve first", "Agent sends") around the instructions box, whose label is for screen readers only, then Save, Speak (its tooltip says where the voice goes) and the polish wand as a bare icon (`ghost` button). The For select (`ui/select.tsx` with `SelectGroup`, `SelectLabel` and `SelectSeparator`: 11 px bold muted group headings, a line-soft rule between groups) lists General, the four apps and every watched chat, job website and alert inbox, each with its source icon. The choice lives in the address (`/gateway?for=chat:<id>`). While the box holds unsaved text or work in progress, the select is disabled with a muted line saying to save or cancel first. The form below it is `InstructionsForm`, the same one the Sources page opens from a chat's or site's scroll icon (`InstructionsEditor`).
 
 ### Overlays and choices
 - **Tooltip:** ink box, white 12 px medium text, 4 by 8 px padding, 2 px radius, no shadow, 20 rem wide at most, opening after 300 ms on hover or keyboard focus. Used for hints that were once `title` text; anything a hint says is also available to screen readers, because a tooltip does not open on tap.

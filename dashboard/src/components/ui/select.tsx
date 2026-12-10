@@ -56,4 +56,19 @@ function SelectItem({ className, children, ...props }: ComponentProps<typeof Sel
   );
 }
 
-export { Select, SelectValue, SelectTrigger, SelectContent, SelectItem };
+/** A run of related choices under one heading (for example every chat of one app). */
+function SelectGroup(props: ComponentProps<typeof SelectPrimitive.Group>) {
+  return <SelectPrimitive.Group {...props} />;
+}
+
+/** A group's heading: 11 px bold muted, not choosable. */
+function SelectLabel({ className, ...props }: ComponentProps<typeof SelectPrimitive.Label>) {
+  return <SelectPrimitive.Label className={cn('px-1.5 pt-2 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted', className)} {...props} />;
+}
+
+/** A hairline between groups. */
+function SelectSeparator({ className, ...props }: ComponentProps<typeof SelectPrimitive.Separator>) {
+  return <SelectPrimitive.Separator className={cn('my-1 h-px bg-line-soft', className)} {...props} />;
+}
+
+export { Select, SelectValue, SelectTrigger, SelectContent, SelectItem, SelectGroup, SelectLabel, SelectSeparator };

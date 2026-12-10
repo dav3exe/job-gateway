@@ -14,6 +14,7 @@ The dashboard is moving to the simpler layout of the **"Job gateway · Mockup 1"
 - **The top nav bar and top status bar stay exactly as they are in the current code.** Do not copy the mockup's nav or its "WhatsApp connected · Agent working" bar.
 - **Any agent, any provider.** Name Claude Code only as an example ("Claude Code, Codex or any agent that can run commands"). The mockup still says "Open Claude Code" and shows the old `whatsapp-gateway` MCP name and a fixed folder path; do not copy those. The MCP server is `job-gateway`.
 - **Width: the two-pane pages go wider** (Dave, 9 Dec). The mockup's narrow centred column suits Home, Agent, Sources and Gateway, but Jobs, Messages and Search (list on the left, detail on the right) use more of a laptop or wide screen, so the detail pane is not squeezed. Use one shared wider page width for those three, not a width per page.
+- **The page shell: the mockup's look is the rule** (Dave, 9 Dec, evening). Every rebuilt page wraps its content in the `page-shell` class (`page-shell is-wide` for Jobs, Messages and Search): the mockup's grey page behind white modules, its 1280 px column (1536 px wide), 24 px between modules, its roomier rows and its text sizes (reading text 15 px, notes 13, labels 12, module heads 15, page title 32 px, 26 on phones). Details in `DESIGN.md`, Layout, "Page shell". This replaces "keep today's sizes": follow the mockup's sizes and spacing, still with our tokens, components, red rules and square corners. The Gateway page is the first one in it.
 - **Every page responsive**: check 390, 768, 1024, 1280 and 1920 px; no sideways scroll; loading, empty and error states; keyboard and focus as today.
 - PRs go into `dev`; run gateway and dashboard tsc, lint, tests and builds before asking for review. Each PR describes what changed, page by page, with screenshots of every changed place at 390, 768, 1024, 1280 and 1920 px (see `CONTRIBUTING.md`, Pull requests and review).
 
@@ -92,9 +93,9 @@ Build against these names now. Until Dave's milestone is merged the fields are m
 **6. The Gateway "For" dropdown** (Dave's page)
 - No new route if item 6 of the milestone holds: the list comes from `GET /api/chats?monitored=true`, `GET /api/sources` and `GET /api/email-accounts`, and saving uses `PUT /api/instructions/:platform`, `PATCH /api/chats/:id`, `PATCH /api/sources/:id` and `PATCH /api/email-accounts/:id`.
 
-**Open (Dave decides; do not build on these yet)**
-- **a. Sender names in Messages** ("Seun: Applied…" in the chat list, "Kemi" on a bubble). Nothing stores them today, and it would mean keeping other people's display names. Until decided: no sender label, and your own messages say "You".
-- **b. Unwatched chats on Sources** (Suggested and All chats): the mockup shows their pictures and "Active today", but unwatched chats keep only their name and type. Until decided: the icon and no "Active …" line. The option on the table is keeping only the time of their latest message, never its content.
+**Decided (Dave, 9 Dec, evening)**
+- **a. Sender names in Messages: yes.** Messages show who sent each post ("Seun: Applied…" in the chat list, "Kemi" on a bubble). This needs gateway work in Dave's milestone: store the sender's display name for messages in watched chats only (WhatsApp `pushName`, Telegram first and last name), never their phone number or id, and add `senderName: string | null` to each message and to the chat list's `lastMessage`. Until it lands, show no sender label (your own messages say "You").
+- **b. Unwatched chats on Sources: the default.** Suggested and All chats show the app's icon and no "Active …" line; nothing more is stored about chats that are not watched.
 
 ## Home page (Hamzat)
 

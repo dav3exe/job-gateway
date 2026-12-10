@@ -218,6 +218,8 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
         Sources
       </h1>
       <BackToTop headingId="sources-title" />
+      {/* Links from other pages (the setup checklist: #chats, #alert-inboxes, #job-sites) land on their section once it has streamed in. */}
+      <ScrollToHash />
 
       <Module id="job-sites" title="Job sites" className="scroll-mt-2 lg:col-span-12">
         <SourceBody
