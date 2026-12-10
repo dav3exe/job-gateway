@@ -47,6 +47,9 @@ const paramsSchema = z.object({
   /** When the linked message was sent, so a message of any age opens without scanning from the newest. */
   at: z.iso.datetime({ offset: true }).optional().catch(undefined),
   ...pagingParamsSchema,
+  /** The Voice list's own paging, apart from the conversation's (same format as cursor and trail). */
+  vcursor: pagingParamsSchema.cursor,
+  vtrail: pagingParamsSchema.trail,
 });
 
 interface Place {
@@ -57,10 +60,12 @@ interface Place {
   /** The linked message's sent time (optional; see `at` in the address). */
   at?: string | undefined;
   paging?: Paging;
+  /** Where the Voice list is (kept while a note's chat is open). */
+  voice?: Paging | undefined;
 }
 
 /** Every state of the page lives in its address, so the minute refresh and the back button keep it. */
-function messagesHref({ filter, q, chat, message, at, paging }: Place): string {
+function messagesHref({ filter, q, chat, message, at, paging, voice }: Place): string {
   const params = new URLSearchParams();
   if (filter !== 'all') params.set('filter', filter);
   if (q) params.set('q', q);
@@ -68,6 +73,11 @@ function messagesHref({ filter, q, chat, message, at, paging }: Place): string {
   if (message) params.set('message', message);
   if (message && at) params.set('at', at);
   if (paging) setPaging(params, paging);
+  if (voice) {
+    const own = new URLSearchParams();
+    setPaging(own, voice);
+    for (const [key, value] of own) params.set(`v${key}`, value);
+  }
   const text = params.toString();
   return `/messages${text ? `?${text}` : ''}${message ? `#msg-${message}` : ''}`;
 }
@@ -97,28 +107,32 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
   const parsed = paramsSchema.parse(await searchParams);
   const { filter, q } = parsed;
   const isVoice = filter === 'voice';
+  const voicePaging = isVoice ? readPaging({ cursor: parsed.vcursor, trail: parsed.vtrail }) : undefined;
 
+  // On Voice, the watched chats are read too, only for their pictures beside the notes.
   const [chatPage, voicePage] = await Promise.all([
-    isVoice
-      ? null
-      : gateway.chats({
+    gateway.chats(
+      isVoice
+        ? { monitored: true, sort: 'recent', limit: CHAT_LIMIT }
+        : {
           monitored: true,
           sort: 'recent',
           limit: CHAT_LIMIT,
           ...(filter === 'groups' ? { type: 'group,channel' } : {}),
           ...(filter === 'yours' ? { role: 'self' } : {}),
           ...(q ? { q } : {}),
-        }),
-    isVoice ? gateway.messages({ type: 'audio', limit: VOICE_LIMIT }) : null,
+          },
+    ),
+    isVoice ? gateway.messages({ type: 'audio', limit: VOICE_LIMIT, ...(voicePaging?.cursor ? { cursor: voicePaging.cursor } : {}) }) : null,
   ]);
 
   // The chat to read: the one in the address, else (on a laptop or wider) the newest in the list.
-  const chats = chatPage?.items ?? [];
+  const chats = chatPage.items;
   const voiceNotes = voicePage?.items ?? [];
   const firstId = isVoice ? voiceNotes[0]?.chatId : chats[0]?.id;
   const chatId = parsed.chat ?? firstId;
   const chosen = parsed.chat !== undefined;
-  const place = { filter, q };
+  const place = { filter, q, voice: voicePaging };
 
   return (
     <div className="page-shell is-wide flex flex-col">
@@ -150,9 +164,9 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
               )}
             </div>
             {isVoice ? (
-              <VoiceList notes={voiceNotes} selectedId={parsed.message} filter={filter} />
+              <VoiceList notes={voiceNotes} chats={chats} nextCursor={voicePage?.nextCursor ?? null} paging={voicePaging ?? { trail: [] }} selectedId={parsed.message} filter={filter} />
             ) : (
-              <ChatList chats={chats} total={chatPage?.total ?? null} selectedId={chatId} place={place} />
+              <ChatList chats={chats} total={chatPage.total ?? null} selectedId={chatId} place={place} />
             )}
           </Module>
         </div>
@@ -230,7 +244,21 @@ function ChatList({ chats, total, selectedId, place }: { chats: Chat[]; total: n
   );
 }
 
-function VoiceList({ notes, selectedId, filter }: { notes: Message[]; selectedId: string | undefined; filter: Filter }) {
+function VoiceList({
+  notes,
+  chats,
+  nextCursor,
+  paging,
+  selectedId,
+  filter,
+}: {
+  notes: Message[];
+  chats: Chat[];
+  nextCursor: string | null;
+  paging: Paging;
+  selectedId: string | undefined;
+  filter: Filter;
+}) {
   if (notes.length === 0) {
     return (
       <p className="p-3 text-[0.8125rem] text-muted">
@@ -242,17 +270,18 @@ function VoiceList({ notes, selectedId, filter }: { notes: Message[]; selectedId
     );
   }
   const current = selectedId ?? notes[0]?.id;
+  const newer = newerPage(paging);
   return (
     <>
       <ul aria-label="Voice notes, newest first">
         {notes.map((note) => (
           <li key={note.id}>
             <Link
-              href={messagesHref({ filter, chat: note.chatId, message: note.id, at: note.sentAt })}
+              href={messagesHref({ filter, chat: note.chatId, message: note.id, at: note.sentAt, voice: paging })}
               aria-current={note.id === current ? 'true' : undefined}
               className="row-link grid-cols-[auto_minmax(0,1fr)] items-center"
             >
-              <SourcePicture platform={note.platform} chat={{ id: note.chatId }} />
+              <SourcePicture platform={note.platform} chat={chats.find((chat) => chat.id === note.chatId) ?? { id: note.chatId }} />
               <span className="min-w-0">
                 <span className="flex items-baseline gap-2">
                   <span className="truncate text-[0.8125rem] font-bold">{chatName({ name: note.chatName ?? null, role: note.chatRole })}</span>
@@ -267,7 +296,12 @@ function VoiceList({ notes, selectedId, filter }: { notes: Message[]; selectedId
           </li>
         ))}
       </ul>
-      {notes.length === VOICE_LIMIT ? <p className="num px-2.5 py-2 text-xs text-muted">The {VOICE_LIMIT} newest voice notes.</p> : null}
+      <Pager
+        label="Voice note pages"
+        page={paging.trail.length + 1}
+        newerHref={newer ? messagesHref({ filter, voice: newer }) : null}
+        olderHref={nextCursor ? messagesHref({ filter, voice: olderPage(paging, nextCursor) }) : null}
+      />
     </>
   );
 }
