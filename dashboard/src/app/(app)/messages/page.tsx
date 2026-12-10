@@ -324,16 +324,18 @@ async function Conversation({
   const holds = (items: Message[]) => messageId !== undefined && items.some((item) => item.id === messageId);
   // With its sent time, read the page that ends at the message (newest first, up to just after it). It
   // counts as an older page: Newer goes back to the newest messages. Many messages can share its time and
-  // come before it in this order, so later pages are read while they are still at that time.
+  // come before it in this order, so later pages are read while they are still at that time, up to
+  // FIND_PAGES in all (the same bound as the lookup without a time, so one link costs at most that many
+  // reads). The pages passed on the way are not kept in the paging, so the address stays short: Newer
+  // from the message's page goes back to the page that ends at its time, then to the newest messages.
   if (messageId && sentAt && atTime && !paging.cursor && !holds(page.items)) {
     const time = new Date(sentAt).getTime();
     let found: Paging = { cursor: AT_PAGE, trail: [''] };
     let around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, before: atTime }).catch(() => null);
-    // No page limit: each page read is still at the message's time, so this ends when that time is passed.
-    while (around && !holds(around.items) && around.nextCursor && around.items.length > 0) {
+    for (let read = 1; around && !holds(around.items) && around.nextCursor && read < FIND_PAGES; read += 1) {
       const last = around.items.at(-1);
       if (!last || new Date(last.sentAt).getTime() < time) break;
-      found = olderPage(found, around.nextCursor);
+      found = { cursor: around.nextCursor, trail: ['', AT_PAGE] };
       around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor: around.nextCursor, before: atTime }).catch(() => null);
     }
     if (around && holds(around.items)) {
