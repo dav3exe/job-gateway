@@ -177,6 +177,9 @@ function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox
   });
 
   const openWith = (next: boolean) => {
+    // Not while a save is on its way: its finish would close a dialog opened again meanwhile. The
+    // buttons stay enabled (aria-disabled) so focus can still go back to them when the dialog closes.
+    if (next && pending) return;
     if (next) {
       reset(valuesOf(inbox));
       setServerOpen(!usesKnownServer(inbox));
@@ -211,17 +214,7 @@ function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox
         </Button>
       ) : null}
       <DialogTrigger asChild>
-        <Button
-          type="button"
-          aria-label={`Edit ${inbox.address}`}
-          disabled={disabled}
-          aria-disabled={pending || undefined}
-          className={WAITING}
-          onClick={(event) => {
-            // Stops the Radix trigger from opening the dialog.
-            if (pending) event.preventDefault();
-          }}
-        >
+        <Button type="button" aria-label={`Edit ${inbox.address}`} disabled={disabled} aria-disabled={pending || undefined} className={WAITING}>
           Edit
         </Button>
       </DialogTrigger>

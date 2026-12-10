@@ -221,6 +221,14 @@ export const chatSchema = z.object({
   /** Whether the gateway keeps a picture for it (watched chats only); older gateways do not send it. */
   hasPicture: z.boolean().catch(false),
   pictureUpdatedAt: z.string().nullable().catch(null),
+  /** When its newest stored message was sent (null for unwatched chats and older gateways). */
+  lastMessageAt: z.string().nullable().catch(null),
+  /** Jobs and leads found in the chat, duplicates left out. */
+  jobCount: z.number().catch(0),
+  /** Jobs and leads posted in the chat in the last 7 days, duplicates left out. */
+  week: z.object({ jobs: z.number(), leads: z.number() }).catch({ jobs: 0, leads: 0 }),
+  /** Suggested chats only: the word in its name that suggests jobs ("jobs", "hiring"). */
+  matchedWord: z.string().optional().catch(undefined),
   /** The newest stored message, for the chat list's preview line (null for unwatched chats and older gateways). */
   lastMessage: z
     .object({
@@ -235,14 +243,6 @@ export const chatSchema = z.object({
     })
     .nullable()
     .catch(null),
-  /** When its newest stored message was sent (null for unwatched chats and older gateways). */
-  lastMessageAt: z.string().nullable().catch(null),
-  /** Jobs and leads found in this chat, duplicates left out (0 from older gateways). */
-  jobCount: z.number().catch(0),
-  /** Jobs and leads posted in the chat in the last 7 days, duplicates left out. */
-  week: z.object({ jobs: z.number(), leads: z.number() }).catch({ jobs: 0, leads: 0 }),
-  /** Suggested chats only: the word in its name that suggests jobs ("jobs", "hiring"). */
-  matchedWord: z.string().optional().catch(undefined),
 });
 export type Chat = z.infer<typeof chatSchema>;
 

@@ -444,7 +444,7 @@ function WatchedChatRow({ chat }: { chat: Chat }) {
             <TooltipContent>WhatsApp only lets the gateway fetch older posts once the group has a new one, so a quiet group fills in after its next post.</TooltipContent>
           </Tooltip>
         ) : (
-          // On phones "12 jobs · 3 leads this week" may wrap, so the button beside it is never pushed out.
+          // Phones may wrap the counts onto two lines, so the button beside them stays on the row.
           <span className="num min-w-0 text-[0.8125rem] sm:whitespace-nowrap">
             {/* Phones have room for this week's count and the button only; the message count joins from 640 px. */}
             <span className="hidden text-muted sm:inline">
