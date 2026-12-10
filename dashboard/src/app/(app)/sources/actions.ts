@@ -163,7 +163,7 @@ function revalidateInboxes(): void {
   revalidatePath('/gateway');
 }
 
-/** Adds a job alert inbox. The gateway checks it within a minute and shows the result under Last checked. */
+/** Adds a job alert inbox. The gateway checks it at its next check and shows the result under Last checked. */
 export async function addEmailInbox(input: AddEmailInboxFormInput): Promise<EmailInboxFormResult<AddEmailInboxFormInput>> {
   await requireSession();
   const parsed = addEmailInboxFormSchema.safeParse(input);
@@ -178,7 +178,7 @@ export async function addEmailInbox(input: AddEmailInboxFormInput): Promise<Emai
   try {
     const inbox = await gateway.addEmailInbox({ address, password, senders: toSenderList(senders), ...server });
     revalidateInboxes();
-    return { ok: true, message: inbox.enabled ? `Added ${inbox.address}. The gateway checks it now; see Last checked.` : `Added ${inbox.address}.` };
+    return { ok: true, message: inbox.enabled ? `Added ${inbox.address}. The gateway checks it at its next check; see Last checked.` : `Added ${inbox.address}.` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'address', message: error.message };
     return { ok: false, message: failure(error, 'Could not add the inbox.') };
@@ -202,7 +202,7 @@ export async function updateEmailInbox(id: string, input: EditEmailInboxFormInpu
   try {
     const inbox = await gateway.updateEmailInbox(parsedId.data, { senders: toSenderList(senders), ...server, ...(password ? { password } : {}) });
     revalidateInboxes();
-    return { ok: true, message: password && inbox.enabled ? 'Saved. The gateway checks it with the new password now.' : 'Saved.' };
+    return { ok: true, message: password && inbox.enabled ? 'Saved. The gateway uses the new password at its next check; see Last checked.' : 'Saved.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the inbox.') };
   }
