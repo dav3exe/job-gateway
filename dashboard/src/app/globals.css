@@ -83,6 +83,16 @@
     background: var(--color-red);
     flex: none;
   }
+  .module-head .head-aside {
+    margin-left: auto;
+    font-weight: 400;
+    font-size: 0.75rem;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .module-head .head-aside + .head-link {
+    margin-left: 0.5rem;
+  }
   .module-head .head-link {
     margin-left: auto;
     font-weight: 500;
@@ -310,6 +320,15 @@
     color: var(--color-ink);
     text-decoration: none;
     background: #fff;
+  }
+  /*
+   * Pages with a list on the left and its details on the right (Jobs, Messages, Search) use more of a
+   * wide screen than the single-column pages, so the details pane is not squeezed. One width for all three.
+   */
+  .page-wide {
+    width: 100%;
+    max-width: 90rem;
+    margin-inline: auto;
   }
   .filter-tab[aria-current="page"] {
     background: var(--color-ink);

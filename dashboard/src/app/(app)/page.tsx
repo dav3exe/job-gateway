@@ -242,7 +242,14 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
       </Module>
 
       <Module id="selected-job" title="Selected job" className={`scroll-mt-2 lg:col-span-4 lg:row-span-2 ${selected ? 'is-active' : ''}`}>
-        {selected ? <JobDetail job={selected} /> : <p className="p-3 text-[0.8125rem] text-muted">Pick a job from the list to see its details.</p>}
+        {selected ? (
+          // At desktop width the whole job scrolls inside its module, so the mosaic fits one screen.
+          <div tabIndex={0} role="region" aria-label="Job details" className="scroll-panel lg:max-h-[calc(100dvh-15.5rem)] lg:overflow-y-auto">
+            <JobDetail job={selected} />
+          </div>
+        ) : (
+          <p className="p-3 text-[0.8125rem] text-muted">Pick a job from the list to see its details.</p>
+        )}
       </Module>
       {selectedId ? <RevealOnSmallScreens targetId="selected-job" selectionKey={selectedId} /> : null}
 
