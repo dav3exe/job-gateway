@@ -12,7 +12,7 @@ export const DONE_MESSAGES: Record<Done, string> = {
   approved: 'Approved. Your agent sends it and marks it sent.',
   'sent-back': 'Sent back. Your agent rewrites it and it comes back here.',
   undone: 'Put back to New. It waits in New jobs for your agent again.',
-  'not-undone': 'Not undone: the decision changed since this page loaded. The list shows it now.',
+  'not-undone': 'Not undone: the decision changed since this page loaded, so it was left as it is.',
 };
 
 /** The current address with `done` set, for router.replace in the browser. */

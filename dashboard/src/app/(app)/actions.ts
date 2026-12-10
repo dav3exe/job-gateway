@@ -50,7 +50,7 @@ export async function undoDecision(jobId: string, shown: string): Promise<UndoRe
     const job = await gateway.job(parsed.data.jobId);
     if (job.status !== parsed.data.shown) {
       revalidatePath('/agent');
-      return { ok: false, changed: true, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded. The list shows it now.` };
+      return { ok: false, changed: true, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded, so it was left as it is.` };
     }
     await gateway.updateJob(parsed.data.jobId, { status: 'new' });
   } catch (error) {

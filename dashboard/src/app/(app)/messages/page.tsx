@@ -7,7 +7,7 @@ import { MessageItem } from '@/components/message-item';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { parseSources } from '@/lib/sources';
 import { Pager } from '@/components/pager';
-import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import { Module } from '@/components/module';
 import { TabRow } from '@/components/tab-row';
 import { gateway } from '@/lib/gateway';
@@ -63,7 +63,7 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
       </Module>
       <Pager
         label="Message pages"
-        page={paging.trail.length + 1}
+        page={pageNumber(paging)}
         newerHref={(() => {
           const newer = newerPage(paging);
           return newer ? viewHref(view, from, newer) : null;

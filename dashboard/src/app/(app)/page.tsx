@@ -12,7 +12,7 @@ import { SourceMultiSelect } from '@/components/source-multi-select';
 import { parseSources } from '@/lib/sources';
 import type { SourcePlatform } from '@/components/source-icon';
 import { Pager } from '@/components/pager';
-import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import { SourceIcon } from '@/components/source-icon';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow } from '@/components/tab-row';
@@ -232,7 +232,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
         )}
         <Pager
           label="Job pages"
-          page={paging.trail.length + 1}
+          page={pageNumber(paging)}
           newerHref={(() => {
             const newer = newerPage(paging);
             return newer ? href(status, { view, job: selectedId, from, paging: newer, draft }) : null;
