@@ -108,7 +108,7 @@ function MachineText({ message, className = 'bg-paper' }: { message: Message; cl
       {message.ocrText ? (
         <div className={`p-2 ${className}`}>
           <p className="text-[0.6875rem] font-bold text-muted">Read from the image. May contain errors.</p>
-          <ExpandableText lines={4} className="mt-0.5 text-[0.8125rem]">
+          <ExpandableText lines={4} className="mt-0.5 break-words text-[0.8125rem]">
             {message.ocrText}
           </ExpandableText>
         </div>
@@ -116,7 +116,7 @@ function MachineText({ message, className = 'bg-paper' }: { message: Message; cl
       {message.transcript ? (
         <div className={`p-2 ${className}`}>
           <p className="text-[0.6875rem] font-bold text-muted">Transcript. May contain errors.</p>
-          <ExpandableText className="mt-0.5 text-[0.8125rem]">{message.transcript}</ExpandableText>
+          <ExpandableText className="mt-0.5 break-words text-[0.8125rem]">{message.transcript}</ExpandableText>
         </div>
       ) : null}
     </>
