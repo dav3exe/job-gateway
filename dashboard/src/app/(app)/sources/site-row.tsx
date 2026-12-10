@@ -51,14 +51,21 @@ function span(ms: number): string {
   return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
 }
 
-/** The clock, re-read every 30 s, so a scheduled site falls due and its timing moves while the page is open. */
+/**
+ * The clock, re-read every 30 s, so a scheduled site falls due and its timing moves while the page is open.
+ * The server's clock drew the first paint; it is read again right after the page loads, so the ring and
+ * timing match this computer's clock at once (the attributes that depend on it allow the difference).
+ */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    const timer = setInterval(() => {
+    const tick = () => {
       setNow(Date.now());
-    }, TICK_MS);
+    };
+    const first = setTimeout(tick, 0);
+    const timer = setInterval(tick, TICK_MS);
     return () => {
+      clearTimeout(first);
       clearInterval(timer);
     };
   }, []);
@@ -123,7 +130,8 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
               <p className="truncate text-sm font-bold" title={site.name}>
                 {site.name}
               </p>
-              <p className="truncate text-xs text-muted">
+              {/* Relative, so the screen-reader-only "Looking for:" (absolute) is clipped with the line instead of widening the page. */}
+              <p className="relative truncate text-xs text-muted">
                 {href ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
@@ -163,6 +171,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
               aria-valuenow={Math.round(progress * 100)}
               viewBox="0 0 24 24"
               className="size-5 shrink-0 -rotate-90"
+              suppressHydrationWarning
             >
               <circle cx="12" cy="12" r={RING_RADIUS} fill="none" strokeWidth="2.5" className="stroke-line-soft" />
               {progress > 0 ? (
@@ -174,6 +183,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                   strokeWidth="2.5"
                   strokeDasharray={circumference}
                   strokeDashoffset={circumference * (1 - progress)}
+                  suppressHydrationWarning
                   className={cn('transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none', tone === 'red' ? 'stroke-red' : 'stroke-ink')}
                 />
               ) : null}
