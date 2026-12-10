@@ -244,7 +244,8 @@ Every redesigned page wraps its content in the `page-shell` class (`globals.css`
 
 Older pages, until they move: an 8 px outer padding and an 8 px gap between modules. Below 1024 px everything stacks in one column; at 1024 px (`lg`) the page becomes a 12-column grid.
 
-- **Jobs (home):** the first row is the count strip (8 columns) beside the Gateway module (4 columns). The count strip is its own 5-column grid at every width (6 px gap on phones, 8 px from 640 px). The second row is the mosaic: the job list (5 columns), the Selected job module (4 columns), and a right column (3 columns) stacking Agent decisions over Search. Each spans two rows.
+- **Jobs (home at `/`):** the first row is the count strip (8 columns) beside the Gateway module (4 columns). The count strip is its own 5-column grid at every width (6 px gap on phones, 8 px from 640 px). The second row is the mosaic: the job list (5 columns), the Selected job module (4 columns), and a right column (3 columns) stacking Agent decisions over Search. Each spans two rows. (Being replaced by the new Home; see the UI redesign plan.)
+- **Jobs page (`/jobs`):** in the page shell (`page-shell is-wide`, the two-pane width). At desktop width the page is exactly the height left under the top bar, so it never scrolls: the list and the job scroll inside their modules. The page header (`PageHeader`, "Jobs" and one intro line), then a `TabRow` for Jobs and Opportunities with their counts (plus "Drafts to approve" while any wait), then the status filters as a joined `TabRow` with counts beside the From picker. Below them, the job list (5 columns) beside the Selected job module (7 columns). The list's head shows how many are in the view ("5 jobs"); the Selected job head shows "Not decided yet" or the job's status badge. Rows show time, title, and a meta line (source glyph, company, place, where it was found), with a 28 px ruled chevron box at the right as a hint (not a second control).
 - **Gateway:** in the page shell, under its page title and intro line: the setup checklist while setup is unfinished (12; a plain list, one row per step: its state in words, a small tick and "Done" in ink for finished steps, "Needs you" in red, then the step's name, one short muted detail, and its action at the right end; the required steps first, which its count is about, then the optional ones under a small muted "Optional" heading), then Connections (5) beside Instructions for your agent (7), then three folding modules at full width: What it can capture (its table grouped by app, the app's icon and name heading each group), How to start an agent (open by itself while no agent listens) and Good to know. Connections is a list of rows, the source with its icon on the left in muted and how it stands at the right end in bold, one line per answer: each alert inbox is just its address (ending in "…" when it does not fit; its hint, on hover or keyboard focus, gives the full address and when it was last checked), with "Off" in muted when switched off; a failing inbox says "Failing:" in red, its reason in full on hover; no agent reads "No agent listening" in red with a "How to start one" link. Its last line, in muted meta, counts the jobs stored and says when the last message came. The Telegram row carries the id `setup-telegram` and, while Telegram is off, its login command.
 - **Agent:** filter tabs over one full-width module with a table that scrolls sideways when narrow.
 - **Search and Messages:** a single centred column capped at 896 px (max-w-4xl), filter tabs or a search form above the results module.
@@ -279,7 +280,7 @@ Built from shadcn/ui-style components in `dashboard/src/components/ui/` (Button,
 ### Modules
 The dashboard's one container, and its signature.
 - **Shape:** square corners, 1 px line border, ground background, no padding of its own (the body sets 8 or 12 px).
-- **Head:** 13 px bold title with 6 by 10 px padding and a line underline, led by the 4 px red tab. An optional head link (12 px, 500, muted) sits at the far right.
+- **Head:** 13 px bold title with 6 by 10 px padding and a line underline, led by the 4 px red tab. An optional head link (12 px, 500, muted) sits at the far right. An optional aside (`aside` prop: 12 px muted tabular text or a status badge, such as "7 jobs" or "Not decided yet") sits at the far right too, before the head link when both are present.
 - **Active:** the border turns ink (150 ms ease-out) when the module is the Selected job module with a job in it, when it is the active count module, or whenever anything inside it has keyboard focus.
 
 ### Page header
@@ -306,6 +307,7 @@ The dashboard's one container, and its signature.
 - **Shape:** 2 px radius, 1 px ink border, 36 px minimum height, 6 by 14 px padding, 13 px bold, optional 16 px icon with a 6 px gap.
 - **Default:** white with ink text; hover fills paper.
 - **Primary:** red fill and border with white text; hover goes to red-deep. Used for Shortlist, Search on the search page, and Sign in.
+- **Open the original flyer:** a default button with lucide Image that opens the flyer in the media dialog (the same dialog as image thumbnails on Messages), under the text read from it.
 - **Pressed (aria-pressed):** ink fill with white text. The decision buttons show the job's current status as pressed, and a pressed Shortlist drops its red.
 - **Icon (size icon):** 36 px square, for a button holding only an icon (dialog Close, player controls).
 - **Small (size sm):** 32 px tall, 4 by 10 px padding, 12 px bold, for buttons repeated on every row of a long list (the job sites' Sweep now, Stop watching and Remove).
@@ -323,6 +325,7 @@ The dashboard's one container, and its signature.
 - **Style:** 11 px bold, letter-spacing 0.02em, 1 by 6 px padding, 76 px minimum width, centred, square.
 - **New:** red fill, white text. **Shortlisted:** ink fill, white text. **Applied:** ink outline, ink text. **Skipped:** paper fill, muted text. **Duplicate:** dashed faint outline, muted text.
 - **Redundancy:** in a list filtered to one status, a row's badge is hidden when it matches that status.
+- **Leads:** an opportunity (a lead to reach out to) reads in outreach words: New shows "To contact" and Skipped shows "Not interested" (`StatusBadge` with `kind="opportunity"`); the look stays the same.
 
 ### Navigation
 - **Top-nav tabs:** white 14 px medium text on the ink bar, 40 px tall, 10 px side padding (14 px from 640 px). Hover darkens to #2a2a2a; the current page (`aria-current="page"`) fills red. A tab can carry a count badge (Sources: job sites that need you), a red box with white bold tabular numerals; on the current tab, which is already red, the badge turns ink so it stays visible. The agent indicator in the top bar uses lucide Bot in a 22 px box: lucide draws it 16 of 24 units tall, so it stands 16 px high, level with the 16 px filled WhatsApp and Telegram marks.
