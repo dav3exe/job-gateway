@@ -31,6 +31,9 @@ export async function setJobStatus(jobId: string, status: string): Promise<Actio
   return { ok: true, message: `Marked ${parsed.data.status}.` };
 }
 
+/** An Undo refused because the decision changed since the page loaded; the refresh may move the row. */
+export type UndoResult = ActionResult | { ok: false; message: string; changed: true };
+
 const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema });
 
 /**
@@ -39,7 +42,7 @@ const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatus
  * a newer decision is not wiped out. The gateway has no conditional update, so a decision landing in
  * the moment between the check and the write can still be overwritten.
  */
-export async function undoDecision(jobId: string, shown: string): Promise<ActionResult> {
+export async function undoDecision(jobId: string, shown: string): Promise<UndoResult> {
   await requireSession();
   const parsed = undoSchema.safeParse({ jobId, shown });
   if (!parsed.success) return { ok: false, message: 'That decision cannot be undone.' };
@@ -47,7 +50,7 @@ export async function undoDecision(jobId: string, shown: string): Promise<Action
     const job = await gateway.job(parsed.data.jobId);
     if (job.status !== parsed.data.shown) {
       revalidatePath('/agent');
-      return { ok: false, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded. The list shows it now.` };
+      return { ok: false, changed: true, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded. The list shows it now.` };
     }
     await gateway.updateJob(parsed.data.jobId, { status: 'new' });
   } catch (error) {

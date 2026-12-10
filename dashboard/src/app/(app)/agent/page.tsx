@@ -14,9 +14,10 @@ import { doneSchema } from '@/lib/done-notice';
 import { formatFull } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobTitle, sourceLabel } from '@/lib/job-view';
-import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import type { Instructions, InstructionPlatform, Job, SendPolicy } from '@/schemas/gateway.schema';
 import { DoneLine } from './done-line';
+import { RetryButton } from './retry-button';
 import { UndoDecision } from './undo-decision';
 
 export const metadata: Metadata = { title: 'Your agent · Job gateway' };
@@ -101,7 +102,8 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
   const { status, done } = parsed;
   const paging = readPaging(parsed);
   const [drafts, instructions, decided] = await Promise.all([
-    gateway.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
+    // A failed drafts call stays inside the approval block, so the other two blocks still show.
+    gateway.jobs({ draft: 'pending', limit: DRAFT_LIMIT }).catch(() => null),
     // An older gateway without instructions still shows the rest of the page.
     gateway.instructions().catch(() => null),
     // A failed decisions call (an old or edited cursor, say) stays inside its own module.
@@ -109,7 +111,7 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
   ]);
   // No count matches the list exactly (the summary also counts drafts on duplicates), so past one
   // page this says only that more wait.
-  const moreDrafts = drafts.nextCursor !== null;
+  const moreDrafts = drafts !== null && drafts.nextCursor !== null;
   const newer = newerPage(paging);
   const decisions = decided?.items ?? [];
 
@@ -117,7 +119,7 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
     <div className="page-shell flex flex-col">
       <PageHeader title="Your agent">
         <p>What your agent is waiting on you for, the instructions it follows, and every decision it made.</p>
-        {drafts.items.length === 0 ? (
+        {drafts?.items.length === 0 ? (
           <p id="approval" className="scroll-mt-2">
             Nothing is waiting for your approval.
           </p>
@@ -125,7 +127,14 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
       </PageHeader>
       <DoneLine done={done} />
 
-      {drafts.items.length > 0 ? (
+      {drafts === null ? (
+        <Module id="approval" title="Waiting for your approval" className="scroll-mt-2">
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[0.8125rem] text-muted">
+            <p>The drafts waiting for your approval could not be loaded, so none are shown right now.</p>
+            <RetryButton />
+          </div>
+        </Module>
+      ) : drafts.items.length > 0 ? (
         <Module id="approval" title={`Waiting for your approval (${String(drafts.items.length)}${moreDrafts ? '+' : ''})`} className="scroll-mt-2">
           {/* Only the first draft's Approve is red: one primary button per view. */}
           {drafts.items.map((job, index) =>
@@ -208,7 +217,7 @@ async function AgentContent({ searchParams }: { searchParams: Promise<Record<str
         )}
         <Pager
           label="Decision pages"
-          page={paging.trail.length + 1}
+          page={pageNumber(paging)}
           newerHref={newer ? agentHref(status, newer) : null}
           olderHref={decided?.nextCursor ? agentHref(status, olderPage(paging, decided.nextCursor)) : null}
         />

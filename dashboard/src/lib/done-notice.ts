@@ -2,16 +2,17 @@ import { z } from 'zod';
 
 /**
  * What the owner just did on a page where the item then leaves the list (a draft approved or sent
- * back, a decision undone). It rides in the URL as `done`, so the page can say so in its status line
+ * back, a decision undone, or an Undo refused because the decision changed and the refresh moved it). It rides in the URL as `done`, so the page can say so in its status line
  * after the refresh that removes the item, and survives the minute's auto refresh.
  */
-export const doneSchema = z.enum(['approved', 'sent-back', 'undone']);
+export const doneSchema = z.enum(['approved', 'sent-back', 'undone', 'not-undone']);
 export type Done = z.infer<typeof doneSchema>;
 
 export const DONE_MESSAGES: Record<Done, string> = {
   approved: 'Approved. Your agent sends it and marks it sent.',
   'sent-back': 'Sent back. Your agent rewrites it and it comes back here.',
   undone: 'Put back to New. It waits in New jobs for your agent again.',
+  'not-undone': 'Not undone: the decision changed since this page loaded. The list shows it now.',
 };
 
 /** The current address with `done` set, for router.replace in the browser. */
