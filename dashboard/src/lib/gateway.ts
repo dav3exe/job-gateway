@@ -83,6 +83,25 @@ function query(params: Record<string, string | number | undefined>): string {
   return text ? `?${text}` : '';
 }
 
+/** Most pages read for one whole list (200 each), so a broken cursor cannot loop forever. */
+const MAX_LIST_PAGES = 25;
+
+/**
+ * Every item of a cursor-paged list, for pages that need the whole list at once (the For dropdown,
+ * the Sources lists). `path` has no query string of its own; params go in `params`.
+ */
+async function allPages<T extends z.ZodType>(path: string, item: T, params: Record<string, string | number | undefined> = {}): Promise<{ items: z.infer<T>[]; nextCursor: null }> {
+  const items: z.infer<T>[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+    const result = await call(`${path}${query({ ...params, limit: 200, cursor })}`, pageOf(item));
+    items.push(...result.items);
+    if (!result.nextCursor) break;
+    cursor = result.nextCursor;
+  }
+  return { items, nextCursor: null };
+}
+
 export const gateway = {
   health: () => call('/api/health', healthSchema),
   capabilities: () => call('/api/capabilities', capabilitiesSchema),
@@ -100,12 +119,14 @@ export const gateway = {
   messages: (params: { role?: string; platform?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
     call(`/api/messages${query(params)}`, pageOf(messageSchema)),
   search: (params: { q: string; role?: string; platform?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
-  watchedChats: () => call('/api/chats?monitored=true&limit=200', pageOf(chatSchema)),
+  /** Every watched chat (all pages), so none past the first 200 drops out of the For dropdown or Sources. */
+  watchedChats: () => allPages('/api/chats', chatSchema, { monitored: 'true' }),
   groupChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'group', limit: 200, ...params })}`, pageOf(chatSchema)),
   channelChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'channel', limit: 200, ...params })}`, pageOf(chatSchema)),
   updateChat: (id: string, body: { monitored?: boolean; role?: 'job_source' | 'self' | null; instructions?: string | null; sendPolicy?: SendPolicy | null }) =>
     call(`/api/chats/${encodeURIComponent(id)}`, chatSchema, { method: 'PATCH', body: JSON.stringify(body) }),
-  jobSites: () => call('/api/sources?limit=200', pageOf(jobSiteSchema)),
+  /** Every job site (all pages). */
+  jobSites: () => allPages('/api/sources', jobSiteSchema),
   addJobSite: (body: { url: string; searchFor?: string }) =>
     call('/api/sources', jobSiteSchema, { method: 'POST', body: JSON.stringify(body) }),
   updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null; sendPolicy?: SendPolicy | null; sweepEveryHours?: number }) =>
@@ -118,8 +139,11 @@ export const gateway = {
   /** The WhatsApp QR code to scan while one is waiting (owner key only, never cached). */
   linkCode: () => call('/api/session/link-code', linkCodeSchema),
   instructions: () => call('/api/instructions', instructionsSchema),
-  /** General instructions or one platform's, with the send setting (null follows the level above). */
-  setPlatformInstructions: (target: InstructionTarget, instructions: string | null, sendPolicy: SendPolicy | null) =>
+  /**
+   * General instructions or one platform's, with the send setting (null follows the level above).
+   * sendPolicy undefined leaves the stored setting as it is (JSON drops it).
+   */
+  setPlatformInstructions: (target: InstructionTarget, instructions: string | null, sendPolicy?: SendPolicy | null) =>
     call(`/api/instructions/${target}`, savedInstructionsSchema, { method: 'PUT', body: JSON.stringify({ instructions, sendPolicy }) }),
   /** Queues dictated text for the owner's agent to tidy. */
   queueDictation: (body: { text: string; subject?: string }) => call('/api/dictation', dictationSchema, { method: 'POST', body: JSON.stringify(body) }),
@@ -129,7 +153,10 @@ export const gateway = {
   emailInboxes: () => call('/api/email-accounts', emailInboxListSchema),
   addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[] }) =>
     call('/api/email-accounts', emailInboxSchema, { method: 'POST', body: JSON.stringify(body) }),
-  updateEmailInbox: (id: string, body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean }) =>
+  updateEmailInbox: (
+    id: string,
+    body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
+  ) =>
     call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
   removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
 

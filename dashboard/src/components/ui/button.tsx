@@ -19,6 +19,8 @@ const buttonVariants = cva(
       variant: {
         default: 'bg-white text-ink hover:bg-paper',
         primary: 'border-red bg-red text-white hover:border-red-deep hover:bg-red-deep',
+        /** No border or fill until hovered (paper): for an icon-only helper beside other buttons, such as the polish wand. */
+        ghost: 'border-transparent bg-transparent text-ink hover:bg-paper',
         /** Underlined words with no box, for a small inline control such as "See more…". Use with `size="text"`. */
         text: 'border-0 bg-transparent font-medium text-ink underline underline-offset-2',
       },
