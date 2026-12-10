@@ -75,7 +75,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
   const asked = typeof params.for === 'string' ? params.for : undefined;
   const parsedFor = instructionsForSchema.safeParse(asked);
   const initial = parsedFor.success && choices.some((choice) => choice.value === parsedFor.data) ? parsedFor.data : 'general';
-  const notice = asked !== undefined && initial === 'general' && asked !== 'general' ? 'That source is not watched any more, so General is shown.' : null;
+  const notice = asked !== undefined && initial === 'general' && asked !== 'general' ? 'That source could not be found: it may not be watched any more, or its list did not load.' : null;
 
   const capabilityRows = Object.entries(capabilities).map(([source, capability]) => ({ source, capability, ...(CAPTURE_SOURCES[source] ?? { app: 'web' as const, label: source }) }));
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];

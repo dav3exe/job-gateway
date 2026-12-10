@@ -18,6 +18,9 @@ export default function AppError({ reset }: { error: Error & { digest?: string }
         <code className="block bg-paper px-2 py-1.5">npm.cmd start</code>
         <p className="text-muted">On macOS or Linux:</p>
         <code className="block bg-paper px-2 py-1.5">npm start</code>
+        <p className="text-muted">
+          After installing or updating the gateway, build it first: <code className="bg-paper px-1">npm.cmd run build</code> on Windows, <code className="bg-paper px-1">npm run build</code> elsewhere.
+        </p>
         <p className="text-muted">If the gateway is running and this keeps happening, check data/logs/gateway.log in the gateway folder.</p>
         <Button type="button" className="self-start" onClick={reset}>
           Try again
