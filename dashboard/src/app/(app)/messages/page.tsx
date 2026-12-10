@@ -39,8 +39,9 @@ const FIND_PAGES = 10;
 const paramsSchema = z.object({
   filter: z.enum(['all', 'groups', 'yours', 'voice']).catch('all').default('all'),
   q: z.string().trim().max(100).optional().catch(undefined),
-  chat: z.string().max(64).optional().catch(undefined),
-  message: z.string().max(64).optional().catch(undefined),
+  // Ids only (letters, digits, - and _), so a value can never reach another gateway route.
+  chat: z.string().regex(/^[\w-]{1,64}$/).optional().catch(undefined),
+  message: z.string().regex(/^[\w-]{1,64}$/).optional().catch(undefined),
   ...pagingParamsSchema,
 });
 
@@ -302,10 +303,20 @@ async function Conversation({
   let page = first;
   if (messageId && !asked.cursor) {
     for (let tries = 1; tries < FIND_PAGES && page.nextCursor && !page.items.some((item) => item.id === messageId); tries += 1) {
-      paging = olderPage(paging, page.nextCursor);
-      page = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor: page.nextCursor });
+      const cursor = page.nextCursor;
+      const older = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor }).catch(() => null);
+      if (!older) break;
+      paging = olderPage(paging, cursor);
+      page = older;
+    }
+    // Not found (too far back, or a page could not be read): open the chat at its newest page as usual.
+    if (!page.items.some((item) => item.id === messageId)) {
+      page = first;
+      paging = asked;
     }
   }
+  // Only this chat's messages are shown as its conversation.
+  page = { ...page, items: page.items.filter((item) => item.chatId === chatId) };
 
   const name = chat ? chatName(chat) : 'Chat';
   const here = (at: Paging) => messagesHref({ ...place, chat: chatId, paging: at });
@@ -356,8 +367,8 @@ async function Conversation({
         </ol>
         </div>
       )}
-      {/* The page streams in after the browser's own jump to #msg-…, so the linked message is scrolled to once it is here. */}
-      {messageId && page.items.some((item) => item.id === messageId) ? <ScrollToHash id={`msg-${messageId}`} changeKey={`${chatId}-${messageId}`} /> : null}
+      {/* The linked message is scrolled to once it is here, whether or not the address ends in #msg-…. */}
+      {messageId && page.items.some((item) => item.id === messageId) ? <ScrollToHash id={`msg-${messageId}`} changeKey={`${chatId}-${messageId}`} always /> : null}
     </Module>
   );
 }

@@ -15,6 +15,7 @@ export function VoiceNote({
   messageId,
   seconds,
   inline = false,
+  returnHref,
 }: {
   src: string;
   title: string;
@@ -23,6 +24,8 @@ export function VoiceNote({
   seconds?: number | null | undefined;
   /** The player shows at once, without "Play voice note" (a voice note bubble in a conversation). */
   inline?: boolean;
+  /** Where the docked player's title goes back to; by default the current address plus #msg-<id>. */
+  returnHref?: string | undefined;
 }) {
   const { track } = useAudio();
   const isLoaded = track?.src === src;
@@ -38,7 +41,7 @@ export function VoiceNote({
   }, [isLoaded, anchor]);
 
   // Remember where this note is listed (current page, filters and list page) for the docked player's link.
-  const here = typeof window === 'undefined' ? undefined : `${window.location.pathname}${window.location.search}#${anchor}`;
+  const here = returnHref ?? (typeof window === 'undefined' ? undefined : `${window.location.pathname}${window.location.search}#${anchor}`);
 
   if (inline) {
     return (
