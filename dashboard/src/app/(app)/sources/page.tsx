@@ -23,6 +23,7 @@ import { parseSources } from '@/lib/sources';
 import type { Chat, EmailInbox, Health, JobSite } from '@/schemas/gateway.schema';
 import { AddSourcePanel } from './add-source-panel';
 import { ChatWatchButton } from './chat-watch-button';
+import { KIND_WORDS, platformOf, ROW, UnwatchedChatRow } from './chat-rows';
 import { EmailInboxControls } from './email-inbox-controls';
 import { EmailInboxForm } from './email-inbox-form';
 import { InstructionsLink } from './instructions-link';
@@ -35,8 +36,6 @@ export const metadata: Metadata = { title: 'Sources · Job gateway' };
 type TabKey = 'chats' | 'sites' | 'inboxes';
 
 const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Forwards and notes' };
-const KIND_WORDS: Record<string, string> = { group: 'group', channel: 'channel', individual: 'contact' };
-const platformOf = (platform: string) => (platform === 'telegram' ? 'telegram' : 'whatsapp');
 
 /** Alphabetical, ignoring capitals and accents, with numbers in number order ("Group 2" before "Group 10"). */
 const byName = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base', numeric: true });
@@ -75,7 +74,6 @@ const WATCHED_PER_PAGE = 10;
 const NOT_WATCHING_ID = 'not-watching';
 
 /** Rows in the page shell: 12 by 16 px, a soft rule between them. */
-const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-4 py-3 last:border-b-0';
 
 /**
  * The inbox list is a table only when its own area (a size container) is at least 64 rem wide: that is
@@ -565,31 +563,6 @@ function WatchedChatRow({ chat }: { chat: Chat }) {
           </span>
         )}
         {self ? <span className="text-xs whitespace-nowrap text-muted">Always watched</span> : <ChatWatchButton id={chat.id} name={name} watched />}
-      </div>
-    </li>
-  );
-}
-
-/** A chat you are not watching: the app's icon (no picture is kept for it), its name and kind, and Watch. */
-function UnwatchedChatRow({ chat, id }: { chat: Chat; id?: string | undefined }) {
-  const name = chat.name ?? 'Unnamed group';
-  return (
-    <li id={id} className={`${ROW} scroll-mt-4`}>
-      <SourcePicture platform={platformOf(chat.platform)} decorative />
-      {/* basis-0: Watch stays beside the name at every width; a long name wraps in its own column. */}
-      <div className="min-w-0 flex-1 basis-0">
-        <p className="font-bold [overflow-wrap:anywhere]">{name}</p>
-        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-          <SourceTag platform={platformOf(chat.platform)} kind={KIND_WORDS[chat.type] ?? chat.type} />
-          {chat.matchedWord ? (
-            <span className="bg-paper px-1.5 text-ink">
-              <span className="sr-only">Its name mentions </span>&ldquo;{chat.matchedWord}&rdquo;
-            </span>
-          ) : null}
-        </p>
-      </div>
-      <div className="ml-auto">
-        <ChatWatchButton id={chat.id} name={name} watched={false} />
       </div>
     </li>
   );

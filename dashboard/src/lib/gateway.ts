@@ -114,7 +114,8 @@ async function allPages<T extends z.ZodType>(
 export const gateway = {
   health: () => call('/api/health', healthSchema),
   capabilities: () => call('/api/capabilities', capabilitiesSchema),
-  summary: (kind?: 'job' | 'opportunity') => call(`/api/jobs/summary${query({ kind })}`, summarySchema),
+  /** Counts per status; with `since` (an ISO time) also what was found and decided after it. */
+  summary: (kind?: 'job' | 'opportunity', since?: string) => call(`/api/jobs/summary${query({ kind, since })}`, summarySchema),
   jobs: (params: { status?: string; source?: string; platform?: string; kind?: 'job' | 'opportunity'; draft?: string; sort?: 'created' | 'decided'; limit?: number; cursor?: string }) =>
     call(`/api/jobs${query(params)}`, pageOf(jobSchema)),
   job: (id: string) => call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema),

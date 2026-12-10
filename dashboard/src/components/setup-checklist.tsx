@@ -65,7 +65,19 @@ function StepAction({ step }: { step: OnboardingStep }) {
  * tab count goes away. A plain list: one row per step with its state in words, its name, one short
  * detail and its action at the right (below on phones).
  */
-export function SetupChecklist({ onboarding, hidden }: { onboarding: Onboarding; hidden: boolean }) {
+export function SetupChecklist({
+  onboarding,
+  hidden,
+  hideable = true,
+  children,
+}: {
+  onboarding: Onboarding;
+  hidden: boolean;
+  /** false on Home's first visit, where the checklist is the page: no Hide button there. */
+  hideable?: boolean;
+  /** Shown under the required steps, for example the chats to start with on Home. */
+  children?: React.ReactNode;
+}) {
   const percent = Math.round((onboarding.done / Math.max(1, onboarding.required)) * 100);
   const progress = (
     <p className="num font-bold">
@@ -73,7 +85,7 @@ export function SetupChecklist({ onboarding, hidden }: { onboarding: Onboarding;
       <span className="font-normal text-muted">{onboarding.done === onboarding.required && !onboarding.firstJob ? ' · waiting for the first job to arrive' : ''}</span>
     </p>
   );
-  if (hidden) {
+  if (hidden && hideable) {
     return (
       <Module id="setup" title="Set up your gateway" className="scroll-mt-2 lg:col-span-12">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[0.8125rem]">
@@ -104,12 +116,15 @@ export function SetupChecklist({ onboarding, hidden }: { onboarding: Onboarding;
         <div role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-0.5 w-24 bg-line-soft">
           <div className="h-full bg-ink" style={{ width: `${String(percent)}%` }} />
         </div>
-        <form action={setSetupHidden.bind(null, true)} className="ml-auto">
-          <Button type="submit" size="sm">Hide checklist</Button>
-        </form>
+        {hideable ? (
+          <form action={setSetupHidden.bind(null, true)} className="ml-auto">
+            <Button type="submit" size="sm">Hide checklist</Button>
+          </form>
+        ) : null}
       </div>
       {/* The required steps, which the count above is about, then the optional ones in their own group. */}
       <ol aria-label="Required steps">{onboarding.steps.filter((step) => !OPTIONAL_STEPS.has(step.id)).map(renderStep)}</ol>
+      {children}
       <h3 className="border-t border-line px-3 pt-2.5 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted">Optional</h3>
       <ul aria-label="Optional steps">{onboarding.steps.filter((step) => OPTIONAL_STEPS.has(step.id)).map(renderStep)}</ul>
       {/* Telegram (optional) is set up from its line in Connections on this page (#setup-telegram), which stays after setup is done. */}
