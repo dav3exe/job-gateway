@@ -21,6 +21,8 @@ function reveal(id: string): void {
  * they landed (Tolu, 10 Dec 2026). The section is the module holding the target, or the target itself.
  */
 function flashTitle(target: HTMLElement): void {
+  // Reduced motion: the section still opens, scrolls into view and takes the cursor, but nothing flashes.
+  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const head = target.closest('.module')?.querySelector<HTMLElement>('.module-head');
   if (!head) return;
   head.classList.remove('is-arrived');
@@ -74,11 +76,19 @@ export function ScrollToHash({ id, changeKey = '', always = false }: { id?: stri
       // Not defaultPrevented: <Link> always prevents the browser's own navigation to do its own.
       if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       const link = event.target instanceof Element ? event.target.closest('a[href]') : null;
-      if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download')) return;
+      // The skip link keeps the browser's own jump, which moves keyboard focus to <main>.
+      if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download') || link.classList.contains('skip-link')) return;
       const url = new URL(link.href, window.location.href);
       if (!url.hash || url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
       if (url.search !== window.location.search) {
-        window.setTimeout(goOnce, 50);
+        // The router's navigation: reveal once the address has moved there (checked for up to 3 s).
+        let tries = 0;
+        const whenThere = () => {
+          tries += 1;
+          if (window.location.search === url.search && window.location.hash === url.hash) goOnce();
+          else if (tries < 60) window.setTimeout(whenThere, 50);
+        };
+        window.setTimeout(whenThere, 50);
         return;
       }
       // Captured before React sees it, so neither the router nor the browser jumps first.

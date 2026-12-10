@@ -321,6 +321,11 @@
   .module-head.is-arrived {
     animation: arrived-title 1.8s ease-in-out 0.3s;
   }
+  @media (prefers-reduced-motion: reduce) {
+    .module-head.is-arrived {
+      animation: none;
+    }
+  }
   .row-link {
     display: grid;
     gap: 0.625rem;
