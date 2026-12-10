@@ -81,7 +81,7 @@ function chatName(chat: Pick<Chat, 'name' | 'role'>): string {
 /** The chat list's second line: who sent the newest message and its first words, or its kind when it has no text. */
 function previewOf(last: NonNullable<Chat['lastMessage']>): string {
   const words = last.preview?.trim() || TYPE_LABELS[last.type] || 'Message';
-  const lead = [last.fromMe ? 'You' : null, last.isForwarded ? 'Forwarded' : null].filter(Boolean).join(', ');
+  const lead = [last.fromMe ? 'You' : last.senderName?.trim(), last.isForwarded ? 'Forwarded' : null].filter(Boolean).join(', ');
   return lead ? `${lead}: ${words}` : words;
 }
 

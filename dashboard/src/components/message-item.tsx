@@ -38,6 +38,8 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
 
   if (variant === 'bubble') {
     const mine = message.fromMe;
+    // Who sent it ("You" for your own; other people by name once the gateway sends names), and "Forwarded".
+    const label = [mine ? 'You' : message.senderName?.trim(), message.isForwarded ? 'Forwarded' : null].filter(Boolean).join(' · ');
     return (
       <article
         id={`msg-${message.id}`}
@@ -47,13 +49,7 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
         <div
           className={`flex w-fit max-w-[min(34rem,88%)] min-w-0 flex-col gap-1.5 border px-2.5 py-2 ${mine ? 'border-line bg-paper' : 'border-line bg-white'} ${highlighted ? 'shadow-[inset_0_0_0_1px_var(--color-ink)]' : ''}`}
         >
-          {mine || message.isForwarded ? (
-            <p className="text-[0.6875rem] font-bold text-muted">
-              {mine ? 'You' : null}
-              {mine && message.isForwarded ? ' · ' : null}
-              {message.isForwarded ? 'Forwarded' : null}
-            </p>
-          ) : null}
+          {label ? <p className="text-[0.6875rem] font-bold text-muted">{label}</p> : null}
           {image ? <ImagePreview src={image} alt={imageAlt} /> : null}
           {voice ? <VoiceNote src={voice.src} title={voice.title} messageId={message.id} seconds={message.media?.seconds} inline /> : null}
           {message.text ? <p className="text-[0.8125rem] leading-relaxed break-words whitespace-pre-line">{message.text}</p> : null}

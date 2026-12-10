@@ -221,7 +221,16 @@ export const chatSchema = z.object({
   pictureUpdatedAt: z.string().nullable().catch(null),
   /** The newest stored message, for the chat list's preview line (null for unwatched chats and older gateways). */
   lastMessage: z
-    .object({ id: z.string(), type: z.string(), preview: z.string().nullable(), sentAt: z.string(), fromMe: z.boolean(), isForwarded: z.boolean() })
+    .object({
+      id: z.string(),
+      type: z.string(),
+      preview: z.string().nullable(),
+      sentAt: z.string(),
+      fromMe: z.boolean(),
+      isForwarded: z.boolean(),
+      /** Who sent it, by display name (not yet sent by the gateway; see the plan's decision a). */
+      senderName: z.string().nullish().catch(null),
+    })
     .nullable()
     .catch(null),
   /** Jobs and leads found in this chat, duplicates left out (0 from older gateways). */
@@ -256,6 +265,8 @@ export const messageSchema = z.object({
   emails: z.array(z.string()),
   isForwarded: z.boolean(),
   fromMe: z.boolean(),
+  /** Who sent it, by display name, in watched chats only; null for your own and until the gateway sends it. */
+  senderName: z.string().nullish().catch(null),
   sentAt: z.string(),
   origin: z.string(),
   editedAt: z.string().nullable(),
