@@ -12,6 +12,24 @@ export function formatWhen(iso: string, now = new Date()): string {
   return dayMonth.format(date);
 }
 
+/** "09:42": the time alone, for a message inside a day of a conversation. */
+export function formatTime(iso: string): string {
+  return time.format(new Date(iso));
+}
+
+const longDay = new Intl.DateTimeFormat('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
+const longDayYear = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+
+/** A conversation's day separator: "Today", "Yesterday", "Monday 7 December", or with the year when it is not this year. */
+export function formatDay(iso: string, now = new Date()): string {
+  const date = new Date(iso);
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  if (date.toDateString() === now.toDateString()) return 'Today';
+  if (date.toDateString() === yesterday.toDateString()) return 'Yesterday';
+  return date.getFullYear() === now.getFullYear() ? longDay.format(date) : longDayYear.format(date);
+}
+
 export function formatFull(iso: string): string {
   return full.format(new Date(iso));
 }

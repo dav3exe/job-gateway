@@ -1,98 +1,347 @@
-import { Suspense } from 'react';
-import Loading from '../loading';
-import { SourceMultiSelect } from '@/components/source-multi-select';
-import { parseSources } from '@/lib/sources';
+import { Suspense, type ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { z } from 'zod';
-import { JobHit } from '@/components/job-hit';
 import { MessageItem } from '@/components/message-item';
 import { Module } from '@/components/module';
-import { gateway, GatewayError } from '@/lib/gateway';
+import { PageHeader } from '@/components/page-header';
+import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
+import { SourceIcon } from '@/components/source-icon';
+import { SourcePicture } from '@/components/source-picture';
+import { StatusBadge } from '@/components/status-badge';
+import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { RoleSelect } from '@/components/role-select';
+import { ExpandableText } from '@/components/expandable-text';
+import { gateway, GatewayError } from '@/lib/gateway';
+import { formatFull, formatWhen } from '@/lib/format';
+import { jobCompany, jobTitle, originLabel, sourceLabel } from '@/lib/job-view';
+import type { Chat, Job, Message, SearchHit } from '@/schemas/gateway.schema';
 
 export const metadata: Metadata = { title: 'Search · Job gateway' };
 
+const SOURCES = [
+  { key: 'all', label: 'Everywhere' },
+  { key: 'whatsapp', label: 'WhatsApp' },
+  { key: 'telegram', label: 'Telegram' },
+  { key: 'web', label: 'Websites' },
+  { key: 'email', label: 'Emails' },
+] as const;
+type SourceKey = (typeof SOURCES)[number]['key'];
+
+/** Searches the owner can try from the resting page. */
+const EXAMPLES = ['remote backend roles', 'internships for new graduates', 'jobs that pay in dollars'];
+
+const SELECTED_ID = 'selected-result';
+
 const paramsSchema = z.object({
   q: z.string().trim().max(300).optional().catch(undefined),
-  role: z.enum(['job_source', 'self']).optional().catch(undefined),
-  app: z.string().max(60).optional().catch(undefined),
+  app: z.enum(['whatsapp', 'telegram', 'web', 'email']).optional().catch(undefined),
+  result: z.string().max(64).optional().catch(undefined),
 });
 
+function searchHref({ q, app, result }: { q?: string | undefined; app?: SourceKey | undefined; result?: string | undefined }): string {
+  const params = new URLSearchParams();
+  if (q) params.set('q', q);
+  if (app && app !== 'all') params.set('app', app);
+  if (result) params.set('result', result);
+  const text = params.toString();
+  return `/search${text ? `?${text}` : ''}`;
+}
+
+/** The link that opens a message in its chat on Messages (the agreed address), scrolled to it. */
+function inChatHref(message: Message): string {
+  return `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}&at=${encodeURIComponent(message.sentAt)}#msg-${message.id}`;
+}
+
+const jobHref = (id: string) => `/jobs?job=${encodeURIComponent(id)}`;
+
+const hitId = (hit: SearchHit) => ('job' in hit ? hit.job.id : hit.message.id);
+
+/** The words of the search worth marking in a result (three letters or more). */
+function queryWords(q: string): string[] {
+  return [...new Set(q.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter((word) => word.length >= 3))];
+}
+
+/** About two lines of the result's text, starting near the first word of the search it contains. */
+function excerptOf(text: string, words: string[]): string {
+  const flat = text.replace(/\s+/g, ' ').trim();
+  const lower = flat.toLowerCase();
+  const first = Math.min(...words.map((word) => lower.indexOf(word)).filter((at) => at >= 0), Number.POSITIVE_INFINITY);
+  const start = Number.isFinite(first) && first > 60 ? flat.lastIndexOf(' ', first - 40) + 1 : 0;
+  const cut = flat.slice(start, start + 200);
+  return `${start > 0 ? '…' : ''}${cut}${start + 200 < flat.length ? '…' : ''}`;
+}
+
+/** The text with the search's words in bold, so you see why it matched (when the words themselves appear). */
+function Marked({ text, words }: { text: string; words: string[] }): ReactNode {
+  if (words.length === 0) return text;
+  const pattern = new RegExp(`(${words.map((word) => word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})`, 'gi');
+  return text.split(pattern).map((part, index) =>
+    index % 2 === 1 ? (
+      <mark key={index} className="bg-transparent font-bold text-ink">
+        {part}
+      </mark>
+    ) : (
+      part
+    ),
+  );
+}
+
+/** The message's own words, its flyer text or its transcript: the first that holds a word of the search, else the first there is. */
+function messageText(message: Message, words: string[]): string {
+  const texts = [message.text, message.ocrText, message.transcript].map((text) => text?.trim() ?? '').filter(Boolean);
+  return texts.find((text) => words.some((word) => text.toLowerCase().includes(word))) ?? texts[0] ?? '';
+}
+
 async function SearchContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const parsed = paramsSchema.parse(await searchParams);
-  const { q, role } = parsed;
-  const apps = parseSources(parsed.app, ['whatsapp', 'telegram', 'web', 'email'] as const);
+  const { q, app, result } = paramsSchema.parse(await searchParams);
   const query = q && q.length >= 2 ? q : undefined;
-  let hits: Awaited<ReturnType<typeof gateway.search>>['items'] = [];
-  let problem: string | null = null;
+  let hits: SearchHit[] = [];
+  let off = false;
   if (query) {
     try {
-      hits = (await gateway.search({ q: query, role, ...(apps.length > 0 ? { platform: apps.join(',') } : {}), limit: 25 })).items;
+      hits = (await gateway.search({ q: query, ...(app ? { platform: app } : {}), limit: 25 })).items;
     } catch (error) {
       if (!(error instanceof GatewayError) || error.code !== 'FEATURE_UNAVAILABLE') throw error;
-      problem = 'Search by meaning is off on the gateway. Run npm run models:download in the gateway folder, then restart it.';
+      off = true;
     }
   }
+  const words = query ? queryWords(query) : [];
+  const selected = hits.find((hit) => hitId(hit) === result) ?? hits[0];
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-2">
-      <h1 className="sr-only">Search</h1>
-      <Module title="Search posts by meaning">
-        <form action="/search" role="search" className="flex flex-wrap items-end gap-2 p-3">
-          <div className="min-w-64 flex-1">
-            <Label htmlFor="q" className="text-xs">
-              What are you looking for?
-            </Label>
-            <Input id="q" name="q" type="search" defaultValue={q ?? ''} placeholder="e.g. remote backend roles, what salary do I want" className="mt-1" />
-          </div>
-          <div>
-            <Label htmlFor="role" className="text-xs">
-              In
-            </Label>
-            <RoleSelect id="role" name="role" defaultValue={role ?? ''} />
-          </div>
-          <div className="min-w-56">
-            <span className="text-xs font-bold">Sources</span>
-            <div className="mt-1">
-              <SourceMultiSelect options={['whatsapp', 'telegram', 'web', 'email']} selected={apps} name="app" mode="form" />
-            </div>
-          </div>
+    <div className="page-shell is-wide flex flex-col">
+      <PageHeader title="Search">
+        <p>Find an old post by what it means, even when it used other words.</p>
+      </PageHeader>
+      <div className="flex flex-col gap-2">
+        <form action="/search" role="search" className="flex gap-1.5">
+          {app ? <input type="hidden" name="app" value={app} /> : null}
+          <label htmlFor="q" className="sr-only">
+            What are you looking for?
+          </label>
+          <Input id="q" name="q" type="search" defaultValue={q ?? ''} placeholder="e.g. remote backend roles" className="min-w-0 flex-1" />
           <Button type="submit" variant="primary">
             Search
           </Button>
         </form>
-        <p className="px-3 pb-3 text-xs text-muted">Finds posts with a similar meaning, even when the words differ. Covers WhatsApp and Telegram posts (text, text read from flyers, voice note transcripts) and jobs from websites and alert emails.</p>
-      </Module>
+        <TabRow
+          label="Where to search"
+          joined
+          scroll={false}
+          tabs={SOURCES.map((item) => ({ key: item.key, href: searchHref({ q: query, app: item.key }), current: (app ?? 'all') === item.key, label: item.label }))}
+        />
+      </div>
 
-      {problem ? <p className="module p-3 text-[0.8125rem] text-red">{problem}</p> : null}
-
-      {query && !problem ? (
-        <Module title={`Closest matches for "${query}"`}>
-          {hits.length === 0 ? (
-            <p className="p-3 text-[0.8125rem] text-muted">
-              No matches. Try other words; search looks at job posts, message text, text read from images and voice notes, by meaning as well as by words. If you have only just set up, nothing may be stored yet: posts arrive from the chats, inboxes and job sites you choose.{' '}
-              <Link href="/sources" className="underline underline-offset-2">Choose sources</Link>
+      {!query ? (
+        <Module title="What you can find">
+          <div className="flex flex-col gap-2 p-3 text-[0.8125rem]">
+            <p className="max-w-2xl">
+              Posts from the chats you watch, text read from flyers, what was said in voice notes, and jobs from websites and alert emails. Search goes by meaning, so other words for the same thing still match.
             </p>
-          ) : (
-            hits.map((hit) => ('job' in hit ? <JobHit key={hit.job.id} job={hit.job} score={hit.score} /> : <MessageItem key={hit.message.id} message={hit.message} score={hit.score} />))
-          )}
+            <p className="text-xs font-bold text-muted">Try one of these</p>
+            <ul className="flex flex-wrap gap-1.5">
+              {EXAMPLES.map((example) => (
+                <li key={example}>
+                  <Button asChild size="sm">
+                    <Link href={searchHref({ q: example, app })}>{example}</Link>
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          </div>
         </Module>
+      ) : off ? (
+        <Module title="Search by meaning is off">
+          <p className="p-3 text-[0.8125rem]">
+            The gateway cannot search by meaning yet. Run <code className="bg-paper px-1">npm run models:download</code> in the gateway folder, then start the gateway again.
+          </p>
+        </Module>
+      ) : hits.length === 0 ? (
+        <Module title="No results">
+          <p className="p-3 text-[0.8125rem] text-muted">
+            Nothing close to &ldquo;{query}&rdquo;{app ? ' here' : ''}. Try other words{app ? ' or search everywhere' : ''}. Only posts from the chats, inboxes and job sites you chose are kept, so if you have just set up there may be little to find yet.{' '}
+            <Link href="/sources" className="underline underline-offset-2">
+              Choose sources
+            </Link>
+          </p>
+        </Module>
+      ) : (
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
+          <Module title="Results">
+            <p className="num border-b border-line-soft px-2.5 py-1.5 text-xs text-muted">
+              {hits.length} result{hits.length === 1 ? '' : 's'}
+            </p>
+            <ul aria-label={`Results for ${query}`}>
+              {hits.map((hit) => (
+                <li key={hitId(hit)}>
+                  <ResultRow hit={hit} words={words} href={searchHref({ q: query, app, result: hitId(hit) })} current={selected !== undefined && hitId(hit) === hitId(selected)} />
+                </li>
+              ))}
+            </ul>
+          </Module>
+          {selected ? (
+            <div id={SELECTED_ID} className="scroll-mt-2">
+              {'job' in selected ? <SelectedJob job={selected.job} words={words} /> : <SelectedMessage message={selected.message} {...await selectedContext(selected.message)} />}
+              {/* Only when a result was chosen: a fresh search keeps the list in view on a phone. */}
+              {result ? <RevealOnSmallScreens targetId={SELECTED_ID} selectionKey={result} /> : null}
+            </div>
+          ) : null}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function ResultRow({ hit, words, href, current }: { hit: SearchHit; words: string[]; href: string; current: boolean }) {
+  const isJob = 'job' in hit;
+  const title = isJob ? jobTitle(hit.job) : originLabel({ role: hit.message.chatRole, chatName: hit.message.chatName, isForwarded: hit.message.isForwarded });
+  const platform = isJob ? hit.job.post.platform : hit.message.platform;
+  const sentAt = isJob ? hit.job.post.sentAt : hit.message.sentAt;
+  const where = isJob ? [jobCompany(hit.job), sourceLabel(hit.job)].filter(Boolean).join(' · ') : hit.message.job ? 'Became a job' : null;
+  const text = isJob ? (hit.job.post.text ?? '') : messageText(hit.message, words);
+  return (
+    <Link href={href} scroll={false} aria-current={current ? 'true' : undefined} className="row-link">
+      <span className="flex items-baseline gap-2">
+        <SourceIcon platform={platform} className="size-3.5 shrink-0 self-center" />
+        <span className="truncate text-[0.8125rem] font-bold">{title}</span>
+        <time dateTime={sentAt} className="num ml-auto shrink-0 text-[0.6875rem] text-muted">
+          {formatWhen(sentAt)}
+        </time>
+      </span>
+      {where ? <span className="-mt-2 block truncate text-xs text-muted">{where}</span> : null}
+      {text ? (
+        <span className="-mt-1.5 line-clamp-2 text-xs text-muted">
+          <Marked text={excerptOf(text, words)} words={words} />
+        </span>
       ) : null}
+    </Link>
+  );
+}
+
+/** How many messages before a result are shown with it, so it reads in its chat. */
+const CONTEXT_BEFORE = 2;
+/** Reading the context: pages of this size (the first is usually enough). */
+const CONTEXT_PAGE_SIZE = 20;
+
+/** The result with the messages sent just before it in its chat, oldest first; the result alone when they cannot be read. */
+/** The result's chat (for its picture; the platform icon if it cannot be read) and the messages before it, read together. */
+async function selectedContext(message: Message): Promise<{ chat: Chat | null; context: Message[] }> {
+  const [chat, context] = await Promise.all([gateway.chat(message.chatId).catch(() => null), contextOf(message)]);
+  return { chat, context };
+}
+
+async function contextOf(message: Message): Promise<Message[]> {
+  // Newest first, up to just after the result. Messages sent in the same millisecond can come before the
+  // result in this list, so the ones before it in the chat are those after it here (the gateway's own order).
+  // Pages are read until the result and the messages before it are in hand, or none are left. The gateway's
+  // cursors are opaque, so this follows nextCursor rather than building one. It stops early once a page has
+  // gone past the result's time without it: the list is in time order, so it cannot come later.
+  const before = new Date(new Date(message.sentAt).getTime() + 1).toISOString();
+  const sentAt = new Date(message.sentAt).getTime();
+  const items: Message[] = [];
+  let cursor: string | undefined;
+  for (;;) {
+    const page = await gateway.chatMessages(message.chatId, { before, limit: CONTEXT_PAGE_SIZE, ...(cursor ? { cursor } : {}) }).catch(() => null);
+    if (!page) break;
+    items.push(...page.items);
+    const found = items.findIndex((item) => item.id === message.id);
+    if (found >= 0 && items.length > found + CONTEXT_BEFORE) break;
+    const last = items.at(-1);
+    if (found < 0 && last && new Date(last.sentAt).getTime() < sentAt) break;
+    if (!page.nextCursor || page.items.length === 0) break;
+    cursor = page.nextCursor;
+  }
+  const at = items.findIndex((item) => item.id === message.id);
+  if (at < 0) return [message];
+  return [...items.slice(at + 1, at + 1 + CONTEXT_BEFORE).reverse(), message];
+}
+
+/** A message in its chat (the messages just before it, then it, ruled in ink); "Show in the chat" goes to it on Messages. */
+function SelectedMessage({ message, chat, context }: { message: Message; chat: Chat | null; context: Message[] }) {
+  const name = originLabel({ role: message.chatRole, chatName: message.chatName, isForwarded: message.isForwarded });
+  return (
+    <Module title="Selected">
+      <div className="flex items-center gap-2.5 border-b border-line-soft p-2.5">
+        <SourcePicture platform={message.platform} chat={chat ?? { id: message.chatId }} size="lg" />
+        <div className="min-w-0">
+          <p className="truncate text-[0.8125rem] font-bold">{message.chatName?.trim() || name}</p>
+          <p className="num text-xs text-muted">{formatFull(message.sentAt)}</p>
+        </div>
+      </div>
+      <div className="flex flex-col gap-2 p-2.5">
+        {context.map((item) => (
+          <MessageItem key={item.id} message={item} variant="bubble" highlighted={context.length > 1 && item.id === message.id} />
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-1.5 border-t border-line-soft p-2.5">
+        <Button asChild>
+          <Link href={inChatHref(message)}>Show in the chat</Link>
+        </Button>
+        {message.job ? (
+          <Button asChild>
+            <Link href={jobHref(message.job.id)}>Open the job</Link>
+          </Button>
+        ) : null}
+      </div>
+    </Module>
+  );
+}
+
+/** A job from a website or an alert email, with its post; "Open the job" goes to it on Jobs. */
+function SelectedJob({ job, words }: { job: Job; words: string[] }) {
+  const company = jobCompany(job);
+  return (
+    <Module title="Selected">
+      <div className="flex flex-col gap-1.5 p-2.5">
+        <div className="flex items-start gap-2">
+          <p className="text-sm font-bold">{jobTitle(job)}</p>
+          <span className="ml-auto shrink-0">
+            <StatusBadge status={job.status} />
+          </span>
+        </div>
+        <p className="inline-flex items-center gap-1 text-xs text-muted">
+          <SourceIcon platform={job.post.platform} className="size-3" />
+          {[company, sourceLabel(job)].filter(Boolean).join(' · ')}
+          <span className="num">· {formatFull(job.post.sentAt)}</span>
+        </p>
+        {job.post.text ? (
+          <ExpandableText lines={8} className="text-[0.8125rem] [overflow-wrap:anywhere]">
+            <Marked text={job.post.text} words={words} />
+          </ExpandableText>
+        ) : null}
+      </div>
+      <div className="border-t border-line-soft p-2.5">
+        <Button asChild>
+          <Link href={jobHref(job.id)}>Open the job</Link>
+        </Button>
+      </div>
+    </Module>
+  );
+}
+
+/** In the shape of the page, so nothing jumps when the results arrive. */
+function SearchLoading() {
+  return (
+    <div className="page-shell is-wide flex flex-col" aria-busy="true" aria-label="Loading">
+      <div className="h-[4.5rem]" />
+      <div className="module h-9" />
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
+        <div className="module h-[28rem]" />
+        <div className="module hidden h-[28rem] lg:block" />
+      </div>
     </div>
   );
 }
 
 /**
- * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
- * filter or page shows the skeleton instead of waiting with nothing on screen.
+ * The page frame shows at once; its gateway data streams in behind this boundary, so a new search
+ * shows the skeleton instead of waiting with nothing on screen.
  */
 export default function SearchPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<SearchLoading />}>
       <SearchContent searchParams={searchParams} />
     </Suspense>
   );
