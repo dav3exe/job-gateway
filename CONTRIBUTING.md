@@ -141,6 +141,7 @@ Your pull request description says what changed and why, how you tested it (whic
 
 - No pull request is merged while any check fails, or while review comments are still open.
 - The owner reviews and merges every pull request into `dev`. Expect questions and requests for changes; they are about the code, not about you.
+- Watch your pull request's labels. A red **changes requested** label means a reviewer (a person or the review bot) asked for changes; you are also @mentioned in a comment, so you get an email. Fix the points and push: the label turns into a yellow **ready for re-review** until the reviewer looks again. Both go once the review is approved or dismissed.
 - Keep your branch up to date with `dev` until it is merged.
 
 ## Ownership
