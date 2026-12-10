@@ -380,7 +380,9 @@ async function ChatChoices({
   const pageAt = Math.min(page, pages);
   const chatPageHref = (to: number) => chatsHref({ q, app, page: to, watching: watchingAt, from }, NOT_WATCHING_ID);
   const laterBatch = Boolean(from.groups || from.channels);
-  // The next batch goes on where each list stopped; a list that had no more is marked done.
+  // The next batch goes on where each list stopped; a list that had no more is marked done. While either
+  // list failed to load there is no next batch: the failed one would be marked done and never come back.
+  const canAdvance = truncated && !listFailed;
   const nextBatch: Batch = {
     groups: groups?.truncated && groups.nextCursor ? groups.nextCursor : BATCH_END,
     channels: channels?.truncated && channels.nextCursor ? channels.nextCursor : BATCH_END,
@@ -420,9 +422,9 @@ async function ChatChoices({
           {truncated || laterBatch ? (
             <p className="flex flex-wrap gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 text-xs text-muted">
               <span>
-                {truncated ? `There are more chats than these ${String(otherChats.length)}. Find one by name, choose one app, or show the next ones.` : 'These are the last chats of the list.'}
+                {canAdvance ? `There are more chats than these ${String(otherChats.length)}. Find one by name, choose one app, or show the next ones.` : truncated ? `There are more chats than these ${String(otherChats.length)}; reload the page to load the rest.` : 'These are the last chats of the list.'}
               </span>
-              {truncated ? (
+              {canAdvance ? (
                 <Link href={chatsHref({ q, app, page: 1, watching: watchingAt, from: nextBatch }, NOT_WATCHING_ID)} className="font-bold text-ink underline underline-offset-2">
                   Show the next chats
                 </Link>
