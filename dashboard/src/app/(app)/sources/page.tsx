@@ -216,9 +216,11 @@ async function ChatsTab({
   watchingPage: number;
 }) {
   const chatFilter = { ...(q ? { q } : {}), ...(app ? { platform: app } : {}) };
+  // The lists of chats to choose from can fail on their own (they load every page); Watching, with its
+  // Stop watching buttons, still shows, and All chats says what went wrong.
   const [groups, channels, suggested, health] = await Promise.all([
-    gateway.groupChats(chatFilter),
-    gateway.channelChats(chatFilter),
+    gateway.groupChats(chatFilter).catch(() => null),
+    gateway.channelChats(chatFilter).catch(() => null),
     // A gateway older than the suggested filter: the block is simply not shown.
     gateway.suggestedChats(app ? { platform: app } : {}).catch(() => null),
     gateway.health().catch(() => null),
@@ -233,7 +235,8 @@ async function ChatsTab({
   );
   // WhatsApp channels cannot be read, so only Telegram channels are offered.
   const readable = (chat: Chat) => chat.type !== 'channel' || chat.platform === 'telegram';
-  const otherChats = [...groups.items, ...channels.items.filter(readable)]
+  const listFailed = groups === null || channels === null;
+  const otherChats = [...(groups?.items ?? []), ...(channels?.items ?? []).filter(readable)]
     .filter((chat) => !chat.monitored)
     .sort((a, b) => a.platform.localeCompare(b.platform) || byName(a.name ?? '', b.name ?? ''));
   const suggestedChats = (suggested?.items ?? []).filter(readable).sort((a, b) => byName(a.name ?? '', b.name ?? ''));
@@ -293,7 +296,7 @@ async function ChatsTab({
           </Module>
         ) : null}
 
-        <Module title={`All chats (${String(otherChats.length)})`} className="order-4 lg:order-none">
+        <Module title={listFailed ? 'All chats' : `All chats (${String(otherChats.length)})`} className="order-4 lg:order-none">
           <form action="/sources" role="search" className="flex flex-wrap items-end gap-2 border-b border-line-soft px-4 py-3">
             <div className="min-w-48 flex-1">
               <Label htmlFor="chat-q" className="text-xs">
@@ -309,7 +312,11 @@ async function ChatsTab({
             </div>
             <Button type="submit">Filter</Button>
           </form>
-          {otherChats.length === 0 ? (
+          {listFailed ? (
+            <p role="alert" className="px-4 py-3 text-[0.8125rem] text-red">
+              Could not load the chats to choose from. Reload the page to try again; the chats you watch above are not affected.
+            </p>
+          ) : otherChats.length === 0 ? (
             <p className="px-4 py-3 text-[0.8125rem] text-muted">
               {q || app ? 'No chat you are not watching matches that. Try another name or both apps.' : 'No other chats yet. Groups and channels appear here once the gateway has connected.'}
             </p>
@@ -437,7 +444,8 @@ function WatchedChatRow({ chat }: { chat: Chat }) {
             <TooltipContent>WhatsApp only lets the gateway fetch older posts once the group has a new one, so a quiet group fills in after its next post.</TooltipContent>
           </Tooltip>
         ) : (
-          <span className="num text-[0.8125rem] whitespace-nowrap">
+          // On phones "12 jobs · 3 leads this week" may wrap, so the button beside it is never pushed out.
+          <span className="num min-w-0 text-[0.8125rem] sm:whitespace-nowrap">
             {/* Phones have room for this week's count and the button only; the message count joins from 640 px. */}
             <span className="hidden text-muted sm:inline">
               {chat.messageCount} {chat.messageCount === 1 ? 'message' : 'messages'} ·{' '}

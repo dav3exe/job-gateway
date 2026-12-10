@@ -104,7 +104,6 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
 
   // The ring: a 2.5 px stroke on a 9.5 px radius in a 24-unit box, drawn clockwise from the top.
   const circumference = 2 * Math.PI * RING_RADIUS;
-  const menuItem = 'flex w-full cursor-pointer items-start gap-2 rounded-[2px] px-2 py-1.5 text-left text-[0.8125rem] hover:bg-paper disabled:cursor-progress disabled:opacity-60';
 
   return (
     <>
@@ -319,17 +318,20 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                   </div>
                 ) : (
                   <>
-                    <Link href={instructionsHref(`site:${site.id}`)} className={menuItem}>
-                      <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
-                      <span className="min-w-0">
-                        Instructions for your agent
-                        <span className="block text-xs text-muted">{summary ?? 'None of its own yet'}</span>
-                      </span>
-                    </Link>
+                    <Button asChild variant="menu" size="menu">
+                      <Link href={instructionsHref(`site:${site.id}`)}>
+                        <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                        <span className="min-w-0">
+                          Instructions for your agent
+                          <span className="block text-xs text-muted">{summary ?? 'None of its own yet'}</span>
+                        </span>
+                      </Link>
+                    </Button>
                     {site.enabled ? (
-                      <button
+                      <Button
                         type="button"
-                        className={menuItem}
+                        variant="menu"
+                        size="menu"
                         disabled={pending}
                         onClick={() => {
                           run(() => setJobSiteEnabled(site.id, false));
@@ -337,11 +339,12 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                       >
                         <Pause aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
                         Stop watching
-                      </button>
+                      </Button>
                     ) : null}
-                    <button
+                    <Button
                       type="button"
-                      className={menuItem}
+                      variant="menu"
+                      size="menu"
                       disabled={pending}
                       onClick={() => {
                         setConfirming(true);
@@ -350,7 +353,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                     >
                       <Trash aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
                       Remove…
-                    </button>
+                    </Button>
                   </>
                 )}
               </PopoverContent>

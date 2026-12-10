@@ -75,7 +75,16 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
   const asked = typeof params.for === 'string' ? params.for : undefined;
   const parsedFor = instructionsForSchema.safeParse(asked);
   const initial = parsedFor.success && choices.some((choice) => choice.value === parsedFor.data) ? parsedFor.data : 'general';
-  const notice = asked !== undefined && initial === 'general' && asked !== 'general' ? 'That source could not be found: it may not be watched any more, or its list did not load.' : null;
+  // Why the asked-for source is not on the list: its list did not load (it may well still exist), or it
+  // loaded without it (no longer watched, or removed). Either way the editor waits for a choice.
+  const askedKind = parsedFor.success ? (parsedFor.data.split(':')[0] ?? '') : '';
+  const listFailed = (askedKind === 'chat' && watched === null) || (askedKind === 'site' && sites === null) || (askedKind === 'inbox' && inboxes === null);
+  const notice =
+    asked === undefined || initial !== 'general' || asked === 'general'
+      ? null
+      : listFailed
+        ? 'Could not load that source just now, so its instructions cannot be shown. Reload the page to try again.'
+        : 'That source is not watched any more, or was removed.';
 
   const capabilityRows = Object.entries(capabilities).map(([source, capability]) => ({ source, capability, ...(CAPTURE_SOURCES[source] ?? { app: 'web' as const, label: source }) }));
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];

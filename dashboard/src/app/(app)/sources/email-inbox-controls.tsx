@@ -103,6 +103,9 @@ const valuesOf = (inbox: EmailInbox): EditEmailInboxFormInput => ({
   port: String(inbox.port),
 });
 
+/** A button that waits (aria-disabled) looks like a disabled one. */
+const WAITING = 'aria-disabled:cursor-progress aria-disabled:opacity-60';
+
 /**
  * The inbox's senders, server and password in a dialog (Esc, a click outside and Close all close it;
  * the page behind is locked). Every opening starts from the saved values, so nothing typed and then
@@ -184,14 +187,21 @@ function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox
 
   return (
     <Dialog open={open} onOpenChange={openWith}>
+      {/*
+        While a save is on its way neither button opens the dialog (the save's finish would close a dialog
+        opened again meanwhile), but both stay focusable (aria-disabled, not disabled), so closing the
+        dialog can still put the focus back on the button that opened it.
+      */}
       {fixSignIn ? (
         <Button
           ref={fixButton}
           type="button"
           aria-label={`Fix sign-in for ${inbox.address}`}
-          // Not while a save is on its way: its finish would close a dialog opened again meanwhile.
-          disabled={disabled || pending}
+          disabled={disabled}
+          aria-disabled={pending || undefined}
+          className={WAITING}
           onClick={() => {
+            if (pending) return;
             atPassword.current = true;
             openedByFix.current = true;
             openWith(true);
@@ -201,7 +211,17 @@ function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox
         </Button>
       ) : null}
       <DialogTrigger asChild>
-        <Button type="button" aria-label={`Edit ${inbox.address}`} disabled={disabled || pending}>
+        <Button
+          type="button"
+          aria-label={`Edit ${inbox.address}`}
+          disabled={disabled}
+          aria-disabled={pending || undefined}
+          className={WAITING}
+          onClick={(event) => {
+            // Stops the Radix trigger from opening the dialog.
+            if (pending) event.preventDefault();
+          }}
+        >
           Edit
         </Button>
       </DialogTrigger>
