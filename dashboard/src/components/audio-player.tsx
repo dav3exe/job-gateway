@@ -103,8 +103,11 @@ export function useAudio(): AudioState {
   return state;
 }
 
-/** Play or pause, a seek bar and the times, in the dashboard's ink-and-hairline style. */
-export function PlayerControls({ track, label }: { track: Track; label: string }) {
+/**
+ * Play or pause, a seek bar and the times, in the dashboard's ink-and-hairline style. `seconds` is the
+ * note's length when the gateway knows it, shown before the note is loaded instead of 0:00.
+ */
+export function PlayerControls({ track, label, seconds }: { track: Track; label: string; seconds?: number | null | undefined }) {
   const { track: current, playing, time, duration, play, pause, seek } = useAudio();
   const isThis = current?.src === track.src;
   const thisPlaying = isThis && playing;
@@ -130,7 +133,7 @@ export function PlayerControls({ track, label }: { track: Track; label: string }
         className="h-1 min-w-0 flex-1 cursor-pointer accent-red disabled:cursor-default"
       />
       <span className="num shrink-0 text-xs text-muted">
-        {formatSeconds(isThis ? time : 0)} / {formatSeconds(isThis ? duration : 0)}
+        {formatSeconds(isThis ? time : 0)} / {formatSeconds(isThis && duration > 0 ? duration : (seconds ?? 0))}
       </span>
     </div>
   );

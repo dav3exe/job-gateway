@@ -34,8 +34,10 @@ export function ImagePreview({ src, alt, buttonLabel }: { src: string; alt: stri
 }
 
 /** Browsers can show these inside the page; anything else (Word, Excel, ...) is offered as a download. */
+/** Files shown in the viewer. Only formats that cannot run scripts: a sender chooses a document's type, so HTML, SVG and the like are downloaded instead. */
 function viewable(mimetype: string): boolean {
-  return mimetype === 'application/pdf' || mimetype.startsWith('text/');
+  const type = mimetype.split(';')[0]?.trim().toLowerCase() ?? '';
+  return type === 'application/pdf' || type === 'text/plain';
 }
 
 function sizeLabel(bytes: number | undefined): string | null {

@@ -1,86 +1,502 @@
 import { Suspense } from 'react';
-import Loading from '../loading';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { ArrowLeft, Search } from 'lucide-react';
 import { z } from 'zod';
-import { MessageItem } from '@/components/message-item';
-import { SourceMultiSelect } from '@/components/source-multi-select';
-import { parseSources } from '@/lib/sources';
-import { Pager } from '@/components/pager';
-import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { MessageItem, TYPE_LABELS } from '@/components/message-item';
 import { Module } from '@/components/module';
+import { PageHeader } from '@/components/page-header';
+import { ScrollToHash } from '@/components/scroll-to-hash';
+import { Pager } from '@/components/pager';
+import { SourcePicture } from '@/components/source-picture';
 import { TabRow } from '@/components/tab-row';
-import { gateway } from '@/lib/gateway';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { gateway, GatewayError } from '@/lib/gateway';
+import { formatDay, formatWhen } from '@/lib/format';
+import { newerPage, olderPage, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import type { Chat, Message } from '@/schemas/gateway.schema';
 
 export const metadata: Metadata = { title: 'Messages · Job gateway' };
 
-const VIEWS = [
-  { key: 'notes', label: 'Your notes', params: { role: 'self', forwarded: 'false' } },
-  { key: 'forwarded', label: 'Forwarded by you', params: { role: 'self', forwarded: 'true' } },
-  { key: 'voice', label: 'Voice notes', params: { type: 'audio' } },
-  { key: 'group', label: 'Groups and channels', params: { role: 'job_source' } },
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'groups', label: 'Groups' },
+  { key: 'yours', label: 'Yours' },
+  { key: 'voice', label: 'Voice' },
 ] as const;
+type Filter = (typeof FILTERS)[number]['key'];
+
+/** How many chats the list shows; "Find a chat" reaches the rest. */
+const CHAT_LIMIT = 100;
+/** How many voice notes the Voice filter lists, newest first. */
+const VOICE_LIMIT = 50;
+/** Messages per page of a conversation. */
+const PAGE_SIZE = 30;
+/** How many older pages are read to find a message linked to by id (from Search or a voice note) before giving up. */
+const FIND_PAGES = 10;
+/** In the paging, the start of the page that ends at a linked message's sent time (not a gateway cursor). */
+const AT_PAGE = '.';
 
 const paramsSchema = z.object({
-  view: z.enum(['notes', 'forwarded', 'voice', 'group']).catch('notes').default('notes'),
+  filter: z.enum(['all', 'groups', 'yours', 'voice']).catch('all').default('all'),
+  q: z.string().trim().max(100).optional().catch(undefined),
+  // Ids only (letters, digits, - and _), so a value can never reach another gateway route.
+  chat: z.string().regex(/^[\w-]{1,64}$/).optional().catch(undefined),
+  message: z.string().regex(/^[\w-]{1,64}$/).optional().catch(undefined),
+  /** When the linked message was sent, so a message of any age opens without scanning from the newest. */
+  at: z.iso.datetime({ offset: true }).optional().catch(undefined),
   ...pagingParamsSchema,
-  from: z.string().max(60).optional().catch(undefined),
+  /** The Voice list's own paging, apart from the conversation's (same format as cursor and trail). */
+  vcursor: pagingParamsSchema.cursor,
+  vtrail: pagingParamsSchema.trail,
 });
+
+interface Place {
+  filter: Filter;
+  q?: string | undefined;
+  chat?: string | undefined;
+  message?: string | undefined;
+  /** The linked message's sent time (optional; see `at` in the address). */
+  at?: string | undefined;
+  paging?: Paging;
+  /** Where the Voice list is (kept while a note's chat is open). */
+  voice?: Paging | undefined;
+}
+
+/** Every state of the page lives in its address, so the minute refresh and the back button keep it. */
+function messagesHref({ filter, q, chat, message, at, paging, voice }: Place): string {
+  const params = new URLSearchParams();
+  if (filter !== 'all') params.set('filter', filter);
+  if (q) params.set('q', q);
+  if (chat) params.set('chat', chat);
+  if (message) params.set('message', message);
+  if (message && at) params.set('at', at);
+  if (paging) setPaging(params, paging);
+  if (voice) {
+    const own = new URLSearchParams();
+    setPaging(own, voice);
+    for (const [key, value] of own) params.set(`v${key}`, value);
+  }
+  const text = params.toString();
+  return `/messages${text ? `?${text}` : ''}${message ? `#msg-${message}` : ''}`;
+}
+
+const asPlatform = (platform: string): 'whatsapp' | 'telegram' => (platform === 'telegram' ? 'telegram' : 'whatsapp');
+
+/** What kind of chat it is, in words: "WhatsApp group", "Telegram channel", "Your notes". */
+function chatKind(chat: Chat): string {
+  const app = chat.platform === 'telegram' ? 'Telegram' : 'WhatsApp';
+  if (chat.role === 'self') return `${app} · your notes`;
+  const kind = chat.type === 'group' ? 'group' : chat.type === 'channel' ? 'channel' : 'chat';
+  return `${app} ${kind}`;
+}
+
+function chatName(chat: Pick<Chat, 'name' | 'role'>): string {
+  return chat.name?.trim() || (chat.role === 'self' ? 'Your notes' : 'Unnamed chat');
+}
+
+/** The chat list's second line: who sent the newest message and its first words, or its kind when it has no text. */
+function previewOf(last: NonNullable<Chat['lastMessage']>): string {
+  const words = last.preview?.trim() || TYPE_LABELS[last.type] || 'Message';
+  const lead = [last.fromMe ? 'You' : last.senderName?.trim(), last.isForwarded ? 'Forwarded' : null].filter(Boolean).join(', ');
+  return lead ? `${lead}: ${words}` : words;
+}
 
 async function MessagesContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
-  const { view } = parsed;
-  const from = parseSources(parsed.from, ['whatsapp', 'telegram'] as const).join(',');
-  const paging = readPaging(parsed);
-  const viewHref = (key: string, app: string = from, at: Paging = { trail: [] }) => {
-    const params = new URLSearchParams({ view: key });
-    if (app) params.set('from', app);
-    setPaging(params, at);
-    return `/messages?${params.toString()}`;
-  };
-  const current = VIEWS.find((item) => item.key === view) ?? VIEWS[0];
-  const page = await gateway.messages({ ...current.params, limit: 20, ...(paging.cursor ? { cursor: paging.cursor } : {}), ...(from ? { platform: from } : {}) });
+  const { filter, q } = parsed;
+  const isVoice = filter === 'voice';
+  const voicePaging = isVoice ? readPaging({ cursor: parsed.vcursor, trail: parsed.vtrail }) : undefined;
+
+  // On Voice, the watched chats are read too, only for their pictures beside the notes.
+  const [chatPage, voicePage] = await Promise.all([
+    gateway.chats(
+      isVoice
+        ? { monitored: true, sort: 'recent', limit: CHAT_LIMIT }
+        : {
+          monitored: true,
+          sort: 'recent',
+          limit: CHAT_LIMIT,
+          ...(filter === 'groups' ? { type: 'group,channel' } : {}),
+          ...(filter === 'yours' ? { role: 'self' } : {}),
+          ...(q ? { q } : {}),
+          },
+    ),
+    isVoice ? gateway.messages({ type: 'audio', limit: VOICE_LIMIT, ...(voicePaging?.cursor ? { cursor: voicePaging.cursor } : {}) }) : null,
+  ]);
+
+  // The chat to read: the one in the address, else (on a laptop or wider) the newest in the list.
+  const chats = chatPage.items;
+  const voiceNotes = voicePage?.items ?? [];
+  const firstId = isVoice ? voiceNotes[0]?.chatId : chats[0]?.id;
+  const chatId = parsed.chat ?? firstId;
+  const chosen = parsed.chat !== undefined;
+  const place = { filter, q, voice: voicePaging };
 
   return (
-    <div className="mx-auto flex max-w-4xl flex-col gap-2">
-      <h1 className="sr-only">Messages</h1>
-      <TabRow
-        label="Message views"
-        tabs={VIEWS.map((item) => ({ key: item.key, href: viewHref(item.key), current: view === item.key, label: item.label }))}
-      />
-      <div className="max-w-xs">
-        <SourceMultiSelect options={['whatsapp', 'telegram']} selected={parseSources(from, ['whatsapp', 'telegram'] as const)} name="from" mode="navigate" />
+    <div className="page-shell is-wide flex flex-col">
+      <PageHeader title="Messages">
+        <p>What came in from the chats you watch, with flyer text and voice notes read for you.</p>
+      </PageHeader>
+      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+        {/* On phones the list and the conversation are two views: the list until a chat is chosen. */}
+        <div className={chosen ? 'hidden lg:block' : ''}>
+          <Module title={isVoice ? 'Voice notes' : 'Chats'}>
+            <div className="flex flex-col gap-2 border-b border-line-soft p-2.5">
+              <TabRow
+                label="Which chats"
+                joined
+                scroll={false}
+                tabs={FILTERS.map((item) => ({ key: item.key, href: messagesHref({ filter: item.key, q: item.key === 'voice' ? undefined : q }), current: filter === item.key, label: item.label }))}
+              />
+              {isVoice ? null : (
+                <form action="/messages" role="search" className="flex gap-1.5">
+                  {filter !== 'all' ? <input type="hidden" name="filter" value={filter} /> : null}
+                  <label htmlFor="find-chat" className="sr-only">
+                    Find a chat
+                  </label>
+                  <Input id="find-chat" name="q" type="search" defaultValue={q ?? ''} placeholder="Find a chat" className="min-w-0 flex-1" />
+                  <Button type="submit" size="icon" aria-label="Find">
+                    <Search aria-hidden className="size-4" strokeWidth={1.75} />
+                  </Button>
+                </form>
+              )}
+            </div>
+            {isVoice ? (
+              <VoiceList notes={voiceNotes} chats={chats} nextCursor={voicePage?.nextCursor ?? null} paging={voicePaging ?? { trail: [] }} selectedId={parsed.message} filter={filter} />
+            ) : (
+              <ChatList chats={chats} total={chatPage.total ?? null} selectedId={chatId} place={place} />
+            )}
+          </Module>
+        </div>
+        <div className={chosen ? '' : 'hidden lg:block'}>
+          {chatId ? (
+            <Conversation
+              key={chatId}
+              chatId={chatId}
+              listed={chats.find((chat) => chat.id === chatId) ?? null}
+              messageId={parsed.message ?? (isVoice && !chosen ? voiceNotes[0]?.id : undefined)}
+              sentAt={parsed.message ? parsed.at : isVoice && !chosen ? voiceNotes[0]?.sentAt : undefined}
+              paging={readPaging(parsed)}
+              place={place}
+            />
+          ) : (
+            <Module title="Conversation">
+              <p className="p-3 text-[0.8125rem] text-muted">Choose a chat on the left to read it here.</p>
+            </Module>
+          )}
+        </div>
       </div>
-      <Module title={current.label}>
-        {page.items.length === 0 ? (
-          <p className="p-3 text-[0.8125rem] text-muted">
-            No messages in this view yet. Messages from the WhatsApp and Telegram chats you watch appear here, with image text and voice notes read for you.{' '}
-            <Link href="/sources#chats" className="underline underline-offset-2">Choose chats to watch</Link>
-          </p>
+    </div>
+  );
+}
+
+function ChatList({ chats, total, selectedId, place }: { chats: Chat[]; total: number | null; selectedId: string | undefined; place: { filter: Filter; q?: string | undefined } }) {
+  if (chats.length === 0) {
+    return (
+      <p className="p-3 text-[0.8125rem] text-muted">
+        {place.q ? (
+          <>No watched chat has &ldquo;{place.q}&rdquo; in its name. </>
+        ) : place.filter === 'yours' ? (
+          <>No chat of your own yet. Mark your second WhatsApp number or Telegram Saved Messages as yours on Sources, and what you send there shows here. </>
         ) : (
-          page.items.map((message) => <MessageItem key={message.id} message={message} />)
+          <>No messages in this view yet. Messages from the WhatsApp and Telegram chats you watch appear here, with flyer text and voice notes read for you. </>
         )}
+        <Link href="/sources#chats" className="underline underline-offset-2">
+          Choose chats to watch
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <>
+      <ul aria-label="Chats, newest message first">
+        {chats.map((chat) => (
+          <li key={chat.id}>
+            <Link
+              href={messagesHref({ ...place, chat: chat.id })}
+              aria-current={chat.id === selectedId ? 'true' : undefined}
+              className="row-link grid-cols-[auto_minmax(0,1fr)] items-center"
+            >
+              <SourcePicture platform={asPlatform(chat.platform)} chat={chat} />
+              <span className="min-w-0">
+                <span className="flex items-baseline gap-2">
+                  <span className="truncate text-[0.8125rem] font-bold">{chatName(chat)}</span>
+                  {chat.lastMessage ? (
+                    <time dateTime={chat.lastMessage.sentAt} className="num ml-auto shrink-0 text-[0.6875rem] text-muted">
+                      {formatWhen(chat.lastMessage.sentAt)}
+                    </time>
+                  ) : null}
+                </span>
+                <span className="block truncate text-xs text-muted">{chat.lastMessage ? previewOf(chat.lastMessage) : chatKind(chat)}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {total !== null && total > chats.length ? (
+        <p className="num px-2.5 py-2 text-xs text-muted">
+          The {chats.length} chats with the newest messages, of {total}. Find a chat to reach the others.
+        </p>
+      ) : null}
+    </>
+  );
+}
+
+function VoiceList({
+  notes,
+  chats,
+  nextCursor,
+  paging,
+  selectedId,
+  filter,
+}: {
+  notes: Message[];
+  chats: Chat[];
+  nextCursor: string | null;
+  paging: Paging;
+  selectedId: string | undefined;
+  filter: Filter;
+}) {
+  const current = selectedId ?? notes[0]?.id;
+  const newer = newerPage(paging);
+  const pager = (
+    <Pager
+      label="Voice note pages"
+      page={paging.trail.length + 1}
+      newerHref={newer ? messagesHref({ filter, voice: newer }) : null}
+      olderHref={nextCursor ? messagesHref({ filter, voice: olderPage(paging, nextCursor) }) : null}
+    />
+  );
+  if (notes.length === 0) {
+    // An older page can come back empty (its notes' chat was unwatched); Newer still leads back.
+    return paging.cursor ? (
+      <>
+        <p className="p-3 text-[0.8125rem] text-muted">No more voice notes on this page.</p>
+        {pager}
+      </>
+    ) : (
+      <p className="p-3 text-[0.8125rem] text-muted">
+        No voice notes yet. Voice notes sent in the chats you watch appear here, with what was said written out for you.{' '}
+        <Link href="/sources#chats" className="underline underline-offset-2">
+          Choose chats to watch
+        </Link>
+      </p>
+    );
+  }
+  return (
+    <>
+      <ul aria-label="Voice notes, newest first">
+        {notes.map((note) => (
+          <li key={note.id}>
+            <Link
+              href={messagesHref({ filter, chat: note.chatId, message: note.id, at: note.sentAt, voice: paging })}
+              aria-current={note.id === current ? 'true' : undefined}
+              className="row-link grid-cols-[auto_minmax(0,1fr)] items-center"
+            >
+              <SourcePicture platform={note.platform} chat={chats.find((chat) => chat.id === note.chatId) ?? { id: note.chatId }} />
+              <span className="min-w-0">
+                <span className="flex items-baseline gap-2">
+                  <span className="truncate text-[0.8125rem] font-bold">{chatName({ name: note.chatName ?? null, role: note.chatRole })}</span>
+                  <time dateTime={note.sentAt} className="num ml-auto shrink-0 text-[0.6875rem] text-muted">
+                    {formatWhen(note.sentAt)}
+                  </time>
+                </span>
+                <span className="block truncate text-xs text-muted">{note.fromMe ? 'You: ' : ''}
+                  {note.transcript?.trim() || 'Voice note, not written out yet'}</span>
+              </span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+      {pager}
+    </>
+  );
+}
+
+/**
+ * One chat as a conversation: oldest at the top, newest at the foot, a line for each day. A linked message
+ * opens on the page that ends at it when the link gives its sent time (`at`), however old it is; without the
+ * time it is looked for on the newest pages, so a link from Search or a voice note lands on it.
+ */
+async function Conversation({
+  chatId,
+  listed,
+  messageId,
+  sentAt,
+  paging: asked,
+  place,
+}: {
+  chatId: string;
+  listed: Chat | null;
+  messageId: string | undefined;
+  sentAt: string | undefined;
+  paging: Paging;
+  place: { filter: Filter; q?: string | undefined };
+}) {
+  const chat = listed ?? (await gateway.chat(chatId).catch(() => null));
+  let paging = asked;
+  // An old link can name a chat that was removed (the gateway answers 404) or is no longer watched (no messages are readable).
+  // A linked message's page (the page that ends at its sent time) has no gateway cursor, so the paging
+  // keeps it as AT_PAGE and the links carry the time; this reads either kind of page start.
+  const atTime = sentAt ? new Date(new Date(sentAt).getTime() + 1).toISOString() : undefined;
+  if (paging.cursor === AT_PAGE && !atTime) paging = { trail: [] };
+  const start = paging;
+  // Pages after it keep the time as well (the gateway's cursor already lies before it; this only makes it explicit).
+  const fromLink = Boolean(atTime) && [paging.cursor, ...paging.trail].includes(AT_PAGE);
+  const startOf = (cursor: string | undefined) =>
+    cursor === AT_PAGE ? { before: atTime } : cursor ? { cursor, ...(fromLink ? { before: atTime } : {}) } : {};
+  const first = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, ...startOf(paging.cursor) }).catch((error: unknown) => {
+    if (error instanceof GatewayError && (error.status === 404 || error.status === 400)) return null;
+    throw error;
+  });
+  if (!first || chat?.monitored === false) {
+    return (
+      <Module title={chat ? chatName(chat) : 'Chat not found'}>
+        <p className="p-3 text-[0.8125rem] text-muted">
+          {first ? 'You do not watch this chat any more, so its messages are not shown. ' : 'This chat is not on this gateway any more. '}
+          <Link href={messagesHref(place)} className="underline underline-offset-2">
+            Back to your chats
+          </Link>
+        </p>
       </Module>
+    );
+  }
+  let page = first;
+  const holds = (items: Message[]) => messageId !== undefined && items.some((item) => item.id === messageId);
+  // With its sent time, read the page that ends at the message (newest first, up to just after it). It
+  // counts as an older page: Newer goes back to the newest messages. Many messages can share its time and
+  // come before it in this order, so later pages are read while they are still at that time, up to
+  // FIND_PAGES in all (the same bound as the lookup without a time, so one link costs at most that many
+  // reads). The pages passed on the way are not kept in the paging, so the address stays short: Newer
+  // from the message's page goes back to the page that ends at its time, then to the newest messages.
+  const timed = Boolean(messageId && sentAt && atTime && !paging.cursor && !holds(page.items));
+  if (messageId && sentAt && atTime && timed) {
+    const time = new Date(sentAt).getTime();
+    let found: Paging = { cursor: AT_PAGE, trail: [''] };
+    let around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, before: atTime }).catch(() => null);
+    for (let read = 1; around && !holds(around.items) && around.nextCursor && read < FIND_PAGES; read += 1) {
+      const last = around.items.at(-1);
+      if (!last || new Date(last.sentAt).getTime() < time) break;
+      found = { cursor: around.nextCursor, trail: ['', AT_PAGE] };
+      around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor: around.nextCursor, before: atTime }).catch(() => null);
+    }
+    if (around && holds(around.items)) {
+      page = around;
+      paging = found;
+    }
+  }
+  // Without a time, look through the newest pages instead. Not after a timed lookup: where the message is
+  // is known then, so the newest pages cannot hold it, and one link stays within FIND_PAGES reads.
+  if (messageId && !timed && !paging.cursor && !holds(page.items)) {
+    for (let tries = 1; tries < FIND_PAGES && page.nextCursor && !page.items.some((item) => item.id === messageId); tries += 1) {
+      const cursor = page.nextCursor;
+      const older = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor }).catch(() => null);
+      if (!older) break;
+      paging = olderPage(paging, cursor);
+      page = older;
+    }
+    // Not found (too far back, or a page could not be read): open the chat at its newest page as usual.
+    if (!holds(page.items)) {
+      page = first;
+      paging = start;
+    }
+  }
+  // Only this chat's messages are shown as its conversation.
+  page = { ...page, items: page.items.filter((item) => item.chatId === chatId) };
+
+  const name = chat ? chatName(chat) : 'Chat';
+  // Pages reached from a linked message keep its id and time in their links, so Newer can rebuild the
+  // linked message's page; the newest page drops them.
+  const linked = [paging.cursor, ...paging.trail].includes(AT_PAGE);
+  const here = (at: Paging) =>
+    messagesHref({ ...place, chat: chatId, paging: at, ...(linked && at.cursor ? { message: messageId, at: sentAt } : {}) });
+  const newer = newerPage(paging);
+  const days = groupByDay([...page.items].reverse());
+
+  return (
+    <Module title={name} action={{ href: '/sources#chats', label: 'Chat settings' }}>
+      <div className="flex items-center gap-2.5 border-b border-line-soft p-2.5">
+        <Link href={messagesHref(place)} className="inline-flex min-h-9 items-center gap-1 pr-1 text-xs font-bold underline underline-offset-2 lg:hidden">
+          <ArrowLeft aria-hidden className="size-4" strokeWidth={1.75} />
+          All chats
+        </Link>
+        {chat ? <SourcePicture platform={asPlatform(chat.platform)} chat={chat} size="lg" /> : null}
+        <div className="min-w-0 text-xs text-muted">
+          {chat ? <p>{chatKind(chat)}</p> : null}
+          {chat ? (
+            <p className="num">
+              {chat.messageCount} message{chat.messageCount === 1 ? '' : 's'} kept
+              {chat.jobCount > 0 ? ` · ${String(chat.jobCount)} job${chat.jobCount === 1 ? '' : 's'} found here` : ''}
+            </p>
+          ) : null}
+        </div>
+      </div>
       <Pager
-        label="Message pages"
+        label="Conversation pages"
         page={paging.trail.length + 1}
-        newerHref={(() => {
-          const newer = newerPage(paging);
-          return newer ? viewHref(view, from, newer) : null;
-        })()}
-        olderHref={page.nextCursor ? viewHref(view, from, olderPage(paging, page.nextCursor)) : null}
+        newerHref={newer ? here(newer) : null}
+        olderHref={page.nextCursor ? here(olderPage(paging, page.nextCursor)) : null}
       />
+      {page.items.length === 0 ? (
+        <p className="p-3 text-[0.8125rem] text-muted">No messages in this chat yet. New messages appear here as they arrive; older ones were sent before you started watching it.</p>
+      ) : (
+        // Reversed column: the conversation opens scrolled to its newest message, as chat apps do.
+        // Focusable so the keyboard can scroll it.
+        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-20rem))] flex-col-reverse overflow-y-auto focus-visible:-outline-offset-2">
+        <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-2 p-2.5">
+          {days.map((day) => (
+            <li key={day.label} className="flex flex-col gap-2">
+              <h3 className="flex items-center gap-2 text-[0.6875rem] font-bold text-muted before:h-px before:flex-1 before:bg-line-soft after:h-px after:flex-1 after:bg-line-soft">
+                {day.label}
+              </h3>
+              {day.messages.map((message) => (
+                <MessageItem key={message.id} message={message} variant="bubble" highlighted={message.id === messageId} />
+              ))}
+            </li>
+          ))}
+        </ol>
+        </div>
+      )}
+      {/* The linked message is scrolled to once it is here, whether or not the address ends in #msg-…. */}
+      {messageId && page.items.some((item) => item.id === messageId) ? <ScrollToHash id={`msg-${messageId}`} changeKey={`${chatId}-${messageId}`} always /> : null}
+    </Module>
+  );
+}
+
+function groupByDay(messages: Message[]): { label: string; messages: Message[] }[] {
+  const now = new Date();
+  const days: { label: string; messages: Message[] }[] = [];
+  for (const message of messages) {
+    const label = formatDay(message.sentAt, now);
+    const last = days.at(-1);
+    if (last?.label === label) last.messages.push(message);
+    else days.push({ label, messages: [message] });
+  }
+  return days;
+}
+
+/** In the shape of the two panes, so nothing jumps when the chats arrive. */
+function MessagesLoading() {
+  return (
+    <div className="page-shell is-wide flex flex-col" aria-busy="true" aria-label="Loading">
+      <div className="h-[4.5rem]" />
+      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+        <div className="module h-[32rem]" />
+        <div className="module hidden h-[32rem] lg:block" />
+      </div>
     </div>
   );
 }
 
 /**
  * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
- * filter or page shows the skeleton instead of waiting with nothing on screen.
+ * filter or chat shows the skeleton instead of waiting with nothing on screen.
  */
 export default function MessagesPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   return (
-    <Suspense fallback={<Loading />}>
+    <Suspense fallback={<MessagesLoading />}>
       <MessagesContent searchParams={searchParams} />
     </Suspense>
   );
