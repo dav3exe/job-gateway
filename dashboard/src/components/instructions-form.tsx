@@ -227,6 +227,8 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
               ) : null}
               <Textarea
                 {...fieldProps}
+                // A link to #instructions (the setup checklist's Write them) puts the cursor here.
+                data-hash-focus
                 rows={4}
                 hidden={dictating}
                 // Also while saving: the saved text becomes the form's value when the save lands, so anything typed meanwhile would vanish.

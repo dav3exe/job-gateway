@@ -1,10 +1,10 @@
 import { Check } from 'lucide-react';
-import Link from 'next/link';
 import { setSetupHidden } from '@/app/(app)/actions';
 import { CopyCommand } from '@/components/copy-command';
 import { Button } from '@/components/ui/button';
 import { LinkWhatsAppDialog } from '@/components/link-whatsapp-dialog';
 import { Module } from '@/components/module';
+import { StepLink } from '@/components/step-link';
 import { cn } from '@/lib/utils';
 import type { Onboarding, OnboardingStep } from '@/schemas/gateway.schema';
 
@@ -46,13 +46,13 @@ function StepAction({ step }: { step: OnboardingStep }) {
     case 'whatsapp':
       return step.state === 'needs_you' ? <LinkWhatsAppDialog /> : null;
     case 'chats':
-      return <Link href="/sources#chats" className="head-link">Choose chats</Link>;
+      return <StepLink href="/sources#chats" icon="chats">Choose chats</StepLink>;
     case 'inboxes':
-      return <Link href="/sources?tab=inboxes#add-inbox" className="head-link">Add an inbox</Link>;
+      return <StepLink href="/sources?tab=inboxes#add-inbox" icon="inbox">Add an inbox</StepLink>;
     case 'sites':
-      return <Link href="/sources?tab=sites#add-site" className="head-link">Add a site</Link>;
+      return <StepLink href="/sources?tab=sites#add-site" icon="site">Add a site</StepLink>;
     case 'instructions':
-      return <Link href="/gateway#instructions" className="head-link">Write them</Link>;
+      return <StepLink href="/gateway#instructions" icon="instructions">Write them</StepLink>;
     case 'agent':
       return step.state === 'done' ? null : <CopyCommand command="npm.cmd run agent:wait" />;
   }
