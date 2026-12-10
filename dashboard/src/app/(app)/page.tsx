@@ -14,7 +14,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle } from '@/lib/job-view';
-import type { Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
+import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { UnwatchedChatRow } from './sources/chat-rows';
 import Loading from './loading';
 
@@ -24,6 +24,8 @@ export const metadata: Metadata = { title: 'Home · Job gateway' };
 const NEW_JOBS_SHOWN = 5;
 /** Recent decisions shown in "What your agent did". */
 const DECISIONS_SHOWN = 4;
+/** At most this many pages are read to fill "What your agent did". */
+const MAX_DECISION_CALLS = 5;
 /** Suggested chats offered on the first visit, before "See all chats". */
 const SUGGESTED_SHOWN = 3;
 /** "Since yesterday": the summary line counts what happened in this window. */
@@ -40,8 +42,10 @@ const TILES: { status: JobStatus; label: string; short: string }[] = [
 /** The agent's decisions, as opposed to New (undone) and Duplicate (set by the gateway). */
 const DECIDED: ReadonlySet<JobStatus> = new Set(['shortlisted', 'applied', 'skipped', 'contacted', 'replied']);
 
-const jobsHref = (status: JobStatus, job?: string): string => {
+const jobsHref = (status: JobStatus, job?: string, kind: Job['kind'] = 'job'): string => {
   const params = new URLSearchParams();
+  // A lead lives on the Opportunities tab: without it /jobs would look for it among jobs.
+  if (kind === 'opportunity') params.set('view', 'opportunities');
   if (status !== 'new') params.set('status', status);
   if (job) params.set('job', job);
   const text = params.toString();
@@ -94,8 +98,28 @@ function SummaryLine({ summary }: { summary: Summary }) {
   );
 }
 
+/** A short, cookie-safe fingerprint of a text (djb2, base 36). */
+function shortHash(text: string): string {
+  let hash = 5381;
+  for (let at = 0; at < text.length; at += 1) hash = ((hash << 5) + hash + text.charCodeAt(at)) | 0;
+  return (hash >>> 0).toString(36);
+}
+
+/** Pages through decisions until enough real ones are found: an undone decision (back to New) sorts among them. */
+async function latestDecisions(): Promise<Job[]> {
+  const items: Job[] = [];
+  let cursor: string | undefined;
+  for (let call = 0; call < MAX_DECISION_CALLS; call += 1) {
+    const page = await gateway.jobs({ sort: 'decided', limit: DECISIONS_SHOWN * 3, ...(cursor ? { cursor } : {}) });
+    items.push(...page.items.filter((job) => DECIDED.has(job.status)));
+    cursor = page.nextCursor ?? undefined;
+    if (!cursor || items.length >= DECISIONS_SHOWN) break;
+  }
+  return items.slice(0, DECISIONS_SHOWN);
+}
+
 /** Everything waiting on the owner, most pressing first; the bar shows one at a time. */
-function needsYouItems(drafts: Job[], health: Health | null, onboarding: Onboarding | null): NeedsYouItem[] {
+function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null): NeedsYouItem[] {
   const items: NeedsYouItem[] = drafts.flatMap((job) => {
     if (!job.draft) return [];
     const email = job.draft.channel === 'email';
@@ -117,11 +141,16 @@ function needsYouItems(drafts: Job[], health: Health | null, onboarding: Onboard
       },
     ];
   });
-  const failing = health?.emailAlerts.failing ?? 0;
-  if (failing > 0) {
+  for (const inbox of failingInboxes) {
     items.push({
-      key: `inboxes-failing:${String(failing)}`,
-      message: <>{failing === 1 ? 'An alert email inbox cannot' : `${String(failing)} alert email inboxes cannot`} sign in, so no jobs come from {failing === 1 ? 'it' : 'them'}.</>,
+      // The inbox and its error: dismissing one failure never hides another inbox's, or a different error.
+      // (The gateway does not record when a failure began, so the same error returning keeps its dismissal.)
+      key: `inbox-failing:${inbox.id}:${shortHash(inbox.lastError ?? '')}`,
+      message: (
+        <>
+          The alert inbox <b>{inbox.address}</b> failed its last check, so new jobs from it may be missed.
+        </>
+      ),
       action: { href: '/sources?tab=inboxes', label: 'See alert emails' },
     });
   }
@@ -185,7 +214,7 @@ function AgentDid({ jobs }: { jobs: Job[] }) {
                   <StatusBadge status={job.status} kind={job.kind} />
                   {job.statusChangedAt ? <span className="num text-xs text-muted">{formatWhen(job.statusChangedAt)}</span> : null}
                 </div>
-                <Link href={jobsHref(job.status, job.id)} className="mt-1.5 block truncate text-[0.8125rem] font-bold">
+                <Link href={jobsHref(job.status, job.id, job.kind)} className="mt-1.5 block truncate text-[0.8125rem] font-bold">
                   {jobTitle(job)}
                   {company ? <span className="font-normal text-muted"> · {company}</span> : null}
                 </Link>
@@ -290,24 +319,26 @@ async function HomeContent() {
   await connection();
   const now = new Date();
   const since = new Date(now.getTime() - DAY_MS).toISOString();
-  const [onboarding, summary, everything, newJobs, decided, newest, drafts, health] = await Promise.all([
+  const [onboarding, summary, everything, newJobs, decided, newest, drafts, health, inboxes] = await Promise.all([
     // A gateway older than onboarding has no such route: Home shows the daily view then.
     gateway.onboarding().catch(() => null),
     gateway.summary('job', since),
     gateway.summary(),
     gateway.jobs({ status: 'new', kind: 'job', limit: NEW_JOBS_SHOWN }),
-    // A few extra, since an undone decision (back to New) is still sorted among them.
-    gateway.jobs({ sort: 'decided', limit: DECISIONS_SHOWN * 3 }),
+    latestDecisions(),
     gateway.jobs({ limit: 1 }),
     gateway.jobs({ draft: 'pending', limit: 10 }).catch(() => null),
     gateway.health().catch(() => null),
+    // Only for the Needs you bar: without the list, failing inboxes are simply not mentioned.
+    gateway.emailInboxes().catch(() => null),
   ]);
 
   // The first visit lasts until the first job arrives. Someone with jobs already sees the daily view,
   // with any setup step still left as an item in the Needs you bar, rather than "find your first jobs".
   if (onboarding && !onboarding.firstJob) return <FirstVisit onboarding={onboarding} />;
 
-  const decisions = decided.items.filter((job) => DECIDED.has(job.status)).slice(0, DECISIONS_SHOWN);
+  const decisions = decided;
+  const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inbox.enabled && inbox.lastError);
 
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
@@ -317,7 +348,7 @@ async function HomeContent() {
         </PageHeader>
       </div>
       <div className="empty:hidden lg:col-span-12">
-        <NeedsYouBar items={needsYouItems(drafts?.items ?? [], health, onboarding)} />
+        <NeedsYouBar items={needsYouItems(drafts?.items ?? [], failingInboxes, onboarding)} />
       </div>
       <CountTiles
         className="lg:col-span-12"
@@ -337,7 +368,7 @@ async function HomeContent() {
           health={health}
           everything={everything}
           newest={newest.items[0]?.createdAt ?? null}
-          lastDecided={decisions[0]?.statusChangedAt ?? decided.items[0]?.statusChangedAt ?? null}
+          lastDecided={decisions[0]?.statusChangedAt ?? null}
         />
       </div>
     </div>
