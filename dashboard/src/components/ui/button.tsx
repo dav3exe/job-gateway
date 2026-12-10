@@ -10,7 +10,7 @@ import { cn } from '@/lib/utils';
 const buttonVariants = cva(
   [
     'inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-[2px] border border-ink text-[0.8125rem] font-bold',
-    'transition-[background-color,border-color,color] duration-150 ease-out motion-reduce:transition-none',
+    'transition-[background-color,border-color,color] duration-200 ease-out motion-reduce:transition-none',
     'disabled:cursor-progress disabled:opacity-60',
     'aria-pressed:border-ink aria-pressed:bg-ink aria-pressed:text-white aria-pressed:hover:border-ink aria-pressed:hover:bg-ink',
   ],

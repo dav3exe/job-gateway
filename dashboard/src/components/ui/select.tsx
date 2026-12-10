@@ -45,7 +45,7 @@ function SelectContent({ className, children, sideOffset = 4, ...props }: Compon
 function SelectItem({ className, children, ...props }: ComponentProps<typeof SelectPrimitive.Item>) {
   return (
     <SelectPrimitive.Item
-      className={cn('flex min-h-9 cursor-pointer items-center justify-between gap-3 px-1.5 text-[0.8125rem] outline-none data-[highlighted]:bg-paper', className)}
+      className={cn('flex min-h-9 cursor-pointer items-center justify-between gap-3 px-1.5 text-[0.8125rem] outline-none transition-colors duration-200 ease-out data-[highlighted]:bg-paper', className)}
       {...props}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
