@@ -183,8 +183,9 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
           </Module>
           {selected ? (
             <div id={SELECTED_ID} className="scroll-mt-2">
-              {'job' in selected ? <SelectedJob job={selected.job} words={words} /> : <SelectedMessage message={selected.message} />}
-              <RevealOnSmallScreens targetId={SELECTED_ID} selectionKey={result ?? ''} />
+              {'job' in selected ? <SelectedJob job={selected.job} words={words} /> : <SelectedMessage message={selected.message} context={await contextOf(selected.message)} />}
+              {/* Only when a result was chosen: a fresh search keeps the list in view on a phone. */}
+              {result ? <RevealOnSmallScreens targetId={SELECTED_ID} selectionKey={result} /> : null}
             </div>
           ) : null}
         </div>
@@ -219,8 +220,19 @@ function ResultRow({ hit, words, href, current }: { hit: SearchHit; words: strin
   );
 }
 
-/** A message with its chat above it, opened in full; "Show in the chat" goes to it on Messages. */
-function SelectedMessage({ message }: { message: Message }) {
+/** How many messages before a result are shown with it, so it reads in its chat. */
+const CONTEXT_BEFORE = 2;
+
+/** The result with the messages sent just before it in its chat, oldest first; the result alone when they cannot be read. */
+async function contextOf(message: Message): Promise<Message[]> {
+  const before = new Date(new Date(message.sentAt).getTime() + 1).toISOString();
+  const page = await gateway.chatMessages(message.chatId, { before, limit: CONTEXT_BEFORE + 1 }).catch(() => null);
+  const items = page?.items ?? [];
+  return items.some((item) => item.id === message.id) ? [...items].reverse() : [message];
+}
+
+/** A message in its chat (the messages just before it, then it, ruled in ink); "Show in the chat" goes to it on Messages. */
+function SelectedMessage({ message, context }: { message: Message; context: Message[] }) {
   const name = originLabel({ role: message.chatRole, chatName: message.chatName, isForwarded: message.isForwarded });
   return (
     <Module title="Selected">
@@ -231,8 +243,10 @@ function SelectedMessage({ message }: { message: Message }) {
           <p className="num text-xs text-muted">{formatFull(message.sentAt)}</p>
         </div>
       </div>
-      <div className="p-2.5">
-        <MessageItem message={message} variant="bubble" />
+      <div className="flex flex-col gap-2 p-2.5">
+        {context.map((item) => (
+          <MessageItem key={item.id} message={item} variant="bubble" highlighted={context.length > 1 && item.id === message.id} />
+        ))}
       </div>
       <div className="flex flex-wrap gap-1.5 border-t border-line-soft p-2.5">
         <Button asChild>
