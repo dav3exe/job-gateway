@@ -16,7 +16,7 @@ export interface Paging {
 }
 
 export function readPaging(params: { cursor?: string | undefined; trail?: string | undefined }): Paging {
-  // An empty trail is page 2 (its only earlier page is page 1, which has no cursor), not "no trail".
+  // An empty trail ("trail=") is page 1's entry, so page 2 can go back: only an absent trail means none.
   return { cursor: params.cursor, trail: params.trail !== undefined ? params.trail.split('~') : [] };
 }
 
