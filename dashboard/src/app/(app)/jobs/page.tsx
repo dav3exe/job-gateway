@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { ChevronRight } from 'lucide-react';
 import { z } from 'zod';
 import { JobDetail } from '@/components/job-detail';
+import { JobDetailsPanel } from '@/components/job-details-panel';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
@@ -262,9 +263,9 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
         >
           {selected ? (
             // At desktop width the whole job scrolls inside its module, so the page itself fits one screen.
-            <div key={selected.id} tabIndex={0} role="region" aria-label="Job details" className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+            <JobDetailsPanel jobId={selected.id} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               <JobDetail job={selected} />
-            </div>
+            </JobDetailsPanel>
           ) : (
             <p className="p-3 text-[0.8125rem] text-muted">Pick a job from the list to see its details.</p>
           )}

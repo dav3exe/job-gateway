@@ -6,6 +6,7 @@ import { Search } from 'lucide-react';
 import { z } from 'zod';
 import { CountTiles } from '@/components/count-tiles';
 import { JobDetail } from '@/components/job-detail';
+import { JobDetailsPanel } from '@/components/job-details-panel';
 import { Module } from '@/components/module';
 import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
 import { SourceMultiSelect } from '@/components/source-multi-select';
@@ -244,9 +245,9 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
       <Module id="selected-job" title="Selected job" className={`scroll-mt-2 lg:col-span-4 lg:row-span-2 ${selected ? 'is-active' : ''}`}>
         {selected ? (
           // At desktop width the whole job scrolls inside its module, so the mosaic fits one screen.
-          <div key={selected.id} tabIndex={0} role="region" aria-label="Job details" className="scroll-panel lg:max-h-[calc(100dvh-15.5rem)] lg:overflow-y-auto">
+          <JobDetailsPanel jobId={selected.id} className="scroll-panel lg:max-h-[calc(100dvh-15.5rem)] lg:overflow-y-auto">
             <JobDetail job={selected} />
-          </div>
+          </JobDetailsPanel>
         ) : (
           <p className="p-3 text-[0.8125rem] text-muted">Pick a job from the list to see its details.</p>
         )}
