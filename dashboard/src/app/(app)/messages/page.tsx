@@ -42,6 +42,8 @@ const paramsSchema = z.object({
   // Ids only (letters, digits, - and _), so a value can never reach another gateway route.
   chat: z.string().regex(/^[\w-]{1,64}$/).optional().catch(undefined),
   message: z.string().regex(/^[\w-]{1,64}$/).optional().catch(undefined),
+  /** When the linked message was sent, so a message of any age opens without scanning from the newest. */
+  at: z.iso.datetime({ offset: true }).optional().catch(undefined),
   ...pagingParamsSchema,
 });
 
@@ -50,16 +52,19 @@ interface Place {
   q?: string | undefined;
   chat?: string | undefined;
   message?: string | undefined;
+  /** The linked message's sent time (optional; see `at` in the address). */
+  at?: string | undefined;
   paging?: Paging;
 }
 
 /** Every state of the page lives in its address, so the minute refresh and the back button keep it. */
-function messagesHref({ filter, q, chat, message, paging }: Place): string {
+function messagesHref({ filter, q, chat, message, at, paging }: Place): string {
   const params = new URLSearchParams();
   if (filter !== 'all') params.set('filter', filter);
   if (q) params.set('q', q);
   if (chat) params.set('chat', chat);
   if (message) params.set('message', message);
+  if (message && at) params.set('at', at);
   if (paging) setPaging(params, paging);
   const text = params.toString();
   return `/messages${text ? `?${text}` : ''}${message ? `#msg-${message}` : ''}`;
@@ -156,6 +161,7 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
               chatId={chatId}
               listed={chats.find((chat) => chat.id === chatId) ?? null}
               messageId={parsed.message ?? (isVoice && !chosen ? voiceNotes[0]?.id : undefined)}
+              sentAt={parsed.message ? parsed.at : isVoice && !chosen ? voiceNotes[0]?.sentAt : undefined}
               paging={readPaging(parsed)}
               place={place}
             />
@@ -240,7 +246,7 @@ function VoiceList({ notes, selectedId, filter }: { notes: Message[]; selectedId
         {notes.map((note) => (
           <li key={note.id}>
             <Link
-              href={messagesHref({ filter, chat: note.chatId, message: note.id })}
+              href={messagesHref({ filter, chat: note.chatId, message: note.id, at: note.sentAt })}
               aria-current={note.id === current ? 'true' : undefined}
               className="row-link grid-cols-[auto_minmax(0,1fr)] items-center"
             >
@@ -265,19 +271,22 @@ function VoiceList({ notes, selectedId, filter }: { notes: Message[]; selectedId
 }
 
 /**
- * One chat as a conversation: oldest at the top, newest at the foot, a line for each day. A message
- * linked to by id is looked for on older pages too, so a link from Search or a voice note lands on it.
+ * One chat as a conversation: oldest at the top, newest at the foot, a line for each day. A linked message
+ * opens on the page that ends at it when the link gives its sent time (`at`), however old it is; without the
+ * time it is looked for on the newest pages, so a link from Search or a voice note lands on it.
  */
 async function Conversation({
   chatId,
   listed,
   messageId,
+  sentAt,
   paging: asked,
   place,
 }: {
   chatId: string;
   listed: Chat | null;
   messageId: string | undefined;
+  sentAt: string | undefined;
   paging: Paging;
   place: { filter: Filter; q?: string | undefined };
 }) {
@@ -301,7 +310,18 @@ async function Conversation({
     );
   }
   let page = first;
-  if (messageId && !asked.cursor) {
+  const holds = (items: Message[]) => messageId !== undefined && items.some((item) => item.id === messageId);
+  // With its sent time, read the page that ends at the message (newest first, up to just after it). It
+  // counts as an older page: Newer goes back to the newest messages.
+  if (messageId && sentAt && !asked.cursor && !holds(page.items)) {
+    const before = new Date(new Date(sentAt).getTime() + 1).toISOString();
+    const around = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, before }).catch(() => null);
+    if (around && holds(around.items)) {
+      page = around;
+      paging = { trail: [''] };
+    }
+  }
+  if (messageId && !asked.cursor && !holds(page.items)) {
     for (let tries = 1; tries < FIND_PAGES && page.nextCursor && !page.items.some((item) => item.id === messageId); tries += 1) {
       const cursor = page.nextCursor;
       const older = await gateway.chatMessages(chatId, { limit: PAGE_SIZE, cursor }).catch(() => null);
@@ -310,7 +330,7 @@ async function Conversation({
       page = older;
     }
     // Not found (too far back, or a page could not be read): open the chat at its newest page as usual.
-    if (!page.items.some((item) => item.id === messageId)) {
+    if (!holds(page.items)) {
       page = first;
       paging = asked;
     }
