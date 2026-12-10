@@ -22,8 +22,13 @@ function reveal(id: string): void {
  * With `id`, only that target counts (Sources: the first unwatched chat). Without it, whatever the address
  * names, including later #links on the same page (the Gateway page's setup steps and folded sections).
  */
-export function ScrollToHash({ id, changeKey = '' }: { id?: string; changeKey?: string }) {
+export function ScrollToHash({ id, changeKey = '', always = false }: { id?: string; changeKey?: string; always?: boolean }) {
   useEffect(() => {
+    // `always` (with `id`): the target is named some other way (Messages' ?message=), so no #id is needed.
+    if (always && id !== undefined) {
+      reveal(id);
+      return;
+    }
     const go = () => {
       let hash: string;
       try {
@@ -41,6 +46,6 @@ export function ScrollToHash({ id, changeKey = '' }: { id?: string; changeKey?: 
     return () => {
       window.removeEventListener('hashchange', go);
     };
-  }, [id, changeKey]);
+  }, [id, changeKey, always]);
   return null;
 }

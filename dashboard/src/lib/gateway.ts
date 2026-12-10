@@ -2,6 +2,7 @@ import 'server-only';
 import { z } from 'zod';
 import {
   capabilitiesSchema,
+  chatPageSchema,
   chatSchema,
   dictationSchema,
   emailInboxListSchema,
@@ -119,6 +120,13 @@ export const gateway = {
   messages: (params: { role?: string; platform?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
     call(`/api/messages${query(params)}`, pageOf(messageSchema)),
   search: (params: { q: string; role?: string; platform?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
+  /** Chats for the Messages list: `type` takes several kinds ("group,channel"), `sort=recent` puts the newest message first. */
+  chats: (params: { monitored?: boolean; type?: string; role?: string; q?: string; platform?: string; sort?: 'created' | 'recent'; limit?: number; cursor?: string }) =>
+    call(`/api/chats${query({ ...params, monitored: params.monitored === undefined ? undefined : String(params.monitored) })}`, chatPageSchema),
+  chat: (id: string) => call(`/api/chats/${encodeURIComponent(id)}`, chatSchema),
+  /** One chat's messages, newest first. */
+  chatMessages: (id: string, params: { limit?: number; cursor?: string; before?: string } = {}) =>
+    call(`/api/chats/${encodeURIComponent(id)}/messages${query(params)}`, pageOf(messageSchema)),
   /** Every watched chat (all pages), so none past the first 200 drops out of the For dropdown or Sources. */
   watchedChats: () => allPages('/api/chats', chatSchema, { monitored: 'true' }),
   groupChats: (params: { q?: string; platform?: string } = {}) => call(`/api/chats${query({ type: 'group', limit: 200, ...params })}`, pageOf(chatSchema)),

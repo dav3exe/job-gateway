@@ -93,6 +93,16 @@
     background: var(--color-red);
     flex: none;
   }
+  .module-head .head-aside {
+    margin-left: auto;
+    font-weight: 400;
+    font-size: 0.75rem;
+    color: var(--color-muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .module-head .head-aside + .head-link {
+    margin-left: 0.5rem;
+  }
   .module-head .head-link {
     margin-left: auto;
     font-weight: 500;

@@ -1,21 +1,31 @@
 'use client';
 
-import { FileText } from 'lucide-react';
+import { FileText, Image as ImageIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { MediaDialog } from './media-dialog';
 
-/** Image thumbnail beside the message; clicking it opens the full image over the page. */
-export function ImagePreview({ src, alt }: { src: string; alt: string }) {
+/**
+ * Image thumbnail beside the message; clicking it opens the full image over the page.
+ * With buttonLabel it is a plain button instead of a thumbnail (a job's "Open the original flyer").
+ */
+export function ImagePreview({ src, alt, buttonLabel }: { src: string; alt: string; buttonLabel?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
-      <button type="button" className="block shrink-0 border border-line bg-paper hover:border-ink" aria-label="Open the full image" onClick={() => { setOpen(true); }}>
-        {/* Media comes from the gateway through an authenticated route, so next/image optimisation is not used. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} loading="lazy" className="size-28 object-cover sm:size-32" />
-      </button>
-      <MediaDialog open={open} onClose={() => { setOpen(false); }} label="Image">
+      {buttonLabel ? (
+        <Button type="button" className="self-start" onClick={() => { setOpen(true); }}>
+          <ImageIcon aria-hidden className="size-4" strokeWidth={1.5} />
+          {buttonLabel}
+        </Button>
+      ) : (
+        <button type="button" className="block shrink-0 border border-line bg-paper hover:border-ink" aria-label="Open the full image" onClick={() => { setOpen(true); }}>
+          {/* Media comes from the gateway through an authenticated route, so next/image optimisation is not used. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={src} alt={alt} loading="lazy" className="size-28 object-cover sm:size-32" />
+        </button>
+      )}
+      <MediaDialog open={open} onClose={() => { setOpen(false); }} label={buttonLabel ? 'Original flyer' : 'Image'}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img src={src} alt={alt} className="mx-auto block max-h-[calc(92dvh-3rem)] w-auto object-contain" />
       </MediaDialog>
@@ -24,8 +34,10 @@ export function ImagePreview({ src, alt }: { src: string; alt: string }) {
 }
 
 /** Browsers can show these inside the page; anything else (Word, Excel, ...) is offered as a download. */
+/** Files shown in the viewer. Only formats that cannot run scripts: a sender chooses a document's type, so HTML, SVG and the like are downloaded instead. */
 function viewable(mimetype: string): boolean {
-  return mimetype === 'application/pdf' || mimetype.startsWith('text/');
+  const type = mimetype.split(';')[0]?.trim().toLowerCase() ?? '';
+  return type === 'application/pdf' || type === 'text/plain';
 }
 
 function sizeLabel(bytes: number | undefined): string | null {

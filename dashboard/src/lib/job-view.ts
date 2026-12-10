@@ -18,6 +18,12 @@ export function jobCompany(job: Job): string | null {
   return typeof company === 'string' && company.trim() ? company.trim() : null;
 }
 
+/** Where the job is (a city, "Remote"), when the agent or the listing gave one. */
+export function jobLocation(job: Job): string | null {
+  const location = job.extracted?.location;
+  return typeof location === 'string' && location.trim() ? location.trim() : null;
+}
+
 /** How to apply, in the order a person would try it: the listing page first for website jobs. */
 export function applyRoute(job: Job): { kind: 'link' | 'email' | 'none'; value: string } {
   if (job.post.url) return { kind: 'link', value: job.post.url };
@@ -35,10 +41,15 @@ export function originLabel(origin: { role: string | null; chatName?: string | n
   return origin.chatName?.trim() || 'Group';
 }
 
+/** Where a post was found: the chat or site, and whether the agent found it or it was a flyer. */
+export function foundIn(job: Job): string {
+  const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
+  return job.createdBy === 'agent' ? `${where} · found by agent` : job.post.type === 'image' ? `${where} · flyer` : where;
+}
+
 /** Where a post came from, led by "Opportunity" for a lead to reach out to rather than apply to. */
 export function sourceLabel(job: Job): string {
-  const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
-  const label = job.createdBy === 'agent' ? `${where} · found by agent` : job.post.type === 'image' ? `${where} · flyer` : where;
+  const label = foundIn(job);
   return job.kind === 'opportunity' ? `Opportunity · ${label}` : label;
 }
 
