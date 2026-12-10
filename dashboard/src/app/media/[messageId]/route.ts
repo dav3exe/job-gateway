@@ -18,11 +18,16 @@ export async function GET(request: Request, { params }: { params: Promise<{ mess
   if (!file) return Response.json({ message: 'Media not found.', code: 'NOT_FOUND' }, { status: 404 });
 
   const size = file.body.byteLength;
+  // The sender of a document chooses its type, so only formats that cannot run scripts open in the browser.
+  // Anything else (HTML, SVG, XML and so on) is sent as a download and sandboxed, so it never runs as a page
+  // of the dashboard with the owner's session.
+  const safe = isSafeInline(file.contentType);
   const headers = {
     'Content-Type': file.contentType,
     'Cache-Control': 'private, no-store',
     'X-Content-Type-Options': 'nosniff',
-    'Content-Disposition': 'inline',
+    'Content-Disposition': safe ? 'inline' : 'attachment',
+    ...(safe ? {} : { 'Content-Security-Policy': "sandbox; default-src 'none'" }),
     'Accept-Ranges': 'bytes',
   };
   const range = parseRange(request.headers.get('range'), size);
@@ -36,4 +41,14 @@ export async function GET(request: Request, { params }: { params: Promise<{ mess
     });
   }
   return new Response(file.body, { headers: { ...headers, 'Content-Length': String(size) } });
+}
+
+/** Images, sound, video, PDF and plain text: shown in the browser. SVG is left out (it can carry scripts). */
+function isSafeInline(contentType: string): boolean {
+  const type = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  return (
+    ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf', 'text/plain'].includes(type) ||
+    type.startsWith('audio/') ||
+    type.startsWith('video/')
+  );
 }
