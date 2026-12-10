@@ -259,8 +259,24 @@ function VoiceList({
   selectedId: string | undefined;
   filter: Filter;
 }) {
+  const current = selectedId ?? notes[0]?.id;
+  const newer = newerPage(paging);
+  const pager = (
+    <Pager
+      label="Voice note pages"
+      page={paging.trail.length + 1}
+      newerHref={newer ? messagesHref({ filter, voice: newer }) : null}
+      olderHref={nextCursor ? messagesHref({ filter, voice: olderPage(paging, nextCursor) }) : null}
+    />
+  );
   if (notes.length === 0) {
-    return (
+    // An older page can come back empty (its notes' chat was unwatched); Newer still leads back.
+    return paging.cursor ? (
+      <>
+        <p className="p-3 text-[0.8125rem] text-muted">No more voice notes on this page.</p>
+        {pager}
+      </>
+    ) : (
       <p className="p-3 text-[0.8125rem] text-muted">
         No voice notes yet. Voice notes sent in the chats you watch appear here, with what was said written out for you.{' '}
         <Link href="/sources#chats" className="underline underline-offset-2">
@@ -269,8 +285,6 @@ function VoiceList({
       </p>
     );
   }
-  const current = selectedId ?? notes[0]?.id;
-  const newer = newerPage(paging);
   return (
     <>
       <ul aria-label="Voice notes, newest first">
@@ -296,12 +310,7 @@ function VoiceList({
           </li>
         ))}
       </ul>
-      <Pager
-        label="Voice note pages"
-        page={paging.trail.length + 1}
-        newerHref={newer ? messagesHref({ filter, voice: newer }) : null}
-        olderHref={nextCursor ? messagesHref({ filter, voice: olderPage(paging, nextCursor) }) : null}
-      />
+      {pager}
     </>
   );
 }
