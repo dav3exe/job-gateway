@@ -3,38 +3,57 @@ import { Suspense } from 'react';
 import Loading from '../loading';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
+import { CopyCommand } from '@/components/copy-command';
+import { FoldingModule } from '@/components/folding-module';
 import { Module } from '@/components/module';
+import { PageHeader } from '@/components/page-header';
+import { ScrollToHash } from '@/components/scroll-to-hash';
 import { SetupChecklist } from '@/components/setup-checklist';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatFull } from '@/lib/format';
-import { isSetupHidden } from '@/lib/setup-hidden';
 import { gateway } from '@/lib/gateway';
-import { InstructionsEditor } from '@/components/instructions-editor';
-import { savePlatformInstructions } from './actions';
+import { instructionsChoices, instructionsForSchema } from '@/lib/instructions-for';
+import { isSetupHidden } from '@/lib/setup-hidden';
 
 export const metadata: Metadata = { title: 'Gateway · Job gateway' };
 
-const SOURCE_LABELS: Record<string, { platform: SourcePlatform; label: string }> = {
-  individual: { platform: 'whatsapp', label: 'One-to-one chats' },
-  group: { platform: 'whatsapp', label: 'Groups' },
-  channel: { platform: 'whatsapp', label: 'Channels' },
-  telegram_group: { platform: 'telegram', label: 'Groups' },
-  telegram_channel: { platform: 'telegram', label: 'Channels' },
-  telegram_saved: { platform: 'telegram', label: 'Saved Messages' },
-  email_alerts: { platform: 'email', label: 'Job alert emails' },
+/** What it can capture, grouped by app: each capability's app and the words for its source. */
+const CAPTURE_SOURCES: Record<string, { app: SourcePlatform; label: string }> = {
+  individual: { app: 'whatsapp', label: 'One-to-one chats' },
+  group: { app: 'whatsapp', label: 'Groups' },
+  channel: { app: 'whatsapp', label: 'Channels' },
+  telegram_group: { app: 'telegram', label: 'Groups' },
+  telegram_channel: { app: 'telegram', label: 'Channels' },
+  telegram_saved: { app: 'telegram', label: 'Saved Messages' },
+  email_alerts: { app: 'email', label: 'Job alert emails' },
 };
-const PLATFORM_NAMES: Record<string, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Job sites', email: 'Alert emails' };
-const SENDING_WORDS = { draft: 'drafts for you', send: 'may send' } as const;
-
-/** One line per level: what is set, and what the agent does about sending there. */
-function levelSummary(instructions: string | null, sendPolicy: string | null, effective: 'draft' | 'send') {
-  return `· ${instructions ? 'instructions set' : 'no instructions'} · agent ${SENDING_WORDS[effective]}${sendPolicy ? '' : ' (default)'}`;
-}
+const APP_NAMES: Record<SourcePlatform, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Websites', email: 'Email' };
 const STATUS_WORDS: Record<string, string> = { supported: 'Working', unverified: 'Not verified', unsupported: 'Not supported' };
 
-async function GatewayContent() {
-  const [health, capabilities, summary, instructions, inboxes, sweeps, onboarding, setupHidden] = await Promise.all([
+type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+
+/**
+ * One line of Connections, as in the mockup: the source (icon and name) on the left and how it stands at
+ * the right end of the row. Long answers stay on one line each; an inbox address that does not fit ends in
+ * "…" and shows in full on hover or keyboard focus.
+ */
+function ConnectionRow({ id, label, icon, children }: { id?: string; label: string; icon: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <div id={id} className="flex scroll-mt-2 items-start justify-between gap-x-4 border-b border-line-soft px-4 py-3">
+      <dt className="flex shrink-0 items-center gap-1.5 text-muted">
+        {icon}
+        {label}
+      </dt>
+      <dd className="flex min-w-0 flex-col items-end text-right">{children}</dd>
+    </div>
+  );
+}
+
+async function GatewayContent({ searchParams }: { searchParams: SearchParams }) {
+  const [health, capabilities, summary, instructions, inboxes, sweeps, onboarding, setupHidden, watched, sites, params] = await Promise.all([
     gateway.health(),
     gateway.capabilities(),
     gateway.summary(),
@@ -44,55 +63,100 @@ async function GatewayContent() {
     gateway.sweepSummary().catch(() => null),
     gateway.onboarding().catch(() => null),
     isSetupHidden(),
+    gateway.watchedChats().catch(() => null),
+    gateway.jobSites().catch(() => null),
+    searchParams,
   ]);
   const connected = health.whatsapp === 'open';
   const telegramOn = health.telegram === 'open';
   const email = health.emailAlerts;
 
+  const choices = instructionsChoices(instructions, watched?.items ?? [], sites?.items ?? [], inboxes?.items ?? []);
+  const asked = typeof params.for === 'string' ? params.for : undefined;
+  const parsedFor = instructionsForSchema.safeParse(asked);
+  const initial = parsedFor.success && choices.some((choice) => choice.value === parsedFor.data) ? parsedFor.data : 'general';
+  const notice = asked !== undefined && initial === 'general' && asked !== 'general' ? 'That source is not watched any more, so General is shown.' : null;
+
+  const capabilityRows = Object.entries(capabilities).map(([source, capability]) => ({ source, capability, ...(CAPTURE_SOURCES[source] ?? { app: 'web' as const, label: source }) }));
+  const captureApps = [...new Set(capabilityRows.map((row) => row.app))];
+
   return (
-    <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
-      <h1 className="sr-only">Gateway</h1>
-      {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} telegramOn={telegramOn} /> : null}
-      <Module title="Connection" className="lg:col-span-5">
-        {/* A size container: under 28 rem each label sits above its value, so long inbox addresses get the full width. */}
-        <div className="@container">
-          <dl className="grid grid-cols-1 gap-x-2 gap-y-1 p-3 text-[0.8125rem] @md:grid-cols-[9rem_1fr] [&>dd]:mb-1 @md:[&>dd]:mb-0">
-            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="whatsapp" /> WhatsApp</dt>
-            <dd className={connected ? 'font-bold' : 'font-bold text-red'}>
-              {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : health.whatsapp.replace('_', ' ')}
-            </dd>
-            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="telegram" /> Telegram</dt>
-            <dd className={telegramOn ? 'font-bold' : 'text-muted'}>
-              {telegramOn ? `Connected · watching ${String(health.watching.telegram)}` : 'Off (see README: Telegram)'}
-            </dd>
-            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="email" /> Alert emails</dt>
-            {inboxes ? (
-              <dd>
-                {inboxes.items.length === 0 ? (
-                  <span className="text-muted">
-                    No inboxes. <Link href="/sources" className="underline">Add one on Sources</Link>
-                  </span>
-                ) : (
-                  <ul>
-                    {inboxes.items.map((inbox) => (
-                      // Address (bold) and status (plain) wrap as two pieces, so a narrow screen puts the status under the whole address.
-                      <li key={inbox.id} className={`flex flex-wrap gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
-                        <span className="font-bold [overflow-wrap:anywhere]">{inbox.address}</span>
-                        <span className={inbox.enabled && inbox.lastError ? 'font-bold' : 'text-muted'}>
-                          {!inbox.enabled ? 'Off' : inbox.lastError ? `Failing: ${inbox.lastError}` : inbox.lastCheckedAt ? <>Checked <TimeAgo iso={inbox.lastCheckedAt} /></> : 'First check pending'}
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </dd>
+    <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
+      <div className="lg:col-span-12">
+        <PageHeader title="Gateway">What&apos;s connected, and what your agent should do.</PageHeader>
+      </div>
+      <ScrollToHash />
+      {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} /> : null}
+
+      <Module title="Connections" className="self-start lg:col-span-5">
+        <dl className="text-[0.8125rem]">
+          <ConnectionRow label="WhatsApp" icon={<SourceIcon platform="whatsapp" decorative />}>
+            <span className={connected ? 'font-bold' : 'font-bold text-red'}>
+              {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : `Not connected: ${health.whatsapp.replace('_', ' ')}`}
+            </span>
+            {!connected ? (
+              <p className="mt-1 text-xs">
+                If it says logged out, the device was unlinked on your phone: start the gateway by hand (<code className="bg-paper px-1">npm.cmd run dev</code>) and scan the new QR
+                code.
+              </p>
+            ) : null}
+          </ConnectionRow>
+          <ConnectionRow id="setup-telegram" label="Telegram" icon={<SourceIcon platform="telegram" decorative />}>
+            {telegramOn ? (
+              <span className="font-bold">Connected · watching {health.watching.telegram}</span>
             ) : (
-              <dd className={email.lastError ? 'font-bold text-red' : email.enabled ? 'font-bold' : 'text-muted'}>
-                {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
-              </dd>
+              <div className="flex flex-col items-end gap-1">
+                <span className="text-muted">Off (optional)</span>
+                <p className="text-xs text-muted">Fill in the Telegram lines in .env, stop the gateway, log in once with this, then start it again (README: Telegram).</p>
+                <CopyCommand command="npm.cmd run telegram:login" />
+              </div>
             )}
-            <dt className="flex items-center gap-1.5 text-muted"><SourceIcon platform="web" /> Job sites</dt>
-            <dd className={sweeps && sweeps.attention > 0 ? 'font-bold text-red' : sweeps && sweeps.watched > 0 ? 'font-bold' : 'text-muted'}>
+          </ConnectionRow>
+          <ConnectionRow label="Alert emails" icon={<SourceIcon platform="email" decorative />}>
+            {inboxes ? (
+              inboxes.items.length === 0 ? (
+                <span className="text-muted">
+                  No inboxes. <Link href="/sources" className="underline">Add one on Sources</Link>
+                </span>
+              ) : (
+                <ul className="flex w-full min-w-0 flex-col gap-0.5">
+                  {inboxes.items.map((inbox) => (
+                    // One line per inbox: just the address (when it was last checked is in its hint), with Off or Failing when so.
+                    <li key={inbox.id} className={`flex min-w-0 justify-end gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
+                      <Tooltip>
+                        <TooltipTrigger asChild>
+                          {/* Focusable so the full address can be read by keyboard too; screen readers read it in full anyway. */}
+                          <span tabIndex={0} className="min-w-0 truncate font-bold">
+                            {inbox.address}
+                          </span>
+                        </TooltipTrigger>
+                        <TooltipContent>{`${inbox.address}${inbox.lastCheckedAt ? `\nLast checked ${formatFull(inbox.lastCheckedAt)}` : ''}`}</TooltipContent>
+                      </Tooltip>
+                      {inbox.enabled && inbox.lastError ? (
+                        // A failure says so in words at once; its reason, which can be long, shows in full on hover or focus.
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <span tabIndex={0} className="max-w-[55%] shrink-0 truncate font-bold">
+                              Failing: {inbox.lastError}
+                            </span>
+                          </TooltipTrigger>
+                          <TooltipContent>{`Failing: ${inbox.lastError}`}</TooltipContent>
+                        </Tooltip>
+                      ) : !inbox.enabled ? (
+                        <span className="shrink-0 whitespace-nowrap text-muted">Off</span>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
+              )
+            ) : (
+              <span className={email.lastError ? 'font-bold text-red' : email.enabled ? 'font-bold' : 'text-muted'}>
+                {!email.enabled ? 'Off (see README: Job alert emails)' : email.lastError ? `Failing: ${email.lastError}` : email.lastCheckedAt ? <>Checked <TimeAgo iso={email.lastCheckedAt} /></> : 'On, first check pending'}
+              </span>
+            )}
+          </ConnectionRow>
+          <ConnectionRow label="Job sites" icon={<SourceIcon platform="web" decorative />}>
+            <span className={sweeps && sweeps.attention > 0 ? 'font-bold text-red' : sweeps && sweeps.watched > 0 ? 'font-bold' : 'text-muted'}>
               {!sweeps ? (
                 'Unknown'
               ) : sweeps.watched === 0 ? (
@@ -108,122 +172,91 @@ async function GatewayContent() {
                         .join('')}
                 </Link>
               )}
-            </dd>
-            <dt id="agent" className="flex scroll-mt-20 items-center gap-1.5 self-start text-muted @md:py-1"><Bot aria-hidden className="size-4" strokeWidth={1.5} /> Your agent</dt>
-            <dd className="@md:py-1">
-              {health.agents.listening > 0 ? (
-                <p className="font-bold">
-                  Listening{health.agents.listening > 1 ? ` (${String(health.agents.listening)} watchers)` : ''}
-                  {health.agents.since ? <span className="font-normal text-muted"> since <TimeAgo iso={health.agents.since} /></span> : null}
-                </p>
-              ) : (
-                <div className="flex max-w-prose flex-col gap-2">
-                  <p className="font-bold text-red">
-                    No agent listening
-                    {health.agents.lastLeftAt ? <span className="font-normal text-muted"> · last one left <TimeAgo iso={health.agents.lastLeftAt} /></span> : null}
-                  </p>
-                  <p>New jobs, due sweeps and dictations wait until an agent picks them up.</p>
-                  <p>To start one, open your AI agent (for example Claude Code, Codex or any agent that can run commands) in this project folder and ask it to connect to the gateway. It runs this as a background command, which wakes it for each new thing (never under a tool that stops watching after a time limit, such as Claude Code&apos;s Monitor tool):</p>
-                  <code className="self-start bg-paper px-2 py-1 font-mono text-xs">npm.cmd run agent:wait</code>
-                </div>
-              )}
-            </dd>
-            <dt className="text-muted">Last message</dt>
-            <dd className="num">{health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'None yet'}</dd>
-            <dt className="text-muted">Jobs stored</dt>
-            <dd className="num">{summary.new + summary.shortlisted + summary.applied + summary.skipped + summary.contacted + summary.replied} plus {summary.duplicate} duplicates</dd>
-          </dl>
-        </div>
-        {!connected ? (
-          <p className="border-t border-line-soft p-3 text-[0.8125rem]">
-            If it says logged out, the device was unlinked on your phone: start the gateway by hand (<code className="bg-paper px-1">npm.cmd run dev</code>) and scan the new QR code.
-          </p>
-        ) : null}
+            </span>
+          </ConnectionRow>
+          <ConnectionRow id="agent" label="Your agent" icon={<Bot aria-hidden className="size-4" strokeWidth={1.5} />}>
+            {health.agents.listening > 0 ? (
+              <span className="font-bold">
+                Listening{health.agents.listening > 1 ? ` (${String(health.agents.listening)} watchers)` : ''}
+                {health.agents.since ? <span className="font-normal text-muted"> since <TimeAgo iso={health.agents.since} /></span> : null}
+              </span>
+            ) : (
+              <span className="flex flex-wrap gap-x-2">
+                <span className="font-bold text-red">No agent listening</span>
+                <a href="#start-agent" className="underline">How to start one</a>
+              </span>
+            )}
+          </ConnectionRow>
+        </dl>
+        <p className="num px-4 py-3 text-xs text-muted">
+          {summary.new + summary.shortlisted + summary.applied + summary.skipped + summary.contacted + summary.replied} jobs stored plus {summary.duplicate} duplicates · last message{' '}
+          {health.lastMessageReceivedAt ? <><TimeAgo iso={health.lastMessageReceivedAt} /> ({formatFull(health.lastMessageReceivedAt)})</> : 'none yet'}
+        </p>
       </Module>
 
-      <Module title="What it can capture" className="lg:col-span-7">
+      <AgentInstructionsPanel choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
+
+      <FoldingModule id="capture" title="What it can capture" className="lg:col-span-12">
         {/*
-          A size container: the table needs about 36 rem (source, status and a readable note side by side).
-          Narrower, each source stacks: icon and name, status at the top right, then the note. Names and
-          statuses never wrap, so every icon sits on one line beside its name.
+          A size container: the table needs about 36 rem (app, source, status and a readable note side by side).
+          Narrower, each source stacks: its name and status, then the note, under its app's name.
         */}
         <div className="@container">
           <table className="w-full border-collapse text-[0.8125rem] @max-xl:block">
             <thead className="@max-xl:hidden">
               <tr className="border-b border-line text-left text-xs text-muted">
-                <th scope="col" className="px-3 py-1.5 font-bold">Source</th>
-                <th scope="col" className="px-3 py-1.5 font-bold">Status</th>
-                <th scope="col" className="px-3 py-1.5 font-bold">Note</th>
+                <th scope="col" className="px-4 py-2 font-bold">App</th>
+                <th scope="col" className="px-4 py-2 font-bold">Source</th>
+                <th scope="col" className="px-4 py-2 font-bold">Status</th>
+                <th scope="col" className="px-4 py-2 font-bold">Note</th>
               </tr>
             </thead>
-            <tbody className="@max-xl:block">
-              {Object.entries(capabilities).map(([source, capability]) => (
-                <tr
-                  key={source}
-                  className="border-b border-line-soft align-top last:border-b-0 @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:gap-x-2 @max-xl:gap-y-1 @max-xl:px-3 @max-xl:py-2"
-                >
-                  <th scope="row" className="px-3 py-2 text-left font-bold whitespace-nowrap @max-xl:p-0">
-                    <span className="flex items-center gap-1.5">
-                      <SourceIcon platform={SOURCE_LABELS[source]?.platform ?? 'web'} />
-                      {SOURCE_LABELS[source]?.label ?? source}
-                    </span>
-                  </th>
-                  <td className={`px-3 py-2 whitespace-nowrap @max-xl:p-0 @max-xl:text-right ${capability.status === 'supported' ? '' : 'font-bold text-red'}`}>
-                    {STATUS_WORDS[capability.status] ?? capability.status}
-                  </td>
-                  <td className="px-3 py-2 text-muted @max-xl:col-span-2 @max-xl:p-0">{capability.note}</td>
-                </tr>
-              ))}
-            </tbody>
+            {captureApps.map((app) => {
+              const rows = capabilityRows.filter((row) => row.app === app);
+              return (
+                <tbody key={app} className="border-b border-line last:border-b-0 @max-xl:block">
+                  {rows.map((row, index) => (
+                    <tr key={row.source} className="border-b border-line-soft align-top last:border-b-0 @max-xl:grid @max-xl:grid-cols-[minmax(0,1fr)_auto] @max-xl:gap-x-2 @max-xl:gap-y-1 @max-xl:px-4 @max-xl:py-3">
+                      {index === 0 ? (
+                        <th scope="rowgroup" rowSpan={rows.length} className="px-4 py-3 text-left font-bold whitespace-nowrap @max-xl:col-span-2 @max-xl:p-0">
+                          <span className="flex items-center gap-1.5">
+                            <SourceIcon platform={app} decorative />
+                            {APP_NAMES[app]}
+                          </span>
+                        </th>
+                      ) : null}
+                      <th scope="row" className="px-4 py-3 text-left font-normal whitespace-nowrap @max-xl:p-0">
+                        {row.label}
+                      </th>
+                      <td className={`px-4 py-3 whitespace-nowrap @max-xl:p-0 @max-xl:text-right ${row.capability.status === 'supported' ? '' : 'font-bold text-red'}`}>
+                        {STATUS_WORDS[row.capability.status] ?? row.capability.status}
+                      </td>
+                      <td className="px-4 py-3 text-muted @max-xl:col-span-2 @max-xl:p-0">{row.capability.note}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              );
+            })}
           </table>
         </div>
-      </Module>
+      </FoldingModule>
 
-      <Module id="instructions" title="Instructions for your agent" className="scroll-mt-2 lg:col-span-12">
-        <p className="border-b border-line-soft p-3 text-xs text-muted">
-          General instructions apply to everything: the roles you want, what to avoid, how the agent should work. Each app can add its own, like
-          &ldquo;only index WhatsApp jobs at night&rdquo;, and a chat or job site can add more on the Sources page; the more specific ones refine the general
-          ones. Each level also says whether the agent may send applications and messages itself or only drafts them for you; unless you choose, it drafts.
-          Open one with its scroll icon (filled when set). The agent reads them before it works and cannot change them.
-        </p>
-        <ul>
-          <li className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem]">
-            <span className="font-bold">General</span>
-            <span className="text-xs text-muted">{levelSummary(instructions.general.instructions, instructions.general.sendPolicy, instructions.general.effectiveSendPolicy)}</span>
-            <InstructionsEditor
-              id="platform-instructions-general"
-              subject="everything"
-              instructions={instructions.general.instructions}
-              sendPolicy={instructions.general.sendPolicy}
-              inherits={null}
-              save={savePlatformInstructions.bind(null, 'general')}
-            />
-          </li>
-          {instructions.platforms.map((setting) => {
-            const name = PLATFORM_NAMES[setting.platform] ?? setting.platform;
-            return (
-              <li key={setting.platform} className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem] last:border-b-0">
-                <span className="flex items-center gap-1.5 font-bold">
-                  <SourceIcon platform={setting.platform} />
-                  {name}
-                </span>
-                <span className="text-xs text-muted">{levelSummary(setting.instructions, setting.sendPolicy, setting.effectiveSendPolicy)}</span>
-                <InstructionsEditor
-                  id={`platform-instructions-${setting.platform}`}
-                  subject={name}
-                  instructions={setting.instructions}
-                  sendPolicy={setting.sendPolicy}
-                  inherits={{ label: 'General', policy: instructions.general.effectiveSendPolicy }}
-                  save={savePlatformInstructions.bind(null, setting.platform)}
-                />
-              </li>
-            );
-          })}
-        </ul>
-      </Module>
+      <FoldingModule id="start-agent" title="How to start an agent" defaultOpen={health.agents.listening === 0} className="lg:col-span-12">
+        <div className="flex max-w-prose flex-col gap-2 p-4 text-[0.8125rem]">
+          <p>
+            Open your AI agent (for example Claude Code, Codex or any agent that can run commands) in this project folder and ask it to connect to the gateway. It reads the
+            agent guide, then runs this as a background command, which wakes it for each new job, due sweep and dictation:
+          </p>
+          <CopyCommand command="npm.cmd run agent:wait" />
+          <p className="text-muted">
+            Run it as a background command that stays up, never under a tool that stops watching after a time limit (such as Claude Code&apos;s Monitor tool), or the agent stops
+            hearing about new work without noticing. To add the gateway&apos;s tools to an agent, see README: MCP server.
+          </p>
+        </div>
+      </FoldingModule>
 
-      <Module title="Good to know" className="lg:col-span-12">
-        <ul className="list-disc space-y-1 py-3 pr-3 pl-8 text-[0.8125rem]">
+      <FoldingModule id="good-to-know" title="Good to know" className="lg:col-span-12">
+        <ul className="list-disc space-y-1.5 py-4 pr-4 pl-9 text-[0.8125rem]">
           <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your agent does the applying and the outreach; unless you choose otherwise, it drafts each message for you to approve first.</li>
           <li>
             Alert emails come from the inboxes on the <Link href="/sources" className="underline">Sources</Link> page, checked every 30 minutes unless set otherwise: only mail from each inbox&apos;s
@@ -233,16 +266,16 @@ async function GatewayContent() {
           <li>Text read from flyers and voice note transcripts are made on this computer and can contain mistakes. Check names, emails and links against the original.</li>
           <li>It uses an unofficial WhatsApp Web library, not a Meta product, and is not affiliated with WhatsApp.</li>
         </ul>
-      </Module>
+      </FoldingModule>
     </div>
   );
 }
 
 /** The page frame shows at once; its gateway data streams in behind this boundary. */
-export default function GatewayPage() {
+export default function GatewayPage({ searchParams }: { searchParams: SearchParams }) {
   return (
     <Suspense fallback={<Loading />}>
-      <GatewayContent />
+      <GatewayContent searchParams={searchParams} />
     </Suspense>
   );
 }

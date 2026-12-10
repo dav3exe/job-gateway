@@ -11,6 +11,8 @@
   --color-line-soft: #e0e0e0;
   --color-muted: #6e6e6e;
   --color-faint: #8a8a90;
+  /* The page behind the modules on pages in the page shell (the mockup's grey). */
+  --color-page: #f7f8fa;
 }
 
 @layer base {
@@ -56,6 +58,14 @@
 
 @layer components {
   /* The world's signature: hairline-ruled modules, each headed by a small red tab. */
+  /* A labelled row in the instructions editor (For, Sending): the words in a narrow column, the control beside. */
+  .instructions-row {
+    display: grid;
+    grid-template-columns: 4.5rem minmax(0, 1fr);
+    align-items: center;
+    column-gap: 0.75rem;
+    row-gap: 0.25rem;
+  }
   .module {
     background: #fff;
     border: 1px solid var(--color-line);
@@ -321,15 +331,6 @@
     text-decoration: none;
     background: #fff;
   }
-  /*
-   * Pages with a list on the left and its details on the right (Jobs, Messages, Search) use more of a
-   * wide screen than the single-column pages, so the details pane is not squeezed. One width for all three.
-   */
-  .page-wide {
-    width: 100%;
-    max-width: 90rem;
-    margin-inline: auto;
-  }
   .filter-tab[aria-current="page"] {
     background: var(--color-ink);
     border-color: var(--color-ink);
@@ -343,4 +344,45 @@
   .filter-tab[aria-current="page"] .filter-tab-alert {
     color: #fff;
   }
+}
+
+/*
+ * The page shell (rule since 9 Dec 2026, DESIGN.md "Page shell"): the redesigned pages' look, from the
+ * mockup. A grey page behind white modules, a 1280 px column (1536 px with is-wide, for the two-pane pages
+ * Jobs, Messages and Search) with 24 px between modules, and text one step larger than the older pages:
+ * reading text 15 px, notes 13, labels 12, module heads 15 with 12 by 16 px padding. Each page takes it
+ * when it is rebuilt; once every page has, these sizes become the global defaults and the scope goes.
+ * Unlayered on purpose, so it wins over the utility classes inside the page (shared components included).
+ */
+body:has(.page-shell) {
+  background: var(--color-page);
+}
+.page-shell {
+  width: 100%;
+  max-width: 80rem;
+  margin-inline: auto;
+  gap: 1rem;
+  padding-top: 1rem;
+}
+.page-shell.is-wide {
+  max-width: 96rem;
+}
+@media (min-width: 640px) {
+  .page-shell {
+    gap: 1.5rem;
+    padding: 2rem 1rem 0;
+  }
+}
+.page-shell .module-head {
+  font-size: 0.9375rem;
+  padding: 0.75rem 1rem;
+}
+.page-shell .text-\[0\.8125rem\] {
+  font-size: 0.9375rem;
+}
+.page-shell .text-xs {
+  font-size: 0.8125rem;
+}
+.page-shell .text-\[0\.6875rem\] {
+  font-size: 0.75rem;
 }

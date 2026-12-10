@@ -162,7 +162,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   return (
     // At desktop width the page is exactly the height left under the top bar (2.5 rem) and main's padding
     // (0.5 rem above, 4 rem below for the voice note player), so it fits one screen and the list and job scroll inside.
-    <div className="page-wide flex flex-col gap-2 lg:h-[calc(100dvh-7rem)]">
+    <div className="page-shell is-wide flex flex-col lg:h-[calc(100dvh-7rem)]">
       <PageHeader title="Jobs">
         <p>{INTRO[view]}</p>
       </PageHeader>

@@ -3,7 +3,7 @@ import { PageHeader } from '@/components/page-header';
 /** Skeleton in the shape of the Jobs page (header, filters, list beside the selected job), so nothing jumps when data lands. */
 export default function Loading() {
   return (
-    <div className="page-wide flex flex-col gap-2" aria-busy="true" aria-label="Loading">
+    <div className="page-shell is-wide flex flex-col" aria-busy="true" aria-label="Loading">
       <PageHeader title="Jobs">
         <p className="h-10" />
       </PageHeader>

@@ -14,14 +14,18 @@ const PATHS: Record<'whatsapp' | 'telegram', string> = {
 
 const NAMES: Record<SourcePlatform, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Website', email: 'Job alert email' };
 
-/** `light` draws the glyph white, for the ink top bar. */
-export function SourceIcon({ platform, className = 'size-3.5', tone = 'ink' }: { platform: SourcePlatform; className?: string; tone?: 'ink' | 'light' }) {
+/**
+ * `light` draws the glyph white, for the ink top bar. `decorative` hides it from screen readers, for
+ * places where the app's name is already written beside it.
+ */
+export function SourceIcon({ platform, className = 'size-3.5', tone = 'ink', decorative = false }: { platform: SourcePlatform; className?: string; tone?: 'ink' | 'light'; decorative?: boolean }) {
+  const a11y = decorative ? ({ 'aria-hidden': true } as const) : ({ role: 'img', 'aria-label': NAMES[platform] } as const);
   if (platform === 'web' || platform === 'email') {
     const Icon = platform === 'web' ? Globe : Mail;
-    return <Icon aria-label={NAMES[platform]} role="img" strokeWidth={1.75} className={`shrink-0 ${tone === 'light' ? 'text-white' : 'text-ink'} ${className}`} />;
+    return <Icon {...a11y} strokeWidth={1.75} className={`shrink-0 ${tone === 'light' ? 'text-white' : 'text-ink'} ${className}`} />;
   }
   return (
-    <svg viewBox="0 0 24 24" role="img" aria-label={NAMES[platform]} className={`shrink-0 ${tone === 'light' ? 'fill-white' : 'fill-ink'} ${className}`}>
+    <svg viewBox="0 0 24 24" {...a11y} className={`shrink-0 ${tone === 'light' ? 'fill-white' : 'fill-ink'} ${className}`}>
       <path d={PATHS[platform]} />
     </svg>
   );
