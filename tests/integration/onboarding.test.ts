@@ -152,6 +152,32 @@ describe('GET /api/onboarding', () => {
     expect((await onboarding()).byId.inboxes).toMatchObject({ state: 'done', detail: '2 inboxes on' });
   });
 
+  it('makes WhatsApp and choosing chats optional when WhatsApp is off and Telegram is not on', async () => {
+    link = { status: 'off', code: null };
+    const status = await onboarding();
+    expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false, detail: expect.stringMatching(/WHATSAPP_ENABLED=false/) as unknown });
+    expect(status.byId.chats).toMatchObject({ state: 'optional', required: false });
+    expect(status).toMatchObject({ done: 0, required: 2 });
+  });
+
+  it('still asks for chats when WhatsApp is off but Telegram is on', async () => {
+    link = { status: 'off', code: null };
+    app = createApp({
+      prisma: db.prisma,
+      whatsapp: { status: () => link.status, logout: () => Promise.resolve(), pendingLinkCode: () => link.code },
+      optionalSources: { telegram: { status: () => 'open' } },
+      apiKey: OWNER_KEY,
+      agentApiKey: AGENT_KEY,
+      logger: silentLogger,
+      mediaDir: join(tmpdir(), 'wag-onboarding-media-unused'),
+      events: new GatewayEvents(),
+    });
+    const status = await onboarding();
+    expect(status.byId.whatsapp?.required).toBe(false);
+    expect(status.byId.chats).toMatchObject({ state: 'needs_you', required: true });
+    expect(status).toMatchObject({ required: 3 });
+  });
+
   it('never gives a chat\'s WhatsApp id: an unnamed quiet chat is "Unnamed chat"', async () => {
     const ingest = new IngestService(db.prisma, { targetGroupName: 'reerac', selfMarker: 'testing 1 2 3' }, silentLogger);
     await ingest.upsertChats([{ jid: QUIET_GROUP, type: 'group' }]);

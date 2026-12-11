@@ -99,7 +99,7 @@ async function ConnectionState() {
   }
   return (
     <span className="flex items-center gap-3" role="status">
-      <AppState platform="whatsapp" name="WhatsApp" state={health.whatsapp} watching={health.watching.whatsapp} />
+      {health.whatsapp !== 'off' ? <AppState platform="whatsapp" name="WhatsApp" state={health.whatsapp} watching={health.watching.whatsapp} /> : null}
       {health.telegram !== 'off' ? <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} /> : null}
       <AgentState listening={health.agents.listening} since={health.agents.since} />
       <span className="hidden text-faint sm:inline">

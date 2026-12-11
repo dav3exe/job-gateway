@@ -4,7 +4,7 @@ A local service that gathers job posts from everywhere you look for work into on
 
 (It started as a WhatsApp-only gateway, so some older notes in `PLAN.md` still call it the WhatsApp AI Gateway.)
 
-**About the chat sources:** WhatsApp is read through [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted; it is not a Meta product. Telegram is read through `@mtcute/node`, a user client, which Telegram allows with your own API id. Both are optional: alert emails and job sites work without them.
+**About the chat sources:** WhatsApp is read through [Baileys](https://github.com/WhiskeySockets/Baileys) 7.0.0, an **unofficial** WhatsApp Web library. It can break when WhatsApp changes, and using it carries some risk of the number being restricted; it is not a Meta product. Telegram is read through `@mtcute/node`, a user client, which Telegram allows with your own API id. Both are optional: alert emails and job sites work without them. WhatsApp is on by default; set `WHATSAPP_ENABLED=false` in `.env` to run without it (no QR code, nothing linked). Telegram is off until you turn it on.
 
 ## What it captures
 
@@ -66,7 +66,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/health` | `{ status, whatsapp, lastMessageReceivedAt }` |
+| GET | `/health` | `{ status, whatsapp, lastMessageReceivedAt }`; `whatsapp` is `open`, `connecting`, `starting`, `closed`, `logged_out`, or `off` when `WHATSAPP_ENABLED=false` |
 | GET | `/capabilities` | Support status per source type |
 | GET | `/onboarding` | The setup checklist: `steps` (each `id`, `state` `done` / `needs_you` / `waiting` / `optional`, `required`, `detail`), `done`, `required`, `firstJob`, `complete`, `quietChats`. The dashboard shows it; agents read it to guide the owner |
 | GET | `/chats` | Chats. Query: `type` (one or several: `individual`, `group`, `channel`), `role` (`job_source`, `self`, `none`), `monitored`, `platform`, `q` (part of the name), `suggested=true` (unwatched chats whose name mentions jobs, hiring, talent, careers, vacancies or recruiting, each with `matchedWord`), `sort` (`created`, default, or `recent`: newest message first), `cursor`, `limit`. Each chat has `lastMessage` (`{ id, type, preview, sentAt, fromMe, isForwarded }` or null), `lastMessageAt`, `jobCount` and `week: { jobs, leads }` (posted in the chat in the last 7 days); the list has `total` |

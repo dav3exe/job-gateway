@@ -71,7 +71,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
     messages: createMessageController(messages, logger, search, jobQueries),
-    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources, presence), logger, new OnboardingService(prisma, whatsapp, presence)),
+    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources, presence), logger, new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram)),
     sources: createSourceController(new SourceService(prisma, events), logger, pictures),
   });
 

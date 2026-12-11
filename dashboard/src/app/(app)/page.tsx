@@ -282,7 +282,7 @@ function GatewayBox({
   return (
     <Module title="Gateway" action={{ href: '/gateway', label: 'Details' }}>
       <dl className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3 text-xs">
-        {health?.whatsapp !== 'open' ? (
+        {health?.whatsapp !== 'open' && health?.whatsapp !== 'off' ? (
           <>
             <dt className="text-muted">WhatsApp</dt>
             <dd className="font-bold text-red">{health ? health.whatsapp.replace('_', ' ') : 'Gateway not running'}</dd>

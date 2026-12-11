@@ -1,6 +1,7 @@
 import type { ChatRef, MediaRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
 
-export type ConnectionStatus = 'starting' | 'connecting' | 'open' | 'closed' | 'logged_out';
+/** off: WhatsApp is turned off in .env (WHATSAPP_ENABLED=false). */
+export type ConnectionStatus = 'starting' | 'connecting' | 'open' | 'closed' | 'logged_out' | 'off';
 
 /** Where the adapter delivers normalized data. Calls are made one at a time, in arrival order. */
 export interface GatewaySink {

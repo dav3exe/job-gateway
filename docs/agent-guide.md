@@ -177,7 +177,7 @@ Every job has `post.platform` and `post.source`:
 | --- | --- |
 | `GET /api/guide` | This guide (open without a key) |
 | `GET /api/setup-guide` | The setup guide (open without a key) |
-| `GET /api/health` | Connection state per app, watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
+| `GET /api/health` | Connection state per app (`whatsapp` is `off` when the owner turned it off, which is not a fault), watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
 | `GET /api/capabilities` | What the gateway can and cannot capture |
 | `GET /api/onboarding` | The owner's setup checklist: `steps` (`whatsapp`, `chats`, `inboxes`, `sites`, `instructions`, `agent`, each with `state` `done`, `needs_you`, `waiting` or `optional`, `required` and a short `detail`), `done` of `required`, `firstJob`, `complete`, and `quietChats` (watched chats with no message yet) |
 | `GET /api/events` | Event stream (above) |

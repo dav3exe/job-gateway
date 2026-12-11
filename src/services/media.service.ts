@@ -12,6 +12,11 @@ export interface MediaOptions {
   /** Folder for downloaded files. Files are named by message id only. */
   mediaDir: string;
   maxBytes: number;
+  /**
+   * false while WhatsApp is turned off (WHATSAPP_ENABLED=false): its queued files stay pending, so they
+   * download once it is back, instead of failing for good. Telegram files are still fetched. Default true.
+   */
+  whatsappOn?: boolean;
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -41,7 +46,11 @@ export class MediaService {
 
   async processPending(limit = 10): Promise<{ downloaded: number; failed: number }> {
     const rows = await this.prisma.message.findMany({
-      where: { mediaStatus: 'pending', deletedAt: null, chat: { monitored: true } },
+      where: {
+        mediaStatus: 'pending',
+        deletedAt: null,
+        chat: this.options.whatsappOn === false ? { monitored: true, jid: { startsWith: 'tg:' } } : { monitored: true },
+      },
       orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       take: limit,
       select: { id: true, mediaHandle: true, media: true },

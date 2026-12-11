@@ -29,6 +29,7 @@ import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
 import { isTelegramJid } from './telegram/normalize.js';
 import { wantsSweep } from './lib/sweep.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
+import { DisabledWhatsappAdapter } from './whatsapp/disabled-adapter.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
 
@@ -123,19 +124,22 @@ async function main(): Promise<void> {
       ? new TelegramAdapter({ prisma, encryptionKey, credentials: { apiId: env.TELEGRAM_API_ID, apiHash: env.TELEGRAM_API_HASH }, sink, logger })
       : undefined;
 
-  const adapter = new BaileysAdapter({
-    prisma,
-    encryptionKey,
-    logger,
-    baileysLogLevel: env.BAILEYS_LOG_LEVEL,
-    syncFullHistory: env.SYNC_FULL_HISTORY,
-    sink: { ...sink, onConnected: afterFirstConnect },
-    onFatal: (reason, needsUser) => {
-      logger.error(reason);
-      // Exit code 3 tells scripts/run-gateway.cmd not to restart: a person has to act first.
-      void shutdown(needsUser ? EXIT_NEEDS_USER : 1);
-    },
-  });
+  // WhatsApp is optional: with WHATSAPP_ENABLED=false nothing connects and no QR code is asked for.
+  const adapter = env.WHATSAPP_ENABLED
+    ? new BaileysAdapter({
+        prisma,
+        encryptionKey,
+        logger,
+        baileysLogLevel: env.BAILEYS_LOG_LEVEL,
+        syncFullHistory: env.SYNC_FULL_HISTORY,
+        sink: { ...sink, onConnected: afterFirstConnect },
+        onFatal: (reason, needsUser) => {
+          logger.error(reason);
+          // Exit code 3 tells scripts/run-gateway.cmd not to restart: a person has to act first.
+          void shutdown(needsUser ? EXIT_NEEDS_USER : 1);
+        },
+      })
+    : new DisabledWhatsappAdapter();
 
   const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(root) : undefined;
   const transcriber = transcriptionOn ? createWhisperTranscriber() : undefined;
@@ -143,7 +147,7 @@ async function main(): Promise<void> {
   const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
     {
-      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
+      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576, whatsappOn: env.WHATSAPP_ENABLED }, logger),
       ...(ocrEngine ? { ocr: new OcrService(prisma, ocrEngine, mediaDir, logger) } : {}),
       ...(transcriber ? { transcription: new TranscriptionService(prisma, transcriber, mediaDir, logger) } : {}),
       ...(embeddings ? { embeddings } : {}),
@@ -245,6 +249,7 @@ async function main(): Promise<void> {
   ]);
   logger.info(
     {
+      whatsapp: env.WHATSAPP_ENABLED ? 'on' : 'off',
       whatsappChats: watchedTotal - watchedTelegram,
       telegramChats: watchedTelegram,
       telegram: telegram ? telegram.status() : 'off',

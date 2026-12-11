@@ -110,12 +110,12 @@ Ask the person where their jobs come from, and set up only those:
 
 | Source | What it needs | Who |
 | --- | --- | --- |
-| **WhatsApp groups** | Linking their WhatsApp as a linked device (a QR code, in step 5). Optional: in `.env`, `TARGET_GROUP_NAME` is part of a job group's name, so that group is watched as soon as it is seen. | Person scans; you can set `TARGET_GROUP_NAME` once they tell you the name |
+| **WhatsApp groups** | Linking their WhatsApp as a linked device (a QR code, in step 5). Optional: in `.env`, `TARGET_GROUP_NAME` is part of a job group's name, so that group is watched as soon as it is seen. **Not wanted?** Set `WHATSAPP_ENABLED=false` in `.env`: no QR code is asked for, and the checklist marks WhatsApp (and, with Telegram off too, choosing chats) as optional. | Person scans; you can set `TARGET_GROUP_NAME` and `WHATSAPP_ENABLED` once they tell you |
 | **Telegram groups and channels** | An API id and hash from https://my.telegram.org ("API development tools"), in `.env` as `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. Then, with the gateway stopped, `npm run telegram:login` in their own terminal (a QR code to scan from Telegram on the phone, then their two-step password if they have one). Then `TELEGRAM_ENABLED=true` in `.env`. | Person: the account, the keys (they paste them into `.env` themselves) and the login. You: `TELEGRAM_ENABLED`. |
 | **Job alert emails** (LinkedIn, Indeed, The HR Hub) | An inbox the alerts arrive in, with an app password (for Gmail: 2-Step Verification on, then https://myaccount.google.com/apppasswords). Added on the dashboard in step 5. Outlook.com and Hotmail cannot be added. | Person |
 | **Job websites** | The sites to search and what to look for there. You can add them with `add_source` once connected, or the person adds them on the dashboard. | Either |
 
-The dashboard's setup checklist currently counts **Link WhatsApp** and **Choose chats to watch** as required. For someone who only uses alert emails or job sites, it stays incomplete. That is expected: tell them, so they are not worried by it.
+The dashboard's setup checklist counts **Link WhatsApp** as required while WhatsApp is on, and **Choose chats to watch** while WhatsApp or Telegram is on. For someone who only uses alert emails or job sites, set `WHATSAPP_ENABLED=false` (and leave Telegram off), and both become optional.
 
 Changes to `.env` take effect only when the gateway starts. If it is already running, ask the person to restart it after you change a setting, or restart it yourself if you started it (step 4).
 

@@ -38,6 +38,8 @@ export class OnboardingService {
     private readonly prisma: PrismaClient,
     private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'pendingLinkCode'>,
     private readonly presence?: AgentPresence,
+    /** Set when Telegram is turned on; with neither chat app on, choosing chats is not required. */
+    private readonly telegram?: { status(): 'off' | 'open' },
   ) {}
 
   async status(): Promise<OnboardingStatus> {
@@ -54,8 +56,11 @@ export class OnboardingService {
 
     const whatsappState = this.whatsapp.status();
     const linkWaiting = this.whatsapp.pendingLinkCode?.() ?? null;
+    const whatsappOff = whatsappState === 'off';
     const whatsapp: OnboardingStep =
-      whatsappState === 'open'
+      whatsappOff
+        ? { id: 'whatsapp', state: 'optional', required: false, detail: 'Off (WHATSAPP_ENABLED=false in .env)' }
+        : whatsappState === 'open'
         ? { id: 'whatsapp', state: 'done', required: true, detail: 'Linked' }
         : linkWaiting
           ? { id: 'whatsapp', state: 'needs_you', required: true, detail: 'Scan the code with your phone' }
@@ -67,12 +72,16 @@ export class OnboardingService {
       .filter((chat) => chat._count.messages === 0)
       // Never the raw WhatsApp or Telegram id: agents read this list too, and ids are not returned anywhere else.
       .map((chat) => ({ id: chat.id, name: chat.name ?? 'Unnamed chat' }));
+    // Choosing chats is only required while a chat app is on (Telegram counts once it is turned on, connected or not).
+    const chatAppOn = !whatsappOff || this.telegram !== undefined;
     const chats: OnboardingStep =
       sources.length === 0
-        ? { id: 'chats', state: 'needs_you', required: true, detail: 'No job groups or channels watched yet' }
+        ? chatAppOn
+          ? { id: 'chats', state: 'needs_you', required: true, detail: 'No job groups or channels watched yet' }
+          : { id: 'chats', state: 'optional', required: false, detail: 'No chat app on' }
         : quietChats.length === sources.length
-          ? { id: 'chats', state: 'waiting', required: true, detail: `${plural(sources.length, 'chat')} watched, waiting for a first message` }
-          : { id: 'chats', state: 'done', required: true, detail: `${plural(sources.length, 'chat')} watched` };
+          ? { id: 'chats', state: 'waiting', required: chatAppOn, detail: `${plural(sources.length, 'chat')} watched, waiting for a first message` }
+          : { id: 'chats', state: 'done', required: chatAppOn, detail: `${plural(sources.length, 'chat')} watched` };
 
     const instructionsText = general?.instructions?.trim() ?? '';
     const listening = this.presence?.snapshot().listening ?? 0;
