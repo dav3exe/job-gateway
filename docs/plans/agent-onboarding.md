@@ -24,7 +24,7 @@ All go into `dev` (see `CONTRIBUTING.md`). PR 1 creates `docs/setup-guide.md`, a
 
 When PR 1 is merged, move each of PRs 2 to 6 onto `dev` before changing its base. A squash merge gives PR 1's work a new commit, so a plain `git rebase origin/dev` would replay PR 1's original commits and stop on a conflict in the setup guide. Instead:
 
-1. Before merging PR 1, note its tip: `git rev-parse origin/docs/agent-setup-guide`.
+1. Right before merging PR 1, run `git fetch origin`, then note its tip: `git rev-parse origin/docs/agent-setup-guide`. Check that it is the head commit GitHub shows on PR 1, and push nothing more to that branch before the merge. A stale tip makes the rebase replay PR 1's later commits.
 2. After the merge, for each branch: `git fetch origin`, then `git rebase --onto origin/dev <PR 1 tip> <branch>`, run the checks, and `git push --force-with-lease origin <branch>`. That branch belongs to this work, so a force-push is fine there.
 3. Change the PR's base to `dev`.
 
@@ -33,10 +33,12 @@ When PR 1 is merged, move each of PRs 2 to 6 onto `dev` before changing its base
 | 0 | `claude/pensive-archimedes-cm9neb` | This plan | #44 |
 | 1 | `docs/agent-setup-guide` | `docs/setup-guide.md`, the agent-facing setup runbook: prerequisites, steps in order, who does each step (agent or person) and what to tell the person, then connecting and the loop. Also: a third route in `AGENTS.md`; the README's Setup section uses `npm run setup`; the README's events table is completed; the agent guide and MCP instructions make "start the watcher" a numbered step and say what to do on an outage and when to report to the person in chat; the folder wording is made consistent. | #45 open |
 | 2 | `fix/mcp-before-setup` | The MCP server starts without `.env` or keys. `get_guide` and a new `get_setup_guide` work. Every other tool answers "setup is not done" and names the next step. The setup guide is also served at `GET /api/setup-guide`. Tests. | #46 open |
-| 3 | `feature/agent-setup-status` | The agent key may read `GET /api/onboarding` (step states, no secrets), and `gateway_status` includes it as `setup`, so the agent can see what the person still has to do. Guide and tests. | todo |
-| 4 | `feature/whatsapp-optional` | `WHATSAPP_ENABLED` (default `true`, so nothing changes for existing installs). When it is `false`, Baileys is not started, health reports WhatsApp as `disabled`, the setup checklist marks WhatsApp as optional and "Off", and the dashboard shows it as off. Tests. | todo |
+| 3 | `feature/agent-setup-status` | The agent key may read `GET /api/onboarding` (step states, no secrets), and `gateway_status` includes it as `setup`, so the agent can see what the person still has to do. Guide and tests. | #47 open |
+| 4 | `feature/whatsapp-optional` | `WHATSAPP_ENABLED` (default `true`, so nothing changes for existing installs). When it is `false`, Baileys is not started, health reports WhatsApp as `disabled`, the setup checklist marks WhatsApp as optional and "Off", and the dashboard shows it as off. Tests. | #49 open |
 | 5 | `feature/keep-running` | `npm run autostart:install` and `autostart:remove`: a Windows scheduled task (the one the README described), a macOS LaunchAgent, and a Linux systemd user unit. Includes `scripts/run-gateway.sh`, the macOS and Linux version of the restart loop, which stops for good on exit code 3. `servers:stop` works outside Windows. README section. | todo |
-| 6 | `fix/setup-prerequisites` | `engines` raised to the real minimum Node version. `npm run setup` checks the Node version first. With no terminal for the person to type in (an agent's shell), it skips the password prompt and says to hand it to the person. It also offers `models:download`. Tests. | todo |
+| 6 | `fix/setup-prerequisites` | `engines` raised to the real minimum Node version. `npm run setup` checks the Node version first. With no terminal for the person to type in (an agent's shell), it skips the password prompt and says to hand it to the person. It also offers `models:download`. Tests. | #50 open |
+
+Also opened: #48 adds the owner's commit rule to `AGENTS.md`: commit as the person you work for, with no AI attribution.
 
 ## Taking over
 
