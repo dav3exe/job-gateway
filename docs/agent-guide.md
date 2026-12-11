@@ -29,6 +29,8 @@ Example for Claude Code: `claude mcp add --scope user job-gateway -- node "<path
 
 To check it is registered, look for `job-gateway` in your client's MCP server list (in Claude Code, `claude mcp list`). Registration is per user account: on a computer with several accounts, each one needs it. If it is missing, ask the owner before adding it, since it changes their client settings; meanwhile use HTTP, which needs no registration.
 
+Before setup (no `.env` or no keys in it) the MCP server still starts, but only `get_guide` and `get_setup_guide` work; every other tool says the gateway is not set up yet.
+
 Most clients load an MCP server's tools only when a session starts. If the server is registered but tools named in this guide are missing, the session started before they existed: start a new session (or reconnect the server).
 
 ### HTTP
@@ -150,6 +152,7 @@ Every job has `post.platform` and `post.source`:
 | Tool | Use |
 | --- | --- |
 | `get_guide` | This guide |
+| `get_setup_guide` | [`setup-guide.md`](setup-guide.md): setting the gateway up on a new computer with the owner, or finding out why it stopped. Works before setup |
 | `gateway_status` | Which apps are connected, live job counts per status, and the project folder (where to run the watcher) |
 | `get_instructions` | The owner's instructions: general, per platform, chat, website and alert inbox, with the send setting at each level. Read first |
 | `list_jobs` | Jobs by `status`, `source`, `platform`, `sourceId`, `kind`, `draft`; paginated with `cursor`. Each has `effectiveSendPolicy` and `draft` |
@@ -172,6 +175,7 @@ Every job has `post.platform` and `post.source`:
 | Method and path | Use |
 | --- | --- |
 | `GET /api/guide` | This guide (open without a key) |
+| `GET /api/setup-guide` | The setup guide (open without a key) |
 | `GET /api/health` | Connection state per app, watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
 | `GET /api/capabilities` | What the gateway can and cannot capture |
 | `GET /api/events` | Event stream (above) |

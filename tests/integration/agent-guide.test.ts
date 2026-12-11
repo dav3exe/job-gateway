@@ -15,6 +15,7 @@ const OWNER_KEY = 'owner-key-0123456789-0123456789-0123456789';
 const AGENT_KEY = 'agent-key-0123456789-0123456789-0123456789';
 const root = join(import.meta.dirname, '..', '..');
 const guide = readFileSync(join(root, 'docs', 'agent-guide.md'), 'utf8');
+const setupGuide = readFileSync(join(root, 'docs', 'setup-guide.md'), 'utf8');
 
 let db: TestDb;
 let app: Express;
@@ -50,6 +51,13 @@ describe('GET /api/guide', () => {
     expect(z.object({ data: z.object({ guide: z.string() }) }).parse(response.body).data.guide).toBe(guide);
   });
 
+  it('serves the setup guide without a key', async () => {
+    const response = await request(app).get('/api/setup-guide');
+    expect(response.status).toBe(200);
+    const body = z.object({ data: z.object({ format: z.literal('markdown'), guide: z.string() }) }).parse(response.body);
+    expect(body.data.guide).toBe(setupGuide);
+  });
+
   it('opens nothing else without a key', async () => {
     const response = await request(app).get('/api/instructions');
     expect(response.status).toBe(401);
@@ -70,61 +78,99 @@ describe('agent guide coverage', () => {
     const paths = [...source.matchAll(/router\.(?:get|post|put|patch|delete)\('([^']+)'/g)].map((match) =>
       `/api${(match[1] ?? '').replace(/:([a-z]+)/gi, '<$1>')}`,
     );
-    // Mounted in app.ts, outside the router, so it can be read without a key.
-    paths.push('/api/guide');
+    // Mounted in app.ts, outside the router, so they can be read without a key.
+    paths.push('/api/guide', '/api/setup-guide');
     expect(paths.length).toBeGreaterThan(20);
     expect(paths.filter((path) => !guide.includes(path))).toEqual([]);
   });
 });
 
+const textContent = z.object({
+  result: z.object({ content: z.array(z.object({ type: z.literal('text'), text: z.string() })), isError: z.boolean().optional() }),
+});
+
+/** Starts the MCP server from source with these settings and talks JSON-RPC to it over stdio. */
+function startMcp(env: Record<string, string>) {
+  const child = spawn(process.execPath, ['--import', 'tsx', join(root, 'src', 'mcp', 'server.ts')], {
+    cwd: root,
+    env: { ...process.env, ...env },
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  const replies = new Map<number, unknown>();
+  let buffer = '';
+  child.stdout.setEncoding('utf8');
+  child.stdout.on('data', (chunk: string) => {
+    buffer += chunk;
+    let end = buffer.indexOf('\n');
+    while (end !== -1) {
+      const parsed = z.object({ id: z.number() }).loose().safeParse(JSON.parse(buffer.slice(0, end)));
+      if (parsed.success) replies.set(parsed.data.id, parsed.data);
+      buffer = buffer.slice(end + 1);
+      end = buffer.indexOf('\n');
+    }
+  });
+  const send = (message: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
+  const reply = async (id: number): Promise<unknown> => {
+    for (let waited = 0; waited < 20_000; waited += 50) {
+      if (replies.has(id)) return replies.get(id);
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    throw new Error(`no reply to request ${String(id)}`);
+  };
+  const initialize = async (): Promise<string> => {
+    send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
+    const init = z
+      .object({ result: z.object({ instructions: z.string(), serverInfo: z.object({ name: z.string() }) }) })
+      .parse(await reply(1));
+    expect(init.result.serverInfo.name).toBe('job-gateway');
+    send({ method: 'notifications/initialized' });
+    return init.result.instructions;
+  };
+  let nextId = 2;
+  const callTool = async (name: string) => {
+    const id = nextId++;
+    send({ id, method: 'tools/call', params: { name, arguments: {} } });
+    return textContent.parse(await reply(id)).result;
+  };
+  return { initialize, callTool, stop: () => child.kill() };
+}
+
 describe('MCP server', () => {
   it('sends instructions on initialize and offers get_guide without the gateway running', async () => {
-    const child = spawn(process.execPath, ['--import', 'tsx', join(root, 'src', 'mcp', 'server.ts')], {
-      cwd: root,
-      // A port nothing listens on: the handshake and get_guide must not need the gateway.
-      env: { ...process.env, API_KEY: OWNER_KEY, AGENT_API_KEY: AGENT_KEY, HOST: '127.0.0.1', PORT: '1' },
-      stdio: ['pipe', 'pipe', 'pipe'],
-    });
-    const replies = new Map<number, unknown>();
-    let buffer = '';
-    child.stdout.setEncoding('utf8');
-    child.stdout.on('data', (chunk: string) => {
-      buffer += chunk;
-      let end = buffer.indexOf('\n');
-      while (end !== -1) {
-        const parsed = z.object({ id: z.number() }).loose().safeParse(JSON.parse(buffer.slice(0, end)));
-        if (parsed.success) replies.set(parsed.data.id, parsed.data);
-        buffer = buffer.slice(end + 1);
-        end = buffer.indexOf('\n');
-      }
-    });
-    const send = (message: object) => child.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-    const reply = async (id: number): Promise<unknown> => {
-      for (let waited = 0; waited < 20_000; waited += 50) {
-        if (replies.has(id)) return replies.get(id);
-        await new Promise((resolve) => setTimeout(resolve, 50));
-      }
-      throw new Error(`no reply to request ${String(id)}`);
-    };
-
+    // A port nothing listens on: the handshake and get_guide must not need the gateway.
+    const mcp = startMcp({ API_KEY: OWNER_KEY, AGENT_API_KEY: AGENT_KEY, HOST: '127.0.0.1', PORT: '1' });
     try {
-      send({ id: 1, method: 'initialize', params: { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } } });
-      const init = z
-        .object({ result: z.object({ instructions: z.string(), serverInfo: z.object({ name: z.string() }) }) })
-        .parse(await reply(1));
-      expect(init.result.serverInfo.name).toBe('job-gateway');
+      const instructions = await mcp.initialize();
       for (const duty of ['get_instructions', 'general first', 'agent:wait', 'gateway not reachable', 'setup-guide.md', 'effectiveSendPolicy', 'save_draft', 'mark_draft_sent', 'fromMessageId', 'list_dictations', 'submit_dictation', '3 minutes', 'get_guide', 'CAPTCHAs']) {
-        expect(init.result.instructions).toContain(duty);
+        expect(instructions).toContain(duty);
       }
-      send({ method: 'notifications/initialized' });
-
-      send({ id: 2, method: 'tools/call', params: { name: 'get_guide', arguments: {} } });
-      const call = z
-        .object({ result: z.object({ content: z.array(z.object({ type: z.literal('text'), text: z.string() })) }) })
-        .parse(await reply(2));
-      expect(call.result.content[0]?.text).toBe(guide);
+      expect(instructions).not.toMatch(/^The gateway is not set up/);
+      expect((await mcp.callTool('get_guide')).content[0]?.text).toBe(guide);
+      expect((await mcp.callTool('get_setup_guide')).content[0]?.text).toBe(setupGuide);
+      const status = await mcp.callTool('gateway_status');
+      expect(status.isError).toBe(true);
+      expect(status.content[0]?.text).toContain('not running');
     } finally {
-      child.kill();
+      mcp.stop();
+    }
+  }, 30_000);
+
+  it('starts before setup, offering the guides and saying setup is not done', async () => {
+    // Variables already set are not replaced by the project's .env, so an empty key stands for "no keys yet".
+    const mcp = startMcp({ API_KEY: '', AGENT_API_KEY: '', HOST: '127.0.0.1', PORT: '1' });
+    try {
+      const instructions = await mcp.initialize();
+      expect(instructions).toMatch(/^The gateway is not set up on this computer yet/);
+      expect(instructions).toContain('get_setup_guide');
+      expect((await mcp.callTool('get_setup_guide')).content[0]?.text).toBe(setupGuide);
+      expect((await mcp.callTool('get_guide')).content[0]?.text).toBe(guide);
+      for (const tool of ['gateway_status', 'list_jobs']) {
+        const result = await mcp.callTool(tool);
+        expect(result.isError).toBe(true);
+        expect(result.content[0]?.text).toContain('not set up');
+      }
+    } finally {
+      mcp.stop();
     }
   }, 30_000);
 });

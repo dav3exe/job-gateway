@@ -206,13 +206,14 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 
 `dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `AGENT_API_KEY` (or `API_KEY` when no agent key is set), `HOST` and `PORT` from this project's `.env`, and needs the gateway running. An agent session picks up a new key or new tools only after its MCP server restarts (restart the session).
 
-**Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
+**Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. [`docs/setup-guide.md`](docs/setup-guide.md), for setting the gateway up with an agent, is served the same ways (`get_setup_guide`, `GET /api/setup-guide`). Before setup, with no keys in `.env`, the MCP server still starts and offers both guides; its other tools answer that the gateway is not set up yet. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
 
 **Watcher.** Agents run `npm.cmd run agent:wait` (or `dictation:wait`, `jobs:wait`) as a background command: it stays quiet, then prints what there is to do (dictations to tidy, new jobs, approved or sent-back drafts, job sites due a sweep) and exits, which wakes the agent; the agent handles it and starts it again. How depends on the agent's app; in Claude Code, for example, it is Bash with `run_in_background`. **Never run it under a tool that stops watching after a time limit** (such as Claude Code's Monitor tool, which stops after 30 minutes): the agent goes deaf without noticing. `npm.cmd run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for watching in a terminal.
 
 | Tool | What it does |
 | --- | --- |
 | `get_guide` | The full agent guide |
+| `get_setup_guide` | The setup guide, for setting the gateway up with an agent (works before setup) |
 | `gateway_status` | Is the gateway up, which apps are connected, and live job counts per status |
 | `get_instructions` | Your general instructions, then per platform, chat and website, with the send setting at each level; the agent reads them first and cannot change them |
 | `list_jobs` | Jobs by `status` / `source` / `platform` / `kind` / `draft`, paginated |
