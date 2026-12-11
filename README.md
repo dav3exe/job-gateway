@@ -66,7 +66,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/health` | `{ status, whatsapp, lastMessageReceivedAt }`; `whatsapp` is `open`, `connecting`, `starting`, `closed`, `logged_out`, or `off` when `WHATSAPP_ENABLED=false` |
+| GET | `/health` | `{ status, whatsapp, lastMessageReceivedAt }`; `whatsapp` is `open`, `connecting`, `starting`, `closed`, `logged_out`, `paused` (paused on the dashboard; `pausedAt` says since when), or `off` when `WHATSAPP_ENABLED=false` |
 | GET | `/capabilities` | Support status per source type |
 | GET | `/onboarding` | The setup checklist: `steps` (each `id`, `state` `done` / `needs_you` / `waiting` / `optional`, `required`, `detail`), `done`, `required`, `firstJob`, `complete`, `quietChats`. The dashboard shows it; agents read it to guide the owner |
 | GET | `/chats` | Chats. Query: `type` (one or several: `individual`, `group`, `channel`), `role` (`job_source`, `self`, `none`), `monitored`, `platform`, `q` (part of the name), `suggested=true` (unwatched chats whose name mentions jobs, hiring, talent, careers, vacancies or recruiting, each with `matchedWord`), `sort` (`created`, default, or `recent`: newest message first), `cursor`, `limit`. Each chat has `lastMessage` (`{ id, type, preview, sentAt, fromMe, isForwarded }` or null), `lastMessageAt`, `jobCount` and `week: { jobs, leads }` (posted in the chat in the last 7 days); the list has `total` |
@@ -103,6 +103,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/dictation/:id` | *Owner.* One dictation: `status` `pending` or `done`, and `tidiedText` |
 | PUT | `/dictation/:id` | `{ text }`: the agent's tidied version |
 | POST | `/session/logout` | *Owner.* Body `{ "confirm": "LOGOUT" }`. Unlinks the device and stops the gateway |
+| POST | `/session/<app>/pause`, `/session/<app>/resume` | *Owner.* `<app>` is `whatsapp` or `telegram`. Pause stops reading that app without unlinking it (the dashboard's switch on the Sources page); resume connects again and catches up on what arrived meanwhile. A pause survives a restart. `409` when the app is off or not linked, `503` when it cannot connect again |
 
 Lists are newest first. `limit` is 1 to 200 (default 50). Pass the returned `nextCursor` as `cursor` for the next page; `null` means the end. `after` and `before` are ISO 8601 times. `q` is a case-insensitive text search (ASCII letters).
 

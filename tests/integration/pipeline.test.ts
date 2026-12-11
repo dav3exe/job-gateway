@@ -214,7 +214,7 @@ describe('media download, local OCR and job detection', () => {
   it('leaves WhatsApp files queued while WhatsApp is off, and downloads them once it is back', async () => {
     await ingest.ingest([imagePost('FLYER5')], 'live');
     const refuse = { downloadMedia: () => Promise.reject(new Error('WhatsApp is off')) };
-    const off = await new MediaService(db.prisma, refuse, { encryptionKey: key, mediaDir, maxBytes: 1_048_576, whatsappOn: false }, silentLogger).processPending();
+    const off = await new MediaService(db.prisma, refuse, { encryptionKey: key, mediaDir, maxBytes: 1_048_576, canDownload: () => ({ whatsapp: false, telegram: true }) }, silentLogger).processPending();
     expect(off).toEqual({ downloaded: 0, failed: 0 });
     expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'FLYER5' } })).mediaStatus).toBe('pending');
 

@@ -285,7 +285,8 @@ function GatewayBox({
         {health?.whatsapp !== 'open' && health?.whatsapp !== 'off' ? (
           <>
             <dt className="text-muted">WhatsApp</dt>
-            <dd className="font-bold text-red">{health ? health.whatsapp.replace('_', ' ') : 'Gateway not running'}</dd>
+            {/* Paused on Sources is the owner's choice, not a fault: ink, not red. */}
+            <dd className={`font-bold ${health?.whatsapp === 'paused' ? '' : 'text-red'}`}>{health ? health.whatsapp.replace('_', ' ') : 'Gateway not running'}</dd>
           </>
         ) : null}
         <dt className="text-muted">Last job found</dt>

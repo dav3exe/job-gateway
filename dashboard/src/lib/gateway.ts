@@ -18,7 +18,7 @@ import {
   summarySchema,
   type InstructionTarget,
   type SendPolicy,
-  type SettableStatus, sweepSummarySchema, onboardingSchema, linkCodeSchema } from '@/schemas/gateway.schema';
+  type SettableStatus, sweepSummarySchema, onboardingSchema, linkCodeSchema, chatAppResultSchema, type ChatApp } from '@/schemas/gateway.schema';
 import { connection } from 'next/server';
 import { gatewayEnv } from './env';
 
@@ -155,6 +155,9 @@ export const gateway = {
   /** Sweep now: the site falls due at once and the agent's watcher is woken. */
   sweepJobSite: (id: string) => call(`/api/sources/${encodeURIComponent(id)}/sweep`, jobSiteSchema, { method: 'POST' }),
   sweepSummary: () => call('/api/sources/sweeps', sweepSummarySchema),
+  /** Pause or resume reading WhatsApp or Telegram (owner key only); resuming catches up on what arrived meanwhile. */
+  setChatAppPaused: (app: ChatApp, paused: boolean) =>
+    call(`/api/session/${app}/${paused ? 'pause' : 'resume'}`, chatAppResultSchema, { method: 'POST' }),
   /** Where first-run setup stands (owner key only). */
   onboarding: () => call('/api/onboarding', onboardingSchema),
   /** The WhatsApp QR code to scan while one is waiting (owner key only, never cached). */

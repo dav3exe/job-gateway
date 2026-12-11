@@ -50,6 +50,7 @@ export class BaileysAdapter implements WhatsappAdapter {
   /** The QR code waiting to be scanned, in memory only (never stored or logged). */
   private linkCode: { code: string; issuedAt: Date } | null = null;
   private reconnectAttempt = 0;
+  private reconnectTimer: NodeJS.Timeout | undefined;
   private stopping = false;
   /** Serialises all sink calls so history chats are stored before their messages. */
   private queue: Promise<void> = Promise.resolve();
@@ -160,9 +161,26 @@ export class BaileysAdapter implements WhatsappAdapter {
 
   async stop(): Promise<void> {
     this.stopping = true;
+    clearTimeout(this.reconnectTimer);
     await this.queue;
     await this.socket?.end(undefined);
     this.currentStatus = 'closed';
+  }
+
+  /** Closes the connection without unlinking, and keeps it closed (no reconnect) until resume(). */
+  async pause(): Promise<void> {
+    await this.stop();
+    this.socket = undefined;
+    this.linkCode = null;
+    this.currentStatus = 'paused';
+  }
+
+  /** Connects again with the saved link; WhatsApp then delivers what arrived while paused (as offline messages). */
+  async resume(): Promise<void> {
+    if (this.currentStatus !== 'paused') return;
+    this.stopping = false;
+    this.reconnectAttempt = 0;
+    await this.start();
   }
 
   private enqueue(task: () => Promise<void>): void {
@@ -210,6 +228,8 @@ export class BaileysAdapter implements WhatsappAdapter {
     clearAuth: () => Promise<void>,
   ): Promise<void> {
     const { logger } = this.options;
+    // A closed socket's last events can arrive after pause() or a reconnect replaced it: only the current one counts.
+    if (socket !== this.socket) return;
     if (update.qr) {
       this.linkCode = { code: update.qr, issuedAt: new Date() };
       logger.info('Scan this QR code (or link from the dashboard): WhatsApp > Linked devices > Link a device');
@@ -247,7 +267,8 @@ export class BaileysAdapter implements WhatsappAdapter {
       statusCode === DisconnectReason.restartRequired ? 0 : Math.min(MAX_BACKOFF_MS, 1_000 * 2 ** this.reconnectAttempt);
     this.reconnectAttempt += 1;
     logger.warn({ statusCode, delayMs: delay }, 'WhatsApp connection closed, reconnecting');
-    setTimeout(() => {
+    this.reconnectTimer = setTimeout(() => {
+      if (this.stopping) return;
       this.start().catch((error: unknown) => {
         this.options.onFatal(`Reconnect failed: ${error instanceof Error ? error.message : 'unknown error'}`, false);
       });

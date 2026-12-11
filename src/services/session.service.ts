@@ -4,6 +4,7 @@ import { AppError } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findLatestReceived } from '../models/message.model.js';
 import type { WhatsappAdapter } from '../whatsapp/whatsapp-adapter.js';
+import type { ChatAppService } from './chat-app.service.js';
 
 export type CapabilityStatus = 'supported' | 'unverified' | 'unsupported';
 
@@ -42,7 +43,7 @@ export const CAPABILITIES: Record<string, { status: CapabilityStatus; note: stri
 
 /** Status of the optional sources, as the health check reports them. */
 export interface OptionalSources {
-  telegram?: { status(): 'off' | 'open' };
+  telegram?: { status(): 'off' | 'open' | 'paused' };
   emailAlerts?: { status(): Promise<EmailAlertStatus> };
 }
 
@@ -72,6 +73,7 @@ export class SessionService {
     private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'logout' | 'pendingLinkCode'>,
     private readonly optional: OptionalSources = {},
     private readonly presence?: AgentPresence,
+    private readonly chatApps?: Pick<ChatAppService, 'pausedSince'>,
   ) {}
 
   async health() {
@@ -80,6 +82,8 @@ export class SessionService {
       status: 'ok' as const,
       whatsapp: this.whatsapp.status(),
       telegram: this.optional.telegram?.status() ?? ('off' as const),
+      // When the owner paused each chat app on the dashboard (whatsapp or telegram is then "paused"), else null.
+      pausedAt: (await this.chatApps?.pausedSince()) ?? { whatsapp: null, telegram: null },
       // How many chats are being watched on each app, for the dashboard's top bar.
       watching: await countWatchedChats(this.prisma),
       emailAlerts: await this.emailAlertHealth(),

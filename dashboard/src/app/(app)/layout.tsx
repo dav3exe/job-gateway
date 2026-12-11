@@ -1,9 +1,10 @@
-import { Bot } from 'lucide-react';
+import { Bot, LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AudioPlayerProvider } from '@/components/audio-player';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { SourceIcon } from '@/components/source-icon';
+import { StickyHeader } from '@/components/sticky-header';
 import { TimeAgo } from '@/components/time-ago';
 import { TopNav } from '@/components/top-nav';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -14,32 +15,61 @@ import { signOut } from './actions';
 import Loading from './loading';
 
 /**
- * One connected app: its icon and how many chats are watched there. When it is not connected the
- * count is replaced by a red square and the word, so a problem is never colour alone.
+ * One chat app, shown on its icon alone like the agent (Tolu, 11 Dec 2026), with a mark at its bottom right,
+ * set mostly outside the icon so the icon stays whole: connected, the number of chats watched in small white
+ * numerals (no background; an ink edge, the bar's own colour, keeps them readable where they touch the
+ * icon); paused, two white pause bars, edged the same way; anything else (connecting, closed, logged out),
+ * a red square, the connection indicator. The words are in the hint and for screen readers, so the state is
+ * never colour alone. It links to the switches on Sources.
  */
-function AppState({ platform, name, state, watching }: { platform: 'whatsapp' | 'telegram'; name: string; state: string; watching: number }) {
-  const connected = state === 'open';
-  const words = connected ? `${name} connected, watching ${String(watching)} chat${watching === 1 ? '' : 's'}` : `${name} ${state.replace('_', ' ')}`;
+function AppState({
+  platform,
+  name,
+  state,
+  watching,
+  pausedAt,
+}: {
+  platform: 'whatsapp' | 'telegram';
+  name: string;
+  state: string;
+  watching: number;
+  pausedAt: string | null;
+}) {
+  const chats = `${String(watching)} chat${watching === 1 ? '' : 's'}`;
+  const words =
+    state === 'open'
+      ? `${name} connected, watching ${chats}`
+      : state === 'paused'
+        ? `${name} paused: not reading new messages until you turn it on again on the Sources page.`
+        : `${name} ${state === 'logged_out' ? 'logged out' : state === 'closed' ? 'disconnected' : state}`;
+  // A 1 px ink edge around the white mark, drawn as text shadows so there is no box behind it.
+  // The count is placed by its left edge, so one digit and two start the same distance from the icon.
+  const edge = '[text-shadow:1px_0_0_var(--color-ink),-1px_0_0_var(--color-ink),0_1px_0_var(--color-ink),0_-1px_0_var(--color-ink)]';
   return (
     <Tooltip>
-      {/* Focusable so the hint is reachable by keyboard; the same words are in the sr-only text. */}
       <TooltipTrigger asChild>
-        <span tabIndex={0} className="flex items-center gap-1">
-          <SourceIcon platform={platform} tone="light" className="size-4" />
-          {connected ? (
-            <span className="num" aria-hidden>
-              {watching}
-            </span>
-          ) : (
-            <>
-              <span aria-hidden className="inline-block size-2 bg-red" />
-              <span aria-hidden>{state === 'logged_out' ? 'logged out' : 'off'}</span>
-            </>
-          )}
+        <Link href="/sources#chat-apps" className="flex min-h-10 items-center text-white">
+          <span aria-hidden className="relative inline-flex">
+            <SourceIcon platform={platform} tone="light" className="size-4" />
+            {state === 'open' ? (
+              <span className={`num absolute -bottom-1.5 left-[calc(100%-1px)] text-[0.625rem] leading-none font-bold text-white ${edge}`}>{watching}</span>
+            ) : state === 'paused' ? (
+              // Two bars with a clear gap: a filled pause glyph this small reads as a stop square.
+              <svg viewBox="0 0 9 9" className="absolute -right-2 -bottom-1.5 size-[0.5625rem] overflow-visible">
+                <rect x="0.5" y="0" width="2.5" height="9" fill="white" stroke="var(--color-ink)" strokeWidth="1" paintOrder="stroke" />
+                <rect x="6" y="0" width="2.5" height="9" fill="white" stroke="var(--color-ink)" strokeWidth="1" paintOrder="stroke" />
+              </svg>
+            ) : (
+              <span className="absolute -right-1 -bottom-0.5 inline-block size-2 bg-red ring-2 ring-ink" />
+            )}
+          </span>
           <span className="sr-only">{words}</span>
-        </span>
+        </Link>
       </TooltipTrigger>
-      <TooltipContent>{words}</TooltipContent>
+      <TooltipContent>
+        {words}
+        {state === 'paused' && pausedAt ? <> Paused <TimeAgo iso={pausedAt} />.</> : null}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -98,11 +128,17 @@ async function ConnectionState() {
     );
   }
   return (
-    <span className="flex items-center gap-3" role="status">
-      {health.whatsapp !== 'off' ? <AppState platform="whatsapp" name="WhatsApp" state={health.whatsapp} watching={health.watching.whatsapp} /> : null}
-      {health.telegram !== 'off' ? <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} /> : null}
+    // Wide enough for a two-digit count that hangs off an icon's bottom right.
+    <span className="flex items-center gap-5" role="status">
+      {health.whatsapp !== 'off' ? (
+        <AppState platform="whatsapp" name="WhatsApp" state={health.whatsapp} watching={health.watching.whatsapp} pausedAt={health.pausedAt.whatsapp} />
+      ) : null}
+      {health.telegram !== 'off' ? (
+        <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} pausedAt={health.pausedAt.telegram} />
+      ) : null}
       <AgentState listening={health.agents.listening} since={health.agents.since} />
-      <span className="hidden text-faint sm:inline">
+      {/* Laptops only: below 1024 px the bar keeps to one line (the Gateway page says it too). */}
+      <span className="hidden text-faint lg:inline">
         last message <TimeAgo iso={health.lastMessageReceivedAt} />
       </span>
     </span>
@@ -120,7 +156,7 @@ async function SweepBadge() {
     summary.needs_you ? `${String(summary.needs_you)} need you` : '',
   ].filter(Boolean).join(', ');
   return (
-    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
       {summary.attention}
       <span className="sr-only">{` job sites: ${words}`}</span>
     </span>
@@ -135,7 +171,7 @@ async function SetupBadge() {
   const left = onboarding ? onboarding.required - onboarding.done : 0;
   if (left <= 0) return null;
   return (
-    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
       {left}
       <span className="sr-only">{` setup ${left === 1 ? 'step' : 'steps'} left`}</span>
     </span>
@@ -156,10 +192,11 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        {/* Narrow screens: brand and connection share the first line, tabs take one scrollable row below. */}
-        <header className="flex flex-wrap items-center bg-ink pl-3 text-white">
-          <span className="order-1 mr-3 py-2 text-sm font-bold sm:py-0">Job gateway</span>
-          <div className="order-3 w-full sm:order-2 sm:w-auto">
+        {/* Below 768 px: brand and connection share the first line, the tabs a row of six icon columns below. */}
+        <StickyHeader className="flex flex-wrap items-center bg-ink pl-3 text-white">
+          <span className="order-1 mr-3 py-2 text-sm font-bold md:py-0">Job gateway</span>
+          {/* Phones: the tab columns run edge to edge, out from under the header's left padding. */}
+          <div className="order-3 -ml-3 w-[calc(100%+0.75rem)] md:order-2 md:ml-0 md:w-auto">
             <TopNav
               badges={{
                 '/sources': (
@@ -175,17 +212,24 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
               }}
             />
           </div>
-          <div className="order-2 ml-auto flex items-center gap-2 px-3 text-xs sm:order-3 sm:gap-3">
+          <div className="order-2 ml-auto flex items-center gap-2 px-3 text-xs md:order-3 md:gap-3">
             <Suspense fallback={<span className="text-faint">Checking connection…</span>}>
               <ConnectionState />
             </Suspense>
             <form action={signOut}>
-              <button type="submit" className="min-h-10 px-2 text-xs text-white underline-offset-2 hover:underline">
-                Sign out
-              </button>
+              {/* Below 1024 px an icon (its words for screen readers and in the hint), so the bar stays one line. */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button type="submit" className="flex min-h-10 min-w-10 items-center justify-center px-2 text-xs text-white underline-offset-2 hover:underline">
+                    <LogOut aria-hidden className="size-4 lg:hidden" strokeWidth={1.75} />
+                    <span className="max-lg:sr-only">Sign out</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="lg:hidden">Sign out</TooltipContent>
+              </Tooltip>
             </form>
           </div>
-        </header>
+        </StickyHeader>
         {/* Bottom padding leaves room for the docked voice note player. */}
         <main id="main" tabIndex={-1} className="p-2 pb-16 outline-none">
           <Suspense fallback={<Loading />}>
