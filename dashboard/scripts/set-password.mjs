@@ -11,6 +11,12 @@ if (!existsSync(target)) {
   process.exit(1);
 }
 
+// Typing is hidden, which needs a real terminal (an AI agent's shell has none).
+if (!stdin.isTTY) {
+  console.error('The password is typed with hidden characters, so this needs a terminal of your own. Run npm run set-password (npm.cmd in PowerShell) in the dashboard folder there.');
+  process.exit(1);
+}
+
 function askHidden(question) {
   return new Promise((resolve) => {
     stdout.write(question);

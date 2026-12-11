@@ -5,7 +5,7 @@
   "type": "module",
   "description": "Local job gateway: reads chosen WhatsApp and Telegram chats, website sources and job alert emails, and serves one jobs list to AI agents over a REST API and an MCP server. Agents start at AGENTS.md.",
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "scripts": {
     "dev": "node --env-file-if-exists=.env --import tsx src/server.ts",

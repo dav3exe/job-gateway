@@ -52,7 +52,9 @@ npm run setup
 3. It installs the dashboard and writes `dashboard/.env.local`.
 4. It asks the person to choose the dashboard password.
 
-**The password is the person's.** It is typed with hidden characters, so it needs a real terminal. If your shell cannot pass the person's typing through, setup stops at that point with an error from `set-password`. Everything before it is done. Then hand it over:
+`npm run setup` first checks the Node.js version and stops with what to install if it is too old. At the end it says whether the local models are missing (below).
+
+**The password is the person's.** It is typed with hidden characters, so it needs a real terminal. Run from a shell with no terminal (most agents' shells), setup does everything else, skips the password and says so. Then hand it over:
 
 > Open a terminal in the project's `dashboard` folder and run `npm run set-password` (`npm.cmd run set-password` in PowerShell). Choose a password of at least 10 characters and type it twice. This is the password you will sign in to the dashboard with. Tell me when it says it is saved.
 

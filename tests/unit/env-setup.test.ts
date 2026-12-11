@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { fillGeneratedKeys, GENERATED_KEYS, prepareEnvFile } from '../../src/lib/env-setup.js';
+import { fillGeneratedKeys, GENERATED_KEYS, nodeVersionProblem, prepareEnvFile } from '../../src/lib/env-setup.js';
 
 const fake = { AUTH_ENCRYPTION_KEY: () => 'enc-new', API_KEY: () => 'api-new', AGENT_API_KEY: () => 'agent-new' };
 
@@ -67,5 +67,17 @@ describe('prepareEnvFile (step 1 of npm run setup)', () => {
     expect(result).toMatchObject({ created: false, filled: [] });
     expect(readFileSync(join(root, '.env'), 'utf8')).toBe(existing);
     expect(result.messages).toEqual(['The secret keys were already set; left as they are.']);
+  });
+});
+
+describe('nodeVersionProblem', () => {
+  it('accepts 22.12 and newer', () => {
+    for (const version of ['v22.12.0', 'v22.23.5', 'v24.0.0', 'v26.1.2']) expect(nodeVersionProblem(version)).toBeNull();
+  });
+
+  it('explains what to install for older versions', () => {
+    for (const version of ['v20.19.0', 'v22.11.0', 'v18.20.4']) {
+      expect(nodeVersionProblem(version)).toMatch(/needs 22\.12 or newer.*nodejs\.org/);
+    }
   });
 });
