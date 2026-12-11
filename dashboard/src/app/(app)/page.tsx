@@ -14,6 +14,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle } from '@/lib/job-view';
+import { dismissedNeedsYou } from '@/lib/needs-you';
 import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { UnwatchedChatRow } from './sources/chat-rows';
 import Loading from './loading';
@@ -122,6 +123,26 @@ async function latestDecisions(): Promise<{ items: Job[]; complete: boolean }> {
   return { items: items.slice(0, DECISIONS_SHOWN), complete: cursor === undefined || items.length >= DECISIONS_SHOWN };
 }
 
+/**
+ * Drafts waiting for approval, read page by page until one has an alert the owner has not dismissed (or
+ * there are no more): a rewritten older draft keeps its place in the list, so it must not be cut off
+ * behind newer dismissed ones.
+ */
+async function pendingDrafts(): Promise<Job[]> {
+  const dismissed = await dismissedNeedsYou();
+  const items: Job[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await gateway.jobs({ draft: 'pending', limit: 10, ...(cursor ? { cursor } : {}) });
+    items.push(...page.items);
+    if (page.items.some((job) => job.draft && !dismissed.has(draftKey(job.id, job.draft.version)))) break;
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return items;
+}
+
+const draftKey = (id: string, version: number) => `draft:${id}:${String(version)}`;
+
 /** Everything waiting on the owner, most pressing first; the bar shows one at a time. */
 function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null): NeedsYouItem[] {
   const items: NeedsYouItem[] = drafts.flatMap((job) => {
@@ -129,7 +150,7 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
     const email = job.draft.channel === 'email';
     return [
       {
-        key: `draft:${job.id}:${String(job.draft.version)}`,
+        key: draftKey(job.id, job.draft.version),
         message: (
           <>
             Your agent wrote {email ? 'an email' : 'a message'}
@@ -161,7 +182,11 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
   }
   if (onboarding && onboarding.done < onboarding.required) {
     items.push({
-      key: `setup:${String(onboarding.done)}-of-${String(onboarding.required)}`,
+      // The unfinished required steps and their states: a dismissal never carries over to a different step.
+      key: `setup:${onboarding.steps
+        .filter((step) => step.required && step.state !== 'done')
+        .map((step) => `${step.id}.${step.state}`)
+        .join('-')}`,
       message: (
         <>
           Setup is not finished: <span className="num">{onboarding.done} of {onboarding.required}</span> required steps done.
@@ -239,7 +264,20 @@ function AgentDid({ jobs, complete }: { jobs: Job[]; complete: boolean }) {
 }
 
 /** Kept from the old Jobs page: what the top bar does not already say. */
-function GatewayBox({ health, everything, newest, lastDecided }: { health: Health | null; everything: Summary; newest: string | null; lastDecided: string | null }) {
+function GatewayBox({
+  health,
+  everything,
+  newest,
+  lastDecided,
+  decisionsComplete,
+}: {
+  health: Health | null;
+  everything: Summary;
+  newest: string | null;
+  lastDecided: string | null;
+  /** false when the latest changes held no decision but older ones were not read: then it is not "never". */
+  decisionsComplete: boolean;
+}) {
   const stored = everything.new + everything.shortlisted + everything.applied + everything.skipped + everything.contacted + everything.replied;
   return (
     <Module title="Gateway" action={{ href: '/gateway', label: 'Details' }}>
@@ -253,7 +291,7 @@ function GatewayBox({ health, everything, newest, lastDecided }: { health: Healt
         <dt className="text-muted">Last job found</dt>
         <dd className="num"><TimeAgo iso={newest} /></dd>
         <dt className="text-muted">Agent last decided</dt>
-        <dd className="num"><TimeAgo iso={lastDecided} /></dd>
+        <dd className="num"><TimeAgo iso={lastDecided} never={decisionsComplete ? 'never' : 'not among the latest changes'} /></dd>
         <dt className="text-muted">Drafts to approve</dt>
         <dd className="num">
           {everything.drafts.pending > 0 ? (
@@ -337,7 +375,7 @@ async function HomeContent() {
     gateway.jobs({ status: 'new', kind: 'job', limit: NEW_JOBS_SHOWN }),
     latestDecisions(),
     gateway.jobs({ limit: 1 }),
-    gateway.jobs({ draft: 'pending', limit: 10 }).catch(() => null),
+    pendingDrafts().catch(() => null),
     gateway.health().catch(() => null),
     // Only for the Needs you bar: without the list, failing inboxes are simply not mentioned.
     gateway.emailInboxes().catch(() => null),
@@ -358,7 +396,7 @@ async function HomeContent() {
         </PageHeader>
       </div>
       <div className="empty:hidden lg:col-span-12">
-        <NeedsYouBar items={needsYouItems(drafts?.items ?? [], failingInboxes, onboarding)} />
+        <NeedsYouBar items={needsYouItems(drafts ?? [], failingInboxes, onboarding)} />
       </div>
       <CountTiles
         className="lg:col-span-12"
@@ -379,6 +417,7 @@ async function HomeContent() {
           everything={everything}
           newest={newest.items[0]?.createdAt ?? null}
           lastDecided={decisions[0]?.statusChangedAt ?? null}
+          decisionsComplete={decided.complete}
         />
       </div>
     </div>
