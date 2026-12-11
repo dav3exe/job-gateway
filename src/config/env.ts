@@ -35,6 +35,8 @@ const envSchema = z.object({
   SEMANTIC_SEARCH_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   /** Delete stored messages and media older than this many days (shortlisted/applied jobs are kept). 0 = keep forever. */
   RETENTION_DAYS: z.coerce.number().int().min(0).max(3650).default(0),
+  /** Read WhatsApp (link this computer as a device with a QR code). false: run on Telegram, alert emails and job sites alone. */
+  WHATSAPP_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   /** Read Telegram groups and channels too (log in once with npm run telegram:login). */
   TELEGRAM_ENABLED: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
   /** From https://my.telegram.org, API development tools. Needed when TELEGRAM_ENABLED is true. */

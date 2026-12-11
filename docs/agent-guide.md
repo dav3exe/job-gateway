@@ -172,7 +172,7 @@ Every job has `post.platform` and `post.source`:
 | Method and path | Use |
 | --- | --- |
 | `GET /api/guide` | This guide (open without a key) |
-| `GET /api/health` | Connection state per app, watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
+| `GET /api/health` | Connection state per app (`whatsapp` is `off` when the owner turned it off, which is not a fault), watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
 | `GET /api/capabilities` | What the gateway can and cannot capture |
 | `GET /api/events` | Event stream (above) |
 | `GET /api/instructions` | The owner's instructions (read only) |

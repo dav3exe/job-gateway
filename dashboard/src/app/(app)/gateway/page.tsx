@@ -68,6 +68,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
     searchParams,
   ]);
   const connected = health.whatsapp === 'open';
+  const whatsappOff = health.whatsapp === 'off';
   const telegramOn = health.telegram === 'open';
   const email = health.emailAlerts;
 
@@ -100,10 +101,17 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
       <Module title="Connections" className="self-start lg:col-span-5">
         <dl className="text-[0.8125rem]">
           <ConnectionRow label="WhatsApp" icon={<SourceIcon platform="whatsapp" decorative />}>
-            <span className={connected ? 'font-bold' : 'font-bold text-red'}>
-              {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : `Not connected: ${health.whatsapp.replace('_', ' ')}`}
-            </span>
-            {!connected ? (
+            {whatsappOff ? (
+              <div className="flex flex-col items-end gap-1">
+                <span className="text-muted">Off (optional)</span>
+                <p className="text-xs text-muted">Turned off in .env. To read WhatsApp groups, set WHATSAPP_ENABLED=true there and restart the gateway.</p>
+              </div>
+            ) : (
+              <span className={connected ? 'font-bold' : 'font-bold text-red'}>
+                {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : `Not connected: ${health.whatsapp.replace('_', ' ')}`}
+              </span>
+            )}
+            {!connected && !whatsappOff ? (
               <p className="mt-1 text-xs">
                 If it says logged out, the device was unlinked on your phone: start the gateway by hand (<code className="bg-paper px-1">npm.cmd run dev</code>) and scan the new QR
                 code.

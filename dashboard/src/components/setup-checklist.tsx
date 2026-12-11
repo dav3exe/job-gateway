@@ -17,9 +17,6 @@ const STEP_TITLE: Record<OnboardingStep['id'], string> = {
   agent: 'Start your agent',
 };
 
-/** Steps that do not count towards "N of M required steps done". */
-const OPTIONAL_STEPS: ReadonlySet<OnboardingStep['id']> = new Set(['inboxes', 'sites']);
-
 const STATE_WORD: Record<OnboardingStep['state'], string> = { done: 'Done', needs_you: 'Needs you', waiting: 'Waiting', optional: 'Optional' };
 
 /** The state in words: a quiet tick when done, red only when the owner has to act, grey otherwise. */
@@ -123,10 +120,10 @@ export function SetupChecklist({
         ) : null}
       </div>
       {/* The required steps, which the count above is about, then the optional ones in their own group. */}
-      <ol aria-label="Required steps">{onboarding.steps.filter((step) => !OPTIONAL_STEPS.has(step.id)).map(renderStep)}</ol>
+      <ol aria-label="Required steps">{onboarding.steps.filter((step) => step.required).map(renderStep)}</ol>
       {children}
       <h3 className="border-t border-line px-3 pt-2.5 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted">Optional</h3>
-      <ul aria-label="Optional steps">{onboarding.steps.filter((step) => OPTIONAL_STEPS.has(step.id)).map(renderStep)}</ul>
+      <ul aria-label="Optional steps">{onboarding.steps.filter((step) => !step.required).map(renderStep)}</ul>
       {/* Telegram (optional) is set up from its line in Connections on this page (#setup-telegram), which stays after setup is done. */}
     </Module>
   );
