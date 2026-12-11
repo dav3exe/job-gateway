@@ -122,6 +122,7 @@ What counts as work: a dictation to tidy, new jobs (grouped for 5 seconds), a dr
 The owner follows your work on the dashboard, but tell them in your own chat when something needs them, in one short message per batch of work rather than one per job:
 
 - **Drafts waiting for approval:** how many, and that they approve or send them back on the dashboard's Jobs page. Nothing goes out until they do.
+- **Setup left to do:** while `gateway_status` shows `setup.complete` false, name the steps whose `state` is `needs_you` and say where to do them ([`setup-guide.md`](setup-guide.md), step 5).
 - **Anything you could not do without them:** a website that needs their sign-in (also `needsOwner` in `report_source_check`), an app that is disconnected in `gateway_status`, an alert inbox that is failing (`emailAlerts.failing`), or the gateway being down.
 - **After working through a batch:** a short summary of what you shortlisted, applied to, contacted and skipped, with anything you were unsure about.
 - **Before you stop:** that nothing listens once your session ends (the dashboard shows "No agent listening"), and that they can start again by opening their agent in the project folder and asking it to connect to the job gateway.
@@ -150,7 +151,7 @@ Every job has `post.platform` and `post.source`:
 | Tool | Use |
 | --- | --- |
 | `get_guide` | This guide |
-| `gateway_status` | Which apps are connected, live job counts per status, and the project folder (where to run the watcher) |
+| `gateway_status` | Which apps are connected, live job counts per status, `setup` (the owner's setup checklist, as `GET /api/onboarding`) and the project folder (where to run the watcher) |
 | `get_instructions` | The owner's instructions: general, per platform, chat, website and alert inbox, with the send setting at each level. Read first |
 | `list_jobs` | Jobs by `status`, `source`, `platform`, `sourceId`, `kind`, `draft`; paginated with `cursor`. Each has `effectiveSendPolicy` and `draft` |
 | `get_job` | One job with its full text and image text |
@@ -174,6 +175,7 @@ Every job has `post.platform` and `post.source`:
 | `GET /api/guide` | This guide (open without a key) |
 | `GET /api/health` | Connection state per app, watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
 | `GET /api/capabilities` | What the gateway can and cannot capture |
+| `GET /api/onboarding` | The owner's setup checklist: `steps` (`whatsapp`, `chats`, `inboxes`, `sites`, `instructions`, `agent`, each with `state` `done`, `needs_you`, `waiting` or `optional`, `required` and a short `detail`), `done` of `required`, `firstJob`, `complete`, and `quietChats` (watched chats with no message yet) |
 | `GET /api/events` | Event stream (above) |
 | `GET /api/instructions` | The owner's instructions (read only) |
 | `GET /api/jobs` | Jobs: `status`, `source`, `platform` (one or several, comma separated), `sourceId`, `kind`, `draft`, `sort`, `limit`, `cursor` |
@@ -195,7 +197,7 @@ Every job has `post.platform` and `post.source`:
 | `GET /api/dictation` | Dictations waiting to be tidied |
 | `PUT /api/dictation/<id>` | `{ "text": "..." }`, your tidied version |
 
-The owner key alone can change which chats are watched, write instructions and send settings (including `PUT /api/instructions/general`), remove sources, set a site's sweep interval or ask for a sweep now (`POST /api/sources/<id>/sweep`), delete stored messages and unlink devices (`PATCH /api/chats/<id>`, `PUT /api/instructions/<platform>`, `DELETE /api/sources/<id>`, `DELETE /api/chats/<id>/messages`, `POST /api/session/logout`, `POST /api/dictation`, `GET /api/dictation/<id>`, `POST /api/transcribe`), approve or send back drafts (`POST /api/jobs/<id>/draft/approve`, `POST /api/jobs/<id>/draft/changes`), and manage the job alert inboxes the gateway reads, which hold app passwords (`GET` and `POST /api/email-accounts`, `GET`, `PATCH` and `DELETE /api/email-accounts/<id>`). First-run setup is the owner's too: the setup checklist's status (`GET /api/onboarding`) and the WhatsApp QR code to link a device (`GET /api/session/link-code`, never cached). So are the saved chat pictures and site logos the dashboard shows (`GET /api/chats/<id>/picture`, `GET /api/sources/<id>/logo`). Your key gets `403 FORBIDDEN` there.
+The owner key alone can change which chats are watched, write instructions and send settings (including `PUT /api/instructions/general`), remove sources, set a site's sweep interval or ask for a sweep now (`POST /api/sources/<id>/sweep`), delete stored messages and unlink devices (`PATCH /api/chats/<id>`, `PUT /api/instructions/<platform>`, `DELETE /api/sources/<id>`, `DELETE /api/chats/<id>/messages`, `POST /api/session/logout`, `POST /api/dictation`, `GET /api/dictation/<id>`, `POST /api/transcribe`), approve or send back drafts (`POST /api/jobs/<id>/draft/approve`, `POST /api/jobs/<id>/draft/changes`), and manage the job alert inboxes the gateway reads, which hold app passwords (`GET` and `POST /api/email-accounts`, `GET`, `PATCH` and `DELETE /api/email-accounts/<id>`). The WhatsApp QR code to link a device is the owner's too (`GET /api/session/link-code`, never cached). So are the saved chat pictures and site logos the dashboard shows (`GET /api/chats/<id>/picture`, `GET /api/sources/<id>/logo`). Your key gets `403 FORBIDDEN` there.
 
 ## Rules
 
