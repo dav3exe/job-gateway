@@ -22,7 +22,7 @@ Once the gateway is set up and running, the onboarding is good: `docs/agent-guid
 
 All go into `dev` (see `CONTRIBUTING.md`). PR 1 creates `docs/setup-guide.md`, and PRs 2 to 6 each add to it, so their branches start from PR 1's branch and contain its commits. Their base is `dev` anyway, so CI and review run on them. Until PR 1 is merged, their diffs also show PR 1's changes. PRs 2 to 6 do not depend on each other.
 
-**Keeping them up to date without force-pushing.** When PR 1's branch changes, fetch it by name, so it arrives even in a clone of one branch: `git fetch origin docs/agent-setup-guide:refs/remotes/origin/docs/agent-setup-guide`. Then merge it into each of PRs 2 to 6 with `git merge origin/docs/agent-setup-guide`. Once PR 1 is merged into `dev`, merge `dev` into each of them instead: `git fetch origin dev:refs/remotes/origin/dev`, then `git merge origin/dev`. After a squash merge, `docs/setup-guide.md` (and other files PR 1 changed) can conflict where the branch added to them. Resolve it by keeping `dev`'s text plus the branch's own additions, then `git add` the file and `git commit`. Then run the checks and push normally.
+**Keeping them up to date without force-pushing.** When PR 1's branch changes, fetch it by name, so it arrives even in a clone of one branch: `git fetch origin +docs/agent-setup-guide:refs/remotes/origin/docs/agent-setup-guide`. Then merge it into each of PRs 2 to 6 with `git merge origin/docs/agent-setup-guide`. Once PR 1 is merged into `dev`, merge `dev` into each of them instead: `git fetch origin +dev:refs/remotes/origin/dev`, then `git merge origin/dev`. After a squash merge, `docs/setup-guide.md` (and other files PR 1 changed) can conflict where the branch added to them. Resolve it by keeping `dev`'s text plus the branch's own additions, then `git add` the file and `git commit`. Then run the checks and push normally.
 
 (Rebasing instead would need a force-push. Only do that if the owner asks for it: after a squash merge, use `git rebase --onto origin/dev <PR 1's last commit> <branch>`, not a plain `git rebase origin/dev`, which replays PR 1's original commits and stops on a conflict in the setup guide.)
 
@@ -40,6 +40,6 @@ All go into `dev` (see `CONTRIBUTING.md`). PR 1 creates `docs/setup-guide.md`, a
 
 ## Taking over
 
-- Read this file, then fetch the branches above by name (`git fetch origin <branch>:refs/remotes/origin/<branch>`) and look at them. A row whose PR exists but is not ticked here may be half-done: read its commits.
+- Read this file, then fetch the branches above by name (`git fetch origin +<branch>:refs/remotes/origin/<branch>; the `+` also takes a branch that was rewritten`) and look at them. A row whose PR exists but is not ticked here may be half-done: read its commits.
 - Each PR description lists what was tested and what was not (Windows and macOS could not be run in the cloud session that wrote these).
 - Run the checks in `CONTRIBUTING.md` before pushing. When a PR is opened or merged, update its row here.
