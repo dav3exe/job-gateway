@@ -7,19 +7,16 @@
  * The text of each is built in src/lib/autostart.ts. Logs go to data/logs/gateway.log either way.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
-import { parseEnv } from 'node:util';
 import { LINUX_UNIT, linuxUnit, MAC_LABEL, macPlist, WINDOWS_TASK_NAME, windowsRemoveScript, windowsTaskScript } from '../src/lib/autostart.js';
 
 const root = join(import.meta.dirname, '..');
 const command = process.argv[2];
-// The gateway reads HOST and PORT from .env, so the health check does too (the shell's values come second).
-const envFile = join(root, '.env');
-const settings = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
-const port = Number(settings.PORT ?? process.env.PORT ?? 4100);
-const rawHost = settings.HOST ?? process.env.HOST ?? '';
+// The npm scripts load .env with --env-file-if-exists, as npm start does, so a value set in the shell wins.
+const port = Number(process.env.PORT ?? 4100);
+const rawHost = process.env.HOST ?? '';
 const listenHost = rawHost === '' || rawHost === '0.0.0.0' || rawHost === '::' ? '127.0.0.1' : rawHost;
 /** IPv6 addresses go in brackets in a URL. */
 const host = listenHost.includes(':') ? `[${listenHost}]` : listenHost;
