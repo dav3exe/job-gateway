@@ -53,3 +53,20 @@ export function prepareEnvFile(root: string, generate: Record<GeneratedKey, () =
   }
   return { created, filled, messages };
 }
+
+/** The oldest Node.js the gateway runs on: Prisma 7 needs 22.12 on the 22 line, and Node 20 reached its end of life in April 2026. */
+export const MINIMUM_NODE = { major: 22, minor: 12 } as const;
+
+/**
+ * Why this Node.js version is too old for the gateway, in words for the person, or null when it is new
+ * enough. `version` is process.version, such as "v22.12.0".
+ */
+export function nodeVersionProblem(version: string): string | null {
+  const match = /^v?(\d+)\.(\d+)/.exec(version);
+  if (!match) return null;
+  const major = Number(match[1]);
+  const minor = Number(match[2]);
+  if (major > MINIMUM_NODE.major || (major === MINIMUM_NODE.major && minor >= MINIMUM_NODE.minor)) return null;
+  const wanted = `${String(MINIMUM_NODE.major)}.${String(MINIMUM_NODE.minor)}`;
+  return `This is Node.js ${version}; the gateway needs ${wanted} or newer. Install the LTS version from https://nodejs.org, open a new terminal, then run npm install and npm run setup again.`;
+}

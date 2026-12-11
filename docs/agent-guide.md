@@ -29,6 +29,8 @@ Example for Claude Code: `claude mcp add --scope user job-gateway -- node "<path
 
 To check it is registered, look for `job-gateway` in your client's MCP server list (in Claude Code, `claude mcp list`). Registration is per user account: on a computer with several accounts, each one needs it. If it is missing, ask the owner before adding it, since it changes their client settings; meanwhile use HTTP, which needs no registration.
 
+Before setup (no `.env` or no keys in it) the MCP server still starts, but only `get_guide` and `get_setup_guide` work; every other tool says the gateway is not set up yet.
+
 Most clients load an MCP server's tools only when a session starts. If the server is registered but tools named in this guide are missing, the session started before they existed: start a new session (or reconnect the server).
 
 ### HTTP
@@ -113,7 +115,7 @@ The project includes a ready watcher. Run it in the project folder, which `gatew
 
 **Never run it under a tool that stops watching after a time limit**, such as Claude Code's Monitor tool (it stops after 30 minutes): you go deaf without noticing.
 
-What counts as work: a dictation to tidy, new jobs (grouped for 5 seconds), a draft the owner approved or sent back, a job site due a sweep, losing a gateway that was up, and the gateway coming back after an outage. When it prints `gateway not reachable`, the gateway stopped: tell the owner and ask them to start it again (`npm start` in the project folder, or however they run it in the background), then start the watcher again. If the gateway already answers when you start it again (`gateway_status` works), it was restarted before your watcher was: catch up now as below, since the watcher will not print `gateway back`. Otherwise, when the gateway is back it prints `gateway back` (with any jobs waiting as "new") and exits, which wakes you: catch up with `list_jobs` status `new`, `list_dictations` and the drafts, since nothing was listening meanwhile, and tell the owner it is running again. The count of jobs already "new" when it starts, and an outage that already exists when it starts, are not work: check `list_jobs` yourself when you start. (After an outage, the gateway coming back is.) `npm run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for a person watching a terminal.
+What counts as work: a dictation to tidy, new jobs (grouped for 5 seconds), a draft the owner approved or sent back, a job site due a sweep, losing a gateway that was up, and the gateway coming back after an outage. When it prints `gateway not reachable`, the gateway stopped: tell the owner and ask them to start it again (`npm start` in the project folder, or `npm run autostart:install` to keep it running in the background), then start the watcher again. If the gateway already answers when you start it again (`gateway_status` works), it was restarted before your watcher was: catch up now as below, since the watcher will not print `gateway back`. Otherwise, when the gateway is back it prints `gateway back` (with any jobs waiting as "new") and exits, which wakes you: catch up with `list_jobs` status `new`, `list_dictations` and the drafts, since nothing was listening meanwhile, and tell the owner it is running again. The count of jobs already "new" when it starts, and an outage that already exists when it starts, are not work: check `list_jobs` yourself when you start. (After an outage, the gateway coming back is.) `npm run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for a person watching a terminal.
 
 **Run the watcher every time you start working for the owner.** Without it nothing wakes you: new jobs, due sweeps and dictations wait, and the owner's dashboard shows "No agent listening" in red (it counts open event streams). With it running, the dashboard shows your agent as listening. A good split, if your app supports more than one session: one main session for applications and outreach (it runs the wait command and decides), and a cheaper session it starts for triage, dictation tidying and turning messages into jobs.
 
@@ -151,6 +153,7 @@ Every job has `post.platform` and `post.source`:
 | Tool | Use |
 | --- | --- |
 | `get_guide` | This guide |
+| `get_setup_guide` | [`setup-guide.md`](setup-guide.md): setting the gateway up on a new computer with the owner, or finding out why it stopped. Works before setup |
 | `gateway_status` | Which apps are connected, live job counts per status, `setup` (the owner's setup checklist, as `GET /api/onboarding`) and the project folder (where to run the watcher) |
 | `get_instructions` | The owner's instructions: general, per platform, chat, website and alert inbox, with the send setting at each level. Read first |
 | `list_jobs` | Jobs by `status`, `source`, `platform`, `sourceId`, `kind`, `draft`; paginated with `cursor`. Each has `effectiveSendPolicy` and `draft` |
@@ -173,6 +176,7 @@ Every job has `post.platform` and `post.source`:
 | Method and path | Use |
 | --- | --- |
 | `GET /api/guide` | This guide (open without a key) |
+| `GET /api/setup-guide` | The setup guide (open without a key) |
 | `GET /api/health` | Connection state per app, watched chat counts, last message time, and `emailAlerts`: `inboxes` on, how many are `failing`, the last good check and the first failure (no addresses) |
 | `GET /api/capabilities` | What the gateway can and cannot capture |
 | `GET /api/onboarding` | The owner's setup checklist: `steps` (`whatsapp`, `chats`, `inboxes`, `sites`, `instructions`, `agent`, each with `state` `done`, `needs_you`, `waiting` or `optional`, `required` and a short `detail`), `done` of `required`, `firstJob`, `complete`, and `quietChats` (watched chats with no message yet) |

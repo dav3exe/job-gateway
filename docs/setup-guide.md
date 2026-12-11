@@ -2,7 +2,7 @@
 
 For any AI agent asked to set up the job gateway, connect to it, or find out why it stopped working, on a computer where you have never seen it before. You do the commands. The person you work for does anything that needs their phone, their passwords, their accounts or their choices. Go through the steps in order. Check each one before doing it, because it may be done already, and running a step again is safe.
 
-Once the gateway runs and you are connected, [`agent-guide.md`](agent-guide.md) covers the daily work. A running gateway also serves it at `GET /api/guide`, and the MCP server through `get_guide`.
+Once the gateway runs and you are connected, [`agent-guide.md`](agent-guide.md) covers the daily work. A running gateway serves both guides at `GET /api/guide` and `GET /api/setup-guide`, and the MCP server through `get_guide` and `get_setup_guide`. The MCP server answers those two even before setup; its other tools then say the gateway is not set up yet.
 
 ## How to work with the person
 
@@ -60,13 +60,13 @@ Restart the gateway after any change to `.env` (step 4).
 
 **If `.env` is missing but the gateway was set up before** (`data/gateway.db` exists): stop and ask the person to restore `.env` from a backup first. Setup would make new keys, and the saved links and inbox passwords would be lost, since they are encrypted with the old `AUTH_ENCRYPTION_KEY`. The dashboard would also keep the old `API_KEY` and get `401`. If there is no backup and the person agrees to start those over, run setup. Then, in `dashboard/.env.local`, delete only the `GATEWAY_API_KEY=` line, run `npm run setup-env` in the dashboard folder (it copies the new key and keeps the password), and restart the dashboard if it is running, since it reads its key only when it starts. Then do "Starting the links over".
 
-**Starting the links over** (only after a new `AUTH_ENCRYPTION_KEY`). The gateway cannot read the old WhatsApp link with a new key and stops at start, so neither a restart nor **Link WhatsApp** shows a QR code. With the person's agreement, stop the gateway (close its terminal), then run this in the project folder. It copies the database first, then removes only the saved links (the `AuthState` table: WhatsApp and Telegram); jobs, messages and settings stay:
+**Starting the links over** (only after a new `AUTH_ENCRYPTION_KEY`). The gateway cannot read the old WhatsApp link with a new key and stops at start, so neither a restart nor **Link WhatsApp** shows a QR code. With the person's agreement, stop the gateway (close its terminal; with autostart on, `npm run autostart:remove`), then run this in the project folder. It copies the database first, then removes only the saved links (the `AuthState` table: WhatsApp and Telegram); jobs, messages and settings stay:
 
 ```
 node --env-file-if-exists=.env -e "const fs=require('fs');const f=(process.env.DATABASE_URL||'file:./data/gateway.db').replace(/^file:/,'').split('?')[0];const b=f+'.before-reset-'+Date.now();fs.copyFileSync(f,b);const db=new (require('better-sqlite3'))(f);console.log('Removed '+db.prepare('DELETE FROM AuthState').run().changes+' saved link entries from '+f+'. Copy kept at '+b)"
 ```
 
-It resets the database the gateway uses (`DATABASE_URL`, read as `npm start` reads it; `data/gateway.db` by default). Then start the gateway: WhatsApp shows a new QR code (step 5), Telegram needs `npm run telegram:login` again, and the person enters each alert inbox's app password again on the dashboard's Sources page.
+It resets the database the gateway uses (`DATABASE_URL`, read as `npm start` reads it; `data/gateway.db` by default). Then start the gateway (by hand, since a new QR code has to be scanned; install autostart again afterwards if it was on): WhatsApp shows a new QR code (step 5), Telegram needs `npm run telegram:login` again, and the person enters each alert inbox's app password again on the dashboard's Sources page.
 
 ## 1. Prerequisites (the person)
 
@@ -88,7 +88,9 @@ npm run setup
 3. It installs the dashboard and writes `dashboard/.env.local`.
 4. It asks the person to choose the dashboard password.
 
-**The password is the person's.** It is typed with hidden characters, so it needs a real terminal. If your shell cannot pass the person's typing through, setup stops at that point with an error from `set-password`. Everything before it is done. Then hand it over:
+`npm run setup` first checks the Node.js version and stops with what to install if it is too old. At the end it says whether the local models are missing (below).
+
+**The password is the person's.** It is typed with hidden characters, so it needs a real terminal. Run from a shell with no terminal (most agents' shells), setup does everything else, skips the password and says so. Then hand it over:
 
 > Open a terminal in the project's `dashboard` folder and run `npm run set-password` (`npm.cmd run set-password` in PowerShell). Choose a password of at least 10 characters and type it twice. This is the password you will sign in to the dashboard with. Tell me when it says it is saved.
 
@@ -129,7 +131,9 @@ Ask the person to run each one in a terminal of its own that they keep open:
 >
 > Open a second terminal in the project's `dashboard` folder and run `npm run build`, then `npm start`. Leave it open too.
 
-You can start them yourself as background commands instead, but they stop when your session ends, so say so. When the person wants it to keep running without a window, see the README's "Running it" section.
+You can start them yourself as background commands instead, but they stop when your session ends, so say so.
+
+**Keeping the gateway running without a window** (recommended once setup works): ask the person first, since it starts a program whenever they log in, then stop any gateway that is running and run `npm run autostart:install`. On Windows it registers a scheduled task, on macOS a LaunchAgent, and on Linux a systemd user service. Each starts the gateway when they log in and restarts it after a crash. `npm run autostart:status` checks it; `npm run autostart:remove` undoes it. On Linux without a systemd user session (containers, WSL) it cannot be installed: keep the terminal.
 
 Check: `/api/health` answers, and http://127.0.0.1:4200 shows the sign-in page. Ask the person to open it and sign in with their password.
 
@@ -150,7 +154,7 @@ You can read the same checklist: `gateway_status` has it as `setup` (HTTP `GET /
 
 ## 6. Connect to the gateway
 
-**MCP (preferred).** Look for `job-gateway` in your app's MCP server list. If it is missing, ask the person before adding it, since it changes their app's settings. Then register it with the absolute path to the project folder (`dist/` must exist; it is built in step 2):
+**MCP (preferred).** Look for `job-gateway` in your app's MCP server list. If it is missing, ask the person before adding it, since it changes their app's settings. Then register it with the absolute path to the project folder (`dist/` must exist; it is built in step 2). If you registered it before setup, restart it now (a new session, or reconnect it), since it reads the keys only when it starts:
 
 ```
 claude mcp add --scope user job-gateway -- node "<path to the project>/dist/mcp/server.js"
@@ -194,8 +198,8 @@ The loop lasts as long as your session. When the session ends, nothing listens, 
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| A call cannot connect, or the watcher prints `gateway not reachable` | The gateway is not running | Tell the person, and ask them to start it (step 4). Start the watcher again. When the gateway is back, the watcher prints `gateway back` with any jobs waiting as "new", and exits to wake you. If the gateway was already back when you started the watcher, it prints no such line: catch up straight away. Either way, catch up (`list_jobs` with status `new`, `list_dictations`, and the drafts) and tell the person it is running again. |
-| The gateway stops with "Another instance connected" | Two copies are running | Keep one. Find the other (on Windows, the command in the README's "Running it") and stop it. |
+| A call cannot connect, or the watcher prints `gateway not reachable` | The gateway is not running | Tell the person, and ask them to start it (step 4). With autostart, `npm run autostart:status` says whether it is set up, and the end of `data/logs/gateway.log` says why it stopped. Start the watcher again. When the gateway is back, the watcher prints `gateway back` with any jobs waiting as "new", and exits to wake you. If the gateway was already back when you started the watcher, it prints no such line: catch up straight away. Either way, catch up (`list_jobs` with status `new`, `list_dictations`, and the drafts) and tell the person it is running again. |
+| The gateway stops with "Another instance connected" | Two copies are running | Keep one. Without autostart, `npm run servers:stop` stops every copy; then start one (step 4). With autostart on, run `npm run autostart:remove`, then `npm run servers:stop`, then `npm run autostart:install`, and check that `npm run autostart:status` reports it running. (A supervisor that stopped for good, such as after "Another instance connected", does not come back by itself.) |
 | The gateway says "Logged out" and stops | The WhatsApp link was removed on the phone | The person starts the gateway again and scans a new code (step 5). |
 | `401 UNAUTHORIZED` | The keys in `.env` changed after your MCP server started | Restart the session, or reconnect the MCP server. |
 | `403 FORBIDDEN` | An owner-only action | The person does it on the dashboard. |

@@ -207,13 +207,14 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 
 `dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `AGENT_API_KEY` (or `API_KEY` when no agent key is set), `HOST` and `PORT` from this project's `.env`, and needs the gateway running. An agent session picks up a new key or new tools only after its MCP server restarts (restart the session).
 
-**Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
+**Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. [`docs/setup-guide.md`](docs/setup-guide.md), for setting the gateway up with an agent, is served the same ways (`get_setup_guide`, `GET /api/setup-guide`). Before setup, with no keys in `.env`, the MCP server still starts and offers both guides; its other tools answer that the gateway is not set up yet. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
 
 **Watcher.** Agents run `npm.cmd run agent:wait` (or `dictation:wait`, `jobs:wait`) as a background command: it stays quiet, then prints what there is to do (dictations to tidy, new jobs, approved or sent-back drafts, job sites due a sweep) and exits, which wakes the agent; the agent handles it and starts it again. How depends on the agent's app; in Claude Code, for example, it is Bash with `run_in_background`. **Never run it under a tool that stops watching after a time limit** (such as Claude Code's Monitor tool, which stops after 30 minutes): the agent goes deaf without noticing. `npm.cmd run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for watching in a terminal.
 
 | Tool | What it does |
 | --- | --- |
 | `get_guide` | The full agent guide |
+| `get_setup_guide` | The setup guide, for setting the gateway up with an agent (works before setup) |
 | `gateway_status` | Is the gateway up, which apps are connected, and live job counts per status |
 | `get_instructions` | Your general instructions, then per platform, chat and website, with the send setting at each level; the agent reads them first and cannot change them |
 | `list_jobs` | Jobs by `status` / `source` / `platform` / `kind` / `draft`, paginated |
@@ -301,33 +302,35 @@ Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.Comm
 
 ### In the background
 
-A scheduled task named **WhatsApp AI Gateway** starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scripts\run-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. The script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start it by hand and scan a new QR code), or another copy took over.
-
-Only one copy may run at a time. Stop the task before running `npm.cmd run dev`.
+To keep the gateway running without a window, starting when you log in and restarting after a crash:
 
 ```powershell
-Get-ScheduledTask -TaskName 'WhatsApp AI Gateway' | Select-Object State
+npm.cmd run autostart:install
+```
+
+| System | What it sets up |
+| --- | --- |
+| Windows | A scheduled task, **WhatsApp AI Gateway**, that starts `scripts/run-gateway.cmd` 30 s after you log on, with no window. It runs through `conhost.exe --headless cmd.exe /d /c scripts\run-gateway.cmd` (working directory: the project folder). The headless console matters: with Windows Terminal as the default console, a `-WindowStyle Hidden` launch still opens an empty window, and closing it stops the gateway. |
+| macOS | A LaunchAgent, `~/Library/LaunchAgents/com.job-gateway.plist`, that starts `scripts/run-gateway.sh` when you log in. |
+| Linux | A systemd user service, `job-gateway.service`, that starts `scripts/run-gateway.sh` when you log in. To keep it running after you log out too: `loginctl enable-linger <your user name>`. Without a systemd user session (containers, WSL) it cannot be installed; run `npm start` in a terminal instead. |
+
+Either script restarts the gateway after a crash (15 s later) and logs to `data/logs/gateway.log` (rotated at 10 MB). It stops for good on exit code 3, which means a person has to act: the device was unlinked on the phone (start the gateway by hand, scan a new QR code, then install again), or another copy took over. Install refuses while a gateway is already answering, so only one copy runs, and running it again updates what it set up.
+
+```powershell
+npm.cmd run autostart:status
 ```
 
 ```powershell
-Stop-ScheduledTask -TaskName 'WhatsApp AI Gateway'
+npm.cmd run autostart:remove
 ```
 
-```powershell
-Start-ScheduledTask -TaskName 'WhatsApp AI Gateway'
-```
+`status` says whether it is set up and whether the gateway answers; `remove` stops it and takes it away. Stop it before running `npm.cmd run dev`, since only one copy may run. `npm.cmd run servers:stop` stops whatever gateway and dashboard are running (on any system), but with autostart on, the supervisor starts the gateway again 15 s later (unless it had stopped for good), so run `npm.cmd run autostart:remove` first.
 
 ```powershell
 Get-Content "data\logs\gateway.log" -Tail 20
 ```
 
-To remove it completely:
-
-```powershell
-Unregister-ScheduledTask -TaskName 'WhatsApp AI Gateway' -Confirm:$false
-```
-
-After code changes, run `npm.cmd run build`, then stop and start the task.
+After code changes, run `npm.cmd run build`, then `npm.cmd run autostart:remove` and `npm.cmd run autostart:install`.
 
 ## Chat pictures and site logos
 
