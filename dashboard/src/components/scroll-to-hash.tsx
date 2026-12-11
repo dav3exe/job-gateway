@@ -67,6 +67,12 @@ export function ScrollToHash({ id, changeKey = '', always = false }: { id?: stri
     // glides to the place (Tolu, 10 Dec 2026). A link that also changes the query (?for=) is a real
     // navigation and stays the router's; the place is revealed once it lands.
     let last = { hash: '', at: 0 };
+    // The router navigation a link started, watched until it lands (however long that takes).
+    let waiting: number | undefined;
+    const stopWaiting = () => {
+      window.clearTimeout(waiting);
+      waiting = undefined;
+    };
     const goOnce = () => {
       const hash = window.location.hash;
       if (hash === last.hash && Date.now() - last.at < 400) return;
@@ -81,15 +87,17 @@ export function ScrollToHash({ id, changeKey = '', always = false }: { id?: stri
       if (!(link instanceof HTMLAnchorElement) || link.target === '_blank' || link.hasAttribute('download') || link.classList.contains('skip-link')) return;
       const url = new URL(link.href, window.location.href);
       if (!url.hash || url.origin !== window.location.origin || url.pathname !== window.location.pathname) return;
+      stopWaiting();
       if (url.search !== window.location.search) {
-        // The router's navigation: reveal once the address has moved there (checked for up to 3 s).
-        let tries = 0;
+        // The router's navigation (pushState fires no event): reveal once the address has moved there,
+        // however long the page takes. Stops when it lands, when the owner goes to another page, or when
+        // another link is clicked.
         const whenThere = () => {
-          tries += 1;
+          waiting = undefined;
           if (window.location.search === url.search && window.location.hash === url.hash) goOnce();
-          else if (tries < 60) window.setTimeout(whenThere, 50);
+          else if (window.location.pathname === url.pathname) waiting = window.setTimeout(whenThere, 100);
         };
-        window.setTimeout(whenThere, 50);
+        waiting = window.setTimeout(whenThere, 50);
         return;
       }
       // Captured before React sees it, so neither the router nor the browser jumps first.
@@ -102,6 +110,7 @@ export function ScrollToHash({ id, changeKey = '', always = false }: { id?: stri
     window.addEventListener('hashchange', goOnce);
     document.addEventListener('click', onClick, { capture: true });
     return () => {
+      stopWaiting();
       window.removeEventListener('hashchange', goOnce);
       document.removeEventListener('click', onClick, { capture: true });
     };
