@@ -28,6 +28,7 @@ import { OnboardingService } from './services/onboarding.service.js';
 import { SourceService } from './services/source.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService, type OptionalSources } from './services/session.service.js';
+import type { ChatAppService } from './services/chat-app.service.js';
 import type { PictureService } from './services/picture.service.js';
 import type { WhatsappAdapter } from './whatsapp/whatsapp-adapter.js';
 
@@ -53,10 +54,12 @@ export interface AppDeps {
   emailAccounts?: EmailAccountService;
   /** Saved chat pictures and site logos (owner only); without it those routes answer 404. */
   pictures?: Pick<PictureService, 'chatPicture' | 'siteLogo'>;
+  /** Pausing and resuming WhatsApp and Telegram (owner only); without it those routes answer 503. */
+  chatApps?: Pick<ChatAppService, 'pause' | 'resume' | 'pausedSince'>;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
 
@@ -71,7 +74,12 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
     messages: createMessageController(messages, logger, search, jobQueries),
-    session: createSessionController(new SessionService(prisma, whatsapp, optionalSources, presence), logger, new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram)),
+    session: createSessionController(
+      new SessionService(prisma, whatsapp, optionalSources, presence, chatApps),
+      logger,
+      new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram),
+      chatApps,
+    ),
     sources: createSourceController(new SourceService(prisma, events), logger, pictures),
   });
 
