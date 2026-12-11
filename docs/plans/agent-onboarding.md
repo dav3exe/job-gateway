@@ -1,6 +1,6 @@
 # Plan: agent onboarding on a new computer
 
-Status: in progress. This file is the hand-over point: any session can pick up from the table below.
+Status: all PRs open, waiting for review and merge. This file is the hand-over point: any session can pick up from the table below.
 
 ## Goal
 
@@ -35,7 +35,7 @@ When PR 1 is merged, move each of PRs 2 to 6 onto `dev` before changing its base
 | 2 | `fix/mcp-before-setup` | The MCP server starts without `.env` or keys. `get_guide` and a new `get_setup_guide` work. Every other tool answers "setup is not done" and names the next step. The setup guide is also served at `GET /api/setup-guide`. Tests. | #46 open |
 | 3 | `feature/agent-setup-status` | The agent key may read `GET /api/onboarding` (step states, no secrets), and `gateway_status` includes it as `setup`, so the agent can see what the person still has to do. Guide and tests. | #47 open |
 | 4 | `feature/whatsapp-optional` | `WHATSAPP_ENABLED` (default `true`, so nothing changes for existing installs). When it is `false`, Baileys is not started, health reports WhatsApp as `disabled`, the setup checklist marks WhatsApp as optional and "Off", and the dashboard shows it as off. Tests. | #49 open |
-| 5 | `feature/keep-running` | `npm run autostart:install` and `autostart:remove`: a Windows scheduled task (the one the README described), a macOS LaunchAgent, and a Linux systemd user unit. Includes `scripts/run-gateway.sh`, the macOS and Linux version of the restart loop, which stops for good on exit code 3. `servers:stop` works outside Windows. README section. | todo |
+| 5 | `feature/keep-running` | `npm run autostart:install` and `autostart:remove`: a Windows scheduled task (the one the README described), a macOS LaunchAgent, and a Linux systemd user unit. Includes `scripts/run-gateway.sh`, the macOS and Linux version of the restart loop, which stops for good on exit code 3. `servers:stop` works outside Windows. README section. | #51 open |
 | 6 | `fix/setup-prerequisites` | `engines` raised to the real minimum Node version. `npm run setup` checks the Node version first. With no terminal for the person to type in (an agent's shell), it skips the password prompt and says to hand it to the person. It also offers `models:download`. Tests. | #50 open |
 
 Also opened: #48 adds the owner's commit rule to `AGENTS.md`: commit as the person you work for, with no AI attribution.
