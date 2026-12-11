@@ -2,7 +2,7 @@
 
 For any AI agent asked to set up the job gateway, connect to it, or find out why it stopped working, on a computer where you have never seen it before. You do the commands. The person you work for does anything that needs their phone, their passwords, their accounts or their choices. Go through the steps in order. Check each one before doing it, because it may be done already, and running a step again is safe.
 
-Once the gateway runs and you are connected, [`agent-guide.md`](agent-guide.md) covers the daily work. A running gateway also serves it at `GET /api/guide`, and the MCP server through `get_guide`.
+Once the gateway runs and you are connected, [`agent-guide.md`](agent-guide.md) covers the daily work. A running gateway serves both guides at `GET /api/guide` and `GET /api/setup-guide`, and the MCP server through `get_guide` and `get_setup_guide`. The MCP server answers those two even before setup; its other tools then say the gateway is not set up yet.
 
 ## How to work with the person
 
@@ -150,7 +150,7 @@ The checklist itself is only shown to the person. Ask them what it says, and che
 
 ## 6. Connect to the gateway
 
-**MCP (preferred).** Look for `job-gateway` in your app's MCP server list. If it is missing, ask the person before adding it, since it changes their app's settings. Then register it with the absolute path to the project folder (`dist/` must exist; it is built in step 2):
+**MCP (preferred).** Look for `job-gateway` in your app's MCP server list. If it is missing, ask the person before adding it, since it changes their app's settings. Then register it with the absolute path to the project folder (`dist/` must exist; it is built in step 2). If you registered it before setup, restart it now (a new session, or reconnect it), since it reads the keys only when it starts:
 
 ```
 claude mcp add --scope user job-gateway -- node "<path to the project>/dist/mcp/server.js"

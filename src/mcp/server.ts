@@ -11,22 +11,50 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
-import { readAgentGuide } from '../lib/agent-guide.js';
+import { readAgentGuide, readSetupGuide } from '../lib/agent-guide.js';
 
 const projectRoot = join(import.meta.dirname, '..', '..');
 const envFile = join(projectRoot, '.env');
 if (existsSync(envFile)) process.loadEnvFile(envFile);
 
-const config = z
-  .object({
-    API_KEY: z.string().min(32),
-    AGENT_API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
-    HOST: z.string().default('127.0.0.1'),
-    PORT: z.coerce.number().int().default(4100),
-  })
-  .parse(process.env);
-const apiKey = config.AGENT_API_KEY ?? config.API_KEY;
-const baseUrl = `http://${config.HOST === '0.0.0.0' ? '127.0.0.1' : config.HOST}:${String(config.PORT)}`;
+const configSchema = z.object({
+  API_KEY: z.string().min(32),
+  AGENT_API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
+  HOST: z.string().default('127.0.0.1'),
+  PORT: z.coerce.number().int().default(4100),
+});
+// Before setup there is no .env (or no keys in it). The server still starts, so a new agent can read
+// the guides and learn what to do, instead of seeing only a failed server in its client.
+const parsedConfig = configSchema.safeParse(process.env);
+const config = parsedConfig.success ? parsedConfig.data : null;
+const apiKey = config ? (config.AGENT_API_KEY ?? config.API_KEY) : '';
+const host = config?.HOST ?? process.env.HOST ?? '127.0.0.1';
+const baseUrl = `http://${host === '0.0.0.0' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${String(config?.PORT ?? 4100)}`;
+
+/**
+ * Why the settings could not be used, naming the settings but never their values: before setup (no .env,
+ * or keys still empty) npm run setup fills them; a value that is set but wrong must be fixed by hand,
+ * since setup keeps every value already there.
+ */
+function settingsProblem(): string {
+  const restart = 'then restart this MCP server (a new session, or reconnect it) so it reads them.';
+  if (!existsSync(envFile) && !process.env.API_KEY) {
+    return `The gateway is not set up on this computer yet: there is no .env in ${projectRoot}. Call get_setup_guide and follow it with the owner (start with npm run setup in that folder), ${restart}`;
+  }
+  const failing = parsedConfig.success ? [] : [...new Set(parsedConfig.error.issues.map((issue) => String(issue.path[0] ?? 'settings')))];
+  const empty = failing.filter((name) => !process.env[name]);
+  const wrong = failing.filter((name) => process.env[name]);
+  if (wrong.length === 0) {
+    return `The gateway is not set up on this computer yet: ${empty.join(', ')} ${empty.length === 1 ? 'is' : 'are'} empty in the .env in ${projectRoot}. Call get_setup_guide and follow it with the owner (npm run setup in that folder fills empty keys), ${restart}`;
+  }
+  return (
+    `The gateway's settings in ${envFile} are not valid: ${wrong.join(', ')}${empty.length > 0 ? ` (and empty: ${empty.join(', ')})` : ''}. ` +
+    'npm run setup keeps values that are already set, so fix these by hand: a key must be at least 32 characters (to make a new one, empty its value and run npm run setup; ' +
+    `a new API_KEY also has to reach the dashboard, see "If .env is missing" in get_setup_guide), PORT a number. Do not print the values. Then ${restart}`
+  );
+}
+const SETUP_MISSING = config ? '' : settingsProblem();
+if (!config) console.error(SETUP_MISSING);
 
 const MAX_IMAGE_BYTES = 5 * 1_048_576;
 
@@ -40,6 +68,7 @@ function errorResult(message: string): CallToolResult {
 
 /** Calls the gateway API and returns its `data`, or an MCP error result explaining what went wrong. */
 async function callApi(path: string, init: RequestInit = {}): Promise<{ ok: true; data: unknown } | { ok: false; result: CallToolResult }> {
+  if (!config) return { ok: false, result: errorResult(SETUP_MISSING) };
   let response: Response;
   try {
     response = await fetch(`${baseUrl}${path}`, {
@@ -49,7 +78,9 @@ async function callApi(path: string, init: RequestInit = {}): Promise<{ ok: true
   } catch {
     return {
       ok: false,
-      result: errorResult('The gateway is not running. Ask the owner to start it (npm start in the project folder).'),
+      result: errorResult(
+        'The gateway is not running. Ask the owner to start it (npm start in the project folder). If it was never set up on this computer, call get_setup_guide.',
+      ),
     };
   }
   const body: unknown = await response.json().catch(() => null);
@@ -82,7 +113,9 @@ const SERVER_INSTRUCTIONS = [
   'Call get_guide for the full guide: every tool and endpoint, events, where jobs come from, keeping the owner informed, and the HTTP fallback. If the gateway is not set up on this computer yet, or stopped working, docs/setup-guide.md in the project folder walks you and the owner through it.',
 ].join('\n\n');
 
-const server = new McpServer({ name: 'job-gateway', version: '0.2.0' }, { instructions: SERVER_INSTRUCTIONS });
+const instructions = config ? SERVER_INSTRUCTIONS : `${SETUP_MISSING}\n\n${SERVER_INSTRUCTIONS}`;
+
+const server = new McpServer({ name: 'job-gateway', version: '0.2.0' }, { instructions });
 
 server.registerTool(
   'get_guide',
@@ -98,6 +131,25 @@ server.registerTool(
       return { content: [{ type: 'text', text: await readAgentGuide() }] };
     } catch {
       return errorResult('The guide file docs/agent-guide.md is missing from the project.');
+    }
+  },
+);
+
+server.registerTool(
+  'get_setup_guide',
+  {
+    title: 'Read the setup guide',
+    description:
+      'How to install and set up the gateway on a computer where it is not set up yet, or find out why it stopped working (Markdown): ' +
+      'which commands you run, which steps to hand to the owner (their phone, passwords and choices) and what to tell them, connecting, ' +
+      'and staying in the loop. Works before setup and when the gateway is not running.',
+    annotations: { readOnlyHint: true },
+  },
+  async () => {
+    try {
+      return { content: [{ type: 'text', text: await readSetupGuide() }] };
+    } catch {
+      return errorResult('The setup guide docs/setup-guide.md is missing from the project.');
     }
   },
 );
@@ -427,13 +479,14 @@ server.registerTool(
     annotations: { readOnlyHint: true },
   },
   async ({ messageId }) => {
+    if (!config) return errorResult(SETUP_MISSING);
     let response: Response;
     try {
       response = await fetch(`${baseUrl}/api/messages/${encodeURIComponent(messageId)}/media`, {
         headers: { Authorization: `Bearer ${apiKey}` },
       });
     } catch {
-      return errorResult('The WhatsApp gateway is not running.');
+      return errorResult('The gateway is not running. Ask the owner to start it (npm start in the project folder).');
     }
     if (!response.ok) return errorResult(response.status === 404 ? 'No downloaded media for that message.' : `HTTP ${String(response.status)}`);
     const mimeType = (response.headers.get('content-type') ?? 'application/octet-stream').split(';')[0] ?? 'application/octet-stream';
