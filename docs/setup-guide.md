@@ -43,11 +43,18 @@ The gateway address, from `HOST` and `PORT` (default `http://127.0.0.1:4100`):
 node --env-file-if-exists=.env -e "const e=process.env;const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))"
 ```
 
-**Repairing the keys.** `npm run setup` fills a key whose line in `.env` is empty (`API_KEY=`) and keeps any key that has a value, so it cannot fix a key that is set but not valid, or one with no line at all. For each key the check names:
+**Repairing the keys.** `npm run setup` fills every key whose line in `.env` is empty (`API_KEY=`) and keeps any key that has a value, so it cannot fix a key that is set but not valid, or one with no line at all. Work through these in order, since running setup with an empty `AUTH_ENCRYPTION_KEY` line makes a new encryption key:
 
-1. If your shell sets it (an exported variable, such as `echo $AGENT_API_KEY` or `$env:AGENT_API_KEY` printing something), that value wins over `.env`. Unset it in the shell and check again. Do not print it.
-2. `API_KEY` or `AGENT_API_KEY`: in `.env`, make its line just `API_KEY=` (or `AGENT_API_KEY=`), adding the line if there is none, then run `npm run setup`. A new `API_KEY` also has to reach the dashboard: in `dashboard/.env.local`, delete only the `GATEWAY_API_KEY=` line, run `npm run setup-env` in the dashboard folder (it copies the new key and keeps the password), and restart the dashboard. A new `AGENT_API_KEY` needs your MCP server restarted (a new session, or reconnect it).
-3. `AUTH_ENCRYPTION_KEY`: if `data/gateway.db` does not exist yet, empty its line and run `npm run setup`. If it does, do not replace the key yourself: the saved WhatsApp and Telegram links and the alert inbox app passwords are encrypted with it. Ask the person for the original value (a backup of `.env`). Only if there is none, and the person agrees to link again, empty the line, run `npm run setup`, and then do "Starting the links over" below.
+1. Check whether your shell sets any of these settings. A variable set in the shell, even to an empty value, wins over `.env`. This prints only the names, never a value:
+
+   ```
+   node -e "const s=['AUTH_ENCRYPTION_KEY','API_KEY','AGENT_API_KEY','HOST','PORT','DATABASE_URL'].filter(k=>k in process.env);console.log(s.length?'Set in this shell: '+s.join(', '):'None set in this shell')"
+   ```
+
+   Unset each one it names (`unset NAME` in bash, `Remove-Item Env:NAME` in PowerShell), unless the person set it on purpose, then run the key check again.
+2. `AUTH_ENCRYPTION_KEY` first. If the database (`data/gateway.db`, or the file `DATABASE_URL` names) does not exist yet, make its line just `AUTH_ENCRYPTION_KEY=`, adding the line if there is none. If the database exists, do not run setup or replace the key yourself: the saved WhatsApp and Telegram links and the alert inbox app passwords are encrypted with it. Ask the person for the original value (a backup of `.env`) and put it on that line. Only if there is none, and the person agrees to link again, make the line `AUTH_ENCRYPTION_KEY=`; after setup, do "Starting the links over" below.
+3. `API_KEY` and `AGENT_API_KEY`: make each named line just `API_KEY=` (or `AGENT_API_KEY=`), adding the line if there is none.
+4. Run `npm run setup` once the encryption key line holds the right value or the person agreed to a new one. A new `API_KEY` also has to reach the dashboard: in `dashboard/.env.local`, delete only the `GATEWAY_API_KEY=` line, run `npm run setup-env` in the dashboard folder (it copies the new key and keeps the password), and restart the dashboard. A new `AGENT_API_KEY` needs your MCP server restarted (a new session, or reconnect it).
 
 Restart the gateway after any change to `.env` (step 4).
 
@@ -56,10 +63,10 @@ Restart the gateway after any change to `.env` (step 4).
 **Starting the links over** (only after a new `AUTH_ENCRYPTION_KEY`). The gateway cannot read the old WhatsApp link with a new key and stops at start, so neither a restart nor **Link WhatsApp** shows a QR code. With the person's agreement, stop the gateway (close its terminal), then run this in the project folder. It copies the database first, then removes only the saved links (the `AuthState` table: WhatsApp and Telegram); jobs, messages and settings stay:
 
 ```
-node -e "const fs=require('fs');const f='data/gateway.db';const b=f+'.before-reset-'+Date.now();fs.copyFileSync(f,b);const db=new (require('better-sqlite3'))(f);console.log('Removed '+db.prepare('DELETE FROM AuthState').run().changes+' saved link entries. Copy kept at '+b)"
+node --env-file-if-exists=.env -e "const fs=require('fs');const f=(process.env.DATABASE_URL||'file:./data/gateway.db').replace(/^file:/,'').split('?')[0];const b=f+'.before-reset-'+Date.now();fs.copyFileSync(f,b);const db=new (require('better-sqlite3'))(f);console.log('Removed '+db.prepare('DELETE FROM AuthState').run().changes+' saved link entries from '+f+'. Copy kept at '+b)"
 ```
 
-(It uses `data/gateway.db`; if `DATABASE_URL` in `.env` names another file, use that one.) Then start the gateway: WhatsApp shows a new QR code (step 5), Telegram needs `npm run telegram:login` again, and the person enters each alert inbox's app password again on the dashboard's Sources page.
+It resets the database the gateway uses (`DATABASE_URL`, read as `npm start` reads it; `data/gateway.db` by default). Then start the gateway: WhatsApp shows a new QR code (step 5), Telegram needs `npm run telegram:login` again, and the person enters each alert inbox's app password again on the dashboard's Sources page.
 
 ## 1. Prerequisites (the person)
 
@@ -155,18 +162,20 @@ Most apps load an MCP server's tools only when a session starts. After registeri
 
 > I've added the gateway's tools. They load in a new session: start a new session in this project folder and say "connect to the job gateway". It will pick up from here.
 
-**HTTP, meanwhile or instead.** No registration is needed. Read the agent key into a variable without printing it. Node reads `.env` the way `npm start` does, so quoted values work and a value set in your shell wins, as it does for a gateway started from this shell. If the key is missing or too short, the command says so and stops: see "Repairing the keys" in step 0. Do not use `API_KEY` instead: that is the owner's key, with owner-only rights.
+**HTTP, meanwhile or instead.** No registration is needed. Read the agent key into a variable without printing it. Node reads `.env` the way `npm start` does, so quoted values work and a value set in your shell wins, as it does for a gateway started from this shell. If the key is missing or too short, the command says so and the request is not sent: see "Repairing the keys" in step 0. Do not use `API_KEY` instead: that is the owner's key, with owner-only rights.
 
 ```bash
-KEY=$(node --env-file-if-exists=.env -e "const k=process.env.AGENT_API_KEY||'';if(k.length>=32){process.stdout.write(k)}else{console.error('AGENT_API_KEY is missing or too short: see Repairing the keys in docs/setup-guide.md.');process.exit(1)}")
-BASE=$(node --env-file-if-exists=.env -e "const e=process.env;const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))")
-curl -s -H "Authorization: Bearer $KEY" "$BASE/api/health"
+KEY=$(node --env-file-if-exists=.env -e "const k=process.env.AGENT_API_KEY||'';if(k.length>=32){process.stdout.write(k)}else{console.error('AGENT_API_KEY is missing or too short: see Repairing the keys in docs/setup-guide.md.');process.exit(1)}") &&
+BASE=$(node --env-file-if-exists=.env -e "const e=process.env;const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))") &&
+curl -sf -H "Authorization: Bearer $KEY" "$BASE/api/health"
 ```
 
 ```powershell
 $key = node --env-file-if-exists=.env -e "const k=process.env.AGENT_API_KEY||'';if(k.length>=32){process.stdout.write(k)}else{console.error('AGENT_API_KEY is missing or too short: see Repairing the keys in docs/setup-guide.md.');process.exit(1)}"
-$base = node --env-file-if-exists=.env -e "const e=process.env;const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))"
-Invoke-RestMethod -Headers @{ Authorization = "Bearer $key" } "$base/api/health"
+if ($LASTEXITCODE -eq 0) {
+  $base = node --env-file-if-exists=.env -e "const e=process.env;const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))"
+  Invoke-RestMethod -Headers @{ Authorization = "Bearer $key" } "$base/api/health"
+}
 ```
 
 ## 7. Stay in the loop
