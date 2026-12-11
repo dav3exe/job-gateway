@@ -20,17 +20,17 @@ Once the gateway is set up and running, the onboarding is good: `docs/agent-guid
 
 ## The pull requests
 
-All go into `dev` (see `CONTRIBUTING.md`). PR 1 creates `docs/setup-guide.md`, and PRs 2 to 6 each add to it, so they are stacked on PR 1's branch. PRs 2 to 6 do not depend on each other.
+All go into `dev` (see `CONTRIBUTING.md`). PR 1 creates `docs/setup-guide.md`, and PRs 2 to 6 each add to it, so their branches start from PR 1's branch and contain its commits. Their base is `dev` anyway, so CI and review run on them. Until PR 1 is merged, their diffs also show PR 1's changes. PRs 2 to 6 do not depend on each other.
 
-When PR 1 is merged, move each of PRs 2 to 6 onto `dev` before changing its base. A squash merge gives PR 1's work a new commit, so a plain `git rebase origin/dev` would replay PR 1's original commits and stop on a conflict in the setup guide. Instead:
+**Keeping them up to date without force-pushing.** When PR 1's branch changes, merge it into each of PRs 2 to 6 (`git merge docs/agent-setup-guide`). Once PR 1 is merged into `dev`, merge `dev` into each of them instead (`git fetch origin`, then `git merge origin/dev`). This works even after a squash merge, because both sides carry the same text for PR 1's files, and PR 1's changes then drop out of their diffs. Run the checks, then push normally.
 
-1. Right before merging PR 1, run `git fetch origin`, then note its tip: `git rev-parse origin/docs/agent-setup-guide`. Check that it is the head commit GitHub shows on PR 1, and push nothing more to that branch before the merge. A stale tip makes the rebase replay PR 1's later commits.
-2. After the merge, for each branch: `git fetch origin`, then `git rebase --onto origin/dev <PR 1 tip> <branch>`, run the checks, and `git push --force-with-lease origin <branch>`. That branch belongs to this work, so a force-push is fine there.
-3. Change the PR's base to `dev`.
+(Rebasing instead would need a force-push. Only do that if the owner asks for it: after a squash merge, use `git rebase --onto origin/dev <PR 1's last commit> <branch>`, not a plain `git rebase origin/dev`, which replays PR 1's original commits and stops on a conflict in the setup guide.)
+
+**Merging is the owner's call.** Sessions get the PRs to pass every check and answer every review comment, and do not merge them.
 
 | # | Branch | What | Status |
 | --- | --- | --- | --- |
-| 0 | `claude/pensive-archimedes-cm9neb` | This plan | #44 |
+| 0 | `claude/pensive-archimedes-cm9neb` | This plan | #44 open |
 | 1 | `docs/agent-setup-guide` | `docs/setup-guide.md`, the agent-facing setup runbook: prerequisites, steps in order, who does each step (agent or person) and what to tell the person, then connecting and the loop. Also: a third route in `AGENTS.md`; the README's Setup section uses `npm run setup`; the README's events table is completed; the agent guide and MCP instructions make "start the watcher" a numbered step and say what to do on an outage and when to report to the person in chat; the folder wording is made consistent. | #45 open |
 | 2 | `fix/mcp-before-setup` | The MCP server starts without `.env` or keys. `get_guide` and a new `get_setup_guide` work. Every other tool answers "setup is not done" and names the next step. The setup guide is also served at `GET /api/setup-guide`. Tests. | #46 open |
 | 3 | `feature/agent-setup-status` | The agent key may read `GET /api/onboarding` (step states, no secrets), and `gateway_status` includes it as `setup`, so the agent can see what the person still has to do. Guide and tests. | #47 open |
