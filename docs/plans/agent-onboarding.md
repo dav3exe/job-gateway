@@ -1,6 +1,6 @@
 # Plan: agent onboarding on a new computer
 
-Status: all PRs open, waiting for review and merge. This file is the hand-over point: any session can pick up from the table below.
+Status: done. All seven PRs (#44 to #47, #49 to #51) were merged into `dev` on 11 Dec 2026. This file stays as the record of what was missing and how it was fixed.
 
 ## Goal
 
@@ -30,13 +30,13 @@ All go into `dev` (see `CONTRIBUTING.md`). PR 1 creates `docs/setup-guide.md`, a
 
 | # | Branch | What | Status |
 | --- | --- | --- | --- |
-| 0 | `claude/pensive-archimedes-cm9neb` | This plan | #44 open |
-| 1 | `docs/agent-setup-guide` | `docs/setup-guide.md`, the agent-facing setup runbook: prerequisites, steps in order, who does each step (agent or person) and what to tell the person, then connecting and the loop. Also: a third route in `AGENTS.md`; the README's Setup section uses `npm run setup`; the README's events table is completed; the agent guide and MCP instructions make "start the watcher" a numbered step and say what to do on an outage and when to report to the person in chat; the folder wording is made consistent. | #45 open |
-| 2 | `fix/mcp-before-setup` | The MCP server starts without `.env` or keys. `get_guide` and a new `get_setup_guide` work. Every other tool answers "setup is not done" and names the next step. The setup guide is also served at `GET /api/setup-guide`. Tests. | #46 open |
-| 3 | `feature/agent-setup-status` | The agent key may read `GET /api/onboarding` (step states, no secrets), and `gateway_status` includes it as `setup`, so the agent can see what the person still has to do. Guide and tests. | #47 open |
-| 4 | `feature/whatsapp-optional` | `WHATSAPP_ENABLED` (default `true`, so nothing changes for existing installs). When it is `false`, Baileys is not started, health reports WhatsApp as `disabled`, the setup checklist marks WhatsApp as optional and "Off", and the dashboard shows it as off. Tests. | #49 open |
-| 5 | `feature/keep-running` | `npm run autostart:install` and `autostart:remove`: a Windows scheduled task (the one the README described), a macOS LaunchAgent, and a Linux systemd user unit. Includes `scripts/run-gateway.sh`, the macOS and Linux version of the restart loop, which stops for good on exit code 3. `servers:stop` works outside Windows. README section. | #51 open |
-| 6 | `fix/setup-prerequisites` | `engines` raised to the real minimum Node version. `npm run setup` checks the Node version first. With no terminal for the person to type in (an agent's shell), it skips the password prompt and says to hand it to the person. It also offers `models:download`. Tests. | #50 open |
+| 0 | `claude/pensive-archimedes-cm9neb` | This plan | #44 merged |
+| 1 | `docs/agent-setup-guide` | `docs/setup-guide.md`, the agent-facing setup runbook: prerequisites, steps in order, who does each step (agent or person) and what to tell the person, then connecting and the loop. Also: a third route in `AGENTS.md`; the README's Setup section uses `npm run setup`; the README's events table is completed; the agent guide and MCP instructions make "start the watcher" a numbered step and say what to do on an outage and when to report to the person in chat; the folder wording is made consistent. | #45 merged |
+| 2 | `fix/mcp-before-setup` | The MCP server starts without `.env` or keys. `get_guide` and a new `get_setup_guide` work. Every other tool answers "setup is not done" and names the next step. The setup guide is also served at `GET /api/setup-guide`. Tests. | #46 merged |
+| 3 | `feature/agent-setup-status` | The agent key may read `GET /api/onboarding` (step states, no secrets), and `gateway_status` includes it as `setup`, so the agent can see what the person still has to do. Guide and tests. | #47 merged |
+| 4 | `feature/whatsapp-optional` | `WHATSAPP_ENABLED` (default `true`, so nothing changes for existing installs). When it is `false`, Baileys is not started, health reports WhatsApp as `off`, the setup checklist marks WhatsApp as optional and "Off", and the dashboard shows it as off. Tests. | #49 merged |
+| 5 | `feature/keep-running` | `npm run autostart:install` and `autostart:remove`: a Windows scheduled task (the one the README described), a macOS LaunchAgent, and a Linux systemd user unit. Includes `scripts/run-gateway.sh`, the macOS and Linux version of the restart loop, which stops for good on exit code 3. `servers:stop` works outside Windows. README section. | #51 merged |
+| 6 | `fix/setup-prerequisites` | `engines` raised to the real minimum Node version. `npm run setup` checks the Node version first. With no terminal for the person to type in (an agent's shell), it skips the password prompt and says to hand it to the person. It also offers `models:download`. Tests. | #50 merged |
 
 ## Taking over
 
