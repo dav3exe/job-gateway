@@ -93,9 +93,10 @@ describe('GET /api/session/link-code', () => {
 });
 
 describe('GET /api/onboarding', () => {
-  it('is refused for the agent key', async () => {
+  it('is open to the agent key, so the agent can guide the owner through setup', async () => {
     const res = await request(app).get('/api/onboarding').set(AGENT);
-    expect(res.status).toBe(403);
+    expect(res.status).toBe(200);
+    expect(onboardingBody.parse(res.body).data.steps.map((step) => step.id)).toEqual(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent']);
   });
 
   it('starts with every required step to do and nothing complete', async () => {
@@ -149,6 +150,16 @@ describe('GET /api/onboarding', () => {
       await db.prisma.emailAccount.create({ data: { address, password: 'encrypted-placeholder', senders: '[]' } });
     }
     expect((await onboarding()).byId.inboxes).toMatchObject({ state: 'done', detail: '2 inboxes on' });
+  });
+
+  it('never gives a chat\'s WhatsApp id: an unnamed quiet chat is "Unnamed chat"', async () => {
+    const ingest = new IngestService(db.prisma, { targetGroupName: 'reerac', selfMarker: 'testing 1 2 3' }, silentLogger);
+    await ingest.upsertChats([{ jid: QUIET_GROUP, type: 'group' }]);
+    await db.prisma.chat.updateMany({ where: { jid: QUIET_GROUP }, data: { monitored: true, role: 'job_source', name: null } });
+    const res = await request(app).get('/api/onboarding').set(AGENT);
+    expect(res.status).toBe(200);
+    expect(onboardingBody.parse(res.body).data.quietChats.map((chat) => chat.name)).toEqual(['Unnamed chat']);
+    expect(JSON.stringify(res.body)).not.toContain(QUIET_GROUP);
   });
 
   it('tells the owner to restart after WhatsApp unlinked the device', async () => {

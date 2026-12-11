@@ -68,6 +68,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | --- | --- | --- |
 | GET | `/health` | `{ status, whatsapp, lastMessageReceivedAt }` |
 | GET | `/capabilities` | Support status per source type |
+| GET | `/onboarding` | The setup checklist: `steps` (each `id`, `state` `done` / `needs_you` / `waiting` / `optional`, `required`, `detail`), `done`, `required`, `firstJob`, `complete`, `quietChats`. The dashboard shows it; agents read it to guide the owner |
 | GET | `/chats` | Chats. Query: `type` (one or several: `individual`, `group`, `channel`), `role` (`job_source`, `self`, `none`), `monitored`, `platform`, `q` (part of the name), `suggested=true` (unwatched chats whose name mentions jobs, hiring, talent, careers, vacancies or recruiting, each with `matchedWord`), `sort` (`created`, default, or `recent`: newest message first), `cursor`, `limit`. Each chat has `lastMessage` (`{ id, type, preview, sentAt, fromMe, isForwarded }` or null), `lastMessageAt`, `jobCount` and `week: { jobs, leads }` (posted in the chat in the last 7 days); the list has `total` |
 | GET | `/chats/:id` | One chat, with the same fields. Chats also carry `hasPicture` and `pictureUpdatedAt` |
 | GET | `/chats/:id/picture` | *Owner.* The watched chat's picture (group, channel or contact photo; PNG, JPEG, GIF, WebP or ICO), `Cache-Control: private, max-age=300`; 404 when it has none or is not watched |

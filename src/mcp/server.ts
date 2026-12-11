@@ -160,17 +160,20 @@ server.registerTool(
     title: 'Gateway status',
     description:
       'Whether the gateway is running, which apps (WhatsApp, Telegram, alert emails) are connected and how many chats each watches, ' +
-      'when it last stored a message, and live job counts per status (jobs: new, shortlisted, skipped, applied, duplicate).',
+      'when it last stored a message, live job counts per status (jobs: new, shortlisted, skipped, applied, duplicate), and setup: ' +
+      'the owner\'s setup checklist (each step done, needs_you, waiting or optional), so you can tell them what is left.',
     annotations: { readOnlyHint: true },
   },
   async () => {
     const health = await callApi('/api/health');
     if (!health.ok) return health.result;
     const summary = await callApi('/api/jobs/summary');
+    // The owner's setup checklist, so the agent can tell them what is left; null on a gateway too old to offer it.
+    const setup = await callApi('/api/onboarding');
     const status = typeof health.data === 'object' && health.data !== null ? health.data : {};
     // Where to run the watcher from: an agent's own working folder is usually somewhere else.
     const project = { folder: projectRoot, watcher: 'npm run agent:wait (background command, start again after each exit; never Monitor)', api: `${baseUrl}/api` };
-    return textResult({ ...status, jobs: summary.ok ? summary.data : null, project });
+    return textResult({ ...status, jobs: summary.ok ? summary.data : null, setup: setup.ok ? setup.data : null, project });
   },
 );
 

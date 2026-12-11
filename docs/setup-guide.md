@@ -150,7 +150,7 @@ The dashboard's Gateway page starts with **Set up your gateway**: a checklist wi
 | Tell your agent what you want | On the Gateway page, write **General**: the roles they want, what to avoid, how you should work, and whether you may send applications yourself or draft them for approval ("I approve first" is the default). They can type it or press Speak. You can talk it through with them in the chat, but only they can save it: you cannot write instructions. | Person |
 | Start your agent | You: step 7 (the watcher). The step turns done once you are listening. | You |
 
-The checklist itself is only shown to the person. Ask them what it says, and check what you can yourself: `gateway_status` (or `GET /api/health`) shows which apps are connected and how many chats are watched, and `get_instructions` shows whether General is written.
+You can read the same checklist: `gateway_status` has it as `setup` (HTTP `GET /api/onboarding`). Each step has a `state`: `done`, `needs_you` (the person's turn), `waiting` (on something outside, such as a quiet group's first message or you starting the watcher) or `optional`. Use it to say what is left and to check each hand-off. `quietChats` names watched chats with no message yet: tell the person they start once a new message arrives there. Setup is `complete` when the required steps are done and a first job has arrived.
 
 ## 6. Connect to the gateway
 
