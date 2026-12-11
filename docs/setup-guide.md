@@ -89,7 +89,9 @@ Ask the person to run each one in a terminal of its own that they keep open:
 >
 > Open a second terminal in the project's `dashboard` folder and run `npm run build`, then `npm start`. Leave it open too.
 
-You can start them yourself as background commands instead, but they stop when your session ends, so say so. When the person wants it to keep running without a window, see the README's "Running it" section.
+You can start them yourself as background commands instead, but they stop when your session ends, so say so.
+
+**Keeping the gateway running without a window** (recommended once setup works): ask the person first, since it starts a program whenever they log in, then stop any gateway that is running and run `npm run autostart:install`. On Windows it registers a scheduled task, on macOS a LaunchAgent, and on Linux a systemd user service. Each starts the gateway when they log in and restarts it after a crash. `npm run autostart:status` checks it; `npm run autostart:remove` undoes it. On Linux without a systemd user session (containers, WSL) it cannot be installed: keep the terminal.
 
 Check: `/api/health` answers, and http://127.0.0.1:4200 shows the sign-in page. Ask the person to open it and sign in with their password.
 
@@ -150,8 +152,8 @@ The loop lasts as long as your session. When the session ends, nothing listens, 
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| A call cannot connect, or the watcher prints `gateway not reachable` | The gateway is not running | Tell the person, and ask them to start it (step 4). Start the watcher again: it stays quiet until the gateway is back, then reports what is waiting. |
-| The gateway stops with "Another instance connected" | Two copies are running | Keep one. Find the other (on Windows, the command in the README's "Running it") and stop it. |
+| A call cannot connect, or the watcher prints `gateway not reachable` | The gateway is not running | Tell the person, and ask them to start it (step 4). With autostart, `npm run autostart:status` says whether it is set up, and the end of `data/logs/gateway.log` says why it stopped. Start the watcher again: it stays quiet until the gateway is back, then reports what is waiting. |
+| The gateway stops with "Another instance connected" | Two copies are running | Keep one: `npm run servers:stop` stops every copy (with autostart on, it comes back by itself). |
 | The gateway says "Logged out" and stops | The WhatsApp link was removed on the phone | The person starts the gateway again and scans a new code (step 5). |
 | `401 UNAUTHORIZED` | The keys in `.env` changed after your MCP server started | Restart the session, or reconnect the MCP server. |
 | `403 FORBIDDEN` | An owner-only action | The person does it on the dashboard. |
