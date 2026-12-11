@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Eye, Lock, MessageSquareOff, ShieldCheck, Smartphone } from 'lucide-react';
+import { Eye, Globe, Lock, Mail, MessageSquare, MessageSquareOff, ShieldCheck, Smartphone } from 'lucide-react';
 import { z } from 'zod';
 import { BackToTop } from '@/components/back-to-top';
 import { Module } from '@/components/module';
@@ -35,6 +35,13 @@ import { TabFromHash } from './tab-from-hash';
 export const metadata: Metadata = { title: 'Sources · Job gateway' };
 
 type TabKey = 'chats' | 'sites' | 'inboxes';
+
+/** Each kind of source's icon on its tab: the same marks the mockup and the source labels use for websites and emails. */
+const TAB_ICONS: Record<TabKey, typeof Globe> = { chats: MessageSquare, sites: Globe, inboxes: Mail };
+const tabIcon = (key: TabKey) => {
+  const Icon = TAB_ICONS[key];
+  return <Icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />;
+};
 
 const ROLE_LABELS: Record<string, string> = { job_source: 'Job posts', self: 'Forwards and notes' };
 
@@ -171,11 +178,15 @@ async function SourcesContent({ searchParams }: { searchParams: Promise<Record<s
       {/* Links to a section or a form (#add-site, #not-watching) land on it once the tab has streamed in. */}
       <ScrollToHash changeKey={tab} />
 
+      {/* One joined strip like the other source pickers, each tab with its icon (the mockup's), so the kind of
+          source is known at a glance (Tolu, 11 Dec 2026). */}
       <TabRow
         label="Kinds of source"
+        joined
         tabs={tabs.map((entry) => ({
           key: entry.key,
           href: tabHref(entry.key, { q, app }),
+          icon: tabIcon(entry.key),
           current: tab === entry.key,
           // Phones: shorter words, and "N needs you" on a second line inside its tab, so the three tabs
           // still share one row at 320 px with every word kept. From 640 px all of it is on one line.

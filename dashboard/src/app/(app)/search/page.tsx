@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { Layers } from 'lucide-react';
 import { z } from 'zod';
 import { MessageItem } from '@/components/message-item';
 import { Module } from '@/components/module';
@@ -132,7 +133,21 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
           label="Where to search"
           joined
           scroll={false}
-          tabs={SOURCES.map((item) => ({ key: item.key, href: searchHref({ q: query, app: item.key }), current: (app ?? 'all') === item.key, label: item.label }))}
+          tabs={SOURCES.map((item) => ({
+            key: item.key,
+            href: searchHref({ q: query, app: item.key }),
+            current: (app ?? 'all') === item.key,
+            // Each app's mark (Everywhere: layers), white on the current tab like its words (Tolu, 11 Dec 2026).
+            // Phones: the four apps show their mark alone (the word stays for screen readers), so the five tabs
+            // fit one row; Everywhere keeps its word. From 640 px every tab shows mark and word.
+            icon:
+              item.key === 'all' ? (
+                <Layers aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />
+              ) : (
+                <SourceIcon platform={item.key} tone="current" decorative className="size-4" />
+              ),
+            label: item.key === 'all' ? item.label : <span className="sr-only sm:not-sr-only">{item.label}</span>,
+          }))}
         />
       </div>
 

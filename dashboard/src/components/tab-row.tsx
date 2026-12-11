@@ -7,6 +7,11 @@ export interface Tab {
   key: string;
   href: string;
   label: ReactNode;
+  /**
+   * A 16 px icon before the label, so a tab is known at a glance (Sources' kinds, Search's apps). Draw it in
+   * currentColor (lucide's default, or SourceIcon tone="current") so it turns white on the current tab.
+   */
+  icon?: ReactNode;
   current: boolean;
   /** Shown after the label in tabular numerals, e.g. "Chats 12". */
   count?: number;
@@ -35,9 +40,10 @@ export function TabRow({ label, tabs, joined = false, scroll, className }: TabRo
           href={tab.href}
           scroll={scroll}
           aria-current={tab.current ? 'page' : undefined}
-          className={cn('filter-tab', joined && '-ml-px first:ml-0')}
+          className={cn('filter-tab', tab.icon && 'inline-flex items-center gap-1.5', joined && '-ml-px first:ml-0')}
         >
-          {tab.label}
+          {tab.icon}
+          <span>{tab.label}</span>
           {tab.count !== undefined ? <span className="num"> {tab.count}</span> : null}
           {/* Red only with its words, and only when something actually waits. */}
           {tab.needsYou !== undefined && tab.needsYou > 0 ? <span className="filter-tab-alert num"> · {tab.needsYou} needs you</span> : null}
