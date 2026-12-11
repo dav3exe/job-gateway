@@ -5,6 +5,7 @@ import { ExpandableText } from './expandable-text';
 import { DocumentTile, ImagePreview } from './message-media';
 import { SourceIcon } from './source-icon';
 import { VoiceNote } from './voice-note';
+import { firstChars } from '@/lib/text';
 import type { Message } from '@/schemas/gateway.schema';
 
 export const TYPE_LABELS: Record<string, string> = { text: 'Text', image: 'Image', audio: 'Voice note', video: 'Video', document: 'Document' };
@@ -35,7 +36,7 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
     media && message.type === 'audio'
       ? { src: media, title: `Voice note · ${where}`, back: `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}&at=${encodeURIComponent(message.sentAt)}#msg-${message.id}` }
       : null;
-  const imageAlt = message.ocrText ? `Image: ${message.ocrText.slice(0, 120)}` : 'Image attached to this message';
+  const imageAlt = message.ocrText ? `Image: ${firstChars(message.ocrText, 120)}` : 'Image attached to this message';
   const document = media && message.type === 'document' && !isImageFile ? (
     <DocumentTile src={media} fileName={fileName} mimetype={message.media?.mimetype ?? ''} fileSize={message.media?.fileSize} />
   ) : null;

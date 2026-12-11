@@ -14,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ExpandableText } from '@/components/expandable-text';
 import { gateway, GatewayError } from '@/lib/gateway';
+import { charCount, firstChars } from '@/lib/text';
 import { formatFull, formatWhen } from '@/lib/format';
 import { jobCompany, jobTitle, originLabel, sourceLabel } from '@/lib/job-view';
 import type { Chat, Job, Message, SearchHit } from '@/schemas/gateway.schema';
@@ -69,8 +70,9 @@ function excerptOf(text: string, words: string[]): string {
   const lower = flat.toLowerCase();
   const first = Math.min(...words.map((word) => lower.indexOf(word)).filter((at) => at >= 0), Number.POSITIVE_INFINITY);
   const start = Number.isFinite(first) && first > 60 ? flat.lastIndexOf(' ', first - 40) + 1 : 0;
-  const cut = flat.slice(start, start + 200);
-  return `${start > 0 ? '…' : ''}${cut}${start + 200 < flat.length ? '…' : ''}`;
+  // start is just after a space, so slicing there is safe; the length is counted in whole characters.
+  const rest = flat.slice(start);
+  return `${start > 0 ? '…' : ''}${firstChars(rest, 200)}${charCount(rest) > 200 ? '…' : ''}`;
 }
 
 /** The text with the search's words in bold, so you see why it matched (when the words themselves appear). */
@@ -169,7 +171,8 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
         </Module>
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
-          <Module title="Results">
+          {/* min-w-0 on both panes: a grid item is as wide as its longest line otherwise, and long titles pushed the phone page sideways. */}
+          <Module title="Results" className="min-w-0">
             <p className="num border-b border-line-soft px-2.5 py-1.5 text-xs text-muted">
               {hits.length} result{hits.length === 1 ? '' : 's'}
             </p>
@@ -182,7 +185,7 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
             </ul>
           </Module>
           {selected ? (
-            <div id={SELECTED_ID} className="scroll-mt-2">
+            <div id={SELECTED_ID} className="min-w-0 scroll-mt-2">
               {'job' in selected ? <SelectedJob job={selected.job} words={words} /> : <SelectedMessage message={selected.message} {...await selectedContext(selected.message)} />}
               {/* Only when a result was chosen: a fresh search keeps the list in view on a phone. */}
               {result ? <RevealOnSmallScreens targetId={SELECTED_ID} selectionKey={result} /> : null}
@@ -202,8 +205,9 @@ function ResultRow({ hit, words, href, current }: { hit: SearchHit; words: strin
   const where = isJob ? [jobCompany(hit.job), sourceLabel(hit.job)].filter(Boolean).join(' · ') : hit.message.job ? 'Became a job' : null;
   const text = isJob ? (hit.job.post.text ?? '') : messageText(hit.message, words);
   return (
-    <Link href={href} scroll={false} aria-current={current ? 'true' : undefined} className="row-link">
-      <span className="flex items-baseline gap-2">
+    // One column no wider than the row: the grid's default column grows to the longest line instead.
+    <Link href={href} scroll={false} aria-current={current ? 'true' : undefined} className="row-link grid-cols-[minmax(0,1fr)]">
+      <span className="flex min-w-0 items-baseline gap-2">
         <SourceIcon platform={platform} className="size-3.5 shrink-0 self-center" />
         <span className="truncate text-[0.8125rem] font-bold">{title}</span>
         <time dateTime={sentAt} className="num ml-auto shrink-0 text-[0.6875rem] text-muted">

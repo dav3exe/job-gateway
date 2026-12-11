@@ -356,9 +356,9 @@ Built to stay scannable with many sites: sites that need attention sort first (n
 
 ### Conversations
 - **Chat rows:** a list row with the 32 px source picture, the chat's name in bold with the newest message's time at the right (11 px muted, tabular), and the newest message's first words under it (12 px muted, one line), led by "You:", the sender's name or "Forwarded:" when that applies.
-- **Bubbles:** messages in a conversation read oldest to newest, in a pane that opens scrolled to the newest. Each is a box with a 1 px line border and square corners, at most 34 rem or 88% wide: other people's on the left on white, yours on the right on paper, led by an 11 px bold muted "You" or the sender's name (and "Forwarded" on anything forwarded). The time sits at the foot on the right (11 px muted, tabular). A message linked to by id gets a 1 px inset ink ring.
+- **Bubbles:** messages in a conversation read oldest to newest, in a pane on the page grey (as in the mockup; Tolu, 11 Dec 2026) that opens scrolled to the newest. Each is a box with a 1 px line border and square corners, at most 34 rem or 88% wide: other people's on the left on white, yours on the right on paper, led by an 11 px bold muted "You" or the sender's name (and "Forwarded" on anything forwarded). The time sits at the foot on the right (11 px muted, tabular). A message linked to by id gets a 1 px inset ink ring.
 - **Inside a bubble:** a flyer's picture, then its read text in a machine-read box (white inside your own paper bubbles), folded with See more; a voice note's player with its length, then its transcript folded to two lines; "Became a job: …" in bold underline links to the job.
-- **Day lines:** "Today", "Yesterday" or the date, 11 px bold muted, centred between two line-soft rules.
+- **Day labels:** "Today", "Yesterday" or the date, 11 px bold muted in a small white box with a line border, centred over the day's messages (as in the mockup).
 
 ### Machine-read text boxes
 - Paper fill, 8 px padding, an 11 px bold muted caption that says the text may contain errors, then 13 px text with preserved line breaks.

@@ -1,3 +1,4 @@
+import { charCount, firstChars } from '@/lib/text';
 import type { Job } from '@/schemas/gateway.schema';
 
 /** A one-line title for a post: the agent's extracted role when it gave one, else the first meaningful line. */
@@ -10,7 +11,7 @@ export function jobTitle(job: Job): string {
     .map((part) => part.replace(/[*_~]/g, '').trim())
     .find((part) => part.length > 3);
   if (!line) return job.post.type === 'image' ? 'Image post without readable text' : 'Post without text';
-  return line.length > 90 ? `${line.slice(0, 88)}…` : line;
+  return charCount(line) > 90 ? `${firstChars(line, 88)}…` : line;
 }
 
 export function jobCompany(job: Job): string | null {
