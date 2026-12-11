@@ -38,8 +38,6 @@ When PR 1 is merged, move each of PRs 2 to 6 onto `dev` before changing its base
 | 5 | `feature/keep-running` | `npm run autostart:install` and `autostart:remove`: a Windows scheduled task (the one the README described), a macOS LaunchAgent, and a Linux systemd user unit. Includes `scripts/run-gateway.sh`, the macOS and Linux version of the restart loop, which stops for good on exit code 3. `servers:stop` works outside Windows. README section. | #51 open |
 | 6 | `fix/setup-prerequisites` | `engines` raised to the real minimum Node version. `npm run setup` checks the Node version first. With no terminal for the person to type in (an agent's shell), it skips the password prompt and says to hand it to the person. It also offers `models:download`. Tests. | #50 open |
 
-Also opened: #48 adds the owner's commit rule to `AGENTS.md`: commit as the person you work for, with no AI attribution.
-
 ## Taking over
 
 - Read this file, then `git fetch origin` and look at the branches above. A row whose PR exists but is not ticked here may be half-done: read its commits.
