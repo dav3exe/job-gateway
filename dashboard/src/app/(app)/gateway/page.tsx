@@ -69,6 +69,8 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
   ]);
   const connected = health.whatsapp === 'open';
   const whatsappOff = health.whatsapp === 'off';
+  // Paused by the owner on Sources (still linked): not a fault, so not red.
+  const whatsappPaused = health.whatsapp === 'paused';
   const telegramOn = health.telegram === 'open';
   const email = health.emailAlerts;
 
@@ -106,12 +108,19 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
                 <span className="text-muted">Off (optional)</span>
                 <p className="text-xs text-muted">Turned off in .env. To read WhatsApp groups, set WHATSAPP_ENABLED=true there and restart the gateway.</p>
               </div>
+            ) : whatsappPaused ? (
+              <div className="flex flex-col items-end gap-1">
+                <span className="font-bold">Paused</span>
+                <Link href="/sources#chat-apps" className="text-xs text-muted underline">
+                  Turn WhatsApp on in Sources
+                </Link>
+              </div>
             ) : (
               <span className={connected ? 'font-bold' : 'font-bold text-red'}>
                 {connected ? `Connected · watching ${String(health.watching.whatsapp)}` : `Not connected: ${health.whatsapp.replace('_', ' ')}`}
               </span>
             )}
-            {!connected && !whatsappOff ? (
+            {!connected && !whatsappOff && !whatsappPaused ? (
               <p className="mt-1 text-xs">
                 If it says logged out, the device was unlinked on your phone: start the gateway by hand (<code className="bg-paper px-1">npm.cmd run dev</code>) and scan the new QR
                 code.
@@ -121,6 +130,13 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
           <ConnectionRow id="setup-telegram" label="Telegram" icon={<SourceIcon platform="telegram" decorative />}>
             {telegramOn ? (
               <span className="font-bold">Connected · watching {health.watching.telegram}</span>
+            ) : health.telegram === 'paused' ? (
+              <div className="flex flex-col items-end gap-1">
+                <span className="font-bold">Paused</span>
+                <Link href="/sources#chat-apps" className="text-xs text-muted underline">
+                  Turn Telegram on in Sources
+                </Link>
+              </div>
             ) : (
               <div className="flex flex-col items-end gap-1">
                 <span className="text-muted">Off (optional)</span>

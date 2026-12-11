@@ -39,7 +39,7 @@ export class OnboardingService {
     private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'pendingLinkCode'>,
     private readonly presence?: AgentPresence,
     /** Set when Telegram is turned on; with neither chat app on, choosing chats is not required. */
-    private readonly telegram?: { status(): 'off' | 'open' },
+    private readonly telegram?: { status(): 'off' | 'open' | 'paused' },
   ) {}
 
   async status(): Promise<OnboardingStatus> {
@@ -60,8 +60,8 @@ export class OnboardingService {
     const whatsapp: OnboardingStep =
       whatsappOff
         ? { id: 'whatsapp', state: 'optional', required: false, detail: 'Off (WHATSAPP_ENABLED=false in .env)' }
-        : whatsappState === 'open'
-        ? { id: 'whatsapp', state: 'done', required: true, detail: 'Linked' }
+        : whatsappState === 'open' || whatsappState === 'paused'
+        ? { id: 'whatsapp', state: 'done', required: true, detail: whatsappState === 'paused' ? 'Linked, paused' : 'Linked' }
         : linkWaiting
           ? { id: 'whatsapp', state: 'needs_you', required: true, detail: 'Scan the code with your phone' }
           : { id: 'whatsapp', state: 'waiting', required: true, detail: whatsappState === 'logged_out' ? 'Unlinked: restart the gateway to get a new code' : 'Starting the link' };
