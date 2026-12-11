@@ -14,7 +14,6 @@ import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle } from '@/lib/job-view';
-import { dismissedNeedsYou } from '@/lib/needs-you';
 import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { UnwatchedChatRow } from './sources/chat-rows';
 import Loading from './loading';
@@ -123,49 +122,50 @@ async function latestDecisions(): Promise<{ items: Job[]; complete: boolean }> {
   return { items: items.slice(0, DECISIONS_SHOWN), complete: cursor === undefined || items.length >= DECISIONS_SHOWN };
 }
 
-/**
- * Drafts waiting for approval, read page by page until one has an alert the owner has not dismissed (or
- * there are no more): a rewritten older draft keeps its place in the list, so it must not be cut off
- * behind newer dismissed ones.
- */
+/** Every draft waiting for approval, read page by page: the Needs you item is keyed by the whole set. */
 async function pendingDrafts(): Promise<Job[]> {
-  const dismissed = await dismissedNeedsYou();
   const items: Job[] = [];
   let cursor: string | undefined;
   do {
-    const page = await gateway.jobs({ draft: 'pending', limit: 10, ...(cursor ? { cursor } : {}) });
+    const page = await gateway.jobs({ draft: 'pending', limit: 50, ...(cursor ? { cursor } : {}) });
     items.push(...page.items);
-    if (page.items.some((job) => job.draft && !dismissed.has(draftKey(job.id, job.draft.version)))) break;
     cursor = page.nextCursor ?? undefined;
   } while (cursor);
   return items;
 }
 
-const draftKey = (id: string, version: number) => `draft:${id}:${String(version)}`;
-
 /** Everything waiting on the owner, most pressing first; the bar shows one at a time. */
 function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null): NeedsYouItem[] {
-  const items: NeedsYouItem[] = drafts.flatMap((job) => {
-    if (!job.draft) return [];
-    const email = job.draft.channel === 'email';
-    return [
-      {
-        key: draftKey(job.id, job.draft.version),
-        message: (
-          <>
-            Your agent wrote {email ? 'an email' : 'a message'}
-            {job.draft.to ? (
-              <>
-                {' '}to <b>{job.draft.to}</b>
-              </>
-            ) : null}{' '}
-            for <b>{jobTitle(job)}</b>. It won&apos;t send it until you approve.
-          </>
-        ),
-        action: { href: '/agent#approval', label: email ? 'Review the email' : 'Review the message' },
-      },
-    ];
-  });
+  const items: NeedsYouItem[] = [];
+  const waiting = drafts.filter((job) => job.draft !== null);
+  const newest = waiting[0];
+  if (newest?.draft) {
+    const email = newest.draft.channel === 'email';
+    const one = waiting.length === 1;
+    items.push({
+      // Every waiting draft in one item, keyed by the whole set (each draft and its version): one dismissal
+      // covers them all, so inbox and setup alerts are never stuck behind a long draft queue, and any new or
+      // rewritten draft changes the key and shows the bar again.
+      key: `drafts:${shortHash(waiting.map((job) => `${job.id}.${String(job.draft?.version ?? 0)}`).sort().join(','))}`,
+      message: one ? (
+        <>
+          Your agent wrote {email ? 'an email' : 'a message'}
+          {newest.draft.to ? (
+            <>
+              {' '}to <b>{newest.draft.to}</b>
+            </>
+          ) : null}{' '}
+          for <b>{jobTitle(newest)}</b>. It won&apos;t send it until you approve.
+        </>
+      ) : (
+        <>
+          Your agent wrote <b className="num">{waiting.length} messages</b> that wait for your approval, the newest for <b>{jobTitle(newest)}</b>.
+          Nothing is sent until you approve.
+        </>
+      ),
+      action: { href: '/agent#approval', label: one ? (email ? 'Review the email' : 'Review the message') : 'Review them' },
+    });
+  }
   for (const inbox of failingInboxes) {
     items.push({
       // One failure of one inbox: dismissing it never hides another inbox's. The gateway moves lastCheckedAt
