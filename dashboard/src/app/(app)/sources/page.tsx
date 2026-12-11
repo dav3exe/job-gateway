@@ -278,7 +278,7 @@ function ChatsTab({
       </div>
 
       {/* Tablets: the two boxes side by side; laptops: the right-hand column. */}
-      <div className="order-3 grid min-w-0 grid-cols-1 items-start gap-[inherit] sm:grid-cols-2 lg:order-none lg:col-span-4 lg:flex lg:flex-col">
+      <div className="order-3 grid min-w-0 grid-cols-1 items-start gap-[inherit] sm:grid-cols-2 lg:order-none lg:col-span-4 lg:flex lg:flex-col lg:items-stretch">
         <Module title="Good to know">
           <ul className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
             <GoodToKnow icon={Eye}>

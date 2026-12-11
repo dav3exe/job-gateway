@@ -111,7 +111,7 @@ async function SearchContent({ searchParams }: { searchParams: Promise<Record<st
   const selected = hits.find((hit) => hitId(hit) === result) ?? hits[0];
 
   return (
-    <div className="page-shell is-wide flex flex-col">
+    <div className="page-shell flex flex-col">
       <PageHeader title="Search">
         <p>Find an old post by what it means, even when it used other words.</p>
       </PageHeader>
@@ -324,7 +324,7 @@ function SelectedJob({ job, words }: { job: Job; words: string[] }) {
 /** In the shape of the page, so nothing jumps when the results arrive. */
 function SearchLoading() {
   return (
-    <div className="page-shell is-wide flex flex-col" aria-busy="true" aria-label="Loading">
+    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
       <div className="h-[4.5rem]" />
       <div className="module h-9" />
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">

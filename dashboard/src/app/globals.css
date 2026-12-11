@@ -351,8 +351,8 @@
 
 /*
  * The page shell (rule since 9 Dec 2026, DESIGN.md "Page shell"): the redesigned pages' look, from the
- * mockup. A grey page behind white modules, a 1280 px column (1536 px with is-wide, for the two-pane pages
- * Jobs, Messages and Search) with 24 px between modules, and text one step larger than the older pages:
+ * mockup. A grey page behind white modules, a 1536 px column on every page (Tolu, 11 Dec 2026: the width
+ * Messages and Search had) with 24 px between modules, and text one step larger than the older pages:
  * reading text 15 px, notes 13, labels 12, module heads 15 with 12 by 16 px padding. Each page takes it
  * when it is rebuilt; once every page has, these sizes become the global defaults and the scope goes.
  * Unlayered on purpose, so it wins over the utility classes inside the page (shared components included).
@@ -364,13 +364,10 @@ body:has(.page-shell) {
 }
 .page-shell {
   width: 100%;
-  max-width: 80rem;
+  max-width: 96rem;
   margin-inline: auto;
   gap: 1rem;
   padding-top: 1rem;
-}
-.page-shell.is-wide {
-  max-width: 96rem;
 }
 @media (min-width: 640px) {
   .page-shell {

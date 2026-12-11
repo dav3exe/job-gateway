@@ -135,7 +135,7 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
   const place = { filter, q, voice: voicePaging };
 
   return (
-    <div className="page-shell is-wide flex flex-col">
+    <div className="page-shell flex flex-col">
       <PageHeader title="Messages">
         <p>What came in from the chats you watch, with flyer text and voice notes read for you.</p>
       </PageHeader>
@@ -480,7 +480,7 @@ function groupByDay(messages: Message[]): { label: string; messages: Message[] }
 /** In the shape of the two panes, so nothing jumps when the chats arrive. */
 function MessagesLoading() {
   return (
-    <div className="page-shell is-wide flex flex-col" aria-busy="true" aria-label="Loading">
+    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
       <div className="h-[4.5rem]" />
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
         <div className="module h-[32rem]" />
