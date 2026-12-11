@@ -44,6 +44,10 @@ const RETRY_MS = 5000;
 const JOB_BATCH_MS = untilWork ? 5_000 : 30_000;
 /** After the first work line, wait this long for the rest of a burst, then exit (--until-work). */
 const SETTLE_MS = 2_000;
+/** Longest wait for one catch-up request, body included. */
+const REQUEST_MS = 10_000;
+/** Longest the exit waits for the rest of the catch-up list once work is printed. */
+const CATCH_UP_MS = 15_000;
 
 const waitingBody = z.object({ data: z.array(z.object({ id: z.string(), subject: z.string().nullable() })) });
 const summaryBody = z.object({ data: z.object({ new: z.number() }) });
@@ -62,8 +66,10 @@ let exitTimer: NodeJS.Timeout | undefined;
 /** True while announceWaiting() is reporting what is already waiting; the exit waits for it to finish. */
 const catchUp = { running: false, exitWhenDone: false };
 function exitForWork(): void {
-  if (catchUp.running) {
+  if (catchUp.running && !catchUp.exitWhenDone) {
     catchUp.exitWhenDone = true;
+    // Wait for the rest of the list, but never long: the work already printed must wake the agent.
+    setTimeout(exitForWork, CATCH_UP_MS).unref();
     return;
   }
   if (flushTimer) clearTimeout(flushTimer);
@@ -116,7 +122,8 @@ function noteJob(source: string | null): void {
 }
 
 async function getJson(path: string): Promise<unknown> {
-  const response = await fetch(`${base}${path}`, { headers });
+  // A deadline for the whole request, body included: a stalled gateway must not hold up the wake-up.
+  const response = await fetch(`${base}${path}`, { headers, signal: AbortSignal.timeout(REQUEST_MS) });
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
   return response.json();
 }
