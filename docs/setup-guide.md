@@ -1,0 +1,161 @@
+# Setup guide: getting the job gateway working on a computer
+
+For any AI agent asked to set up the job gateway, connect to it, or find out why it stopped working, on a computer where you have never seen it before. You do the commands. The person you work for does anything that needs their phone, their passwords, their accounts or their choices. Go through the steps in order. Check each one before doing it, because it may be done already, and running a step again is safe.
+
+Once the gateway runs and you are connected, [`agent-guide.md`](agent-guide.md) covers the daily work. A running gateway also serves it at `GET /api/guide`, and the MCP server through `get_guide`.
+
+## How to work with the person
+
+- **Say what is happening, in plain words.** Before a step that takes a while (installing, downloading models), say so. After each step, say what is done and what comes next.
+- **Hand over what only they can do, one step at a time.** Say exactly what to do, where, and what they will see when it worked. Then wait for them to say it is done, and check it yourself (each step below says how).
+- **Secrets never pass through the chat.** Never ask the person to paste a password, an app password, a Telegram code or a key to you, and never print a value from `.env` or `dashboard/.env.local`. They type secrets into their own terminal or into the dashboard. If you need a key in a command, read it from `.env` into a variable (step 6 shows how).
+- **Ask before changing anything outside the project folder**, for example their agent app's MCP settings or a task that starts the gateway at logon.
+- **Never create accounts, accept terms or solve CAPTCHAs** for them.
+
+## Commands on Windows
+
+In PowerShell, write `npm.cmd` wherever this guide says `npm`. PowerShell's default policy blocks `npm.ps1` ("running scripts is disabled on this system"), and `npm.cmd` runs the same thing without changing any policy. In Command Prompt, macOS and Linux, plain `npm` works.
+
+## 0. Find out where things stand
+
+Run these from the project folder (the one with this project's `package.json`, whose `name` is the gateway's), and start at the first step that is not done:
+
+| Check | Done when | Otherwise |
+| --- | --- | --- |
+| `node -v` | `v22.12` or newer | Step 1 |
+| `node_modules/` and `dashboard/node_modules/` exist | both there | Step 2 |
+| `.env` exists, and `dist/server.js` exists | both there | Step 2 |
+| `dashboard/.env.local` has a line starting `DASHBOARD_PASSWORD_HASH_B64=` with a value | it does (check only that the line has a value; never print it) | Step 2 |
+| `http://127.0.0.1:4100/api/health` answers | any HTTP answer, even `401`, means the gateway is running | Step 4 |
+| `http://127.0.0.1:4200` answers | the dashboard's sign-in page | Step 4 |
+| `job-gateway` is in your app's MCP server list (in Claude Code, `claude mcp list`) | listed, and its tools such as `gateway_status` are in your session | Step 6 |
+
+The host and port are `HOST` and `PORT` in `.env` (default `127.0.0.1:4100`).
+
+## 1. Prerequisites (the person)
+
+- **Node.js 22.12 or newer.** The LTS version from https://nodejs.org is best. Installing it needs the person, since it needs admin rights on most computers. Open a new terminal afterwards so `node` is found.
+- **Git**, if the project is not already on the computer.
+- Install problems with `better-sqlite3` (errors that mention `node-gyp` or a compiler) mean no prebuilt copy fits this computer, and it needs build tools. The person installs them: on Windows, "Visual Studio Build Tools" with "Desktop development with C++"; on macOS, `xcode-select --install`; on Linux, `build-essential` and `python3`.
+
+## 2. Install and set up (you, then the person for the password)
+
+```
+npm install
+npm run setup
+```
+
+`npm run setup` does it all, and is safe to run again:
+
+1. It creates `.env` from `.env.example` and generates the secret keys (`AUTH_ENCRYPTION_KEY`, `API_KEY`, `AGENT_API_KEY`), never showing them.
+2. It creates the database and builds the gateway (`dist/`).
+3. It installs the dashboard and writes `dashboard/.env.local`.
+4. It asks the person to choose the dashboard password.
+
+**The password is the person's.** It is typed with hidden characters, so it needs a real terminal. If your shell cannot pass the person's typing through, setup stops at that point with an error from `set-password`. Everything before it is done. Then hand it over:
+
+> Open a terminal in the project's `dashboard` folder and run `npm run set-password` (`npm.cmd run set-password` in PowerShell). Choose a password of at least 10 characters and type it twice. This is the password you will sign in to the dashboard with. Tell me when it says it is saved.
+
+Check: `dashboard/.env.local` now has a value for `DASHBOARD_PASSWORD_HASH_B64`.
+
+**Local models (optional, recommended).** Voice note transcription and search by meaning use two small models, about 65 MB, downloaded once from Hugging Face:
+
+```
+npm run models:download
+```
+
+Without them the gateway still runs, but those two features answer `FEATURE_UNAVAILABLE`.
+
+## 3. Choose the sources (ask the person)
+
+Ask the person where their jobs come from, and set up only those:
+
+| Source | What it needs | Who |
+| --- | --- | --- |
+| **WhatsApp groups** | Linking their WhatsApp as a linked device (a QR code, in step 5). Optional: in `.env`, `TARGET_GROUP_NAME` is part of a job group's name, so that group is watched as soon as it is seen. | Person scans; you can set `TARGET_GROUP_NAME` once they tell you the name |
+| **Telegram groups and channels** | An API id and hash from https://my.telegram.org ("API development tools"), in `.env` as `TELEGRAM_API_ID` and `TELEGRAM_API_HASH`. Then, with the gateway stopped, `npm run telegram:login` in their own terminal (a QR code to scan from Telegram on the phone, then their two-step password if they have one). Then `TELEGRAM_ENABLED=true` in `.env`. | Person: the account, the keys (they paste them into `.env` themselves) and the login. You: `TELEGRAM_ENABLED`. |
+| **Job alert emails** (LinkedIn, Indeed, The HR Hub) | An inbox the alerts arrive in, with an app password (for Gmail: 2-Step Verification on, then https://myaccount.google.com/apppasswords). Added on the dashboard in step 5. Outlook.com and Hotmail cannot be added. | Person |
+| **Job websites** | The sites to search and what to look for there. You can add them with `add_source` once connected, or the person adds them on the dashboard. | Either |
+
+Tell the person that WhatsApp is read through an unofficial library, which carries some risk of the number being restricted. A second number is safest. The gateway only reads: it never sends a message and never applies to anything.
+
+## 4. Start the gateway and the dashboard
+
+The gateway must keep running for jobs to arrive. Only **one copy** may run: two copies fight over the WhatsApp link, and one stops with "Another instance connected". Check step 0's health check before starting one.
+
+Ask the person to run each one in a terminal of its own that they keep open:
+
+> Open a terminal in the project folder and run `npm start`. Leave that window open: closing it stops the gateway.
+>
+> Open a second terminal in the project's `dashboard` folder and run `npm run build`, then `npm start`. Leave it open too.
+
+You can start them yourself as background commands instead, but they stop when your session ends, so say so. When the person wants it to keep running without a window, see the README's "Running it" section.
+
+Check: `/api/health` answers, and http://127.0.0.1:4200 shows the sign-in page. Ask the person to open it and sign in with their password.
+
+## 5. The setup checklist on the dashboard (mostly the person)
+
+The dashboard's Gateway page starts with **Set up your gateway**: a checklist with the real state of each step. Go through it with the person:
+
+| Step | What to do | Who |
+| --- | --- | --- |
+| Link WhatsApp | On the checklist, press **Link WhatsApp**. On the phone: WhatsApp > Settings > Linked devices > Link a device, then scan the code. | Person |
+| Choose chats to watch | On the Sources page, press "Watch for jobs" on each job group or channel. You can help them find candidates: `GET /api/chats?suggested=true` (your key) lists unwatched chats whose names mention jobs, hiring, careers and similar. Read out the names; they choose. Watching starts from that moment. A quiet group shows as waiting until its next message. | Person chooses, you can suggest |
+| Add an alert email inbox (optional) | On the Sources page, "Add an alert email inbox": the address, the app password and the alert senders (already filled in). | Person |
+| Add a job site (optional) | Paste a site on the Sources page with what to look for, or tell you and you add it with `add_source`. | Either |
+| Tell your agent what you want | On the Gateway page, write **General**: the roles they want, what to avoid, how you should work, and whether you may send applications yourself or draft them for approval ("I approve first" is the default). They can type it or press Speak. You can talk it through with them in the chat, but only they can save it: you cannot write instructions. | Person |
+| Start your agent | You: step 7 (the watcher). The step turns done once you are listening. | You |
+
+The checklist itself is only shown to the person. Ask them what it says, and check what you can yourself: `gateway_status` (or `GET /api/health`) shows which apps are connected and how many chats are watched, and `get_instructions` shows whether General is written.
+
+## 6. Connect to the gateway
+
+**MCP (preferred).** Look for `job-gateway` in your app's MCP server list. If it is missing, ask the person before adding it, since it changes their app's settings. Then register it with the absolute path to the project folder (`dist/` must exist; it is built in step 2):
+
+```
+claude mcp add --scope user job-gateway -- node "<path to the project>/dist/mcp/server.js"
+```
+
+That is Claude Code's command. Other apps take the same `node <path>/dist/mcp/server.js` in their MCP settings. The server reads the agent key from the project's `.env` by itself.
+
+Most apps load an MCP server's tools only when a session starts. After registering, tell the person:
+
+> I've added the gateway's tools. They load in a new session: start a new session in this project folder and say "connect to the job gateway". It will pick up from here.
+
+**HTTP, meanwhile or instead.** No registration is needed. Read the key into a variable without printing it:
+
+```bash
+KEY=$(grep '^AGENT_API_KEY=' .env | cut -d= -f2-)
+curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4100/api/health
+```
+
+```powershell
+$key = ((Get-Content .env) -match '^AGENT_API_KEY=') -replace '^AGENT_API_KEY=', ''
+Invoke-RestMethod -Headers @{ Authorization = "Bearer $key" } http://127.0.0.1:4100/api/health
+```
+
+## 7. Stay in the loop
+
+Now follow [`agent-guide.md`](agent-guide.md): "At the start of every run", then "Listening for events" and "Keeping the owner informed". In short:
+
+1. Read the instructions (`get_instructions`) and the status (`gateway_status`).
+2. Start the watcher, `npm run agent:wait`, in the project folder **as a background command that wakes you when it exits**. Never run it under a tool with a time limit. Each time it exits, handle what it printed and start it again.
+3. Work through what is waiting, and tell the person what needs them.
+
+The loop lasts as long as your session. When the session ends, nothing listens, and the dashboard shows "No agent listening". Before you stop, tell the person:
+
+> To keep me working on your jobs, leave this session open. To start again later, open your agent in this project folder and say "connect to the job gateway".
+
+## When something is wrong
+
+| What you see | What it means | What to do |
+| --- | --- | --- |
+| A call cannot connect, or the watcher prints `gateway not reachable` | The gateway is not running | Tell the person, and ask them to start it (step 4). Start the watcher again: it stays quiet until the gateway is back, then reports what is waiting. |
+| The gateway stops with "Another instance connected" | Two copies are running | Keep one. Find the other (on Windows, the command in the README's "Running it") and stop it. |
+| The gateway says "Logged out" and stops | The WhatsApp link was removed on the phone | The person starts the gateway again and scans a new code (step 5). |
+| `401 UNAUTHORIZED` | The keys in `.env` changed after your MCP server started | Restart the session, or reconnect the MCP server. |
+| `403 FORBIDDEN` | An owner-only action | The person does it on the dashboard. |
+| `503 FEATURE_UNAVAILABLE` | A local model is missing | `npm run models:download`, then restart the gateway. |
+| Tools named in the agent guide are missing | The session started before they existed | Start a new session. |
+| "running scripts is disabled on this system" | PowerShell blocked `npm.ps1` | Use `npm.cmd`. |
+| An alert inbox fails (`emailAlerts.failing` in `/api/health`) | A wrong app password, or IMAP turned off | The person checks it on the Sources page (Edit). |

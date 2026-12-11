@@ -28,22 +28,25 @@ Only **watched** (monitored) chats have their messages stored. Every other chat 
 
 On Windows, run every command with `npm.cmd`, not `npm`. PowerShell's default execution policy blocks the `npm.ps1` script, which shows as "running scripts is disabled on this system"; `npm.cmd` runs the same thing without changing any policy. In Command Prompt plain `npm` works. On macOS and Linux use `npm`.
 
+You need Node.js 22.12 or newer. Then, in the project folder:
+
 ```powershell
 npm.cmd install
-copy .env.example .env
 ```
-
-Fill in `.env`: `AUTH_ENCRYPTION_KEY` and `API_KEY` (generator commands are in `.env.example`), `TARGET_GROUP_NAME`, and optionally `SELF_SEED_FILE`. Then create the database:
 
 ```powershell
-npm.cmd run db:deploy
+npm.cmd run setup
 ```
 
-Start it and scan the QR code (WhatsApp > Linked devices > Link a device):
+`setup` creates `.env` from `.env.example` and generates the secret keys (`AUTH_ENCRYPTION_KEY`, `API_KEY`, `AGENT_API_KEY`), creates the database, builds the gateway, sets up the dashboard and asks you for the dashboard password. It is safe to run again. Optional settings, such as `TARGET_GROUP_NAME`, `SELF_SEED_FILE` and Telegram, are explained in `.env`.
+
+Start it and scan the QR code (WhatsApp > Linked devices > Link a device), in the terminal or with Link WhatsApp on the dashboard's Gateway page:
 
 ```powershell
-npm.cmd run dev
+npm.cmd start
 ```
+
+**Setting it up with an AI agent.** Open your agent in this folder and ask it to set up the job gateway. [`docs/setup-guide.md`](docs/setup-guide.md) is written for it: it runs the commands, and hands you the steps that need your phone, passwords or choices.
 
 On first link WhatsApp sends recent history. Messages from monitored chats are stored. To ask the phone for older messages of the job group, set `BACKFILL_PAGES` (for example 20) and restart once. The phone must be online.
 
@@ -186,7 +189,18 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 
 ## Live events
 
-`GET /api/events` (same API key) is a server-sent events stream with `message.stored` and `job.created` events. They carry ids only, never message text. A heartbeat comment arrives every 25 s and at most 10 streams can be open. There is no replay: after reconnecting, catch up with `GET /api/jobs?status=new`.
+`GET /api/events` (same API key) is a server-sent events stream. Events carry ids only, never message text:
+
+| Event | Data |
+| --- | --- |
+| `message.stored` | `{ messageId, chatId, chatRole, type, origin }` |
+| `job.created` | `{ jobId, messageId, sourceId, source, sentAt }` |
+| `dictation.requested` | `{ dictationId }` |
+| `draft.approved` | `{ jobId, draftVersion }` |
+| `draft.changes_requested` | `{ jobId, draftVersion }` |
+| `source.due` | `{ sourceId, name, state, everyHours, lastCheckedAt }` |
+
+A heartbeat comment arrives every 25 s and at most 10 streams can be open. There is no replay: after reconnecting, catch up with `GET /api/dictation`, `GET /api/jobs?status=new`, `GET /api/jobs?draft=approved`, `GET /api/jobs?draft=changes_requested` and `GET /api/sources?enabled=true`.
 
 ## MCP server (for Claude and other agents)
 
