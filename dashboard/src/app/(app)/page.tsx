@@ -4,7 +4,6 @@ import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { connection } from 'next/server';
 import { CountTiles } from '@/components/count-tiles';
-import { ForgetDismissals } from '@/components/forget-dismissals';
 import { JobRow } from '@/components/job-row';
 import { Module } from '@/components/module';
 import { NeedsYouBar, type NeedsYouItem } from '@/components/needs-you-bar';
@@ -15,7 +14,6 @@ import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle } from '@/lib/job-view';
-import { dismissedNeedsYou } from '@/lib/needs-you';
 import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { UnwatchedChatRow } from './sources/chat-rows';
 import Loading from './loading';
@@ -149,9 +147,10 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
   });
   for (const inbox of failingInboxes) {
     items.push({
-      // The inbox and its error: dismissing one failure never hides another inbox's, or a different error.
-      // Once the inbox works again Home forgets the dismissal, so a later failure shows again.
-      key: `inbox-failing:${inbox.id}:${shortHash(inbox.lastError ?? '')}`,
+      // One failure of one inbox: dismissing it never hides another inbox's. The gateway moves lastCheckedAt
+      // only on a good check, so it stays put while an inbox keeps failing and changes once it recovers: a
+      // later failure (even with the same error) gets a new key and shows the bar again.
+      key: `inbox-failing:${inbox.id}:${shortHash(inbox.lastCheckedAt ?? 'never')}`,
       message: (
         <>
           The alert inbox <b>{inbox.address}</b> failed its last check, so new jobs from it may be missed.
@@ -350,9 +349,6 @@ async function HomeContent() {
 
   const decisions = decided.items;
   const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inbox.enabled && inbox.lastError);
-  // An inbox that works again forgets its dismissal, so a later failure (even the same error) shows again.
-  const working = new Set((inboxes?.items ?? []).filter((inbox) => !inbox.lastError).map((inbox) => inbox.id));
-  const recovered = [...(await dismissedNeedsYou())].filter((key) => key.startsWith('inbox-failing:') && working.has(key.split(':')[1] ?? ''));
 
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
@@ -363,7 +359,6 @@ async function HomeContent() {
       </div>
       <div className="empty:hidden lg:col-span-12">
         <NeedsYouBar items={needsYouItems(drafts?.items ?? [], failingInboxes, onboarding)} />
-        {recovered.length > 0 ? <ForgetDismissals keys={recovered} /> : null}
       </div>
       <CountTiles
         className="lg:col-span-12"
