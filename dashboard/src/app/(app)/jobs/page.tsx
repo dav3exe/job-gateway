@@ -1,21 +1,19 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ChevronRight } from 'lucide-react';
 import { z } from 'zod';
 import { JobDetail } from '@/components/job-detail';
 import { JobDetailsPanel } from '@/components/job-details-panel';
+import { JobRow } from '@/components/job-row';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
-import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
+import type { SourcePlatform } from '@/components/source-icon';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow, type Tab } from '@/components/tab-row';
-import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
-import { foundIn, jobCompany, jobLocation, jobTitle } from '@/lib/job-view';
 import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
 import { parseSources } from '@/lib/sources';
 import { jobStatusSchema, type Job, type JobStatus } from '@/schemas/gateway.schema';
@@ -89,17 +87,6 @@ function href(status: JobStatus, { view = 'jobs', job, from = [], paging = { tra
 function countWords(count: number, view: View): string {
   const noun = view === 'opportunities' ? 'lead' : 'job';
   return `${String(count)} ${noun}${count === 1 ? '' : 's'}`;
-}
-
-/** The line under a row's title: company, place, then where it was found (or, for a lead, who to contact). */
-function RowMeta({ job }: { job: Job }) {
-  const parts = job.kind === 'opportunity' ? [foundIn(job), job.contact] : [jobCompany(job), jobLocation(job), foundIn(job)];
-  return (
-    <span className="flex min-w-0 items-center gap-1 text-xs text-muted">
-      <SourceIcon platform={job.post.platform} className="size-3 shrink-0" />
-      <span className="truncate">{parts.filter(Boolean).join(' · ')}</span>
-    </span>
-  );
 }
 
 async function JobsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
@@ -217,29 +204,14 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
             <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
               {list.items.map((item) => (
                 <li key={item.id}>
-                  <Link
+                  {/* In a list filtered to one status, the badge would repeat on every row. */}
+                  <JobRow
+                    job={item}
                     href={href(status, { view, job: item.id, from, paging, draft })}
                     scroll={false}
-                    aria-current={selected?.id === item.id ? 'true' : undefined}
-                    className="row-link grid-cols-[3rem_minmax(0,1fr)_auto] items-center sm:grid-cols-[3rem_minmax(0,1fr)_auto_auto]"
-                  >
-                    <span className="num self-start pt-0.5 text-xs text-muted">{formatWhen(item.post.sentAt)}</span>
-                    <span className="min-w-0">
-                      <span className="block truncate font-bold">{jobTitle(item)}</span>
-                      <RowMeta job={item} />
-                    </span>
-                    {/* In a list filtered to one status, the badge would repeat on every row. */}
-                    {draft || item.status !== status ? (
-                      <span className="self-start">
-                        <StatusBadge status={item.status} kind={item.kind} />
-                      </span>
-                    ) : (
-                      <span className="hidden sm:block" />
-                    )}
-                    <span aria-hidden className="hidden size-7 items-center justify-center border border-line sm:flex">
-                      <ChevronRight className="size-4" strokeWidth={1.5} />
-                    </span>
-                  </Link>
+                    selected={selected?.id === item.id}
+                    showBadge={Boolean(draft) || item.status !== status}
+                  />
                 </li>
               ))}
             </ul>

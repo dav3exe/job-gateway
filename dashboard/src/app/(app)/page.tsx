@@ -1,310 +1,443 @@
 import { Suspense } from 'react';
-import Loading from './loading';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { Search } from 'lucide-react';
-import { z } from 'zod';
+import { redirect } from 'next/navigation';
+import { connection } from 'next/server';
 import { CountTiles } from '@/components/count-tiles';
-import { JobDetail } from '@/components/job-detail';
-import { JobDetailsPanel } from '@/components/job-details-panel';
+import { JobRow } from '@/components/job-row';
 import { Module } from '@/components/module';
-import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
-import { SourceMultiSelect } from '@/components/source-multi-select';
-import { parseSources } from '@/lib/sources';
-import type { SourcePlatform } from '@/components/source-icon';
-import { Pager } from '@/components/pager';
-import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
-import { SourceIcon } from '@/components/source-icon';
+import { NeedsYouBar, type NeedsYouItem } from '@/components/needs-you-bar';
+import { PageHeader } from '@/components/page-header';
+import { SetupChecklist } from '@/components/setup-checklist';
 import { StatusBadge } from '@/components/status-badge';
-import { TabRow } from '@/components/tab-row';
 import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
-import { jobCompany, jobTitle, sourceLabel } from '@/lib/job-view';
-import { jobStatusSchema, type Job, type JobStatus } from '@/schemas/gateway.schema';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { jobCompany, jobTitle } from '@/lib/job-view';
+import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
+import { UnwatchedChatRow } from './sources/chat-rows';
+import Loading from './loading';
 
-export const metadata: Metadata = { title: 'Jobs · Job gateway' };
+export const metadata: Metadata = { title: 'Home · Job gateway' };
 
-const paramsSchema = z.object({
-  status: jobStatusSchema.catch('new').default('new'),
-  /** jobs: posts to apply to. opportunities: leads to reach out to. */
-  view: z.enum(['jobs', 'opportunities']).catch('jobs').default('jobs'),
-  /** "pending": only jobs whose message waits for your approval, whatever their status. */
-  draft: z.enum(['pending']).optional().catch(undefined),
-  job: z.string().max(64).optional().catch(undefined),
-  from: z.string().max(60).optional().catch(undefined),
-  ...pagingParamsSchema,
-});
+/** New jobs shown on Home before "See all". */
+const NEW_JOBS_SHOWN = 5;
+/** Recent decisions shown in "What your agent did". */
+const DECISIONS_SHOWN = 4;
+/** At most this many pages are read to fill "What your agent did". */
+const MAX_DECISION_CALLS = 5;
+/** Suggested chats offered on the first visit, before "See all chats". */
+const SUGGESTED_SHOWN = 3;
+/** "Since yesterday": the summary line counts what happened in this window. */
+const DAY_MS = 24 * 60 * 60 * 1000;
 
-/** Jobs per page: short enough that the Selected job panel stays close below on a phone. */
-const PAGE_SIZE = 15;
+const TILES: { status: JobStatus; label: string; short: string }[] = [
+  { status: 'new', label: 'New', short: 'New' },
+  { status: 'shortlisted', label: 'Shortlisted', short: 'Short' },
+  { status: 'applied', label: 'Applied', short: 'Applied' },
+  { status: 'skipped', label: 'Skipped', short: 'Skip' },
+  { status: 'duplicate', label: 'Duplicates', short: 'Dupes' },
+];
 
-type View = 'jobs' | 'opportunities';
-type Count = { status: JobStatus; label: string; short: string };
+/** The agent's decisions, as opposed to New (undone) and Duplicate (set by the gateway). */
+const DECIDED: ReadonlySet<JobStatus> = new Set(['shortlisted', 'applied', 'skipped', 'contacted', 'replied']);
 
-const COUNTS: Record<View, Count[]> = {
-  jobs: [
-    { status: 'new', label: 'New', short: 'New' },
-    { status: 'shortlisted', label: 'Shortlisted', short: 'Short' },
-    { status: 'applied', label: 'Applied', short: 'Applied' },
-    { status: 'skipped', label: 'Skipped', short: 'Skip' },
-    { status: 'duplicate', label: 'Duplicates', short: 'Dupes' },
-  ],
-  opportunities: [
-    { status: 'new', label: 'To contact', short: 'New' },
-    { status: 'contacted', label: 'Contacted', short: 'Sent' },
-    { status: 'replied', label: 'Replied', short: 'Replied' },
-    { status: 'skipped', label: 'Not interested', short: 'No' },
-    { status: 'duplicate', label: 'Duplicates', short: 'Dupes' },
-  ],
-};
-
-const JOB_SOURCES = ['whatsapp', 'telegram', 'web', 'email'] as const;
-
-interface HrefOptions {
-  view?: View;
-  job?: string | undefined;
-  from?: SourcePlatform[];
-  paging?: Paging;
-  draft?: 'pending' | undefined;
-}
-
-function href(status: JobStatus, { view = 'jobs', job, from = [], paging = { trail: [] }, draft }: HrefOptions = {}): string {
+const jobsHref = (status: JobStatus, job?: string, kind: Job['kind'] = 'job'): string => {
   const params = new URLSearchParams();
-  setPaging(params, paging);
-  if (view !== 'jobs') params.set('view', view);
-  if (draft) params.set('draft', draft);
-  else if (status !== 'new') params.set('status', status);
-  if (from.length > 0) params.set('from', from.join(','));
+  // A lead lives on the Opportunities tab: without it /jobs would look for it among jobs.
+  if (kind === 'opportunity') params.set('view', 'opportunities');
+  if (status !== 'new') params.set('status', status);
   if (job) params.set('job', job);
   const text = params.toString();
-  return text ? `/?${text}` : '/';
+  return text ? `/jobs?${text}` : '/jobs';
+};
+
+/** By this computer's clock, which is the owner's: the dashboard runs where they sit. */
+function greeting(now: Date): string {
+  const hour = now.getHours();
+  if (hour < 12) return 'Good morning.';
+  if (hour < 17) return 'Good afternoon.';
+  return 'Good evening.';
 }
 
-const viewOf = (job: Job): View => (job.kind === 'opportunity' ? 'opportunities' : 'jobs');
+const plural = (count: number, one: string, many = `${one}s`) => `${String(count)} ${count === 1 ? one : many}`;
 
-async function JobsContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const parsed = paramsSchema.parse(await searchParams);
-  const { status, view, draft, job: selectedId } = parsed;
-  const kind = view === 'opportunities' ? 'opportunity' : 'job';
-  const from = parseSources(parsed.from, JOB_SOURCES);
-  const paging = readPaging(parsed);
-  const [summary, otherSummary, everything, list, decisions, health, newest, onboarding] = await Promise.all([
-    gateway.summary(kind),
-    gateway.summary(kind === 'job' ? 'opportunity' : 'job'),
-    gateway.summary(),
-    gateway.jobs({
-      limit: PAGE_SIZE,
-      // Drafts waiting for you are listed whatever their status and kind, matching the count that links here.
-      ...(draft ? { draft } : { status, kind }),
-      ...(paging.cursor ? { cursor: paging.cursor } : {}),
-      ...(from.length > 0 ? { platform: from.join(',') } : {}),
-    }),
-    gateway.jobs({ sort: 'decided', limit: 8 }),
-    gateway.health().catch(() => null),
-    gateway.jobs({ limit: 1 }),
-    // A gateway older than onboarding has no such route; the checklist is simply not shown then.
-    gateway.onboarding().catch(() => null),
-  ]);
-  /** Setup is not finished: an empty list points at the checklist on the Gateway page. */
-  const setupLeft = onboarding !== null && onboarding.done < onboarding.required;
-  const counts = COUNTS[view];
-  const listTitle = draft ? 'Drafts waiting for you' : `${counts.find((count) => count.status === status)?.label ?? 'New'} ${view === 'opportunities' ? 'opportunities' : 'jobs'}`;
-  const views: { view: View; label: string; drafts: number }[] = [
-    { view: 'jobs', label: 'Jobs', drafts: (kind === 'job' ? summary : otherSummary).drafts.pending },
-    { view: 'opportunities', label: 'Opportunities', drafts: (kind === 'opportunity' ? summary : otherSummary).drafts.pending },
-  ];
-  const selected: Job | undefined =
-    list.items.find((item) => item.id === selectedId) ??
-    (selectedId ? await gateway.job(selectedId).catch(() => undefined) : undefined) ??
-    list.items[0];
+/** "applied to 2, shortlisted 1 and skipped 5": only the decisions that happened. */
+function decisionWords(decided: { shortlisted: number; applied: number; skipped: number }) {
+  const parts = [
+    decided.applied > 0 ? ['applied to', decided.applied] : null,
+    decided.shortlisted > 0 ? ['shortlisted', decided.shortlisted] : null,
+    decided.skipped > 0 ? ['skipped', decided.skipped] : null,
+  ].filter((part): part is [string, number] => part !== null);
+  return parts.map(([verb, count], index) => (
+    <span key={verb}>
+      {index === 0 ? '' : index === parts.length - 1 ? ' and ' : ', '}
+      {verb} <b className="num text-ink">{count}</b>
+    </span>
+  ));
+}
 
+/** What changed since yesterday, in one or two sentences; just the waiting count from an older gateway. */
+function SummaryLine({ summary }: { summary: Summary }) {
+  const waiting = summary.new > 0 ? <> <b className="num text-ink">{plural(summary.new, 'job')}</b> {summary.new === 1 ? 'is' : 'are'} waiting for your agent.</> : null;
+  if (!summary.since) return waiting ? <p>{waiting}</p> : <p>No new jobs are waiting.</p>;
+  const { created, decided } = summary.since;
+  const decidedCount = decided.applied + decided.shortlisted + decided.skipped;
   return (
-    <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
-      <h1 className="sr-only">Jobs</h1>
+    <p>
+      {created > 0 ? (
+        <>
+          <b className="num text-ink">{plural(created, 'new job')}</b> arrived in the last 24 hours.
+        </>
+      ) : (
+        'No new jobs in the last 24 hours.'
+      )}
+      {waiting}{' '}
+      {decidedCount > 0 ? <>In that time your agent {decisionWords(decided)}.</> : 'Your agent has not decided any jobs in that time.'}
+    </p>
+  );
+}
 
-      <CountTiles
-        className="lg:col-span-8"
-        tiles={counts.map((count) => ({
-          key: count.status,
-          label: count.label,
-          short: count.short,
-          value: summary[count.status],
-          href: href(count.status, { view, from }),
-          current: !draft && status === count.status,
-          signal: count.status === 'new',
-        }))}
-      />
+/** A short, cookie-safe fingerprint of a text (djb2, base 36). */
+function shortHash(text: string): string {
+  let hash = 5381;
+  for (let at = 0; at < text.length; at += 1) hash = ((hash << 5) + hash + text.charCodeAt(at)) | 0;
+  return (hash >>> 0).toString(36);
+}
 
-      <Module title="Gateway" className="lg:col-span-4" action={{ href: '/gateway', label: 'Details' }}>
-        <dl className="grid grid-cols-[8rem_1fr] gap-x-2 gap-y-0.5 p-2 text-[0.8125rem]">
-          {health?.whatsapp !== 'open' ? (
+/**
+ * Pages through decisions until enough real ones are found: an undone decision (back to New) sorts among
+ * them. `complete` is false when it stopped at the call limit with more left, so an empty result means
+ * only that the latest changes held no decision.
+ */
+async function latestDecisions(): Promise<{ items: Job[]; complete: boolean }> {
+  const items: Job[] = [];
+  let cursor: string | undefined;
+  for (let call = 0; call < MAX_DECISION_CALLS; call += 1) {
+    const page = await gateway.jobs({ sort: 'decided', limit: DECISIONS_SHOWN * 3, ...(cursor ? { cursor } : {}) });
+    items.push(...page.items.filter((job) => DECIDED.has(job.status)));
+    cursor = page.nextCursor ?? undefined;
+    if (!cursor || items.length >= DECISIONS_SHOWN) break;
+  }
+  return { items: items.slice(0, DECISIONS_SHOWN), complete: cursor === undefined || items.length >= DECISIONS_SHOWN };
+}
+
+/** Every draft waiting for approval, read page by page: the Needs you item is keyed by the whole set. */
+async function pendingDrafts(): Promise<Job[]> {
+  const items: Job[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await gateway.jobs({ draft: 'pending', limit: 50, ...(cursor ? { cursor } : {}) });
+    items.push(...page.items);
+    cursor = page.nextCursor ?? undefined;
+  } while (cursor);
+  return items;
+}
+
+/** Everything waiting on the owner, most pressing first; the bar shows one at a time. */
+function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null): NeedsYouItem[] {
+  const items: NeedsYouItem[] = [];
+  const waiting = drafts.filter((job) => job.draft !== null);
+  const newest = waiting[0];
+  if (newest?.draft) {
+    const email = newest.draft.channel === 'email';
+    const one = waiting.length === 1;
+    items.push({
+      // Every waiting draft in one item, keyed by the whole set (each draft and its version): one dismissal
+      // covers them all, so inbox and setup alerts are never stuck behind a long draft queue, and any new or
+      // rewritten draft changes the key and shows the bar again.
+      key: `drafts:${shortHash(waiting.map((job) => `${job.id}.${String(job.draft?.version ?? 0)}`).sort().join(','))}`,
+      message: one ? (
+        <>
+          Your agent wrote {email ? 'an email' : 'a message'}
+          {newest.draft.to ? (
             <>
-              <dt className="text-muted">WhatsApp</dt>
-              <dd className="font-bold text-red">{health ? health.whatsapp.replace('_', ' ') : 'Gateway not running'}</dd>
+              {' '}to <b>{newest.draft.to}</b>
             </>
-          ) : null}
-          <dt className="text-muted">Last job found</dt>
-          <dd className="num"><TimeAgo iso={newest.items[0]?.createdAt ?? null} /></dd>
-          <dt className="text-muted">Agent last decided</dt>
-          <dd className="num"><TimeAgo iso={decisions.items[0]?.statusChangedAt ?? null} /></dd>
-          <dt className="text-muted">Drafts to approve</dt>
-          <dd className="num">
-            {everything.drafts.pending > 0 ? (
-              <Link href={href('new', { view, draft: 'pending' })} className="font-bold underline">
-                {everything.drafts.pending} waiting for you
-              </Link>
-            ) : (
-              'None waiting'
-            )}
-          </dd>
-          <dt className="text-muted">Jobs stored</dt>
-          <dd className="num">
-            {everything.new + everything.shortlisted + everything.applied + everything.skipped + everything.contacted + everything.replied} jobs, {everything.duplicate} reposts
-          </dd>
-        </dl>
-      </Module>
+          ) : null}{' '}
+          for <b>{jobTitle(newest)}</b>. It won&apos;t send it until you approve.
+        </>
+      ) : (
+        <>
+          Your agent wrote <b className="num">{waiting.length} messages</b> that wait for your approval, the newest for <b>{jobTitle(newest)}</b>.
+          Nothing is sent until you approve.
+        </>
+      ),
+      action: { href: '/agent#approval', label: one ? (email ? 'Review the email' : 'Review the message') : 'Review them' },
+    });
+  }
+  for (const inbox of failingInboxes) {
+    items.push({
+      // One failure of one inbox: dismissing it never hides another inbox's. The gateway moves lastCheckedAt
+      // only on a good check, so it stays put while an inbox keeps failing and changes once it recovers: a
+      // later failure (even with the same error) gets a new key and shows the bar again.
+      key: `inbox-failing:${inbox.id}:${shortHash(inbox.lastCheckedAt ?? 'never')}`,
+      message: (
+        <>
+          The alert inbox <b>{inbox.address}</b> failed its last check, so new jobs from it may be missed.
+        </>
+      ),
+      action: { href: '/sources?tab=inboxes', label: 'See alert emails' },
+    });
+  }
+  if (onboarding && onboarding.done < onboarding.required) {
+    items.push({
+      // The unfinished required steps and their states: a dismissal never carries over to a different step.
+      key: `setup:${onboarding.steps
+        .filter((step) => step.required && step.state !== 'done')
+        .map((step) => `${step.id}.${step.state}`)
+        .join('-')}`,
+      message: (
+        <>
+          Setup is not finished: <span className="num">{onboarding.done} of {onboarding.required}</span> required steps done.
+        </>
+      ),
+      action: { href: '/gateway#setup', label: 'Finish setup' },
+    });
+  }
+  return items;
+}
 
-      <Module title={listTitle} className="lg:col-span-5 lg:row-span-2">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-2.5 py-1.5">
-          <TabRow
-            label="Jobs or opportunities"
-            joined
-            tabs={views.map((option) => ({
-              key: option.view,
-              href: href('new', { view: option.view, from }),
-              current: view === option.view && !draft,
-              label: (
-                <>
-                  {option.label}
-                  {option.drafts > 0 ? <span className="num"> · {option.drafts} to approve</span> : null}
-                </>
-              ),
-            }))}
-          />
-          <SourceMultiSelect options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
-        </div>
-        {list.items.length === 0 ? (
-          <p className="p-3 text-[0.8125rem] text-muted">
-            {draft
-              ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
-              : view === 'opportunities'
-                ? status === 'new'
-                  ? 'No leads to contact. Your agent records them here, for example new projects from a channel your instructions point it to.'
-                  : 'No opportunities with this status yet.'
-                : status === 'new'
-                  ? 'Nothing new. Job posts from the chats you watch, your alert email inboxes and the job sites your agent sweeps appear here within seconds. Choose those on the Sources page.'
-                  : 'No jobs with this status yet.'}
-            {setupLeft && !draft ? (
-              <>
-                {' '}
-                <Link href="/gateway#setup" className="font-bold text-ink underline underline-offset-2">
-                  Start by setting up your gateway
-                </Link>
-              </>
-            ) : null}
-          </p>
-        ) : (
-          <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:max-h-[calc(100dvh-13rem)] lg:overflow-y-auto">
-            {list.items.map((item) => (
-              <li key={item.id}>
-                <Link href={href(status, { view, job: item.id, from, paging, draft })} scroll={false} aria-current={selected?.id === item.id ? 'true' : undefined} className="row-link grid-cols-[3rem_1fr_auto]">
-                  <span className="num pt-0.5 text-xs text-muted">{formatWhen(item.post.sentAt)}</span>
-                  <span className="min-w-0">
-                    <span className="block truncate font-bold">{jobTitle(item)}</span>
-                    <span className="flex items-center gap-1 truncate text-xs text-muted">
-                      <SourceIcon platform={item.post.platform} className="size-3" />
-                      {[jobCompany(item), sourceLabel(item), item.post.emails[0] ?? (item.post.links.length > 0 ? 'link' : null)].filter(Boolean).join(' · ')}
-                    </span>
-                  </span>
-                  {/* In a list filtered to one status, the badge would repeat on every row. */}
-                  {draft || item.status !== status ? (
-                    <span className="self-start">
-                      <StatusBadge status={item.status} />
-                    </span>
-                  ) : null}
-                </Link>
+function NewJobs({ jobs, waiting }: { jobs: Job[]; waiting: number }) {
+  return (
+    <Module title="New jobs" aside="Newest first" className="lg:col-span-8 lg:self-start">
+      {jobs.length === 0 ? (
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">
+          No new jobs. Job posts from the chats you watch, your alert email inboxes and the job sites your agent sweeps appear here within seconds.{' '}
+          <Link href="/sources" className="font-bold text-ink underline underline-offset-2">Choose them on Sources</Link>
+        </p>
+      ) : (
+        <>
+          <ul>
+            {jobs.map((job) => (
+              <li key={job.id}>
+                <JobRow job={job} href={jobsHref('new', job.id)} showBadge={false} />
               </li>
             ))}
           </ul>
-        )}
-        <Pager
-          label="Job pages"
-          page={pageNumber(paging)}
-          newerHref={(() => {
-            const newer = newerPage(paging);
-            return newer ? href(status, { view, job: selectedId, from, paging: newer, draft }) : null;
-          })()}
-          olderHref={list.nextCursor ? href(status, { view, job: selectedId, from, paging: olderPage(paging, list.nextCursor), draft }) : null}
-        />
-      </Module>
+          <p className="px-4 py-3 text-center text-[0.8125rem]">
+            <Link href="/jobs" className="font-bold underline underline-offset-2">
+              See all {plural(waiting, 'new job')}
+            </Link>
+          </p>
+        </>
+      )}
+    </Module>
+  );
+}
 
-      <Module id="selected-job" title="Selected job" className={`scroll-mt-2 lg:col-span-4 lg:row-span-2 ${selected ? 'is-active' : ''}`}>
-        {selected ? (
-          // At desktop width the whole job scrolls inside its module, so the mosaic fits one screen.
-          <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId} className="scroll-panel lg:max-h-[calc(100dvh-15.5rem)] lg:overflow-y-auto">
-            <JobDetail job={selected} />
-          </JobDetailsPanel>
-        ) : (
-          <p className="p-3 text-[0.8125rem] text-muted">Pick a job from the list to see its details.</p>
-        )}
-      </Module>
-      {selectedId ? <RevealOnSmallScreens targetId="selected-job" selectionKey={selectedId} /> : null}
+function AgentDid({ jobs, complete }: { jobs: Job[]; complete: boolean }) {
+  return (
+    <Module title="What your agent did" action={{ href: '/agent', label: 'All decisions' }}>
+      {jobs.length === 0 && !complete ? (
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">
+          No decisions among the latest changes to your jobs.{' '}
+          <Link href="/agent" className="font-bold text-ink underline underline-offset-2">See every decision</Link>
+        </p>
+      ) : jobs.length === 0 ? (
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">
+          Nothing yet. Once your agent is running, each job it shortlists, applies to or skips shows here with its reason.{' '}
+          <Link href="/gateway#start-agent" className="font-bold text-ink underline underline-offset-2">How to start it</Link>
+        </p>
+      ) : (
+        <ul>
+          {jobs.map((job) => {
+            const company = jobCompany(job);
+            return (
+              <li key={job.id} className="border-b border-line-soft px-4 py-3 last:border-b-0">
+                <div className="flex items-center justify-between gap-2">
+                  <StatusBadge status={job.status} kind={job.kind} />
+                  {job.statusChangedAt ? <span className="num text-xs text-muted">{formatWhen(job.statusChangedAt)}</span> : null}
+                </div>
+                <Link href={jobsHref(job.status, job.id, job.kind)} className="mt-1.5 block truncate text-[0.8125rem] font-bold">
+                  {jobTitle(job)}
+                  {company ? <span className="font-normal text-muted"> · {company}</span> : null}
+                </Link>
+                {job.note ? <p className="mt-0.5 line-clamp-2 text-xs text-muted">{job.note}</p> : null}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Module>
+  );
+}
 
-      <div className="flex flex-col gap-2 lg:col-span-3 lg:row-span-2">
-        <Module title="Agent decisions" action={{ href: '/agent', label: 'All' }}>
-          {decisions.items.length === 0 ? (
-            <p className="p-3 text-[0.8125rem] text-muted">
-              Your agent has not decided anything yet. Once it is running, each job it shortlists or skips shows here with its reason.{' '}
-              <Link href="/gateway#agent" className="underline underline-offset-2">How to start it</Link>
-            </p>
+/** Kept from the old Jobs page: what the top bar does not already say. */
+function GatewayBox({
+  health,
+  everything,
+  newest,
+  lastDecided,
+  decisionsComplete,
+}: {
+  health: Health | null;
+  everything: Summary;
+  newest: string | null;
+  lastDecided: string | null;
+  /** false when the latest changes held no decision but older ones were not read: then it is not "never". */
+  decisionsComplete: boolean;
+}) {
+  const stored = everything.new + everything.shortlisted + everything.applied + everything.skipped + everything.contacted + everything.replied;
+  return (
+    <Module title="Gateway" action={{ href: '/gateway', label: 'Details' }}>
+      <dl className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3 text-xs">
+        {health?.whatsapp !== 'open' ? (
+          <>
+            <dt className="text-muted">WhatsApp</dt>
+            <dd className="font-bold text-red">{health ? health.whatsapp.replace('_', ' ') : 'Gateway not running'}</dd>
+          </>
+        ) : null}
+        <dt className="text-muted">Last job found</dt>
+        <dd className="num"><TimeAgo iso={newest} /></dd>
+        <dt className="text-muted">Agent last decided</dt>
+        <dd className="num"><TimeAgo iso={lastDecided} never={decisionsComplete ? 'never' : 'not among the latest changes'} /></dd>
+        <dt className="text-muted">Drafts to approve</dt>
+        <dd className="num">
+          {everything.drafts.pending > 0 ? (
+            <Link href="/agent#approval" className="font-bold underline underline-offset-2">
+              {everything.drafts.pending} waiting for you
+            </Link>
           ) : (
-            <ul>
-              {decisions.items.map((item) => (
-                <li key={item.id} className="border-b border-line-soft px-2.5 py-2 text-xs last:border-b-0">
-                  <div className="flex items-center gap-2">
-                    <span className="num text-muted">{item.statusChangedAt ? formatWhen(item.statusChangedAt) : ''}</span>
-                    <Link href={href(item.status, { view: viewOf(item), job: item.id })} className="min-w-0 truncate font-bold">
-                      {jobTitle(item)}
-                    </Link>
-                    <span className="ml-auto shrink-0">
-                      <StatusBadge status={item.status} />
-                    </span>
-                  </div>
-                  {item.note ? <p className="mt-1 line-clamp-2 text-muted">{item.note}</p> : null}
-                </li>
+            'None waiting'
+          )}
+        </dd>
+        <dt className="text-muted">Jobs stored</dt>
+        <dd className="num">
+          {plural(stored, 'job')}, {plural(everything.duplicate, 'repost')}
+        </dd>
+      </dl>
+    </Module>
+  );
+}
+
+/** Before the first job: the setup steps, the chats to start with, and what fills the page later. */
+async function FirstVisit({ onboarding }: { onboarding: Onboarding }) {
+  const chatsLeft = onboarding.steps.some((step) => step.id === 'chats' && step.state === 'needs_you');
+  // A gateway older than suggested chats: the list is simply not offered.
+  const suggested = chatsLeft ? await gateway.suggestedChats().catch(() => null) : null;
+  // WhatsApp channels cannot be read, so only Telegram channels are offered (as on Sources).
+  const chats = (suggested?.items ?? []).filter((chat) => !chat.monitored && (chat.type !== 'channel' || chat.platform === 'telegram')).slice(0, SUGGESTED_SHOWN);
+
+  return (
+    <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
+      <div className="lg:col-span-12">
+        <PageHeader title="Welcome. Let's find your first jobs.">
+          The gateway reads the chats you choose and turns every job post into one list. Your AI agent works through that list for you.
+        </PageHeader>
+      </div>
+      <SetupChecklist onboarding={onboarding} hidden={false} hideable={false}>
+        {chats.length > 0 ? (
+          <div className="border-t border-line">
+            <h3 className="px-3 pt-3 pb-1 text-[0.8125rem] font-bold">Chats to start with</h3>
+            <p className="px-3 text-xs text-muted">Picked because their names mention jobs, hiring or talent. Only the chats you watch are read.</p>
+            <ul className="mt-1">
+              {chats.map((chat) => (
+                <UnwatchedChatRow key={chat.id} chat={chat} />
               ))}
             </ul>
-          )}
-        </Module>
+            <p className="border-t border-line-soft px-3 py-3 text-[0.8125rem]">
+              <Link href="/sources#chats" className="font-bold underline underline-offset-2">See all chats</Link>
+            </p>
+          </div>
+        ) : null}
+      </SetupChecklist>
+      <Module title="New jobs" className="lg:col-span-4">
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">
+          <b className="text-ink">Nothing yet.</b> Jobs from the chats you watch appear here within seconds, flyers and voice notes included.
+        </p>
+      </Module>
+      <Module title="What your agent did" className="lg:col-span-4">
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">
+          <b className="text-ink">Nothing yet.</b> Once your agent is running, every decision shows here with its reason. You can undo any of them.
+        </p>
+      </Module>
+      <Module title="More places to look" className="lg:col-span-4">
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">
+          Telegram, job websites and job alert emails can feed the same list.{' '}
+          <Link href="/sources" className="font-bold text-ink underline underline-offset-2">Add them on Sources</Link>
+        </p>
+      </Module>
+    </div>
+  );
+}
 
-        <Module title="Search">
-          <form action="/search" className="flex gap-1.5 p-2" role="search">
-            <Label htmlFor="quick-search" className="sr-only">
-              Search posts by meaning
-            </Label>
-            <Input id="quick-search" name="q" type="search" placeholder="e.g. remote backend roles" />
-            <Button type="submit" aria-label="Search">
-              <Search aria-hidden size={16} strokeWidth={1.5} />
-            </Button>
-          </form>
-        </Module>
+async function HomeContent() {
+  // The greeting and the 24-hour window read the clock, so this renders per request, never prerendered.
+  await connection();
+  const now = new Date();
+  const since = new Date(now.getTime() - DAY_MS).toISOString();
+  const [onboarding, summary, everything, newJobs, decided, newest, drafts, health, inboxes] = await Promise.all([
+    // A gateway older than onboarding has no such route: Home shows the daily view then.
+    gateway.onboarding().catch(() => null),
+    gateway.summary('job', since),
+    gateway.summary(),
+    gateway.jobs({ status: 'new', kind: 'job', limit: NEW_JOBS_SHOWN }),
+    latestDecisions(),
+    gateway.jobs({ limit: 1 }),
+    pendingDrafts().catch(() => null),
+    gateway.health().catch(() => null),
+    // Only for the Needs you bar: without the list, failing inboxes are simply not mentioned.
+    gateway.emailInboxes().catch(() => null),
+  ]);
+
+  // The first visit lasts until the first job arrives. Someone with jobs already sees the daily view,
+  // with any setup step still left as an item in the Needs you bar, rather than "find your first jobs".
+  if (onboarding && !onboarding.firstJob) return <FirstVisit onboarding={onboarding} />;
+
+  const decisions = decided.items;
+  const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inbox.enabled && inbox.lastError);
+
+  return (
+    <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
+      <div className="lg:col-span-12">
+        <PageHeader title={greeting(now)} action={summary.new > 0 ? { href: '/jobs', label: 'Go to new jobs' } : undefined}>
+          <SummaryLine summary={summary} />
+        </PageHeader>
+      </div>
+      <div className="empty:hidden lg:col-span-12">
+        <NeedsYouBar items={needsYouItems(drafts ?? [], failingInboxes, onboarding)} />
+      </div>
+      <CountTiles
+        className="lg:col-span-12"
+        tiles={TILES.map((tile) => ({
+          key: tile.status,
+          label: tile.label,
+          short: tile.short,
+          value: summary[tile.status],
+          href: jobsHref(tile.status),
+          signal: tile.status === 'new',
+        }))}
+      />
+      <NewJobs jobs={newJobs.items} waiting={summary.new} />
+      <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-4">
+        <AgentDid jobs={decisions} complete={decided.complete} />
+        <GatewayBox
+          health={health}
+          everything={everything}
+          newest={newest.items[0]?.createdAt ?? null}
+          lastDecided={decisions[0]?.statusChangedAt ?? null}
+          decisionsComplete={decided.complete}
+        />
       </div>
     </div>
   );
 }
 
 /**
- * The page frame shows at once; its gateway data streams in behind this boundary, so changing a
- * filter or page shows the skeleton instead of waiting with nothing on screen.
+ * Home: what changed, what needs you, and the newest jobs and decisions; before the first job, the
+ * setup steps instead. The full list lives on /jobs, so an older link to "/" with a filter or a job
+ * (bookmarks, the Jobs page before it moved) is sent there with the same address.
  */
-export default function JobsPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+  const params = new URLSearchParams();
+  for (const [key, value] of Object.entries(await searchParams)) {
+    for (const one of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, one);
+  }
+  if (params.size > 0) redirect(`/jobs?${params.toString()}`);
   return (
     <Suspense fallback={<Loading />}>
-      <JobsContent searchParams={searchParams} />
+      <HomeContent />
     </Suspense>
   );
 }

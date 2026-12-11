@@ -90,6 +90,11 @@ export const summarySchema = z.object({
   replied: z.number().catch(0),
   /** Drafts waiting for you, and approved ones the agent has not sent yet. */
   drafts: z.object({ pending: z.number(), approved: z.number() }).catch({ pending: 0, approved: 0 }),
+  /** Only when asked with since: jobs found after that time (no duplicates), and jobs decided after it by their status now. */
+  since: z
+    .object({ at: z.string(), created: z.number(), decided: z.object({ shortlisted: z.number(), applied: z.number(), skipped: z.number() }) })
+    .optional()
+    .catch(undefined),
 });
 export type Summary = z.infer<typeof summarySchema>;
 
