@@ -8,7 +8,7 @@ import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { ScrollToHash } from '@/components/scroll-to-hash';
-import { SourceTag } from '@/components/source-icon';
+import { SourceIcon, SourceTag } from '@/components/source-icon';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { SourcePicture } from '@/components/source-picture';
 import { TabRow } from '@/components/tab-row';
@@ -22,6 +22,7 @@ import { gateway } from '@/lib/gateway';
 import { parseSources } from '@/lib/sources';
 import type { Chat, EmailInbox, Health, JobSite } from '@/schemas/gateway.schema';
 import { AddSourcePanel } from './add-source-panel';
+import { ChatAppSwitch } from './chat-app-switch';
 import { ChatWatchButton } from './chat-watch-button';
 import { KIND_WORDS, platformOf, ROW, UnwatchedChatRow } from './chat-rows';
 import { EmailInboxControls } from './email-inbox-controls';
@@ -253,9 +254,9 @@ function ChatsTab({
 
   return (
     // Below 1024 px the two columns dissolve into one (display: contents) and order puts Good to know and
-    // Telegram after Suggested, before the long All chats list, instead of under every chat on the page.
+    // Chat apps after Suggested, before the long All chats list, instead of under every chat on the page.
     // Watching shows as soon as the watched list is in; the chats to choose from (every page of groups and
-    // channels) and Telegram's state stream in behind their own loading boxes, so a slow or failing list
+    // channels) and the chat apps' state stream in behind their own loading boxes, so a slow or failing list
     // never holds back Stop watching.
     <div className="grid grid-cols-1 items-start gap-[inherit] lg:grid-cols-12">
       <div className="contents lg:col-span-8 lg:flex lg:min-w-0 lg:flex-col lg:gap-[inherit]">
@@ -303,8 +304,8 @@ function ChatsTab({
             <GoodToKnow icon={ShieldCheck}>Only you choose which chats are watched and what your agent&apos;s instructions say. Agents cannot change either.</GoodToKnow>
           </ul>
         </Module>
-        <Suspense fallback={<LoadingModule title="Telegram" />}>
-          <TelegramStatus />
+        <Suspense fallback={<LoadingModule title="Chat apps" />}>
+          <ChatAppsStatus />
         </Suspense>
       </div>
     </div>
@@ -475,10 +476,10 @@ async function ChatChoices({
   );
 }
 
-/** Telegram's state, read on its own so a slow health check never holds back the chats. */
-async function TelegramStatus() {
+/** WhatsApp's and Telegram's state, read on its own so a slow health check never holds back the chats. */
+async function ChatAppsStatus() {
   const health = await gateway.health().catch(() => null);
-  return <TelegramBox health={health} />;
+  return <ChatAppsBox health={health} />;
 }
 
 function GoodToKnow({ icon: Icon, children }: { icon: typeof Eye; children: React.ReactNode }) {
@@ -490,40 +491,70 @@ function GoodToKnow({ icon: Icon, children }: { icon: typeof Eye; children: Reac
   );
 }
 
-/** Telegram's state in words, and when it is off, the way to turn it on (the Gateway page's checklist line). */
-function TelegramBox({ health }: { health: Health | null }) {
-  const state = health?.telegram ?? null;
+/** Each chat app's line in the Chat apps module. */
+function ChatAppRow({ app, name, health }: { app: 'whatsapp' | 'telegram'; name: string; health: Health }) {
+  const state = health[app];
+  const pausedAt = health.pausedAt[app];
+  const watching = health.watching[app];
+  const chats = `watching ${String(watching)} ${watching === 1 ? 'chat' : 'chats'}`;
+  // A switch only where there is something to pause or resume: not when it is turned off in .env,
+  // unlinked, or (Telegram) never logged in.
+  const switchable = state === 'open' || state === 'paused' || (app === 'whatsapp' && (state === 'connecting' || state === 'starting' || state === 'closed'));
   return (
-    <Module title="Telegram">
-      <div className="flex flex-col items-start gap-3 px-4 py-3 text-[0.8125rem]">
-        {state === null ? (
-          <p>
-            <span className="font-bold">Status unknown</span>
-            <span className="text-muted"> · The gateway did not say whether Telegram is connected. Reload the page to try again.</span>
-          </p>
-        ) : state === 'open' ? (
-          <p>
-            <span className="font-bold">Connected</span>
-            <span className="num text-muted">
-              {' · '}watching {health?.watching.telegram ?? 0} {health?.watching.telegram === 1 ? 'chat' : 'chats'}
-            </span>
-          </p>
-        ) : (
-          <>
-            <p>
-              {state === 'off' ? (
-                <span className="font-bold">Off</span>
-              ) : (
-                <span className="font-bold text-red">Not connected right now</span>
-              )}
-            </p>
-            <p className="text-muted">Read the Telegram groups and channels you choose, plus your Saved Messages. Other people&apos;s private chats are never stored.</p>
-            <Button asChild>
-              <Link href="/gateway#setup-telegram">Connect Telegram</Link>
-            </Button>
-          </>
-        )}
+    <li className="flex flex-wrap items-center gap-x-3 border-b border-line-soft px-4 py-1.5 last:border-b-0">
+      <SourceIcon platform={app} decorative className="size-4 shrink-0" />
+      <div className="min-w-0 flex-1 py-1.5">
+        <p className="font-bold">{name}</p>
+        <p className="text-xs text-muted">
+          {state === 'open' ? (
+            <>On <span className="num">· {chats}</span></>
+          ) : state === 'paused' ? (
+            <>Paused {pausedAt ? <TimeAgo iso={pausedAt} /> : null} · not reading new messages</>
+          ) : state === 'off' ? (
+            app === 'whatsapp' ? 'Off in .env (WHATSAPP_ENABLED=false)' : 'Not connected'
+          ) : state === 'logged_out' ? (
+            <span className="text-red">Unlinked: restart the gateway and scan a new code</span>
+          ) : (
+            'Connecting…'
+          )}
+        </p>
+        {app === 'whatsapp' && state === 'paused' ? (
+          <p className="mt-1 text-xs">Turn it on again within about two weeks: WhatsApp may unlink a device that stays offline longer.</p>
+        ) : null}
       </div>
+      {switchable ? (
+        <ChatAppSwitch app={app} name={name} on={state !== 'paused'} />
+      ) : app === 'telegram' && state === 'off' ? (
+        <Button asChild>
+          <Link href="/gateway#setup-telegram">Connect Telegram</Link>
+        </Button>
+      ) : null}
+    </li>
+  );
+}
+
+/**
+ * Reading WhatsApp and Telegram, each with a switch (Tolu, 11 Dec 2026). Off pauses the app: it stays
+ * linked, nothing new is read, and turning it on fetches what arrived meanwhile.
+ */
+function ChatAppsBox({ health }: { health: Health | null }) {
+  return (
+    <Module id="chat-apps" title="Chat apps" className="scroll-mt-4">
+      {health === null ? (
+        <p className="px-4 py-3 text-[0.8125rem]">
+          <span className="font-bold">Status unknown</span>
+          <span className="text-muted"> · The gateway did not answer. Reload the page to try again.</span>
+        </p>
+      ) : (
+        <>
+          <ul className="text-[0.8125rem]">
+            <ChatAppRow app="whatsapp" name="WhatsApp" health={health} />
+            <ChatAppRow app="telegram" name="Telegram" health={health} />
+          </ul>
+          <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted">Off pauses reading but keeps the app linked. Turn it on and it catches up on what arrived meanwhile.</p>
+        </>
+      )}
+      <ScrollToHash id="chat-apps" />
     </Module>
   );
 }

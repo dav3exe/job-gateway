@@ -30,6 +30,7 @@ import { isTelegramJid } from './telegram/normalize.js';
 import { wantsSweep } from './lib/sweep.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 import { DisabledWhatsappAdapter } from './whatsapp/disabled-adapter.js';
+import { ChatAppService } from './services/chat-app.service.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
 
@@ -147,7 +148,18 @@ async function main(): Promise<void> {
   const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
     {
-      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576, whatsappOn: env.WHATSAPP_ENABLED }, logger),
+      media: new MediaService(
+        prisma,
+        mediaRouter(adapter, telegram),
+        {
+          encryptionKey,
+          mediaDir,
+          maxBytes: env.MEDIA_MAX_MB * 1_048_576,
+          // Files of a turned-off or paused app wait for it, instead of failing.
+          canDownload: () => ({ whatsapp: env.WHATSAPP_ENABLED && adapter.status() !== 'paused', telegram: telegram?.status() !== 'paused' }),
+        },
+        logger,
+      ),
       ...(ocrEngine ? { ocr: new OcrService(prisma, ocrEngine, mediaDir, logger) } : {}),
       ...(transcriber ? { transcription: new TranscriptionService(prisma, transcriber, mediaDir, logger) } : {}),
       ...(embeddings ? { embeddings } : {}),
@@ -192,9 +204,13 @@ async function main(): Promise<void> {
     { dir: join(dirname(mediaDir), 'pictures'), logger },
   );
 
+  // The owner can pause reading WhatsApp or Telegram on the dashboard; a pause survives a restart.
+  const chatApps = new ChatAppService(prisma, { ...(env.WHATSAPP_ENABLED ? { whatsapp: adapter } : {}), telegram }, logger);
+
   const app = createApp({
     prisma,
     pictures,
+    chatApps,
     whatsapp: adapter,
     optionalSources: { ...(telegram ? { telegram } : {}), emailAlerts: alerts },
     emailAccounts,
@@ -234,11 +250,17 @@ async function main(): Promise<void> {
 
   process.on('SIGINT', () => void shutdown(0));
   process.on('SIGTERM', () => void shutdown(0));
-  await adapter.start();
-  // A Telegram failure must not take WhatsApp down with it.
-  await telegram?.start().catch((error: unknown) => {
-    logger.error({ err: error }, 'Telegram could not start');
-  });
+  const paused = await chatApps.pausedSince();
+  if (paused.whatsapp && env.WHATSAPP_ENABLED) await adapter.pause();
+  else await adapter.start();
+  if (paused.telegram && telegram) {
+    await telegram.pause();
+  } else {
+    // A Telegram failure must not take WhatsApp down with it.
+    await telegram?.start().catch((error: unknown) => {
+      logger.error({ err: error }, 'Telegram could not start');
+    });
+  }
   processing.start(60_000);
 
   // One line saying what this run is watching, so the terminal answers "is it reading my chats?" at a glance.
@@ -249,7 +271,7 @@ async function main(): Promise<void> {
   ]);
   logger.info(
     {
-      whatsapp: env.WHATSAPP_ENABLED ? 'on' : 'off',
+      whatsapp: env.WHATSAPP_ENABLED ? adapter.status() : 'off',
       whatsappChats: watchedTotal - watchedTelegram,
       telegramChats: watchedTelegram,
       telegram: telegram ? telegram.status() : 'off',

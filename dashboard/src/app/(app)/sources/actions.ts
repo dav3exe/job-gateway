@@ -15,7 +15,7 @@ import {
   type EditEmailInboxFormInput,
   type EmailInboxFormResult,
 } from '@/schemas/email-inbox.schema';
-import { SWEEP_HOURS } from '@/schemas/gateway.schema';
+import { chatAppSchema, SWEEP_HOURS, type ChatApp } from '@/schemas/gateway.schema';
 import type { ActionResult } from '../actions';
 
 const idSchema = z.string().min(1).max(64);
@@ -104,6 +104,28 @@ export async function setChatWatched(id: string, watched: boolean): Promise<Acti
     return { ok: true, message: watched ? `Watching ${name}. New posts there are captured from now on.` : `Stopped watching ${name}.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };
+  }
+}
+
+/**
+ * Turns reading WhatsApp or Telegram on or off. Off pauses it (the device stays linked, the login stays
+ * saved); on connects again and fetches what arrived meanwhile. Every page shows the new state.
+ */
+export async function setChatAppOn(app: ChatApp, on: boolean): Promise<ActionResult> {
+  await requireSession();
+  const parsed = chatAppSchema.safeParse(app);
+  if (!parsed.success) return { ok: false, message: 'Unknown app.' };
+  const name = parsed.data === 'whatsapp' ? 'WhatsApp' : 'Telegram';
+  try {
+    await gateway.setChatAppPaused(parsed.data, !on);
+    // The top bar, Home and Gateway show the state too.
+    revalidatePath('/', 'layout');
+    return {
+      ok: true,
+      message: on ? `${name} is on. Catching up on messages that arrived while it was paused.` : `${name} is paused. Nothing new is read until you turn it on.`,
+    };
+  } catch (error) {
+    return { ok: false, message: failure(error, `Could not turn ${name} ${on ? 'on' : 'off'}.`) };
   }
 }
 

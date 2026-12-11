@@ -55,11 +55,21 @@ export const linkCodeSchema = z.object({ status: z.string(), svg: z.string().nul
 export type LinkCode = z.infer<typeof linkCodeSchema>;
 export type Source = z.infer<typeof sourceSchema>;
 
+export const chatAppSchema = z.enum(['whatsapp', 'telegram']);
+export type ChatApp = z.infer<typeof chatAppSchema>;
+
+/** What the gateway says after a pause or resume. */
+export const chatAppResultSchema = z.object({ app: chatAppSchema, status: z.string(), pausedAt: z.string().nullable() });
+
 export const healthSchema = z.object({
   status: z.literal('ok'),
   whatsapp: z.string(),
-  /** off | open (older gateways do not send it) */
+  /** off | open | paused (older gateways do not send it) */
   telegram: z.string().catch('off'),
+  /** When the owner paused WhatsApp or Telegram on the Sources page, else null (older gateways do not send it). */
+  pausedAt: z
+    .object({ whatsapp: z.string().nullable(), telegram: z.string().nullable() })
+    .catch({ whatsapp: null, telegram: null }),
   /** Chats being watched on each app. */
   watching: z.object({ whatsapp: z.number(), telegram: z.number() }).catch({ whatsapp: 0, telegram: 0 }),
   /** Across the inboxes that are on: how many, how many failed their last check, and the first failure. */

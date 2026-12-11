@@ -225,6 +225,8 @@ model PlatformSetting {
   instructions String?
   /// draft | send | null (follow general; general null means draft).
   sendPolicy   String?
+  /// whatsapp and telegram rows only: set while the owner paused reading that app (still linked), null when on.
+  pausedAt     DateTime?
   updatedAt    DateTime @updatedAt
 }
 
