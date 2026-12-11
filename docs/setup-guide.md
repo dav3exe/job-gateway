@@ -90,7 +90,7 @@ Ask the person where their jobs come from, and set up only those:
 | **Job alert emails** (LinkedIn, Indeed, The HR Hub) | An inbox the alerts arrive in, with an app password (for Gmail: 2-Step Verification on, then https://myaccount.google.com/apppasswords). Added on the dashboard in step 5. Outlook.com and Hotmail cannot be added. | Person |
 | **Job websites** | The sites to search and what to look for there. You can add them with `add_source` once connected, or the person adds them on the dashboard. | Either |
 
-The dashboard's setup checklist currently counts **Link WhatsApp** and **Choose chats to watch** as required. For someone who only uses alert emails or job sites, it stays incomplete. That is expected: tell them, so they are not worried by it.
+The dashboard's setup checklist counts **Link WhatsApp** as required while WhatsApp is on, and **Choose chats to watch** while WhatsApp or Telegram is on. For someone who only uses alert emails or job sites, set `WHATSAPP_ENABLED=false` (and leave Telegram off), and both become optional.
 
 Changes to `.env` take effect only when the gateway starts. If it is already running, ask the person to restart it after you change a setting, or restart it yourself if you started it (step 4).
 

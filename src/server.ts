@@ -147,7 +147,7 @@ async function main(): Promise<void> {
   const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
     {
-      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
+      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576, whatsappOn: env.WHATSAPP_ENABLED }, logger),
       ...(ocrEngine ? { ocr: new OcrService(prisma, ocrEngine, mediaDir, logger) } : {}),
       ...(transcriber ? { transcription: new TranscriptionService(prisma, transcriber, mediaDir, logger) } : {}),
       ...(embeddings ? { embeddings } : {}),
