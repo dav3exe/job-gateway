@@ -219,7 +219,10 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info('Shutting down');
     processing.stop();
-    await new Promise<void>((done) => server.close(() => { done(); }));
+    const closed = new Promise<void>((done) => server.close(() => { done(); }));
+    // Open event streams (SSE) never end on their own, so close them or the server waits for ever.
+    server.closeAllConnections();
+    await closed;
     await adapter.stop();
     await telegram?.stop();
     await ocrEngine?.close();

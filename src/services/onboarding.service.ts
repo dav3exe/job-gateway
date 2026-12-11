@@ -46,7 +46,7 @@ export class OnboardingService {
     const [watched, inboxes, sites, general, jobs] = await Promise.all([
       this.prisma.chat.findMany({
         where: { monitored: true },
-        select: { id: true, name: true, jid: true, type: true, role: true, _count: { select: { messages: true } } },
+        select: { id: true, name: true, type: true, role: true, _count: { select: { messages: true } } },
       }),
       this.prisma.emailAccount.count({ where: { enabled: true } }),
       this.prisma.source.count({ where: { enabled: true } }),
@@ -70,7 +70,8 @@ export class OnboardingService {
     const sources = watched.filter((chat) => chat.role === 'job_source');
     const quietChats = sources
       .filter((chat) => chat._count.messages === 0)
-      .map((chat) => ({ id: chat.id, name: chat.name ?? chat.jid }));
+      // Never the raw WhatsApp or Telegram id: agents read this list too, and ids are not returned anywhere else.
+      .map((chat) => ({ id: chat.id, name: chat.name ?? 'Unnamed chat' }));
     // Choosing chats is only required while a chat app is on (Telegram counts once it is turned on, connected or not).
     const chatAppOn = !whatsappOff || this.telegram !== undefined;
     const chats: OnboardingStep =

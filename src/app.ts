@@ -75,8 +75,10 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     sources: createSourceController(new SourceService(prisma, events), logger, pictures),
   });
 
-  // The agent guide is open without a key: it explains how to get one and holds no secrets or data.
-  app.get('/api/guide', createGuideController(logger).get);
+  // The agent guides are open without a key: they explain how to get one and hold no secrets or data.
+  const guides = createGuideController(logger);
+  app.get('/api/guide', guides.get);
+  app.get('/api/setup-guide', guides.setup);
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).
