@@ -15,32 +15,61 @@ import { signOut } from './actions';
 import Loading from './loading';
 
 /**
- * One connected app: its icon and how many chats are watched there. When it is not connected the
- * count is replaced by a red square and the word, so a problem is never colour alone.
+ * One chat app, shown on its icon alone like the agent (Tolu, 11 Dec 2026), with a mark at its bottom right,
+ * set mostly outside the icon so the icon stays whole: connected, the number of chats watched in small white
+ * numerals (no background; an ink edge, the bar's own colour, keeps them readable where they touch the
+ * icon); paused, two white pause bars, edged the same way; anything else (connecting, closed, logged out),
+ * a red square, the connection indicator. The words are in the hint and for screen readers, so the state is
+ * never colour alone. It links to the switches on Sources.
  */
-function AppState({ platform, name, state, watching }: { platform: 'whatsapp' | 'telegram'; name: string; state: string; watching: number }) {
-  const connected = state === 'open';
-  const words = connected ? `${name} connected, watching ${String(watching)} chat${watching === 1 ? '' : 's'}` : `${name} ${state.replace('_', ' ')}`;
+function AppState({
+  platform,
+  name,
+  state,
+  watching,
+  pausedAt,
+}: {
+  platform: 'whatsapp' | 'telegram';
+  name: string;
+  state: string;
+  watching: number;
+  pausedAt: string | null;
+}) {
+  const chats = `${String(watching)} chat${watching === 1 ? '' : 's'}`;
+  const words =
+    state === 'open'
+      ? `${name} connected, watching ${chats}`
+      : state === 'paused'
+        ? `${name} paused: not reading new messages until you turn it on again on the Sources page.`
+        : `${name} ${state === 'logged_out' ? 'logged out' : state === 'closed' ? 'disconnected' : state}`;
+  // A 1 px ink edge around the white mark, drawn as text shadows so there is no box behind it.
+  // The count is placed by its left edge, so one digit and two start the same distance from the icon.
+  const edge = '[text-shadow:1px_0_0_var(--color-ink),-1px_0_0_var(--color-ink),0_1px_0_var(--color-ink),0_-1px_0_var(--color-ink)]';
   return (
     <Tooltip>
-      {/* Focusable so the hint is reachable by keyboard; the same words are in the sr-only text. */}
       <TooltipTrigger asChild>
-        <span tabIndex={0} className="flex items-center gap-1">
-          <SourceIcon platform={platform} tone="light" className="size-4" />
-          {connected ? (
-            <span className="num" aria-hidden>
-              {watching}
-            </span>
-          ) : (
-            <>
-              <span aria-hidden className="inline-block size-2 bg-red" />
-              <span aria-hidden>{state === 'logged_out' ? 'logged out' : 'off'}</span>
-            </>
-          )}
+        <Link href="/sources#chat-apps" className="flex min-h-10 items-center text-white">
+          <span aria-hidden className="relative inline-flex">
+            <SourceIcon platform={platform} tone="light" className="size-4" />
+            {state === 'open' ? (
+              <span className={`num absolute -bottom-1.5 left-[calc(100%-1px)] text-[0.625rem] leading-none font-bold text-white ${edge}`}>{watching}</span>
+            ) : state === 'paused' ? (
+              // Two bars with a clear gap: a filled pause glyph this small reads as a stop square.
+              <svg viewBox="0 0 9 9" className="absolute -right-2 -bottom-1.5 size-[0.5625rem] overflow-visible">
+                <rect x="0.5" y="0" width="2.5" height="9" fill="white" stroke="var(--color-ink)" strokeWidth="1" paintOrder="stroke" />
+                <rect x="6" y="0" width="2.5" height="9" fill="white" stroke="var(--color-ink)" strokeWidth="1" paintOrder="stroke" />
+              </svg>
+            ) : (
+              <span className="absolute -right-1 -bottom-0.5 inline-block size-2 bg-red ring-2 ring-ink" />
+            )}
+          </span>
           <span className="sr-only">{words}</span>
-        </span>
+        </Link>
       </TooltipTrigger>
-      <TooltipContent>{words}</TooltipContent>
+      <TooltipContent>
+        {words}
+        {state === 'paused' && pausedAt ? <> Paused <TimeAgo iso={pausedAt} />.</> : null}
+      </TooltipContent>
     </Tooltip>
   );
 }
@@ -99,9 +128,14 @@ async function ConnectionState() {
     );
   }
   return (
-    <span className="flex items-center gap-3" role="status">
-      {health.whatsapp !== 'off' ? <AppState platform="whatsapp" name="WhatsApp" state={health.whatsapp} watching={health.watching.whatsapp} /> : null}
-      {health.telegram !== 'off' ? <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} /> : null}
+    // Wide enough for a two-digit count that hangs off an icon's bottom right.
+    <span className="flex items-center gap-5" role="status">
+      {health.whatsapp !== 'off' ? (
+        <AppState platform="whatsapp" name="WhatsApp" state={health.whatsapp} watching={health.watching.whatsapp} pausedAt={health.pausedAt.whatsapp} />
+      ) : null}
+      {health.telegram !== 'off' ? (
+        <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} pausedAt={health.pausedAt.telegram} />
+      ) : null}
       <AgentState listening={health.agents.listening} since={health.agents.since} />
       {/* Laptops only: below 1024 px the bar keeps to one line (the Gateway page says it too). */}
       <span className="hidden text-faint lg:inline">

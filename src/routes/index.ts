@@ -34,6 +34,8 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.get('/events', events.stream);
   router.post('/session/logout', ownerOnly, session.logout);
   router.get('/session/link-code', ownerOnly, session.linkCode);
+  router.post('/session/:app/pause', ownerOnly, session.pause);
+  router.post('/session/:app/resume', ownerOnly, session.resume);
   router.get('/onboarding', session.onboarding);
 
   router.get('/chats', chats.list);

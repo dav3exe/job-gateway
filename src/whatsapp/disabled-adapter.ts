@@ -22,6 +22,14 @@ export class DisabledWhatsappAdapter implements WhatsappAdapter {
     return null;
   }
 
+  pause(): Promise<void> {
+    return Promise.reject(new Error('WhatsApp is off (WHATSAPP_ENABLED=false).'));
+  }
+
+  resume(): Promise<void> {
+    return Promise.reject(new Error('WhatsApp is off (WHATSAPP_ENABLED=false).'));
+  }
+
   logout(): Promise<void> {
     return Promise.reject(new Error('WhatsApp is off (WHATSAPP_ENABLED=false).'));
   }

@@ -296,6 +296,9 @@ export const sourceCheckBodySchema = z.strictObject({
 export const purgeQuerySchema = z.object({
   confirm: z.literal('true', { error: 'Add ?confirm=true to delete stored messages.' }),
 });
+/** WhatsApp or Telegram, for pausing and resuming. */
+export const chatAppParamSchema = z.object({ app: z.enum(['whatsapp', 'telegram']) });
+
 export const logoutBodySchema = z.strictObject({
   confirm: z.literal('LOGOUT', { error: 'Send { "confirm": "LOGOUT" } to unlink the device.' }),
 });

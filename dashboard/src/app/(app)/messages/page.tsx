@@ -1,7 +1,7 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
-import { ArrowLeft, Search } from 'lucide-react';
+import { ArrowLeft, Layers, Mic, Search, Smartphone, Users } from 'lucide-react';
 import { z } from 'zod';
 import { MessageItem, TYPE_LABELS } from '@/components/message-item';
 import { Module } from '@/components/module';
@@ -19,11 +19,12 @@ import type { Chat, Message } from '@/schemas/gateway.schema';
 
 export const metadata: Metadata = { title: 'Messages · Job gateway' };
 
+/** Each filter leads with its icon, like the Search and Sources tabs (Tolu, 11 Dec 2026). */
 const FILTERS = [
-  { key: 'all', label: 'All' },
-  { key: 'groups', label: 'Groups' },
-  { key: 'yours', label: 'Yours' },
-  { key: 'voice', label: 'Voice' },
+  { key: 'all', label: 'All', icon: Layers },
+  { key: 'groups', label: 'Groups', icon: Users },
+  { key: 'yours', label: 'Yours', icon: Smartphone },
+  { key: 'voice', label: 'Voice', icon: Mic },
 ] as const;
 type Filter = (typeof FILTERS)[number]['key'];
 
@@ -148,7 +149,13 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
                 label="Which chats"
                 joined
                 scroll={false}
-                tabs={FILTERS.map((item) => ({ key: item.key, href: messagesHref({ filter: item.key, q: item.key === 'voice' ? undefined : q }), current: filter === item.key, label: item.label }))}
+                tabs={FILTERS.map((item) => ({
+                  key: item.key,
+                  href: messagesHref({ filter: item.key, q: item.key === 'voice' ? undefined : q }),
+                  current: filter === item.key,
+                  icon: <item.icon aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />,
+                  label: item.label,
+                }))}
               />
               {isVoice ? null : (
                 <form action="/messages" role="search" className="flex gap-1.5">

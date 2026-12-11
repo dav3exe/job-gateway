@@ -85,6 +85,8 @@ export class TelegramAdapter {
   private meId = 0;
   /** Live messages are stored strictly one after another. */
   private queue: Promise<void> = Promise.resolve();
+  /** The owner paused reading Telegram on the dashboard; the login stays saved. */
+  private paused = false;
 
   constructor(
     private readonly options: {
@@ -96,7 +98,8 @@ export class TelegramAdapter {
     },
   ) {}
 
-  status(): 'off' | 'open' {
+  status(): 'off' | 'open' | 'paused' {
+    if (this.paused) return 'paused';
     return this.client ? 'open' : 'off';
   }
 
@@ -172,6 +175,32 @@ export class TelegramAdapter {
   async stop(): Promise<void> {
     await this.client?.destroy();
     this.client = null;
+  }
+
+  /** Disconnects and stays off until resume(); the saved login is kept. */
+  async pause(): Promise<void> {
+    this.paused = true;
+    await this.stop();
+  }
+
+  /**
+   * Connects again; start() then fetches what arrived in watched chats while paused (catchUp). Returns false,
+   * and stays paused, when the saved login no longer works.
+   */
+  async resume(): Promise<boolean> {
+    if (!this.paused) return this.client !== null;
+    this.paused = false;
+    let started = false;
+    try {
+      started = await this.start();
+    } finally {
+      // A failed start (no login, or the network) leaves it paused, so the switch and the status agree.
+      if (!started) {
+        this.paused = true;
+        await this.stop();
+      }
+    }
+    return started;
   }
 
   /** Downloads a Telegram photo or file named by a ref from normalizeTelegramMessage. */
