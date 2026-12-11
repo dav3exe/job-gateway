@@ -7,19 +7,28 @@
  * The text of each is built in src/lib/autostart.ts. Logs go to data/logs/gateway.log either way.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { LINUX_UNIT, linuxUnit, MAC_LABEL, macPlist, WINDOWS_TASK_NAME, windowsRemoveScript, windowsTaskScript } from '../src/lib/autostart.js';
 
 const root = join(import.meta.dirname, '..');
 const command = process.argv[2];
-// The npm scripts load .env with --env-file-if-exists, as npm start does, so a value set in the shell wins.
-const port = Number(process.env.PORT ?? 4100);
-const rawHost = process.env.HOST ?? '';
-const listenHost = rawHost === '' || rawHost === '0.0.0.0' || rawHost === '::' ? '127.0.0.1' : rawHost;
-/** IPv6 addresses go in brackets in a URL. */
-const host = listenHost.includes(':') ? `[${listenHost}]` : listenHost;
+/** The health URL for a HOST and PORT, read as the gateway reads them (trimmed, any-address means this computer). */
+function healthUrl(rawHost: string | undefined, rawPort: string | undefined): string {
+  const listen = (rawHost ?? '').trim();
+  const local = listen === '' || listen === '0.0.0.0' || listen === '::' ? '127.0.0.1' : listen;
+  const host = local.includes(':') ? `[${local}]` : local; // IPv6 addresses go in brackets in a URL.
+  return `http://${host}:${String(Number(rawPort?.trim() || 4100))}/api/health`;
+}
+
+// A gateway started from this shell uses the shell's HOST and PORT over .env (the npm scripts load .env with
+// --env-file-if-exists, as npm start does). The background service does not get this shell's variables, so it
+// uses .env alone. Check both, so a running copy is found either way.
+const envFile = join(root, '.env');
+const fileSettings = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
+const healthUrls = [...new Set([healthUrl(process.env.HOST, process.env.PORT), healthUrl(fileSettings.HOST, fileSettings.PORT)])];
 
 const macPlistPath = join(homedir(), 'Library', 'LaunchAgents', `${MAC_LABEL}.plist`);
 const linuxUnitPath = join(homedir(), '.config', 'systemd', 'user', LINUX_UNIT);
@@ -30,14 +39,17 @@ function run(file: string, args: string[], quiet = false): boolean {
   return result.status === 0;
 }
 
-/** Any HTTP answer (even 401) means a gateway is running on this computer. */
-async function gatewayAnswers(): Promise<boolean> {
-  try {
-    await fetch(`http://${host}:${String(port)}/api/health`, { signal: AbortSignal.timeout(2000) });
-    return true;
-  } catch {
-    return false;
+/** Any HTTP answer (even 401) means a gateway is running on this computer; returns where it answered. */
+async function gatewayAnswers(): Promise<string | null> {
+  for (const url of healthUrls) {
+    try {
+      await fetch(url, { signal: AbortSignal.timeout(2000) });
+      return url.replace('/api/health', '');
+    } catch {
+      // Not there; try the next address.
+    }
   }
+  return null;
 }
 
 function stop(message: string): never {
@@ -47,9 +59,10 @@ function stop(message: string): never {
 
 async function install(): Promise<void> {
   if (!existsSync(join(root, 'dist', 'server.js'))) stop('The gateway is not built yet. Run npm run setup first.');
-  if (await gatewayAnswers()) {
+  const running = await gatewayAnswers();
+  if (running) {
     stop(
-      `A gateway is already running on port ${String(port)}. Only one copy may run, so stop that one first (close its terminal, or npm run servers:stop), then run this again.`,
+      `A gateway is already running at ${running}. Only one copy may run, so stop that one first (close its terminal, or npm run servers:stop), then run this again.`,
     );
   }
 
@@ -128,7 +141,8 @@ async function status(): Promise<void> {
         ? existsSync(macPlistPath)
         : existsSync(linuxUnitPath);
   console.log(installed ? 'Autostart: set up.' : 'Autostart: not set up (npm run autostart:install).');
-  console.log((await gatewayAnswers()) ? `Gateway: running on port ${String(port)}.` : 'Gateway: not running. See data/logs/gateway.log.');
+  const running = await gatewayAnswers();
+  console.log(running ? `Gateway: running at ${running}.` : 'Gateway: not running. See data/logs/gateway.log.');
 }
 
 if (command === 'install') await install();
