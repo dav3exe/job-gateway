@@ -24,13 +24,26 @@ Run these from the project folder (the one with this project's `package.json`, w
 | --- | --- | --- |
 | `node -v` | `v22.12` or newer | Step 1 |
 | `node_modules/` and `dashboard/node_modules/` exist | both there | Step 2 |
-| `.env` exists, and `dist/server.js` exists | both there | Step 2 |
+| `.env` exists, and `dist/server.js` exists | both there | Step 2, but first read "If `.env` is missing" below |
+| The keys in `.env` are set: the key check below says `Keys set` | it does | Step 2 (setup fills empty keys and keeps the others) |
 | `dashboard/.env.local` has a line starting `DASHBOARD_PASSWORD_HASH_B64=` with a value | it does (check only that the line has a value; never print it) | Step 2 |
-| `http://127.0.0.1:4100/api/health` answers | any HTTP answer, even `401`, means the gateway is running | Step 4 |
+| The gateway address (below) + `/api/health` answers | any HTTP answer, even `401`, means the gateway is running | Step 4 |
 | `http://127.0.0.1:4200` answers | the dashboard's sign-in page | Step 4 |
 | `job-gateway` is in your app's MCP server list (in Claude Code, `claude mcp list`) | listed, and its tools such as `gateway_status` are in your session | Step 6 |
 
-The host and port are `HOST` and `PORT` in `.env` (default `127.0.0.1:4100`).
+These commands read `.env` the way the gateway does and print no secret. They work the same in bash and PowerShell. The key check names any key that is missing or too short:
+
+```
+node -e "const e=require('util').parseEnv(require('fs').readFileSync('.env','utf8'));const bad=['AUTH_ENCRYPTION_KEY','API_KEY','AGENT_API_KEY'].filter(k=>(e[k]||'').length<32);console.log(bad.length?'Missing or too short: '+bad.join(', '):'Keys set')"
+```
+
+The gateway address, from `HOST` and `PORT` (default `http://127.0.0.1:4100`):
+
+```
+node -e "const e=require('util').parseEnv(require('fs').readFileSync('.env','utf8'));const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))"
+```
+
+**If `.env` is missing but the gateway was set up before** (`data/gateway.db` exists): stop and ask the person to restore `.env` from a backup first. Setup would make new keys. The saved WhatsApp and Telegram links and the alert inbox app passwords are encrypted with the old `AUTH_ENCRYPTION_KEY`, so they would be lost: WhatsApp would need a new QR scan, Telegram a new `telegram:login`, and each inbox its app password again. The dashboard would also keep the old `API_KEY` and get `401`. If there is no backup and the person agrees to start those over, run setup. Then, in `dashboard/.env.local`, delete only the `GATEWAY_API_KEY=` line and run `npm run setup-env` in the dashboard folder. That copies the new key and keeps the password.
 
 ## 1. Prerequisites (the person)
 
@@ -77,6 +90,10 @@ Ask the person where their jobs come from, and set up only those:
 | **Job alert emails** (LinkedIn, Indeed, The HR Hub) | An inbox the alerts arrive in, with an app password (for Gmail: 2-Step Verification on, then https://myaccount.google.com/apppasswords). Added on the dashboard in step 5. Outlook.com and Hotmail cannot be added. | Person |
 | **Job websites** | The sites to search and what to look for there. You can add them with `add_source` once connected, or the person adds them on the dashboard. | Either |
 
+The dashboard's setup checklist currently counts **Link WhatsApp** and **Choose chats to watch** as required. For someone who only uses alert emails or job sites, it stays incomplete. That is expected: tell them, so they are not worried by it.
+
+Changes to `.env` take effect only when the gateway starts. If it is already running, ask the person to restart it after you change a setting, or restart it yourself if you started it (step 4).
+
 Tell the person that WhatsApp is read through an unofficial library, which carries some risk of the number being restricted. A second number is safest. The gateway only reads: it never sends a message and never applies to anything.
 
 ## 4. Start the gateway and the dashboard
@@ -122,16 +139,18 @@ Most apps load an MCP server's tools only when a session starts. After registeri
 
 > I've added the gateway's tools. They load in a new session: start a new session in this project folder and say "connect to the job gateway". It will pick up from here.
 
-**HTTP, meanwhile or instead.** No registration is needed. Read the key into a variable without printing it. Let Node parse `.env`, the same way the gateway does, so a quoted value works too:
+**HTTP, meanwhile or instead.** No registration is needed. Read the agent key from `.env` into a variable without printing it. Node parses the file itself, so quoted values work, and a different `AGENT_API_KEY` in your own shell does not get in the way. If the key is empty, the command says so and stops: run `npm run setup`, which fills it in. Do not use `API_KEY` instead: that is the owner's key, with owner-only rights.
 
 ```bash
-KEY=$(node -e "process.loadEnvFile('.env'); process.stdout.write(process.env.AGENT_API_KEY ?? '')")
-curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4100/api/health
+KEY=$(node -e "const e=require('util').parseEnv(require('fs').readFileSync('.env','utf8'));if(e.AGENT_API_KEY){process.stdout.write(e.AGENT_API_KEY)}else{console.error('AGENT_API_KEY is empty in .env: run npm run setup.');process.exit(1)}")
+BASE=$(node -e "const e=require('util').parseEnv(require('fs').readFileSync('.env','utf8'));const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))")
+curl -s -H "Authorization: Bearer $KEY" "$BASE/api/health"
 ```
 
 ```powershell
-$key = node -e "process.loadEnvFile('.env'); process.stdout.write(process.env.AGENT_API_KEY ?? '')"
-Invoke-RestMethod -Headers @{ Authorization = "Bearer $key" } http://127.0.0.1:4100/api/health
+$key = node -e "const e=require('util').parseEnv(require('fs').readFileSync('.env','utf8'));if(e.AGENT_API_KEY){process.stdout.write(e.AGENT_API_KEY)}else{console.error('AGENT_API_KEY is empty in .env: run npm run setup.');process.exit(1)}"
+$base = node -e "const e=require('util').parseEnv(require('fs').readFileSync('.env','utf8'));const h=e.HOST||'127.0.0.1';process.stdout.write('http://'+(h==='0.0.0.0'?'127.0.0.1':h.includes(':')?'['+h+']':h)+':'+(e.PORT||'4100'))"
+Invoke-RestMethod -Headers @{ Authorization = "Bearer $key" } "$base/api/health"
 ```
 
 ## 7. Stay in the loop
@@ -150,7 +169,7 @@ The loop lasts as long as your session. When the session ends, nothing listens, 
 
 | What you see | What it means | What to do |
 | --- | --- | --- |
-| A call cannot connect, or the watcher prints `gateway not reachable` | The gateway is not running | Tell the person, and ask them to start it (step 4). Start the watcher again: it stays quiet until the gateway is back, then reports what is waiting. |
+| A call cannot connect, or the watcher prints `gateway not reachable` | The gateway is not running | Tell the person, and ask them to start it (step 4). Start the watcher again. When the gateway is back, the watcher prints `gateway back` with any jobs waiting as "new", and exits to wake you. Then catch up (`list_jobs` with status `new`, `list_dictations`, and the drafts) and tell the person it is running again. |
 | The gateway stops with "Another instance connected" | Two copies are running | Keep one. Find the other (on Windows, the command in the README's "Running it") and stop it. |
 | The gateway says "Logged out" and stops | The WhatsApp link was removed on the phone | The person starts the gateway again and scans a new code (step 5). |
 | `401 UNAUTHORIZED` | The keys in `.env` changed after your MCP server started | Restart the session, or reconnect the MCP server. |
