@@ -43,10 +43,12 @@ export function windowsTaskScript(projectRoot: string): string {
 }
 
 export function windowsRemoveScript(): string {
-  return [
-    `Stop-ScheduledTask -TaskName ${ps(WINDOWS_TASK_NAME)} -ErrorAction SilentlyContinue`,
-    `Unregister-ScheduledTask -TaskName ${ps(WINDOWS_TASK_NAME)} -Confirm:$false -ErrorAction SilentlyContinue`,
-  ].join('; ');
+  // A missing task is fine (nothing to remove); a task that cannot be removed fails the script (exit 1).
+  const task = ps(WINDOWS_TASK_NAME);
+  return (
+    `$ErrorActionPreference = 'Stop'; if (Get-ScheduledTask -TaskName ${task} -ErrorAction SilentlyContinue) { ` +
+    `Stop-ScheduledTask -TaskName ${task} -ErrorAction SilentlyContinue; Unregister-ScheduledTask -TaskName ${task} -Confirm:$false }`
+  );
 }
 
 /** The LaunchAgent: starts at log in (RunAtLoad); the script itself restarts the gateway after a crash. */

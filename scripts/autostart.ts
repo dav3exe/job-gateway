@@ -7,15 +7,22 @@
  * The text of each is built in src/lib/autostart.ts. Logs go to data/logs/gateway.log either way.
  */
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, userInfo } from 'node:os';
 import { join } from 'node:path';
+import { parseEnv } from 'node:util';
 import { LINUX_UNIT, linuxUnit, MAC_LABEL, macPlist, WINDOWS_TASK_NAME, windowsRemoveScript, windowsTaskScript } from '../src/lib/autostart.js';
 
 const root = join(import.meta.dirname, '..');
 const command = process.argv[2];
-const port = Number(process.env.PORT ?? 4100);
-const host = process.env.HOST && process.env.HOST !== '0.0.0.0' ? process.env.HOST : '127.0.0.1';
+// The gateway reads HOST and PORT from .env, so the health check does too (the shell's values come second).
+const envFile = join(root, '.env');
+const settings = existsSync(envFile) ? parseEnv(readFileSync(envFile, 'utf8')) : {};
+const port = Number(settings.PORT ?? process.env.PORT ?? 4100);
+const rawHost = settings.HOST ?? process.env.HOST ?? '';
+const listenHost = rawHost === '' || rawHost === '0.0.0.0' || rawHost === '::' ? '127.0.0.1' : rawHost;
+/** IPv6 addresses go in brackets in a URL. */
+const host = listenHost.includes(':') ? `[${listenHost}]` : listenHost;
 
 const macPlistPath = join(homedir(), 'Library', 'LaunchAgents', `${MAC_LABEL}.plist`);
 const linuxUnitPath = join(homedir(), '.config', 'systemd', 'user', LINUX_UNIT);
@@ -70,7 +77,10 @@ async function install(): Promise<void> {
     mkdirSync(join(homedir(), '.config', 'systemd', 'user'), { recursive: true });
     writeFileSync(linuxUnitPath, linuxUnit(root, process.execPath));
     if (!run('systemctl', ['--user', 'daemon-reload']) || !run('systemctl', ['--user', 'enable', '--now', LINUX_UNIT])) {
+      // Undo the enable too, or a dangling link to the deleted unit stays behind.
+      run('systemctl', ['--user', 'disable', '--now', LINUX_UNIT], true);
       rmSync(linuxUnitPath, { force: true });
+      run('systemctl', ['--user', 'daemon-reload'], true);
       stop(`Could not start ${LINUX_UNIT} (see above); nothing was left installed.`);
     }
     console.log(
@@ -82,16 +92,33 @@ async function install(): Promise<void> {
 
 function remove(): void {
   if (process.platform === 'win32') {
-    run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsRemoveScript()]);
+    if (!run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', windowsRemoveScript()])) {
+      stop(`Could not remove the scheduled task "${WINDOWS_TASK_NAME}" (see above). Remove it in Task Scheduler, or run this again as the same user.`);
+    }
     console.log(`Scheduled task "${WINDOWS_TASK_NAME}" stopped and removed.`);
   } else if (process.platform === 'darwin') {
-    run('launchctl', ['bootout', `gui/${String(userInfo().uid)}/${MAC_LABEL}`], true);
+    if (!existsSync(macPlistPath)) {
+      console.log('Autostart is not set up; nothing to remove.');
+      return;
+    }
+    const domain = `gui/${String(userInfo().uid)}`;
+    // bootout fails when the agent is not loaded, which is fine; it must not be loaded afterwards.
+    run('launchctl', ['bootout', `${domain}/${MAC_LABEL}`], true);
+    if (run('launchctl', ['print', `${domain}/${MAC_LABEL}`], true)) {
+      stop(`Could not stop the LaunchAgent ${MAC_LABEL}; left ${macPlistPath} in place. Try again, or log out and in.`);
+    }
     rmSync(macPlistPath, { force: true });
     console.log(`LaunchAgent ${MAC_LABEL} stopped and removed.`);
   } else {
-    run('systemctl', ['--user', 'disable', '--now', LINUX_UNIT], true);
+    if (!existsSync(linuxUnitPath)) {
+      console.log('Autostart is not set up; nothing to remove.');
+      return;
+    }
+    if (!run('systemctl', ['--user', 'disable', '--now', LINUX_UNIT])) {
+      stop(`Could not stop ${LINUX_UNIT} (see above); left ${linuxUnitPath} in place.`);
+    }
     rmSync(linuxUnitPath, { force: true });
-    run('systemctl', ['--user', 'daemon-reload'], true);
+    if (!run('systemctl', ['--user', 'daemon-reload'])) stop('Removed the unit, but systemctl --user daemon-reload failed (see above).');
     console.log(`systemd user service ${LINUX_UNIT} stopped and removed.`);
   }
 }

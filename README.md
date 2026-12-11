@@ -322,7 +322,7 @@ npm.cmd run autostart:status
 npm.cmd run autostart:remove
 ```
 
-`status` says whether it is set up and whether the gateway answers; `remove` stops it and takes it away. Stop it before running `npm.cmd run dev`, since only one copy may run. `npm.cmd run servers:stop` stops whatever gateway and dashboard are running (on any system), but with autostart on the gateway comes back 15 s later.
+`status` says whether it is set up and whether the gateway answers; `remove` stops it and takes it away. Stop it before running `npm.cmd run dev`, since only one copy may run. `npm.cmd run servers:stop` stops whatever gateway and dashboard are running (on any system), but with autostart on, the supervisor starts the gateway again 15 s later (unless it had stopped for good), so run `npm.cmd run autostart:remove` first.
 
 ```powershell
 Get-Content "data\logs\gateway.log" -Tail 20
