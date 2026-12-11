@@ -59,14 +59,21 @@ const say = (line: string) => {
 };
 
 let exitTimer: NodeJS.Timeout | undefined;
+/** True while announceWaiting() is reporting what is already waiting; the exit waits for it to finish. */
+const catchUp = { running: false, exitWhenDone: false };
+function exitForWork(): void {
+  if (catchUp.running) {
+    catchUp.exitWhenDone = true;
+    return;
+  }
+  if (flushTimer) clearTimeout(flushTimer);
+  flushJobs();
+  process.exit(0);
+}
 /** Something for the agent to do. With --until-work, the watcher exits shortly after, which wakes the agent. */
 const work = (line: string) => {
   say(line);
-  if (untilWork) exitTimer ??= setTimeout(() => {
-    if (flushTimer) clearTimeout(flushTimer);
-    flushJobs();
-    process.exit(0);
-  }, SETTLE_MS);
+  if (untilWork) exitTimer ??= setTimeout(exitForWork, SETTLE_MS);
 };
 /** Only a status line: printed when watching, silent when waiting for work. */
 const status = (line: string) => {
@@ -176,7 +183,14 @@ async function watch(): Promise<void> {
   else status(`${untilWork ? 'waiting' : 'watching'} for ${what}`);
   down = false;
   stream.connectedOnce = true;
-  await announceWaiting(cameBack);
+  catchUp.running = true;
+  try {
+    await announceWaiting(cameBack);
+  } finally {
+    catchUp.running = false;
+    // Work found while catching up (or the "gateway back" line) exits only once the whole list is out.
+    if (catchUp.exitWhenDone) exitForWork();
+  }
   let buffer = '';
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   for (;;) {
