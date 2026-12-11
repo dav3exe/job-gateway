@@ -124,15 +124,15 @@ Most apps load an MCP server's tools only when a session starts. After registeri
 
 > I've added the gateway's tools. They load in a new session: start a new session in this project folder and say "connect to the job gateway". It will pick up from here.
 
-**HTTP, meanwhile or instead.** No registration is needed. Read the key into a variable without printing it:
+**HTTP, meanwhile or instead.** No registration is needed. Read the key into a variable without printing it. Let Node parse `.env`, the same way the gateway does, so a quoted value works too:
 
 ```bash
-KEY=$(grep '^AGENT_API_KEY=' .env | cut -d= -f2-)
+KEY=$(node -e "process.loadEnvFile('.env'); process.stdout.write(process.env.AGENT_API_KEY ?? '')")
 curl -s -H "Authorization: Bearer $KEY" http://127.0.0.1:4100/api/health
 ```
 
 ```powershell
-$key = ((Get-Content .env) -match '^AGENT_API_KEY=') -replace '^AGENT_API_KEY=', ''
+$key = node -e "process.loadEnvFile('.env'); process.stdout.write(process.env.AGENT_API_KEY ?? '')"
 Invoke-RestMethod -Headers @{ Authorization = "Bearer $key" } http://127.0.0.1:4100/api/health
 ```
 
@@ -157,7 +157,7 @@ The loop lasts as long as your session. When the session ends, nothing listens, 
 | The gateway says "Logged out" and stops | The WhatsApp link was removed on the phone | The person starts the gateway again and scans a new code (step 5). |
 | `401 UNAUTHORIZED` | The keys in `.env` changed after your MCP server started | Restart the session, or reconnect the MCP server. |
 | `403 FORBIDDEN` | An owner-only action | The person does it on the dashboard. |
-| `503 FEATURE_UNAVAILABLE` | A local model is missing | `npm run models:download`, then restart the gateway. |
+| `503 FEATURE_UNAVAILABLE` | Voice note transcription or search by meaning is off (`TRANSCRIPTION_ENABLED` or `SEMANTIC_SEARCH_ENABLED` is `false` in `.env`), or its local model is missing | Read the error message and check that setting. If it is `false`, the owner turned it off: ask before turning it on. If it is on, run `npm run models:download`. Either way, restart the gateway afterwards. |
 | Tools named in the agent guide are missing | The session started before they existed | Start a new session. |
 | "running scripts is disabled on this system" | PowerShell blocked `npm.ps1` | Use `npm.cmd`. |
 | An alert inbox fails (`emailAlerts.failing` in `/api/health`) | A wrong app password, or IMAP turned off | The person checks it on the Sources page (Edit). |
