@@ -155,6 +155,21 @@ describe('MCP server', () => {
     }
   }, 30_000);
 
+  it('names the setting that is wrong, without its value, when a key is set but invalid', async () => {
+    const mcp = startMcp({ API_KEY: OWNER_KEY, AGENT_API_KEY: 'too-short', HOST: '127.0.0.1', PORT: '1' });
+    try {
+      const instructions = await mcp.initialize();
+      expect(instructions).toMatch(/settings in .* are not valid: AGENT_API_KEY\./);
+      expect(instructions).not.toContain('too-short');
+      const result = await mcp.callTool('gateway_status');
+      expect(result.isError).toBe(true);
+      expect(result.content[0]?.text).toContain('not valid: AGENT_API_KEY');
+      expect(result.content[0]?.text).not.toContain(OWNER_KEY);
+    } finally {
+      mcp.stop();
+    }
+  }, 30_000);
+
   it('starts before setup, offering the guides and saying setup is not done', async () => {
     // Variables already set are not replaced by the project's .env, so an empty key stands for "no keys yet".
     const mcp = startMcp({ API_KEY: '', AGENT_API_KEY: '', HOST: '127.0.0.1', PORT: '1' });

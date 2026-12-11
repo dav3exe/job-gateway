@@ -29,11 +29,31 @@ const parsedConfig = configSchema.safeParse(process.env);
 const config = parsedConfig.success ? parsedConfig.data : null;
 const apiKey = config ? (config.AGENT_API_KEY ?? config.API_KEY) : '';
 const host = config?.HOST ?? process.env.HOST ?? '127.0.0.1';
-const baseUrl = `http://${host === '0.0.0.0' ? '127.0.0.1' : host}:${String(config?.PORT ?? 4100)}`;
-const SETUP_MISSING =
-  `The gateway is not set up on this computer yet: ${existsSync(envFile) ? 'the' : 'there is no'} .env in ${projectRoot}` +
-  `${existsSync(envFile) ? ' has no valid API_KEY' : ''}. Call get_setup_guide and follow it with the owner (start with npm run setup in that ` +
-  'folder), then restart this MCP server (a new session, or reconnect it) so it reads the keys.';
+const baseUrl = `http://${host === '0.0.0.0' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${String(config?.PORT ?? 4100)}`;
+
+/**
+ * Why the settings could not be used, naming the settings but never their values: before setup (no .env,
+ * or keys still empty) npm run setup fills them; a value that is set but wrong must be fixed by hand,
+ * since setup keeps every value already there.
+ */
+function settingsProblem(): string {
+  const restart = 'then restart this MCP server (a new session, or reconnect it) so it reads them.';
+  if (!existsSync(envFile) && !process.env.API_KEY) {
+    return `The gateway is not set up on this computer yet: there is no .env in ${projectRoot}. Call get_setup_guide and follow it with the owner (start with npm run setup in that folder), ${restart}`;
+  }
+  const failing = parsedConfig.success ? [] : [...new Set(parsedConfig.error.issues.map((issue) => String(issue.path[0] ?? 'settings')))];
+  const empty = failing.filter((name) => !process.env[name]);
+  const wrong = failing.filter((name) => process.env[name]);
+  if (wrong.length === 0) {
+    return `The gateway is not set up on this computer yet: ${empty.join(', ')} ${empty.length === 1 ? 'is' : 'are'} empty in the .env in ${projectRoot}. Call get_setup_guide and follow it with the owner (npm run setup in that folder fills empty keys), ${restart}`;
+  }
+  return (
+    `The gateway's settings in ${envFile} are not valid: ${wrong.join(', ')}${empty.length > 0 ? ` (and empty: ${empty.join(', ')})` : ''}. ` +
+    'npm run setup keeps values that are already set, so fix these by hand: a key must be at least 32 characters (to make a new one, empty its value and run npm run setup; ' +
+    `a new API_KEY also has to reach the dashboard, see "If .env is missing" in get_setup_guide), PORT a number. Do not print the values. Then ${restart}`
+  );
+}
+const SETUP_MISSING = config ? '' : settingsProblem();
 if (!config) console.error(SETUP_MISSING);
 
 const MAX_IMAGE_BYTES = 5 * 1_048_576;
