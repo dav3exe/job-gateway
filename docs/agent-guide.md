@@ -8,7 +8,7 @@ A local service on the owner's computer. It reads the WhatsApp and Telegram chat
 
 ## Connect
 
-You need the gateway running on the owner's computer (by default `http://127.0.0.1:4100`). If a call cannot connect, ask the owner to start it.
+You need the gateway running on the owner's computer (by default `http://127.0.0.1:4100`). If a call cannot connect, ask the owner to start it. If it is not set up on this computer yet (no `.env` or no `dist/` in the project folder), or you were asked to set it up, follow [`setup-guide.md`](setup-guide.md) first: it covers installing, the steps only the owner can do, and connecting.
 
 ### MCP (preferred)
 
@@ -40,7 +40,9 @@ Most clients load an MCP server's tools only when a session starts. If the serve
 
 1. **Read the owner's instructions:** `get_instructions` (HTTP `GET /api/instructions`). Follow them over the defaults in this guide. They come from general to specific: `general` (what the owner wants overall: roles, what to avoid, how to work; read it first), per platform (`whatsapp`, `telegram`, `web` for websites you search, `email` for job alert emails), per chat (match a job's `post.chatId` or a message's `chatId`), per website source (match a job's `sourceId`) and per alert inbox (`inboxes`, match a job's `post.inboxId`; ids only, the inboxes themselves stay the owner's). Each more specific level refines the ones above. Every level also says whether you may send (below). You cannot change any of it.
 2. **Check the gateway:** `gateway_status` (HTTP `GET /api/health` and `GET /api/jobs/summary`, with `?kind=job` or `?kind=opportunity` for one kind) says which apps are connected, how many jobs are in each status right now, and how many drafts wait for the owner (`drafts.pending`) or are approved and not sent yet (`drafts.approved`). Use these live counts; do not rely on numbers written anywhere else.
-3. **Tidy waiting dictations** (below), then send any approved drafts and rewrite any sent back (duty 3), then work through jobs.
+3. **Start the watcher** (see "Listening for events") if it is not already running in this session. Without it nothing wakes you while you wait.
+4. **Tidy waiting dictations** (below), then send any approved drafts and rewrite any sent back (duty 3), then work through jobs.
+5. **Tell the owner what needs them** (see "Keeping the owner informed").
 
 ## Your duties
 
@@ -107,13 +109,24 @@ Check `list_dictations` at the start of every turn. To answer in time while you 
 
 There is no replay. After connecting or reconnecting, catch up with `GET /api/dictation`, `GET /api/jobs?status=new`, `GET /api/jobs?draft=approved`, `GET /api/jobs?draft=changes_requested` and `GET /api/sources?enabled=true` (sites whose `sweep.state` is due, overdue or never).
 
-The project includes a ready watcher. Run it in the project folder, which `gateway_status` returns as `project.folder` (your own working folder is usually somewhere else), **as a background command that wakes you when it exits**: `npm run agent:wait` (everything), `npm run dictation:wait` or `npm run jobs:wait` (`npm.cmd` on Windows, since PowerShell blocks `npm.ps1`). It stays quiet while there is nothing to do, then prints the work lines and exits: handle them, then start it again. How you do that depends on your app: use whatever runs a command in the background and wakes you when it ends, for as long as the session is open. In Claude Code, for example, that is the Bash tool with `run_in_background`.
+The project includes a ready watcher. Run it in the project folder, which `gateway_status` returns as `project.folder` (your own working folder may be somewhere else), **as a background command that wakes you when it exits**: `npm run agent:wait` (everything), `npm run dictation:wait` or `npm run jobs:wait` (`npm.cmd` on Windows, since PowerShell blocks `npm.ps1`). It stays quiet while there is nothing to do, then prints the work lines and exits: handle them, then start it again. How you do that depends on your app: use whatever runs a command in the background and wakes you when it ends, for as long as the session is open. In Claude Code, for example, that is the Bash tool with `run_in_background`.
 
 **Never run it under a tool that stops watching after a time limit**, such as Claude Code's Monitor tool (it stops after 30 minutes): you go deaf without noticing.
 
-What counts as work: a dictation to tidy, new jobs (grouped for 5 seconds), a draft the owner approved or sent back, a job site due a sweep, and losing a gateway that was up. The count of jobs already "new" when it starts, and an outage that already exists when it starts, are not work: check `list_jobs` yourself when you start. `npm run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for a person watching a terminal.
+What counts as work: a dictation to tidy, new jobs (grouped for 5 seconds), a draft the owner approved or sent back, a job site due a sweep, losing a gateway that was up, and the gateway coming back after an outage. When it prints `gateway not reachable`, the gateway stopped: tell the owner and ask them to start it again (`npm start` in the project folder, or however they run it in the background), then start the watcher again. If the gateway already answers when you start it again (`gateway_status` works), it was restarted before your watcher was: catch up now as below, since the watcher will not print `gateway back`. Otherwise, when the gateway is back it prints `gateway back` (with any jobs waiting as "new") and exits, which wakes you: catch up with `list_jobs` status `new`, `list_dictations` and the drafts, since nothing was listening meanwhile, and tell the owner it is running again. The count of jobs already "new" when it starts, and an outage that already exists when it starts, are not work: check `list_jobs` yourself when you start. (After an outage, the gateway coming back is.) `npm run agent:watch` (and `dictation:watch`, `jobs:watch`) is the same watcher running for ever, one line per thing to do, for a person watching a terminal.
 
 **Run the watcher every time you start working for the owner.** Without it nothing wakes you: new jobs, due sweeps and dictations wait, and the owner's dashboard shows "No agent listening" in red (it counts open event streams). With it running, the dashboard shows your agent as listening. A good split, if your app supports more than one session: one main session for applications and outreach (it runs the wait command and decides), and a cheaper session it starts for triage, dictation tidying and turning messages into jobs.
+
+## Keeping the owner informed
+
+The owner follows your work on the dashboard, but tell them in your own chat when something needs them, in one short message per batch of work rather than one per job:
+
+- **Drafts waiting for approval:** how many, and that they approve or send them back on the dashboard's Jobs page. Nothing goes out until they do.
+- **Anything you could not do without them:** a website that needs their sign-in (also `needsOwner` in `report_source_check`), an app that is disconnected in `gateway_status`, an alert inbox that is failing (`emailAlerts.failing`), or the gateway being down.
+- **After working through a batch:** a short summary of what you shortlisted, applied to, contacted and skipped, with anything you were unsure about.
+- **Before you stop:** that nothing listens once your session ends (the dashboard shows "No agent listening"), and that they can start again by opening their agent in the project folder and asking it to connect to the job gateway.
+
+Never repeat message text from chats beyond what the owner needs to decide, and never show keys or passwords.
 
 ## Where jobs come from
 

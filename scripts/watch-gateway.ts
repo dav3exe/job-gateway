@@ -16,7 +16,8 @@
  *
  * In --until-work mode the start-up count of jobs already "new" and an outage that exists at start
  * are status, not work (the agent checks list_jobs itself when it starts); an outage after the
- * gateway was up is work, so the agent learns it lost the gateway.
+ * gateway was up is work, so the agent learns it lost the gateway, and so is the gateway coming back
+ * after any outage (with the jobs waiting as "new"), so the agent catches up on what arrived meanwhile.
  *
  * Dictations get a line each at once (the owner waits 3 minutes). New jobs are grouped into one line
  * every 30 seconds, so a busy channel does not wake the agent for every post. On start and after a
@@ -43,6 +44,10 @@ const RETRY_MS = 5000;
 const JOB_BATCH_MS = untilWork ? 5_000 : 30_000;
 /** After the first work line, wait this long for the rest of a burst, then exit (--until-work). */
 const SETTLE_MS = 2_000;
+/** Longest wait for one catch-up request, body included. */
+const REQUEST_MS = 10_000;
+/** Longest the exit waits for the rest of the catch-up list once work is printed. */
+const CATCH_UP_MS = 15_000;
 
 const waitingBody = z.object({ data: z.array(z.object({ id: z.string(), subject: z.string().nullable() })) });
 const summaryBody = z.object({ data: z.object({ new: z.number() }) });
@@ -58,14 +63,23 @@ const say = (line: string) => {
 };
 
 let exitTimer: NodeJS.Timeout | undefined;
+/** True while announceWaiting() is reporting what is already waiting; the exit waits for it to finish. */
+const catchUp = { running: false, exitWhenDone: false };
+function exitForWork(): void {
+  if (catchUp.running && !catchUp.exitWhenDone) {
+    catchUp.exitWhenDone = true;
+    // Wait for the rest of the list, but never long: the work already printed must wake the agent.
+    setTimeout(exitForWork, CATCH_UP_MS).unref();
+    return;
+  }
+  if (flushTimer) clearTimeout(flushTimer);
+  flushJobs();
+  process.exit(0);
+}
 /** Something for the agent to do. With --until-work, the watcher exits shortly after, which wakes the agent. */
 const work = (line: string) => {
   say(line);
-  if (untilWork) exitTimer ??= setTimeout(() => {
-    if (flushTimer) clearTimeout(flushTimer);
-    flushJobs();
-    process.exit(0);
-  }, SETTLE_MS);
+  if (untilWork) exitTimer ??= setTimeout(exitForWork, SETTLE_MS);
 };
 /** Only a status line: printed when watching, silent when waiting for work. */
 const status = (line: string) => {
@@ -108,20 +122,24 @@ function noteJob(source: string | null): void {
 }
 
 async function getJson(path: string): Promise<unknown> {
-  const response = await fetch(`${base}${path}`, { headers });
+  // A deadline for the whole request, body included: a stalled gateway must not hold up the wake-up.
+  const response = await fetch(`${base}${path}`, { headers, signal: AbortSignal.timeout(REQUEST_MS) });
   if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
   return response.json();
 }
 
-/** What is already waiting when the watcher starts or reconnects. */
-async function announceWaiting(): Promise<void> {
+/**
+ * What is already waiting when the watcher starts or reconnects. After an outage (cameBack), jobs already
+ * "new" are work too: they may have arrived while nothing listened, and the event stream has no replay.
+ */
+async function announceWaiting(cameBack: boolean): Promise<void> {
   if (watchDictations) {
     const body = waitingBody.parse(await getJson('/api/dictation'));
     for (const item of body.data) work(`dictation waiting: ${item.id}${item.subject ? ` (${item.subject})` : ''}. ${TIDY}`);
   }
   if (watchJobs) {
     const waiting = summaryBody.parse(await getJson('/api/jobs/summary')).data.new;
-    if (waiting > 0) status(`${String(waiting)} ${waiting === 1 ? 'job is' : 'jobs are'} waiting with status "new". ${WORK}`);
+    if (waiting > 0) (cameBack ? work : status)(`${String(waiting)} ${waiting === 1 ? 'job is' : 'jobs are'} waiting with status "new". ${WORK}`);
     // Drafts the owner approved or sent back while nobody was listening (events are not replayed).
     for (const [state, todo] of [['approved', SEND], ['changes_requested', REWRITE]] as const) {
       const ids = pageBody.parse(await getJson(`/api/jobs?draft=${state}&limit=50`)).data.items.map((item) => item.id);
@@ -165,10 +183,25 @@ async function watch(): Promise<void> {
   const response = await fetch(`${base}/api/events`, { headers: { ...headers, Accept: 'text/event-stream' } });
   if (!response.ok || !response.body) throw new Error(`HTTP ${String(response.status)}`);
   const what = only === 'dictation' ? 'dictations' : only === 'jobs' ? 'new jobs' : 'dictations and new jobs';
-  status(down ? `gateway back; watching for ${what}` : `${untilWork ? 'waiting' : 'watching'} for ${what}`);
+  // Back after an outage (also one that was already there when the watcher started): that wakes the agent,
+  // so it can tell the owner and catch up, since nothing was listening meanwhile.
+  const cameBack = down;
+  if (cameBack) work(`gateway back; watching for ${what}. Catch up with list_jobs status "new" and list_dictations.`);
+  else status(`${untilWork ? 'waiting' : 'watching'} for ${what}`);
   down = false;
   stream.connectedOnce = true;
-  await announceWaiting();
+  catchUp.running = true;
+  try {
+    await announceWaiting(cameBack);
+  } catch (error) {
+    // Close this attempt's event stream before retrying, or each failed catch-up leaves one open on the gateway.
+    await response.body.cancel().catch(() => undefined);
+    throw error;
+  } finally {
+    catchUp.running = false;
+    // Work found while catching up (or the "gateway back" line) exits only once the whole list is out.
+    if (catchUp.exitWhenDone) exitForWork();
+  }
   let buffer = '';
   const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
   for (;;) {
