@@ -1,9 +1,10 @@
-import { Bot } from 'lucide-react';
+import { Bot, LogOut } from 'lucide-react';
 import Link from 'next/link';
 import { Suspense } from 'react';
 import { AudioPlayerProvider } from '@/components/audio-player';
 import { AutoRefresh } from '@/components/auto-refresh';
 import { SourceIcon } from '@/components/source-icon';
+import { StickyHeader } from '@/components/sticky-header';
 import { TimeAgo } from '@/components/time-ago';
 import { TopNav } from '@/components/top-nav';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
@@ -136,7 +137,8 @@ async function ConnectionState() {
         <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} pausedAt={health.pausedAt.telegram} />
       ) : null}
       <AgentState listening={health.agents.listening} since={health.agents.since} />
-      <span className="hidden text-faint sm:inline">
+      {/* Laptops only: below 1024 px the bar keeps to one line (the Gateway page says it too). */}
+      <span className="hidden text-faint lg:inline">
         last message <TimeAgo iso={health.lastMessageReceivedAt} />
       </span>
     </span>
@@ -154,7 +156,7 @@ async function SweepBadge() {
     summary.needs_you ? `${String(summary.needs_you)} need you` : '',
   ].filter(Boolean).join(', ');
   return (
-    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
       {summary.attention}
       <span className="sr-only">{` job sites: ${words}`}</span>
     </span>
@@ -169,7 +171,7 @@ async function SetupBadge() {
   const left = onboarding ? onboarding.required - onboarding.done : 0;
   if (left <= 0) return null;
   return (
-    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
       {left}
       <span className="sr-only">{` setup ${left === 1 ? 'step' : 'steps'} left`}</span>
     </span>
@@ -190,10 +192,11 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
         <a href="#main" className="skip-link">
           Skip to content
         </a>
-        {/* Narrow screens: brand and connection share the first line, tabs take one scrollable row below. */}
-        <header className="flex flex-wrap items-center bg-ink pl-3 text-white">
-          <span className="order-1 mr-3 py-2 text-sm font-bold sm:py-0">Job gateway</span>
-          <div className="order-3 w-full sm:order-2 sm:w-auto">
+        {/* Below 768 px: brand and connection share the first line, the tabs a row of six icon columns below. */}
+        <StickyHeader className="flex flex-wrap items-center bg-ink pl-3 text-white">
+          <span className="order-1 mr-3 py-2 text-sm font-bold md:py-0">Job gateway</span>
+          {/* Phones: the tab columns run edge to edge, out from under the header's left padding. */}
+          <div className="order-3 -ml-3 w-[calc(100%+0.75rem)] md:order-2 md:ml-0 md:w-auto">
             <TopNav
               badges={{
                 '/sources': (
@@ -209,17 +212,24 @@ export default function AppLayout({ children }: Readonly<{ children: React.React
               }}
             />
           </div>
-          <div className="order-2 ml-auto flex items-center gap-2 px-3 text-xs sm:order-3 sm:gap-3">
+          <div className="order-2 ml-auto flex items-center gap-2 px-3 text-xs md:order-3 md:gap-3">
             <Suspense fallback={<span className="text-faint">Checking connection…</span>}>
               <ConnectionState />
             </Suspense>
             <form action={signOut}>
-              <button type="submit" className="min-h-10 px-2 text-xs text-white underline-offset-2 hover:underline">
-                Sign out
-              </button>
+              {/* Below 1024 px an icon (its words for screen readers and in the hint), so the bar stays one line. */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <button type="submit" className="flex min-h-10 min-w-10 items-center justify-center px-2 text-xs text-white underline-offset-2 hover:underline">
+                    <LogOut aria-hidden className="size-4 lg:hidden" strokeWidth={1.75} />
+                    <span className="max-lg:sr-only">Sign out</span>
+                  </button>
+                </TooltipTrigger>
+                <TooltipContent className="lg:hidden">Sign out</TooltipContent>
+              </Tooltip>
             </form>
           </div>
-        </header>
+        </StickyHeader>
         {/* Bottom padding leaves room for the docked voice note player. */}
         <main id="main" tabIndex={-1} className="p-2 pb-16 outline-none">
           <Suspense fallback={<Loading />}>
