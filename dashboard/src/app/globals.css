@@ -5,6 +5,8 @@
   --color-ink: #111111;
   --color-red: #e60012;
   --color-red-deep: #b8000e;
+  /* On the ink top bar only: the robot with a line through it when no agent listens (lighter than red, so it reads on ink). */
+  --color-red-soft: #ff5c66;
   --color-ground: #ffffff;
   --color-paper: #f2f2f2;
   --color-line: #d0d0d6;
