@@ -193,6 +193,10 @@ async function watch(): Promise<void> {
   catchUp.running = true;
   try {
     await announceWaiting(cameBack);
+  } catch (error) {
+    // Close this attempt's event stream before retrying, or each failed catch-up leaves one open on the gateway.
+    await response.body.cancel().catch(() => undefined);
+    throw error;
   } finally {
     catchUp.running = false;
     // Work found while catching up (or the "gateway back" line) exits only once the whole list is out.
