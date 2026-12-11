@@ -137,9 +137,13 @@ async function MessagesContent({ searchParams }: { searchParams: Promise<Record<
 
   return (
     <div className="page-shell flex flex-col">
-      <PageHeader title="Messages">
-        <p>What came in from the chats you watch, with flyer text and voice notes read for you.</p>
-      </PageHeader>
+      {/* With a chat open below 1024 px the conversation is the whole view: the page title stays for screen
+          readers but gives its room to the messages, so Back is the first thing at the top. */}
+      <div className={chosen ? 'max-lg:sr-only' : undefined}>
+        <PageHeader title="Messages">
+          <p>What came in from the chats you watch, with flyer text and voice notes read for you.</p>
+        </PageHeader>
+      </div>
       <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
         {/* On phones the list and the conversation are two views: the list until a chat is chosen. */}
         <div className={chosen ? 'hidden lg:block' : ''}>
@@ -423,12 +427,19 @@ async function Conversation({
   const days = groupByDay([...page.items].reverse());
 
   return (
+    <div className="flex flex-col gap-2">
+      {/* Phones and tablets show the conversation alone: going back to the chats is its own row at the top,
+          a large arrow over a 44 px target with a short word (Tolu, 11 Dec 2026), not squeezed beside the picture. */}
+      <Link
+        href={messagesHref(place)}
+        aria-label="Back to all chats"
+        className="-ml-1.5 inline-flex min-h-11 items-center gap-1 self-start pr-2 pl-1 text-xs font-bold text-ink no-underline hover:underline lg:hidden"
+      >
+        <ArrowLeft aria-hidden className="size-6" strokeWidth={1.75} />
+        Back
+      </Link>
     <Module title={name} action={{ href: '/sources#chats', label: 'Chat settings' }}>
       <div className="flex items-center gap-2.5 border-b border-line-soft p-2.5">
-        <Link href={messagesHref(place)} className="inline-flex min-h-9 items-center gap-1 pr-1 text-xs font-bold underline underline-offset-2 lg:hidden">
-          <ArrowLeft aria-hidden className="size-4" strokeWidth={1.75} />
-          All chats
-        </Link>
         {chat ? <SourcePicture platform={asPlatform(chat.platform)} chat={chat} size="lg" /> : null}
         <div className="min-w-0 text-xs text-muted">
           {chat ? <p>{chatKind(chat)}</p> : null}
@@ -450,8 +461,9 @@ async function Conversation({
         <p className="p-3 text-[0.8125rem] text-muted">No messages in this chat yet. New messages appear here as they arrive; older ones were sent before you started watching it.</p>
       ) : (
         // Reversed column: the conversation opens scrolled to its newest message, as chat apps do.
-        // Focusable so the keyboard can scroll it.
-        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-20rem))] flex-col-reverse overflow-y-auto bg-page focus-visible:-outline-offset-2">
+        // Focusable so the keyboard can scroll it. Its top edge is a full line, so messages scrolling under
+        // the page bar read as passing behind an edge, not as half loaded (Tolu, 11 Dec 2026).
+        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-20rem))] flex-col-reverse overflow-y-auto border-t border-line bg-page focus-visible:-outline-offset-2">
         {/* The page grey behind the bubbles, as in the mockup, so the conversation reads as a chat, not a list. */}
         <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-3 p-3 sm:p-4">
           {days.map((day) => (
@@ -470,6 +482,7 @@ async function Conversation({
       {/* The linked message is scrolled to once it is here, whether or not the address ends in #msg-…. */}
       {messageId && page.items.some((item) => item.id === messageId) ? <ScrollToHash id={`msg-${messageId}`} changeKey={`${chatId}-${messageId}`} always /> : null}
     </Module>
+    </div>
   );
 }
 
