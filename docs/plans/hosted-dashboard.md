@@ -95,25 +95,35 @@ On the Nigerian names clip, Parakeet got Chiamaka, Paystack, Ikeja, Victoria Isl
 
 ### The line-up
 
-| Choice in the app | Model | For |
-| --- | --- | --- |
-| **Standard (default)** | Parakeet Unified EN 0.6B (NVIDIA Open Model License, commercial use allowed) | English. Most accurate and fast on CPU, with punctuation built in |
-| **Other languages** | Whisper large-v3-turbo (MIT) | About 99 languages, including Yoruba and Hausa (Whisper's list; quality for them not tested). The app says it is slow without a good GPU and needs about 3 GB of memory |
-| **Light** | Whisper tiny.en (MIT) | Only for very old computers; the app says accuracy is low |
-| Browser (Chrome, Edge) | Google, through the browser | Users happy to send audio to Google; stays as now |
+Decided by Tolu on 12 Dec 2026: **one local engine, Parakeet Unified EN 0.6B** (NVIDIA Open Model License, commercial use allowed), for both dictation and voice notes. Whisper tiny.en is removed (too inaccurate) and Whisper large-v3-turbo is not used (too slow on CPU). Voice notes are transcribed all the time, so the engine matters more than dictation alone suggests.
+
+| Where | Engine |
+| --- | --- |
+| Voice notes (WhatsApp, Telegram) | Parakeet, always local |
+| Dictation, any browser | Parakeet, local |
+| Dictation in Chrome or Edge, if the user chooses it | Google, through the browser (audio goes to Google); stays as an option |
+
+**Voice notes in other languages.** Voice notes come from other people, so the owner's own language says nothing about the next note. Parakeet is English only, and given French or Yoruba it writes English-sounding nonsense rather than failing. That nonsense would go through job detection and search and could create false jobs. So:
+
+1. **Check the language of each voice note first,** with the spoken language identification in `sherpa-onnx-node` (the same package as Parakeet). It uses a small multilingual Whisper model only to detect the language, not to transcribe. Its size and accuracy are checked at the start of S1; if it is not good enough, S1 ships without it and says so.
+2. **English goes to Parakeet.** Nigerian Pidgin and English mixed with other languages will usually be detected as English and go to Parakeet too; there is no better engine for them today.
+3. **Anything else is saved as "Voice note in <language>, not transcribed",** shown plainly on the dashboard and to agents, so nothing is made up.
+4. **Translation is the agent's job.** The gateway stores the transcript in its original language with the detected language; the agent translates when it reads it. No translation model on the computer.
 
 Considered and left out for now:
 
+- **Whisper large-v3-turbo** (MIT): the only option found that lists Yoruba and Hausa, but about 13 s for 17 s of speech and 2.7 GB of memory on Tolu's laptop. Not used.
 - **Qwen3 ASR** (0.6B, 1.7B; Apache 2.0): 30 languages, none African; runs through Python and a GPU (CUDA, vLLM), with no ONNX or GGUF build for Node.
-- **Cohere Transcribe 2 and 2 Nano** (2B and 450M; Apache 2.0): 14 languages, none African apart from Arabic. Released December 2026 with no ONNX build yet. Retest Nano when one appears; it can also remove "um"s, which would help clean-up.
+- **Cohere Transcribe 2 Nano** (450M; Apache 2.0): 14 languages (English, French, German, Italian, Spanish, Portuguese, Greek, Dutch, Polish, Chinese, Japanese, Korean, Vietnamese, Arabic), none of the Nigerian languages. Released December 2026 with no ONNX build yet. **The first candidate for other languages (S2)** once one appears and it passes the same test as Parakeet; it can also remove "um"s.
 
 Text clean-up when the agent is down is a separate question: it needs a small local language model, which none of these provides.
 
 ### What changes
 
-- The gateway gets a speech engine choice (`parakeet`, `whisper-turbo`, `whisper-tiny`), with Parakeet as the default, and downloads the chosen model on first use with its size shown.
-- Parakeet runs through `sherpa-onnx-node` (k2-fsa, Apache 2.0, checked 12 Dec 2026: published since May 2024, no install scripts, `npm audit` clean), pinned exactly. Whisper keeps using transformers.js.
+- Parakeet replaces Whisper tiny.en in `src/services/transcription.service.ts` and `src/lib/models.ts`, for dictation and voice notes. It runs through `sherpa-onnx-node` (k2-fsa, Apache 2.0, checked 12 Dec 2026: published since May 2024, no install scripts, `npm audit` clean), pinned exactly.
+- The model (663 MB) is downloaded by `npm run models:download` today, and on first use in the desktop app, with its size shown.
 - One model loaded at a time, shared by dictation and voice notes, as today.
+- Voice notes gain a detected language and a "not transcribed: other language" state, shown on the dashboard and in the API.
 - The dashboard's dictation setting and the desktop control panel show which engine is in use and whether audio leaves the computer.
 
 ## Pairing a browser with the gateway
@@ -169,9 +179,10 @@ Each is one or more small PRs into `dev`.
 | H6 | **Accounts, `app.` subdomain, CSP, connection screen** on a Vercel preview | A new user goes from sign-up to a working dashboard on the preview |
 | H7 | **Signing, notarisation, auto-update, download page** | Signed installers on both systems update themselves |
 
-| S1 | **Speech engines:** Parakeet as the default, Whisper turbo and tiny.en as choices, download on first use. Does not depend on hosting and can be done any time | A dictation in the dashboard and a WhatsApp voice note are both transcribed by Parakeet; switching engine works without a restart |
+| S1 | **Parakeet:** replaces Whisper tiny.en for dictation and voice notes, with a language check on voice notes. Does not depend on hosting and can be done any time | A dictation and an English WhatsApp voice note are both transcribed by Parakeet; a voice note in another language is marked "not transcribed" with its language |
+| S2 | **Other languages:** add Cohere Transcribe 2 Nano (or a better engine) once it runs from Node and passes the same test | A French voice note is transcribed in French |
 
-Later: licence check tied to the account, phone access through an encrypted relay, a small local language model for clean-up when the agent is down, Cohere Transcribe 2 Nano once it has an ONNX build.
+Later: licence check tied to the account, phone access through an encrypted relay, a small local language model for clean-up when the agent is down, a model for Yoruba, Hausa and Igbo voice notes.
 
 ## Risks
 
@@ -186,8 +197,8 @@ Later: licence check tied to the account, phone access through an encrypted rela
 | Moving fetching to the browser clashes with the redesign | Agree the order with the redesign owners before H4; do one page end to end first |
 | WhatsApp bans numbers or Baileys breaks | Unchanged from `PLAN.md` section 10 |
 | Signing costs (Apple account, Windows certificate) | Budget them before H7 |
-| Parakeet's 663 MB download or 1 GB of memory is too much on some computers | Offer the light model, and say the sizes before downloading |
-| Whisper turbo is too slow on CPU for comfortable dictation (13 s for 17 s of speech on Tolu's laptop) | Label it clearly; use it mainly for voice notes, which are not waited on |
+| Parakeet's 663 MB download or 1 GB of memory is too much on some computers | Say the sizes before downloading; transcription can be switched off, as it can today |
+| Voice notes in Yoruba, Hausa or Igbo stay untranscribed, since no engine found covers them well | Mark them clearly; revisit when a model that covers them runs from Node |
 
 ## Decisions for Tolu
 
