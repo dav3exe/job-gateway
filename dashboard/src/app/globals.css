@@ -292,8 +292,16 @@
       scroll-padding-top: 3rem;
     }
   }
-  /* Tablets keep 10 px so the whole bar fits one line from 768 px; laptops get the roomier 14 px. */
-  @media (min-width: 64rem) {
+  /*
+   * With seven tabs (Home and Jobs apart, 12 Dec 2026) the bar fits one line from 768 px only with 6 px on
+   * tablets and 10 px on small laptops (measured with both nav counts and the "last message" time); 14 px from 1280.
+   */
+  @media (min-width: 48rem) and (max-width: 63.999rem) {
+    .tabbar a {
+      padding: 0 0.375rem;
+    }
+  }
+  @media (min-width: 80rem) {
     .tabbar a {
       padding: 0 0.875rem;
     }
@@ -303,9 +311,9 @@
     display: none;
   }
   /*
-   * Phones and small tablets (below 768 px): the tabs are six equal columns (the grid is set on the nav in
-   * top-nav.tsx), each a 16 px icon over an 11 px label, so all six fit from 320 px with nothing scrolled out
-   * of sight (Tolu, 11 Dec 2026). A tab's count sits at its icon's top right.
+   * Phones and small tablets (below 768 px): the tabs are seven equal columns (the grid is set on the nav in
+   * top-nav.tsx), each a 16 px icon over an 11 px label (10 px below 390 px, see below), so all seven fit from
+   * 320 px with nothing scrolled out of sight (Tolu, 11 Dec 2026). A tab's count sits at its icon's top right.
    */
   @media (max-width: 47.999rem) {
     .tabbar {
@@ -322,6 +330,16 @@
     }
     .tabbar-icon {
       display: block;
+    }
+  }
+  /*
+   * Below 390 px seven 11 px labels do not fit ("Messages" is 50 px, a column 42 px at 320): 10 px labels with
+   * no side padding fit from 320 px (measured 12 Dec 2026).
+   */
+  @media (max-width: 24.3125rem) {
+    .tabbar a {
+      padding-inline: 0;
+      font-size: 0.625rem;
     }
   }
   .tabbar a:hover {
