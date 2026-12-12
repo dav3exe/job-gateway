@@ -21,7 +21,7 @@ import Loading from './loading';
 
 export const metadata: Metadata = { title: 'Home · Job gateway' };
 
-/** New jobs shown on Home before "See all". */
+/** Jobs shown in Home's list (New, or the count tile chosen) before "See all". */
 const NEW_JOBS_SHOWN = 5;
 /** Recent decisions shown in "What your agent did". */
 const DECISIONS_SHOWN = 4;
@@ -227,26 +227,45 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
   return items;
 }
 
-function NewJobs({ jobs, waiting }: { jobs: Job[]; waiting: number }) {
+/** "New jobs", "Shortlisted jobs", "Duplicate jobs": the list's title for the chosen count. */
+const listTitle = (status: JobStatus) => (status === 'duplicate' ? 'Duplicate jobs' : `${TILES.find((tile) => tile.status === status)?.label ?? 'New'} jobs`);
+
+/**
+ * The newest few jobs of the chosen count (New unless a tile was clicked), so a look at the shortlist
+ * stays on Home (Tolu, 12 Dec 2026); "See all" and a single job open the Jobs page.
+ */
+function JobsList({ status, jobs, total, noSources, fellBack }: { status: JobStatus; jobs: Job[]; total: number; noSources: boolean; fellBack: boolean }) {
+  const title = listTitle(status);
   return (
-    <Module title="New jobs" aside="Newest first" className="lg:col-span-8 lg:self-start">
+    <Module title={title} aside="Newest first" className="lg:col-span-8 lg:self-start">
       {jobs.length === 0 ? (
-        <p className="px-4 py-3 text-[0.8125rem] text-muted">
-          No new jobs. Job posts from the chats you watch, your alert email inboxes and the job sites your agent sweeps appear here within seconds.{' '}
-          <Link href="/sources" className="font-bold text-ink underline underline-offset-2">Choose them on Sources</Link>
-        </p>
+        status === 'new' ? (
+          <p className="px-4 py-3 text-[0.8125rem] text-muted">
+            {noSources ? (
+              <>
+                No new jobs: no chats, job websites or alert emails are set up yet.{' '}
+                <Link href="/gateway#setup" className="font-bold text-ink underline underline-offset-2">Set up where jobs come from</Link>
+              </>
+            ) : (
+              'Nothing new right now. New jobs show here as they arrive.'
+            )}
+          </p>
+        ) : (
+          <p className="px-4 py-3 text-[0.8125rem] text-muted">No {title.toLowerCase()} yet.</p>
+        )
       ) : (
         <>
+          {fellBack ? <p className="border-b border-line-soft px-4 py-2 text-xs text-muted">Nothing new right now, so here is your shortlist.</p> : null}
           <ul>
             {jobs.map((job) => (
               <li key={job.id}>
-                <JobRow job={job} href={jobsHref('new', job.id)} showBadge={false} />
+                <JobRow job={job} href={jobsHref(status, job.id)} showBadge={false} />
               </li>
             ))}
           </ul>
           <p className="px-4 py-3 text-center text-[0.8125rem]">
-            <Link href="/jobs" className="font-bold underline underline-offset-2">
-              See all {plural(waiting, 'new job')}
+            <Link href={jobsHref(status)} className="font-bold underline underline-offset-2">
+              See all {plural(total, title.toLowerCase().replace(/ jobs$/, ' job'))}
             </Link>
           </p>
         </>
@@ -392,17 +411,17 @@ async function FirstVisit({ onboarding }: { onboarding: Onboarding }) {
   );
 }
 
-async function HomeContent() {
+async function HomeContent({ asked }: { asked: JobStatus | null }) {
   // The greeting and the 24-hour window read the clock, so this renders per request, never prerendered.
   await connection();
   const now = new Date();
   const since = new Date(now.getTime() - DAY_MS).toISOString();
-  const [onboarding, summary, everything, newJobs, decided, newest, drafts, health, inboxes] = await Promise.all([
+  const [onboarding, summary, everything, firstJobs, decided, newest, drafts, health, inboxes] = await Promise.all([
     // A gateway older than onboarding has no such route: Home shows the daily view then.
     gateway.onboarding().catch(() => null),
     gateway.summary('job', since),
     gateway.summary(),
-    gateway.jobs({ status: 'new', kind: 'job', limit: NEW_JOBS_SHOWN }),
+    gateway.jobs({ status: asked ?? 'new', kind: 'job', limit: NEW_JOBS_SHOWN }),
     latestDecisions(),
     gateway.jobs({ limit: 1 }),
     pendingDrafts().catch(() => null),
@@ -415,6 +434,13 @@ async function HomeContent() {
   // with any setup step still left as an item in the Needs you bar, rather than "find your first jobs".
   if (onboarding && !onboarding.firstJob) return <FirstVisit onboarding={onboarding} />;
 
+  // No tile chosen: New, or the shortlist when nothing is new, as on the Jobs page (Tolu, 12 Dec 2026).
+  let show: JobStatus = asked ?? 'new';
+  let shownJobs = firstJobs;
+  if (!asked && firstJobs.items.length === 0 && summary.shortlisted > 0) {
+    show = 'shortlisted';
+    shownJobs = await gateway.jobs({ status: 'shortlisted', kind: 'job', limit: NEW_JOBS_SHOWN });
+  }
   const decisions = decided.items;
   const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inbox.enabled && inbox.lastError);
 
@@ -435,11 +461,13 @@ async function HomeContent() {
           label: tile.label,
           short: tile.short,
           value: summary[tile.status],
-          href: jobsHref(tile.status),
+          // The tiles choose what the list below shows, here on Home.
+          href: `/?show=${tile.status}`,
+          current: tile.status === show,
           signal: tile.status === 'new',
         }))}
       />
-      <NewJobs jobs={newJobs.items} waiting={summary.new} />
+      <JobsList status={show} jobs={shownJobs.items} total={summary[show]} noSources={hasNoSources(onboarding)} fellBack={show !== (asked ?? 'new')} />
       <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-4">
         <AgentDid jobs={decisions} complete={decided.complete} />
         <GatewayBox
@@ -456,18 +484,21 @@ async function HomeContent() {
 
 /**
  * Home: what changed, what needs you, and the newest jobs and decisions; before the first job, the
- * setup steps instead. The full list lives on /jobs, so an older link to "/" with a filter or a job
- * (bookmarks, the Jobs page before it moved) is sent there with the same address.
+ * setup steps instead. `show` (a count tile's status) is Home's own; anything else is the old Jobs page's
+ * address (bookmarks, the Jobs page before it moved), so it is sent to /jobs with the same address.
  */
 export default async function HomePage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const params = new URLSearchParams();
   for (const [key, value] of Object.entries(await searchParams)) {
     for (const one of Array.isArray(value) ? value : value === undefined ? [] : [value]) params.append(key, one);
   }
+  const askedShow = params.get('show');
+  params.delete('show');
   if (params.size > 0) redirect(`/jobs?${params.toString()}`);
+  const chosen = TILES.find((tile) => tile.status === askedShow)?.status ?? null;
   return (
     <Suspense fallback={<Loading />}>
-      <HomeContent />
+      <HomeContent asked={chosen} />
     </Suspense>
   );
 }
