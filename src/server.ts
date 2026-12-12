@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { createApp } from './app.js';
+import { LOOPBACK_HOSTNAMES } from './middleware/local-access.js';
 import { loadEnv } from './config/env.js';
 import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
@@ -221,6 +222,9 @@ async function main(): Promise<void> {
     events,
     ...(embeddings ? { search: embeddings } : {}),
     ...(transcriber ? { speech: transcriber } : {}),
+    dashboardOrigins: env.DASHBOARD_ORIGINS,
+    // With ALLOW_REMOTE other devices use this machine's network name, which cannot be known here.
+    allowedHostnames: env.ALLOW_REMOTE ? null : LOOPBACK_HOSTNAMES,
   });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT }, 'API listening');

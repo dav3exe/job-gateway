@@ -224,6 +224,7 @@ List response: `{ data: { items: [...], nextCursor: string | null } }`. Error co
 ## 8. Security and privacy model
 
 - **Binding:** `HOST=127.0.0.1` by default. Startup refuses `0.0.0.0` unless `ALLOW_REMOTE=true` is set.
+- **Host and website checks (H1, 12 Dec 2026):** requests must be addressed to a loopback name (421 otherwise, against DNS rebinding); a request with an `Origin` header is refused (403) unless that exact origin is in `DASHBOARD_ORIGINS`, whose preflights also allow Chrome's private network access. GET routes never write; `tests/integration/get-read-only.test.ts` calls every GET route and checks no table changed. With `ALLOW_REMOTE=true` the host check is off.
 - **API auth:** one long random key in `.env`, compared with `crypto.timingSafeEqual`. No key, no start.
 - **Session secrets:** Baileys auth state encrypted with AES-256-GCM, key in `.env`. Never logged. `.gitignore` covers `.env`, `*.db`, `data/`, `spike/auth/`.
 - **At rest:** the SQLite file is not encrypted. Rely on Windows BitLocker/device encryption for the disk; note this in the README.

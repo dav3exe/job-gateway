@@ -62,7 +62,7 @@ Base URL `http://127.0.0.1:4100/api`. Every request needs `Authorization: Bearer
 
 The agent key can read everything and create or update jobs and sources. Routes marked *owner* need `API_KEY`. Jobs and sources record which key created them (`createdBy`: `gateway` for jobs found in chats, `agent` or `owner`).
 
-The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE=true`.
+The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE=true`. It also answers only requests addressed to `127.0.0.1`, `localhost` or `[::1]` (other names get 421, which stops DNS rebinding), and refuses requests from any website (403) except the origins listed in `DASHBOARD_ORIGINS`, the hosted dashboard. Agents and scripts send no `Origin` header and are not affected. No GET route changes data, because any website can make a browser send one.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
