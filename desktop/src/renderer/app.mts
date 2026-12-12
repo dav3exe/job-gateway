@@ -17,6 +17,9 @@ const ui = {
   busy: new Set<string>(),
   linkCode: null as LinkCode | null,
   linking: false,
+  telegramOpen: false,
+  /** What is typed in the window's fields, kept across redraws (never the password). */
+  fields: new Map<string, string>(),
 };
 let last: PanelState | null = null;
 
@@ -197,7 +200,12 @@ function appRow(app: ChatApp, state: PanelState): HTMLElement {
       const result = await panel.setPaused(app, !next);
       ui.results.set(key, { text: result.message, error: !result.ok });
     });
-  } else if (status === 'off') note = app === 'telegram' ? 'Not connected' : 'Turned off';
+  } else if (status === 'off' && app === 'telegram') {
+    note = state.telegram.appSaved ? 'Not linked to your Telegram yet' : 'Not set up';
+    control = ui.telegramOpen
+      ? button('Close', 'telegram-open', toggleTelegram, { small: true })
+      : button('Link Telegram', 'telegram-open', toggleTelegram, { small: true, icon: 'link' });
+  } else if (status === 'off') note = 'Turned off';
   else if (app === 'whatsapp' && (connection.linkWaiting || status === 'closed' || status === 'logged_out')) {
     note = connection.linkWaiting ? 'Waiting for your phone · link it with a QR code' : 'Not linked to your phone';
     control = button(ui.linking ? 'Hide code' : 'Link WhatsApp', 'link', toggleLinking, { small: true, icon: 'link' });
@@ -215,6 +223,7 @@ function appRow(app: ChatApp, state: PanelState): HTMLElement {
       control ? h('div', { class: 'row-end' }, control) : null,
     ),
     app === 'whatsapp' && ui.linking ? linkPanel() : null,
+    app === 'telegram' && (ui.telegramOpen || state.telegram.login) ? telegramPanel(state) : null,
   );
 }
 
@@ -284,6 +293,125 @@ function modelsModule(state: PanelState): HTMLElement {
     ),
     body,
   );
+}
+
+async function toggleTelegram(): Promise<void> {
+  ui.telegramOpen = !ui.telegramOpen;
+  if (!ui.telegramOpen) await panel.cancelTelegramLogin();
+}
+
+/** A labelled field whose value survives redraws. */
+function field(key: string, label: string, attrs: Record<string, string | boolean>, hint?: string): HTMLElement {
+  const input = h('input', { class: 'input', id: `field-${key}`, 'data-key': key, ...attrs }) as HTMLInputElement;
+  if (attrs.type !== 'password') {
+    input.value = ui.fields.get(key) ?? '';
+    input.addEventListener('input', () => {
+      ui.fields.set(key, input.value);
+    });
+  }
+  return h('div', { class: 'field' }, h('label', { for: `field-${key}` }, label), input, hint ? h('p', { class: 'row-note' }, hint) : null);
+}
+
+function formText(data: FormData, name: string): string {
+  const value = data.get(name);
+  return typeof value === 'string' ? value : '';
+}
+
+function form(key: string, onSubmit: (data: FormData) => Promise<void>, ...children: Child[]): HTMLElement {
+  const element = h('form', { class: 'stack-form', novalidate: true }, ...children);
+  element.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const data = new FormData(element as HTMLFormElement);
+    void act(key, () => onSubmit(data));
+  });
+  return element;
+}
+
+function submit(label: string, key: string): HTMLElement {
+  return h('button', { class: 'button', type: 'submit', 'data-key': `${key}-submit`, disabled: ui.busy.has(key) }, label);
+}
+
+function telegramPanel(state: PanelState): HTMLElement {
+  const login = state.telegram.login;
+  const body = (...children: Child[]) => h('div', { class: 'module-body link-panel' }, ...children);
+  const cancel = button('Cancel', 'telegram-cancel', () => panel.cancelTelegramLogin(), { small: true });
+
+  if (!state.telegram.appSaved) {
+    return body(
+      h('p', {}, 'Telegram asks each program that reads your chats for its own API ID and hash. Make them once:'),
+      h(
+        'ol',
+        { class: 'steps' },
+        h('li', {}, 'Open ', h('a', { href: 'https://my.telegram.org', target: '_blank', rel: 'noreferrer' }, 'my.telegram.org'), ' and sign in with your phone number.'),
+        h('li', {}, 'Choose API development tools and fill in any app name, for example Job Gateway.'),
+        h('li', {}, 'Copy the api_id and api_hash it shows into the boxes below.'),
+      ),
+      form(
+        'telegram-app',
+        async (data) => {
+          const result = await panel.saveTelegramApp(formText(data, 'apiId'), formText(data, 'apiHash'));
+          ui.results.set('telegram-app', { text: result.message, error: !result.ok });
+          if (result.ok) {
+            ui.results.delete('telegram-app');
+            await panel.startTelegramLogin();
+          }
+        },
+        field('apiId', 'API ID', { name: 'apiId', inputmode: 'numeric', autocomplete: 'off', spellcheck: 'false' }),
+        field('apiHash', 'API hash', { name: 'apiHash', autocomplete: 'off', spellcheck: 'false' }, 'Kept on this computer, encrypted. Never sent anywhere but Telegram.'),
+        resultLine('telegram-app'),
+        h('div', { class: 'actions' }, submit('Save and link', 'telegram-app')),
+      ),
+    );
+  }
+  if (!login) {
+    return body(
+      h('p', {}, 'You will scan a QR code with Telegram on your phone. Only the link is kept, encrypted; your password is never stored.'),
+      h(
+        'div',
+        { class: 'actions' },
+        button('Show the QR code', 'telegram-start', () => panel.startTelegramLogin()),
+        button('Change API ID and hash', 'telegram-forget', () => panel.forgetTelegramApp()),
+      ),
+    );
+  }
+  switch (login.stage) {
+    case 'starting':
+      return body(h('p', { class: 'muted', role: 'status' }, 'Asking Telegram for a code…'), h('div', { class: 'actions' }, cancel));
+    case 'qr':
+      return body(
+        login.svg ? h('img', { class: 'qr', src: `data:image/svg+xml;base64,${btoa(login.svg)}`, alt: 'QR code to link Telegram' }) : null,
+        h('p', { class: 'muted' }, 'On your phone: Telegram, Settings, Devices, Link Desktop Device, then scan this code. It changes every 30 seconds.'),
+        h('div', { class: 'actions' }, cancel),
+      );
+    case 'password':
+      return body(
+        h('p', {}, 'Your Telegram account has a two-step verification password. Type it to finish linking.'),
+        login.wrongPassword ? h('p', { class: 'alarm-text', role: 'alert' }, 'That password was not accepted. Try again.') : null,
+        form(
+          'telegram-password',
+          async (data) => {
+            await panel.sendTelegramPassword(formText(data, 'password'));
+          },
+          field('password', 'Password', { name: 'password', type: 'password', autocomplete: 'current-password' }, login.hint ? `Your hint: ${login.hint}` : 'Sent to Telegram only, never stored.'),
+          h('div', { class: 'actions' }, submit('Continue', 'telegram-password'), cancel),
+        ),
+      );
+    case 'checking':
+      return body(h('p', { class: 'muted', role: 'status' }, 'Checking with Telegram…'));
+    case 'linked':
+      return body(h('p', { role: 'status' }, `${login.message ?? 'Linked.'} The gateway is restarting to read Telegram; choose which chats to watch on the dashboard.`));
+    case 'failed':
+      return body(
+        h('p', { class: 'alarm-text', role: 'alert' }, login.message ?? 'Linking stopped.'),
+        h(
+          'div',
+          { class: 'actions' },
+          button('Try again', 'telegram-start', () => panel.startTelegramLogin()),
+          button('Change API ID and hash', 'telegram-forget', () => panel.forgetTelegramApp()),
+          cancel,
+        ),
+      );
+  }
 }
 
 function connectionsModule(state: PanelState): HTMLElement {
@@ -570,6 +698,9 @@ async function refresh(): Promise<void> {
   last = await panel.state();
   if (ui.linking && last.live?.whatsapp.status !== 'open') ui.linkCode = await panel.linkCode();
   if (last.live?.whatsapp.status === 'open') ui.linking = false;
+  if (last.live?.telegram.status === 'open' && !last.telegram.login) ui.telegramOpen = false;
+  // Never redraw under someone typing: it would move the caret (and a password field would empty).
+  if (document.activeElement instanceof HTMLInputElement && page?.contains(document.activeElement)) return;
   draw();
 }
 

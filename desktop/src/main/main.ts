@@ -4,7 +4,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shel
 import type { ChatApp, PanelState } from '../shared/types.js';
 import { GatewayApi } from './gateway-api.js';
 import { GatewayProcess } from './gateway-process.js';
-import { loadKeys, type GatewayKeys } from './keys.js';
+import { forgetTelegramApp, loadKeys, loadTelegramApp, saveTelegramApp, type GatewayKeys, type TelegramApp } from './keys.js';
+import { TelegramLogin } from './telegram-login.js';
 import { Models } from './models.js';
 
 /** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
@@ -22,6 +23,7 @@ let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
 let quitting = false;
 let keys: GatewayKeys | null = null;
+let telegramApp: TelegramApp | null = null;
 let live: PanelState['live'] = null;
 let toldAboutTray = false;
 
@@ -94,19 +96,38 @@ async function state(): Promise<PanelState> {
     pairing: gateway.pairing && Date.parse(gateway.pairing.expiresAt) > Date.now() ? gateway.pairing : null,
     activity: gateway.activity.slice(0, 100),
     models: models.state,
+    telegram: { appSaved: telegramApp !== null, login: telegramLogin.state },
   };
 }
 
 async function startGateway(): Promise<void> {
   try {
     keys = await loadKeys(dataDir());
+    telegramApp = await loadTelegramApp(dataDir());
   } catch (error) {
     gateway.note('error', error instanceof Error ? error.message : String(error));
     return;
   }
-  await gateway.start(keys);
+  await gateway.start(keys, telegramApp);
   changed();
 }
+
+async function restartGateway(): Promise<void> {
+  if (gateway.run === 'running' || gateway.run === 'starting') await gateway.stop();
+  await startGateway();
+}
+
+const telegramLogin = new TelegramLogin(
+  join(ROOT, 'app'),
+  dataDir(),
+  () => {
+    changed();
+  },
+  async () => {
+    gateway.note('info', 'Telegram linked');
+    await restartGateway();
+  },
+);
 
 function showWindow(): void {
   if (!window) return;
@@ -216,7 +237,9 @@ async function deleteAllData(): Promise<{ deleted: boolean }> {
   if (existsSync(data)) {
     for (const name of readdirSync(data)) if (name !== 'models') rmSync(join(data, name), { recursive: true, force: true });
   }
-  for (const name of ['gateway.log', 'keys.bin', 'screenshots']) rmSync(join(dir, name), { recursive: true, force: true });
+  telegramLogin.cancel();
+  telegramApp = null;
+  for (const name of ['gateway.log', 'keys.bin', 'telegram-app.bin', 'screenshots']) rmSync(join(dir, name), { recursive: true, force: true });
   keys = null;
   live = null;
   gateway.activity.length = 0;
@@ -256,14 +279,40 @@ ipcMain.handle('panel:delete-all-data', async () => {
   await models.check();
   return result;
 });
+// Telegram: the owner's API ID and hash first (from my.telegram.org), then the QR code and maybe a password.
+ipcMain.handle('panel:telegram-app', async (_event, apiId: unknown, apiHash: unknown) => {
+  const id = typeof apiId === 'string' ? apiId.trim() : '';
+  const hash = typeof apiHash === 'string' ? apiHash.trim().toLowerCase() : '';
+  if (!/^\d{1,12}$/.test(id) || Number(id) <= 0) return { ok: false, message: 'The API ID is a number, as my.telegram.org shows it.' };
+  if (!/^[a-f0-9]{32}$/.test(hash)) return { ok: false, message: 'The API hash is 32 letters and digits (0 to 9, a to f).' };
+  telegramApp = { apiId: Number(id), apiHash: hash };
+  await saveTelegramApp(dataDir(), telegramApp);
+  changed();
+  return { ok: true, message: 'Saved.' };
+});
+ipcMain.handle('panel:telegram-start', () => {
+  if (!keys || !telegramApp) return;
+  telegramLogin.start(gateway.env(keys, telegramApp));
+});
+ipcMain.handle('panel:telegram-password', (_event, password: unknown) => {
+  if (typeof password === 'string' && password.length > 0 && password.length <= 256) telegramLogin.sendPassword(password);
+});
+ipcMain.handle('panel:telegram-cancel', () => {
+  telegramLogin.cancel();
+});
+// Only before Telegram is linked: a linked gateway keeps the ID and hash its session was made with.
+ipcMain.handle('panel:telegram-forget-app', () => {
+  if (live?.telegram.status === 'open') return;
+  telegramLogin.cancel();
+  forgetTelegramApp(dataDir());
+  telegramApp = null;
+  changed();
+});
 // The gateway looks for the models when it starts, so a running gateway restarts to use them.
 ipcMain.handle('panel:download-models', async () => {
   if (!(await models.download())) return;
   gateway.note('info', 'Voice notes and search by meaning are ready');
-  if (gateway.run === 'running') {
-    await gateway.stop();
-    await startGateway();
-  }
+  if (gateway.run === 'running') await restartGateway();
 });
 
 app.on('second-instance', showWindow);
@@ -315,6 +364,34 @@ async function takeScreenshots(): Promise<void> {
     await new Promise((resolve) => setTimeout(resolve, 4_000));
     writeFileSync(join(out, 'panel-models.png'), (await target.webContents.capturePage()).toPNG());
     console.log(`SCREENSHOT models present=${JSON.stringify(models.state.present)} error=${String(models.state.error)}`);
+  }
+  // Telegram linking with a made-up API ID and hash: Telegram refuses them, which the window must show.
+  const telegramOpened = Boolean(
+    await target.webContents.executeJavaScript(
+      "(() => { const b = document.querySelector('[data-key=\"telegram-open\"]'); if (b) b.click(); return Boolean(b); })()",
+    ),
+  );
+  if (telegramOpened && !telegramApp) {
+    target.setContentSize(1280, 1400);
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    writeFileSync(join(out, 'panel-telegram-form.png'), (await target.webContents.capturePage()).toPNG());
+    await target.webContents.executeJavaScript(`(() => {
+      for (const [key, value] of [['apiId', '1234567'], ['apiHash', '0123456789abcdef0123456789abcdef']]) {
+        const input = document.querySelector('[data-key="' + key + '"]');
+        input.value = value;
+        input.dispatchEvent(new Event('input'));
+      }
+      document.querySelector('[data-key="telegram-app-submit"]').click();
+    })()`);
+    const deadline = Date.now() + 60_000;
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    while (telegramLogin.state && telegramLogin.state.stage !== 'failed' && telegramLogin.state.stage !== 'qr' && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    await new Promise((resolve) => setTimeout(resolve, 3_500));
+    writeFileSync(join(out, 'panel-telegram-result.png'), (await target.webContents.capturePage()).toPNG());
+    console.log(`SCREENSHOT telegram stage=${String(telegramLogin.state?.stage)} message=${String(telegramLogin.state?.message)}`);
+    telegramLogin.cancel();
   }
   // The WhatsApp link panel, when a QR code is waiting.
   const opened = Boolean(
