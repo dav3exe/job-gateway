@@ -15,6 +15,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { TabRow, type Tab } from '@/components/tab-row';
 import { gateway } from '@/lib/gateway';
 import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { hasNoSources, openStep } from '@/lib/setup';
 import { parseSources } from '@/lib/sources';
 import { jobStatusSchema, type Job, type JobStatus } from '@/schemas/gateway.schema';
 import { CaughtUp } from './caught-up';
@@ -64,9 +65,6 @@ const INTRO: Record<View, string> = {
 };
 
 const JOB_SOURCES = ['whatsapp', 'telegram', 'web', 'email'] as const;
-
-/** The setup steps that give the gateway somewhere to read jobs from. */
-const SOURCE_STEPS: ReadonlySet<string> = new Set(['chats', 'inboxes', 'sites']);
 
 interface HrefOptions {
   view?: View;
@@ -139,13 +137,9 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   const [health, newest] = caughtUp
     ? await Promise.all([gateway.health().catch(() => null), gateway.jobs({ limit: 1 }).catch(() => null)])
     : [null, null];
-  /**
-   * Only a gateway with nowhere to read jobs from is "not set up": no watched chat, alert inbox or job site.
-   * Then an empty list points at the checklist; otherwise it never mentions setup (Tolu, 12 Dec 2026).
-   */
-  const noSources = onboarding !== null && !onboarding.steps.some((step) => SOURCE_STEPS.has(step.id) && step.state === 'done');
-  /** The owner's general instructions are not written yet (the setup step of that name). */
-  const noInstructions = onboarding?.steps.some((step) => step.id === 'instructions' && step.state !== 'done') ?? false;
+  /** An empty list points at the setup checklist only when there is nowhere to read jobs from. */
+  const noSources = hasNoSources(onboarding);
+  const noInstructions = openStep(onboarding, 'instructions') !== undefined;
   const counts = COUNTS[view];
   const current = counts.find((count) => count.status === status) ?? counts[0];
   /** A view's count adds up only the statuses it has a filter for (not duplicates), so it never points at nothing. */

@@ -14,6 +14,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { formatWhen } from '@/lib/format';
 import { gateway } from '@/lib/gateway';
 import { jobCompany, jobTitle } from '@/lib/job-view';
+import { hasNoSources, openStep } from '@/lib/setup';
 import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { UnwatchedChatRow } from './sources/chat-rows';
 import Loading from './loading';
@@ -181,7 +182,8 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
       action: { href: '/sources?tab=inboxes', label: 'See alert emails' },
     });
   }
-  if (onboarding && onboarding.done < onboarding.required) {
+  // "Setup is not finished" only while there is nowhere to read jobs from; anything else open is named as itself.
+  if (hasNoSources(onboarding) && onboarding && onboarding.done < onboarding.required) {
     items.push({
       // The unfinished required steps and their states: a dismissal never carries over to a different step.
       key: `setup:${onboarding.steps
@@ -195,6 +197,32 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
       ),
       action: { href: '/gateway#setup', label: 'Finish setup' },
     });
+  } else {
+    // Each key carries the step's state, so dismissing one never hides a different problem later.
+    const whatsapp = openStep(onboarding, 'whatsapp');
+    if (whatsapp) {
+      items.push({
+        key: `step:whatsapp.${whatsapp.state}`,
+        message: <>WhatsApp is not linked, so jobs posted in your WhatsApp chats are missed.</>,
+        action: { href: '/gateway#setup', label: 'Link WhatsApp' },
+      });
+    }
+    const instructions = openStep(onboarding, 'instructions');
+    if (instructions) {
+      items.push({
+        key: `step:instructions.${instructions.state}`,
+        message: <>Your agent has no general instructions yet: the roles, places and pay you want, and what to skip.</>,
+        action: { href: '/gateway#instructions', label: 'Write them' },
+      });
+    }
+    const agent = openStep(onboarding, 'agent');
+    if (agent) {
+      items.push({
+        key: `step:agent.${agent.state}`,
+        message: <>No agent is running, so new jobs and due website sweeps wait.</>,
+        action: { href: '/gateway#start-agent', label: 'Start one' },
+      });
+    }
   }
   return items;
 }
