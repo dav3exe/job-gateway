@@ -49,6 +49,8 @@ const COUNTS: Record<View, Count[]> = {
   ],
   opportunities: [
     { status: 'new', label: 'To contact', short: 'New' },
+    // Agents shortlist leads too (a draft waiting on the owner's pitch): without this they were counted but unseen.
+    { status: 'shortlisted', label: 'Shortlisted', short: 'Short' },
     { status: 'contacted', label: 'Contacted', short: 'Sent' },
     { status: 'replied', label: 'Replied', short: 'Replied' },
     { status: 'skipped', label: 'Not interested', short: 'No' },
@@ -98,10 +100,11 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   const parsed = paramsSchema.parse(raw);
   const { view, draft, job: selectedId } = parsed;
   /**
-   * Opened without a status (the nav tab, Home): New, or the shortlist when nothing is new, so the page
-   * never opens on an empty list while there is work waiting (Tolu, 12 Dec 2026). A chosen status is kept.
+   * Opened without a status (the nav tab, Home, the Jobs and Opportunities tabs): New (To contact), or the
+   * shortlist when nothing is new, so the page never opens on an empty list while there is work waiting
+   * (Tolu, 12 Dec 2026). A chosen status is kept.
    */
-  const pickForMe = raw.status === undefined && !draft && view === 'jobs';
+  const pickForMe = raw.status === undefined && !draft;
   const kind = view === 'opportunities' ? 'opportunity' : 'job';
   const from = parseSources(parsed.from, JOB_SOURCES);
   const paging = readPaging(parsed);
@@ -137,10 +140,11 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   const setupLeft = onboarding !== null && onboarding.done < onboarding.required;
   const counts = COUNTS[view];
   const current = counts.find((count) => count.status === status) ?? counts[0];
-  const total = (s: typeof summary) => s.new + s.shortlisted + s.applied + s.skipped + s.contacted + s.replied;
+  /** A view's count adds up only the statuses it has a filter for (not duplicates), so it never points at nothing. */
+  const total = (s: typeof summary, of: View) => COUNTS[of].reduce((sum, count) => (count.status === 'duplicate' ? sum : sum + s[count.status]), 0);
   const views: { view: View; label: string; count: number }[] = [
-    { view: 'jobs', label: 'Jobs', count: total(kind === 'job' ? summary : otherSummary) },
-    { view: 'opportunities', label: 'Opportunities', count: total(kind === 'opportunity' ? summary : otherSummary) },
+    { view: 'jobs', label: 'Jobs', count: total(kind === 'job' ? summary : otherSummary, 'jobs') },
+    { view: 'opportunities', label: 'Opportunities', count: total(kind === 'opportunity' ? summary : otherSummary, 'opportunities') },
   ];
   const viewTabs: Tab[] = views.map((option) => ({
     key: option.view,
