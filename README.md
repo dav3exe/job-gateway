@@ -64,7 +64,7 @@ The agent key can read everything and create or update jobs and sources. Routes 
 
 The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE=true`. It also answers only requests addressed to `127.0.0.1`, `localhost` or `[::1]` (other names get 421, which stops DNS rebinding), and refuses requests from any website (403) except the origins listed in `DASHBOARD_ORIGINS`, the hosted dashboard. Agents and scripts send no `Origin` header and are not affected. No GET route changes data, because any website can make a browser send one.
 
-**Paired browsers (hosted dashboard).** A browser on a `DASHBOARD_ORIGINS` website pairs with `POST /api/pair/start` (the gateway prints a 6 digit code in its terminal, later its window, and never in a response) and `POST /api/pair/confirm` with that code, which returns the browser's own secret once. The secret then works like the owner key. Only its SHA-256 hash is stored (`DashboardDevice` table), and it is checked on every request, so removing a browser (`DELETE /api/devices/:id`, owner key) stops it at once. One pairing runs at a time; a code lasts 2 minutes and allows 5 tries; at most 5 pairings start in 10 minutes.
+**Paired browsers (hosted dashboard).** A browser on a `DASHBOARD_ORIGINS` website pairs with `POST /api/pair/start` (the gateway prints a 6 digit code in its terminal; run from the desktop app it shows the code in its window instead, passed over the process channel so it never reaches the log; never in a response) and `POST /api/pair/confirm` with that code, which returns the browser's own secret once. The secret then works like the owner key. Only its SHA-256 hash is stored (`DashboardDevice` table), and it is checked on every request, so removing a browser (`DELETE /api/devices/:id`, owner key) stops it at once. One pairing runs at a time; a code lasts 2 minutes and allows 5 tries; at most 5 pairings start in 10 minutes.
 
 | Method | Path | Purpose |
 | --- | --- | --- |
@@ -344,6 +344,25 @@ A site's logo comes from the site itself (the icon its home page names, else `/f
 ## Retention
 
 `RETENTION_DAYS` (default 0, off) deletes stored messages and their media older than that many days, once a day. Posts of jobs marked `shortlisted` or `applied` are kept as a record. Media files that no message points to are removed in the same sweep.
+
+## Desktop app (`desktop/`)
+
+An Electron app for Windows and macOS that runs the gateway on the user's computer and shows what it is doing. It is the control panel from the hosted-dashboard plan (`docs/plans/hosted-dashboard.md`), drawn in the dashboard's own look.
+
+- **Runs the gateway** in an Electron utility process on `127.0.0.1:4100`, with its data in the system's app data folder (`%APPDATA%\Job Gateway\gateway` on Windows). The database is created and updated from `prisma/migrations` on start. The owner key, the agent key and the encryption key are made on first start and kept encrypted by the system keychain (Electron `safeStorage`); the window never sees them.
+- **The window:** whether it runs, with Stop / Start; WhatsApp and Telegram with a switch each to pause or resume reading, and Link WhatsApp with a QR code; alert inboxes; your agent; every watched chat, website and alert inbox; paired browsers with Remove; the pairing code with a countdown when a browser asks to pair; the address and a Copy agent key button; an activity log (messages and counts only, never message text or names); start when I sign in (off by default); Delete all data (asks first).
+- **Closing the window** keeps the gateway running in the tray, and says so the first time; Quit in the tray stops it.
+
+```powershell
+cd desktop
+npm.cmd install
+npm.cmd run prepare-app
+npm.cmd start
+```
+
+`prepare-app` compiles the gateway from `src/` into `desktop/app/` (it leaves the repository's own `dist/` alone). `npm.cmd run screenshots` starts the app, saves pictures of the window at 480 to 1920 px wide in the data folder, and quits. For a test run beside a gateway already on port 4100, set `JOB_GATEWAY_PORT` and `JOB_GATEWAY_DATA_DIR` first. Websites allowed to pair (the hosted dashboard) go in `settings.json` in the data folder as `{ "dashboardOrigins": ["https://..."] }`.
+
+Not in the app yet: downloading the speech and search models (until then voice notes and search by meaning stay off in the app), the Telegram login (still `npm.cmd run telegram:login` from the repository), and signed installers (H7).
 
 ## Dashboard (`dashboard/`)
 

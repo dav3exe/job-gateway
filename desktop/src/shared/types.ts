@@ -1,0 +1,103 @@
+/** What the window shows, put together by the main process. The window never sees a key. */
+
+export type GatewayRun = 'starting' | 'running' | 'stopped' | 'failed';
+
+export interface ActivityEntry {
+  at: string;
+  /** info: normal work; warn: something to look at; error: something failed. */
+  level: 'info' | 'warn' | 'error';
+  text: string;
+}
+
+export interface AppConnection {
+  /** open | connecting | closed | paused | off | logged_out | ... as the gateway reports it. */
+  status: string;
+  pausedAt: string | null;
+  watching: number;
+  /** WhatsApp only: a QR code is waiting to be scanned from the phone. */
+  linkWaiting: boolean;
+}
+
+export interface WatchedChat {
+  id: string;
+  name: string;
+  platform: string;
+  role: string | null;
+}
+
+export interface JobSite {
+  id: string;
+  name: string;
+  url: string;
+  enabled: boolean;
+}
+
+export interface AlertInbox {
+  id: string;
+  label: string;
+  enabled: boolean;
+  failing: boolean;
+}
+
+export interface PairedBrowser {
+  id: string;
+  name: string;
+  origin: string;
+  createdAt: string;
+  lastUsedAt: string | null;
+}
+
+export interface PairingCode {
+  code: string;
+  origin: string;
+  name: string;
+  expiresAt: string;
+}
+
+export interface PanelState {
+  run: GatewayRun;
+  /** Why it stopped or failed, in plain words. */
+  runNote: string | null;
+  port: number;
+  dataDir: string;
+  startedAt: string | null;
+  startAtLogin: boolean;
+  /** Filled while the gateway answers; null while it is stopped or starting. */
+  live: {
+    whatsapp: AppConnection;
+    telegram: AppConnection;
+    emailAlerts: { enabled: boolean; inboxes: number; failing: number };
+    lastMessageReceivedAt: string | null;
+    agentListening: boolean;
+    chats: WatchedChat[];
+    sites: JobSite[];
+    inboxes: AlertInbox[];
+    browsers: PairedBrowser[];
+  } | null;
+  pairing: PairingCode | null;
+  activity: ActivityEntry[];
+}
+
+/** The QR code to link WhatsApp, as SVG made by this computer's gateway, or null when none is waiting. */
+export interface LinkCode {
+  status: string;
+  svg: string | null;
+}
+
+export type ChatApp = 'whatsapp' | 'telegram';
+
+/** What the window can ask the main process to do (preload exposes exactly these). */
+export interface PanelApi {
+  state(): Promise<PanelState>;
+  onChange(listener: () => void): void;
+  start(): Promise<void>;
+  stop(): Promise<void>;
+  quit(): Promise<void>;
+  setPaused(app: ChatApp, paused: boolean): Promise<{ ok: boolean; message: string }>;
+  linkCode(): Promise<LinkCode>;
+  removeBrowser(id: string): Promise<{ ok: boolean; message: string }>;
+  setStartAtLogin(on: boolean): Promise<void>;
+  openDataFolder(): Promise<void>;
+  copyAgentKey(): Promise<void>;
+  deleteAllData(): Promise<{ deleted: boolean }>;
+}

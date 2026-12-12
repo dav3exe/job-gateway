@@ -1,0 +1,22 @@
+/** The channel to the desktop app, when the gateway runs inside it (Electron utilityProcess). */
+interface ParentPort {
+  postMessage(message: unknown): void;
+}
+
+function isParentPort(value: unknown): value is ParentPort {
+  return typeof value === 'object' && value !== null && 'postMessage' in value && typeof value.postMessage === 'function';
+}
+
+/**
+ * Electron gives a utilityProcess `process.parentPort`; plain Node has none. Messages sent here reach only the
+ * desktop app's main process, never a file or the network, so they can carry what must not be logged.
+ */
+export function desktopPort(): ParentPort | null {
+  const port: unknown = Reflect.get(process, 'parentPort');
+  return isParentPort(port) ? port : null;
+}
+
+/** Messages the gateway sends the desktop app. */
+export type DesktopMessage =
+  | { type: 'pairing-code'; code: string; origin: string; name: string; expiresAt: string }
+  | { type: 'pairing-ended' };
