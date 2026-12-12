@@ -1,4 +1,5 @@
 import { SWEEP_HOURS } from '../lib/sweep.js';
+import { FILE_KINDS } from '../lib/file-links.js';
 import { z } from 'zod';
 import { normalizeWebUrl } from '../lib/url.js';
 import { messageTypeSchema } from './normalized-event.schema.js';
@@ -417,4 +418,12 @@ export const startPairingBodySchema = z.strictObject({
 export const confirmPairingBodySchema = z.strictObject({
   pairingId: z.uuid(),
   code: z.string().regex(/^\d{6}$/, { error: 'The code is 6 digits.' }),
+});
+
+/** POST /api/file-links: short-lived links for files a browser shows in <img> or <audio>. */
+export const createFileLinksBodySchema = z.strictObject({
+  files: z
+    .array(z.strictObject({ kind: z.enum(FILE_KINDS), id: z.string().min(1).max(64) }))
+    .min(1)
+    .max(200),
 });

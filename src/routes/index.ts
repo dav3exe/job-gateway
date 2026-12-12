@@ -3,6 +3,7 @@ import type { createChatController } from '../controllers/chat.controller.js';
 import type { createDictationController } from '../controllers/dictation.controller.js';
 import type { createEmailAccountController } from '../controllers/email-account.controller.js';
 import type { createEventsController } from '../controllers/events.controller.js';
+import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
@@ -16,6 +17,7 @@ export interface Controllers {
   dictation: ReturnType<typeof createDictationController>;
   emailAccounts: ReturnType<typeof createEmailAccountController>;
   events: ReturnType<typeof createEventsController>;
+  fileLinks: ReturnType<typeof createFileLinkController>;
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
@@ -28,7 +30,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, dictation, emailAccounts, events, instructions, jobs, messages, pairing, session, sources }: Controllers): Router {
+export function createRouter({ chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -51,6 +53,8 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.get('/messages', messages.list);
   router.get('/search', messages.search);
   router.get('/messages/:id/media', messages.media);
+  // Short-lived links for the hosted dashboard's <img> and <audio> (served at /api/files/..., see app.ts).
+  router.post('/file-links', ownerOnly, fileLinks.create);
 
   router.get('/jobs', jobs.list);
   router.post('/jobs', jobs.create);
