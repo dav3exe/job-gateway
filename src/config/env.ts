@@ -2,6 +2,14 @@ import { z } from 'zod';
 
 const logLevel = z.enum(['fatal', 'error', 'warn', 'info', 'debug', 'trace', 'silent']);
 
+/** An exact web origin: https anywhere, or http on this machine (a local dashboard during development). */
+export function isDashboardOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (url.origin !== value) return false;
+  return url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname));
+}
+
 const envSchema = z.object({
   DATABASE_URL: z.string().startsWith('file:').default('file:./data/gateway.db'),
   AUTH_ENCRYPTION_KEY: z
@@ -22,6 +30,15 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().min(1).max(65_535).default(4100),
   /** Must be "true" to bind anywhere other than this machine (loopback). */
   ALLOW_REMOTE: z.enum(['true', 'false']).default('false').transform((value) => value === 'true'),
+  /**
+   * Web origins allowed to call the API from a browser, comma separated: the hosted dashboard, for example
+   * https://app.example.com. Exact origins only (scheme, host and port, no path). Empty: no website may.
+   */
+  DASHBOARD_ORIGINS: z
+    .string()
+    .default('')
+    .transform((value) => value.split(',').map((item) => item.trim()).filter((item) => item.length > 0))
+    .pipe(z.array(z.string().refine(isDashboardOrigin, { error: 'DASHBOARD_ORIGINS takes exact origins such as https://app.example.com: https, or http only for 127.0.0.1 or localhost, with no path.' }))),
   /** Pages of 50 older messages to request per job-source chat after connecting. 0 = off. */
   BACKFILL_PAGES: z.coerce.number().int().min(0).max(100).default(0),
   /** Where downloaded images and documents from monitored chats are kept. */

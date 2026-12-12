@@ -6,6 +6,7 @@ import { createSessionController } from './controllers/session.controller.js';
 import { AppError, sendError } from './lib/errors.js';
 import type { PrismaClient } from './lib/prisma.js';
 import { callerOf, requireApiKey } from './middleware/api-key.js';
+import { dashboardCors, LOOPBACK_HOSTNAMES, requireLocalHost } from './middleware/local-access.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
 import { createJobController } from './controllers/job.controller.js';
@@ -56,12 +57,19 @@ export interface AppDeps {
   pictures?: Pick<PictureService, 'chatPicture' | 'siteLogo'>;
   /** Pausing and resuming WhatsApp and Telegram (owner only); without it those routes answer 503. */
   chatApps?: Pick<ChatAppService, 'pause' | 'resume' | 'pausedSince'>;
+  /** Web origins allowed to call the API from a browser (the hosted dashboard). None by default. */
+  dashboardOrigins?: readonly string[];
+  /** Host names the API answers to. Defaults to the loopback names; null accepts any (ALLOW_REMOTE mode). */
+  allowedHostnames?: readonly string[] | null;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
+  // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
+  if (allowedHostnames !== null) app.use(requireLocalHost(allowedHostnames));
+  app.use(dashboardCors(dashboardOrigins));
 
   const messages = new MessageService(prisma, mediaDir);
   const jobQueries = new JobQueryService(prisma, events);
