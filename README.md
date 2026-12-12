@@ -64,6 +64,8 @@ The agent key can read everything and create or update jobs and sources. Routes 
 
 The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE=true`. It also answers only requests addressed to `127.0.0.1`, `localhost` or `[::1]` (other names get 421, which stops DNS rebinding), and refuses requests from any website (403) except the origins listed in `DASHBOARD_ORIGINS`, the hosted dashboard. Agents and scripts send no `Origin` header and are not affected. No GET route changes data, because any website can make a browser send one.
 
+**Paired browsers (hosted dashboard).** A browser on a `DASHBOARD_ORIGINS` website pairs with `POST /api/pair/start` (the gateway prints a 6 digit code in its terminal, later its window, and never in a response) and `POST /api/pair/confirm` with that code, which returns the browser's own secret once. The secret then works like the owner key. Only its SHA-256 hash is stored (`DashboardDevice` table), and it is checked on every request, so removing a browser (`DELETE /api/devices/:id`, owner key) stops it at once. One pairing runs at a time; a code lasts 2 minutes and allows 5 tries; at most 5 pairings start in 10 minutes.
+
 | Method | Path | Purpose |
 | --- | --- | --- |
 | GET | `/health` | `{ status, whatsapp, lastMessageReceivedAt }`; `whatsapp` is `open`, `connecting`, `starting`, `closed`, `logged_out`, `paused` (paused on the dashboard; `pausedAt` says since when), or `off` when `WHATSAPP_ENABLED=false` |

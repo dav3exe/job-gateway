@@ -12,6 +12,8 @@ import { createEventsController } from './controllers/events.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
+import { createPairingController } from './controllers/pairing.controller.js';
+import type { PairingService } from './services/pairing.service.js';
 import { createDictationController } from './controllers/dictation.controller.js';
 import { createEmailAccountController } from './controllers/email-account.controller.js';
 import type { EmailAccountService } from './services/email-account.service.js';
@@ -61,10 +63,12 @@ export interface AppDeps {
   dashboardOrigins?: readonly string[];
   /** Host names the API answers to. Defaults to the loopback names; null accepts any (ALLOW_REMOTE mode). */
   allowedHostnames?: readonly string[] | null;
+  /** Pairing browsers for the hosted dashboard; without it the pairing routes answer 503 and only the keys work. */
+  pairing?: PairingService;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
@@ -74,6 +78,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const messages = new MessageService(prisma, mediaDir);
   const jobQueries = new JobQueryService(prisma, events);
   const presence = new AgentPresence();
+  const pairingController = createPairingController(pairing, logger);
   const router = createRouter({
     chats: createChatController(new ChatService(prisma), messages, logger, pictures),
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
@@ -82,6 +87,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
     messages: createMessageController(messages, logger, search, jobQueries),
+    pairing: pairingController,
     session: createSessionController(
       new SessionService(prisma, whatsapp, optionalSources, presence, chatApps),
       logger,
@@ -96,9 +102,14 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   app.get('/api/guide', guides.get);
   app.get('/api/setup-guide', guides.setup);
 
+  // Pairing is open too: a browser has no secret until it pairs. Only DASHBOARD_ORIGINS get this far (CORS above),
+  // and the code it needs is shown only on this computer.
+  app.post('/api/pair/start', express.json({ limit: '4kb' }), pairingController.start);
+  app.post('/api/pair/confirm', express.json({ limit: '4kb' }), pairingController.confirm);
+
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).
-  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }), noteAgentWork(presence), express.json({ limit: '64kb' }), router);
+  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }, pairing), noteAgentWork(presence), express.json({ limit: '64kb' }), router);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'Route not found.', code: 'NOT_FOUND' });
