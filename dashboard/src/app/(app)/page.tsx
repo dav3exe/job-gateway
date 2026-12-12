@@ -46,7 +46,8 @@ const jobsHref = (status: JobStatus, job?: string, kind: Job['kind'] = 'job'): s
   const params = new URLSearchParams();
   // A lead lives on the Opportunities tab: without it /jobs would look for it among jobs.
   if (kind === 'opportunity') params.set('view', 'opportunities');
-  if (status !== 'new') params.set('status', status);
+  // Always named: /jobs with no status opens the shortlist when nothing is new, but a New tile means New.
+  params.set('status', status);
   if (job) params.set('job', job);
   const text = params.toString();
   return text ? `/jobs?${text}` : '/jobs';
