@@ -5,7 +5,9 @@ reviews:
   request_changes_workflow: true
   high_level_summary: true
   auto_review:
-    enabled: true
+    # Off since 12 Dec 2026 (trial credits used up; the free plan allows about one review an hour):
+    # opening or pushing to a PR triggers nothing. Ask for a review with a PR comment: @coderabbitai review
+    enabled: false
     drafts: false
     # Dependabot's version bumps are checked by CI, not reviewed by CodeRabbit.
     ignore_usernames:
