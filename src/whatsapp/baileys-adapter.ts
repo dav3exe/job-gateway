@@ -8,6 +8,7 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import pino, { type Logger } from 'pino';
 import qrcode from 'qrcode-terminal';
+import { desktopPort } from '../lib/desktop-port.js';
 import { guardedFetch } from '../lib/guarded-fetch.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { ChatRef, MediaRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
@@ -232,8 +233,14 @@ export class BaileysAdapter implements WhatsappAdapter {
     if (socket !== this.socket) return;
     if (update.qr) {
       this.linkCode = { code: update.qr, issuedAt: new Date() };
-      logger.info('Scan this QR code (or link from the dashboard): WhatsApp > Linked devices > Link a device');
-      qrcode.generate(update.qr, { small: true });
+      // In the desktop app the output goes to a log file, and a live link code must not be written to disk:
+      // the app shows it in its window (GET /api/session/link-code) instead.
+      if (desktopPort()) {
+        logger.info('WhatsApp is waiting to be linked: open Link WhatsApp in the window');
+      } else {
+        logger.info('Scan this QR code (or link from the dashboard): WhatsApp > Linked devices > Link a device');
+        qrcode.generate(update.qr, { small: true });
+      }
     }
 
     if (update.connection === 'open') {

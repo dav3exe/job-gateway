@@ -16,7 +16,11 @@ const PLAIN: Record<string, string> = {
   'Paired browser removed': 'A paired browser was removed',
   'Wrong pairing code': 'A wrong pairing code was typed',
   'Chat app paused by the owner': 'Paused by you',
+  'WhatsApp is waiting to be linked: open Link WhatsApp in the window': 'WhatsApp is waiting to be linked to your phone',
   'Retention sweep done': 'Removed old messages past their keep time',
+  'Transcription is on but the speech models (Parakeet and the language check) are missing; run npm run models:download':
+    'Voice notes are not turned into text yet: download the models above',
+  'Semantic search is on but the model is missing; run npm run models:download': 'Search by meaning is off until the models are downloaded',
 };
 
 /** Fields worth showing beside a message: counts, never text, names or ids. */

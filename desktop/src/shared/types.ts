@@ -54,6 +54,14 @@ export interface PairingCode {
   expiresAt: string;
 }
 
+/** The local models for voice notes and search by meaning, kept in the data folder. */
+export interface ModelsState {
+  /** null until the first check has run. */
+  present: { search: boolean; speech: boolean } | null;
+  downloading: { step: string; doneBytes: number; totalBytes: number } | null;
+  error: string | null;
+}
+
 export interface PanelState {
   run: GatewayRun;
   /** Why it stopped or failed, in plain words. */
@@ -75,6 +83,7 @@ export interface PanelState {
     browsers: PairedBrowser[];
   } | null;
   pairing: PairingCode | null;
+  models: ModelsState;
   activity: ActivityEntry[];
 }
 
@@ -100,4 +109,5 @@ export interface PanelApi {
   openDataFolder(): Promise<void>;
   copyAgentKey(): Promise<void>;
   deleteAllData(): Promise<{ deleted: boolean }>;
+  downloadModels(): Promise<void>;
 }

@@ -362,7 +362,9 @@ npm.cmd start
 
 `prepare-app` compiles the gateway from `src/` into `desktop/app/` (it leaves the repository's own `dist/` alone). `npm.cmd run screenshots` starts the app, saves pictures of the window at 480 to 1920 px wide in the data folder, and quits. For a test run beside a gateway already on port 4100, set `JOB_GATEWAY_PORT` and `JOB_GATEWAY_DATA_DIR` first. Websites allowed to pair (the hosted dashboard) go in `settings.json` in the data folder as `{ "dashboardOrigins": ["https://..."] }`.
 
-Not in the app yet: downloading the speech and search models (until then voice notes and search by meaning stay off in the app), the Telegram login (still `npm.cmd run telegram:login` from the repository), and signed installers (H7).
+**Voice notes and search** has a Download models button: the same pinned, hash-checked files as `npm.cmd run models:download` (about 790 MB, from `src/lib/model-download.ts`), fetched by `src/model-worker.ts` in its own process with progress, into the data folder. The gateway restarts to use them. Delete all data keeps them, since they hold none of the user's data. Under the app the WhatsApp QR code is shown only in the window, never printed to the log.
+
+Not in the app yet: the Telegram login (still `npm.cmd run telegram:login` from the repository) and signed installers (H7).
 
 ## Dashboard (`dashboard/`)
 
