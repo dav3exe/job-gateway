@@ -38,7 +38,8 @@ const watchJobs = only !== 'dictation';
 const env = loadEnv();
 const key = env.AGENT_API_KEY ?? env.API_KEY;
 const base = `http://${env.HOST === '0.0.0.0' ? '127.0.0.1' : env.HOST}:${String(env.PORT)}`;
-const headers = { Authorization: `Bearer ${key}` };
+// The watcher header keeps its own checks from showing the agent as working on the dashboard (src/app.ts).
+const headers = { Authorization: `Bearer ${key}`, 'x-job-gateway-watcher': '1' };
 const RETRY_MS = 5000;
 /** New jobs are grouped into one line; shorter when waiting, so the agent is woken soon. */
 const JOB_BATCH_MS = untilWork ? 5_000 : 30_000;

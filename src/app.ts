@@ -5,7 +5,7 @@ import { createMessageController } from './controllers/message.controller.js';
 import { createSessionController } from './controllers/session.controller.js';
 import { AppError, sendError } from './lib/errors.js';
 import type { PrismaClient } from './lib/prisma.js';
-import { requireApiKey } from './middleware/api-key.js';
+import { callerOf, requireApiKey } from './middleware/api-key.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
 import { createJobController } from './controllers/job.controller.js';
@@ -90,7 +90,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).
-  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }), express.json({ limit: '64kb' }), router);
+  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }), noteAgentWork(presence), express.json({ limit: '64kb' }), router);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'Route not found.', code: 'NOT_FOUND' });
@@ -109,4 +109,16 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   app.use(handleUncaught);
 
   return app;
+}
+
+/**
+ * The dashboard shows an agent as working while it makes calls with the agent key. The event stream (that is
+ * listening, counted on its own) and the watcher's start-up checks (marked with WATCHER_HEADER) do not count.
+ */
+export const WATCHER_HEADER = 'x-job-gateway-watcher';
+function noteAgentWork(presence: AgentPresence): express.RequestHandler {
+  return (req, res, next) => {
+    if (callerOf(res) === 'agent' && req.path !== '/events' && !req.get(WATCHER_HEADER)) presence.noteActivity();
+    next();
+  };
 }

@@ -83,10 +83,20 @@ export const healthSchema = z.object({
     })
     .catch({ enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 }),
   lastMessageReceivedAt: z.string().nullable(),
-  /** Open event streams: an agent's watcher (npm run agent:wait) holds one while it waits for work. */
+  /**
+   * Open event streams (an agent's watcher, npm run agent:wait, holds one while it waits for work), and
+   * whether an agent is working now: it made a call in the last 90 s (older gateways do not send it).
+   */
   agents: z
-    .object({ listening: z.number(), agentKey: z.number(), since: z.string().nullable(), lastLeftAt: z.string().nullable() })
-    .catch({ listening: 0, agentKey: 0, since: null, lastLeftAt: null }),
+    .object({
+      listening: z.number(),
+      agentKey: z.number(),
+      since: z.string().nullable(),
+      lastLeftAt: z.string().nullable(),
+      working: z.boolean().catch(false),
+      lastActivityAt: z.string().nullable().catch(null),
+    })
+    .catch({ listening: 0, agentKey: 0, since: null, lastLeftAt: null, working: false, lastActivityAt: null }),
 });
 export type Health = z.infer<typeof healthSchema>;
 
