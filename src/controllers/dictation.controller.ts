@@ -12,7 +12,7 @@ export function createDictationController(speech: SpeechToText | undefined, queu
   return {
     /**
      * Owner key only (checked by the route). Body: raw 16 kHz mono 16-bit little-endian PCM
-     * (application/octet-stream). Transcribed by the local Whisper model; the audio is not stored.
+     * (application/octet-stream). Transcribed by the local Parakeet model; the audio is not stored.
      */
     transcribe: async (req: Request, res: Response): Promise<void> => {
       try {

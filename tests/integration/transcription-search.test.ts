@@ -60,9 +60,9 @@ afterEach(async () => {
 });
 
 describe('voice note transcription', () => {
-  /** Stand-in for Whisper: no voice recording can be committed, the live run covers the real model. */
-  const fakeWhisper: Transcriber = {
-    transcribe: () => Promise.resolve('Forwarded from a friend: we are hiring a backend developer, send your CV to hr@acme.example'),
+  /** Stand-in for Parakeet: no voice recording can be committed, the live run covers the real model. */
+  const fakeSpeech: Transcriber = {
+    transcribe: () => Promise.resolve({ text: 'Forwarded from a friend: we are hiring a backend developer, send your CV to hr@acme.example' }),
     close: () => Promise.resolve(),
   };
 
@@ -107,11 +107,11 @@ describe('voice note transcription', () => {
     const jobs = new JobService(db.prisma, silentLogger);
 
     const beforeTranscript = await jobs.detectNew();
-    const transcribed = await new TranscriptionService(db.prisma, fakeWhisper, mediaDir, silentLogger).processPending();
+    const transcribed = await new TranscriptionService(db.prisma, fakeSpeech, mediaDir, silentLogger).processPending();
     const afterTranscript = await jobs.detectNew();
 
     expect(beforeTranscript).toEqual({ created: 0, duplicates: 0, notJobs: 0 });
-    expect(transcribed).toEqual({ done: 1, failed: 0 });
+    expect(transcribed).toEqual({ done: 1, otherLanguage: 0, failed: 0 });
     expect(afterTranscript.created).toBe(1);
     const row = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN1' } });
     expect(row.transcript).toContain('backend developer');
@@ -124,8 +124,25 @@ describe('voice note transcription', () => {
 
     const result = await new TranscriptionService(db.prisma, broken, mediaDir, silentLogger).processPending();
 
-    expect(result).toEqual({ done: 0, failed: 1 });
+    expect(result).toEqual({ done: 0, otherLanguage: 0, failed: 1 });
     expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN2' } })).transcriptStatus).toBe('failed');
+  });
+
+  it('does not transcribe a voice note in another language, and records the language', async () => {
+    await storeDownloadedVoiceNote('VN3', true);
+    const french: Transcriber = { transcribe: () => Promise.resolve({ language: 'fr' }), close: () => Promise.resolve() };
+    const jobs = new JobService(db.prisma, silentLogger);
+
+    const result = await new TranscriptionService(db.prisma, french, mediaDir, silentLogger).processPending();
+    const detected = await jobs.detectNew();
+
+    expect(result).toEqual({ done: 0, otherLanguage: 1, failed: 0 });
+    const row = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN3' } });
+    expect(row.transcriptStatus).toBe('other_language');
+    expect(row.transcriptLanguage).toBe('fr');
+    expect(row.transcript).toBeNull();
+    // No longer pending, so the rest of the pipeline moves past it instead of waiting.
+    expect(detected.created).toBe(0);
   });
 });
 

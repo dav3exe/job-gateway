@@ -52,7 +52,7 @@ Most clients load an MCP server's tools only when a session starts. If the serve
 
 `list_jobs` with `status: "new"` (HTTP `GET /api/jobs?status=new`), newest first. For each job:
 
-- Read `post.text` and `post.ocrText` together. Image text comes from local OCR and can have small errors; check names, emails and links, and use `get_media` for the original image when it matters. Voice notes have a local `transcript`, which can be imperfect.
+- Read `post.text` and `post.ocrText` together. Image text comes from local OCR and can have small errors; check names, emails and links, and use `get_media` for the original image when it matters. A voice note's text is in `transcript` (English, from local speech recognition, so it can have small errors). A voice note spoken in another language is not transcribed: `transcript` is empty and `transcriptLanguage` says which language (for example `fr`). Do not guess what it says; tell the owner if the chat matters. Voice notes have a local `transcript`, which can be imperfect.
 - Decide with the owner's instructions, then record it with `update_job`: `status` (`shortlisted`, `skipped`, `applied`, or back to `new`), a short `note` (why skipped, where applied) and any `extracted` fields you worked out (role, company, deadline, ...).
 - The job filter is deliberately generous: chatter, adverts and courses end up as jobs too. Mark those `skipped` with a short note.
 - Reposts are caught when the text is the same, the apply link is the same, or most of the words match. They are stored as `duplicate` and hidden by default. Before applying, still compare company and role with jobs already `applied`; heavily reworded reposts can slip through.

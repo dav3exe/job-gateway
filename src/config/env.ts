@@ -46,7 +46,7 @@ const envSchema = z.object({
   MEDIA_MAX_MB: z.coerce.number().int().min(1).max(100).default(10),
   /** Local Tesseract OCR on downloaded images. */
   OCR_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
-  /** Transcribe voice notes with local Whisper (needs npm run models:download once). */
+  /** Transcribe voice notes and dictation with local Parakeet, with a language check on voice notes (needs npm run models:download once). */
   TRANSCRIPTION_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),
   /** Meaning-based search with local MiniLM embeddings (needs npm run models:download once). */
   SEMANTIC_SEARCH_ENABLED: z.enum(['true', 'false']).default('true').transform((value) => value === 'true'),

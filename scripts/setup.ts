@@ -12,7 +12,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { nodeVersionProblem, prepareEnvFile } from '../src/lib/env-setup.js';
-import { isModelDownloaded, MODELS } from '../src/lib/models.js';
+import { isModelDownloaded, isSpeechModelDownloaded, MODELS, SPEECH_MODELS } from '../src/lib/models.js';
 
 const root = join(import.meta.dirname, '..');
 const dashboard = join(root, 'dashboard');
@@ -67,9 +67,10 @@ if (passwordSet) {
   run(npm, ['run', 'set-password'], dashboard);
 }
 
-const modelsMissing = !isModelDownloaded(root, MODELS.transcription) || !isModelDownloaded(root, MODELS.embeddings);
+const modelsMissing =
+  !isModelDownloaded(root, MODELS.embeddings) || !isSpeechModelDownloaded(root, SPEECH_MODELS.parakeet) || !isSpeechModelDownloaded(root, SPEECH_MODELS.language);
 if (modelsMissing) {
-  console.log(`\nOptional: voice note transcription and search by meaning need two small local models (about 65 MB, once):\n  ${npm} run models:download`);
+  console.log(`\nOptional: voice note transcription, dictation and search by meaning need local models (about 790 MB, once):\n  ${npm} run models:download`);
 }
 
 console.log(`

@@ -85,10 +85,12 @@ model Message {
   ocrText           String?
   /// none | pending | done | failed
   ocrStatus         String    @default("none")
-  /// Voice note text from the local Whisper model.
+  /// Voice note text from the local Parakeet model (English).
   transcript        String?
-  /// none | pending | done | failed
+  /// none | pending | done | failed | other_language (not transcribed: spoken in transcriptLanguage)
   transcriptStatus  String    @default("none")
+  /// The language a voice note was spoken in when it was not English, as a 2-letter code (fr, yo, ...).
+  transcriptLanguage String?
   /// Normalised 384-dimension float32 vector of the message's text (MiniLM), for meaning-based search.
   embedding         Bytes?
   /// When the embedding was computed; cleared when the text changes so it is recomputed.

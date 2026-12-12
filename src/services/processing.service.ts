@@ -61,13 +61,13 @@ export class ProcessingService {
       for (let round = 0; round < 50; round += 1) {
         const downloaded = await media.processPending();
         const read = ocr ? await ocr.processPending() : { done: 0, failed: 0 };
-        const heard = transcription ? await transcription.processPending() : { done: 0, failed: 0 };
+        const heard = transcription ? await transcription.processPending() : { done: 0, otherLanguage: 0, failed: 0 };
         const embedded = embeddings ? await embeddings.processPending() : { embedded: 0 };
         const detected = await jobs.detectNew();
         const progress =
-          downloaded.downloaded + downloaded.failed + read.done + read.failed + heard.done + heard.failed +
+          downloaded.downloaded + downloaded.failed + read.done + read.failed + heard.done + heard.otherLanguage + heard.failed +
           embedded.embedded + detected.created + detected.duplicates + detected.notJobs;
-        if (downloaded.downloaded + read.done + heard.done > 0) {
+        if (downloaded.downloaded + read.done + heard.done + heard.otherLanguage > 0) {
           this.logger.info({ media: downloaded, ocr: read, transcription: heard }, 'Media processed');
         }
         if (progress === 0) break;

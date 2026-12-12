@@ -179,7 +179,7 @@ Each is one or more small PRs into `dev`.
 | H6 | **Accounts, `app.` subdomain, CSP, connection screen** on a Vercel preview | A new user goes from sign-up to a working dashboard on the preview |
 | H7 | **Signing, notarisation, auto-update, download page** | Signed installers on both systems update themselves |
 
-| S1 | **Parakeet:** replaces Whisper tiny.en for dictation and voice notes, with a language check on voice notes. Does not depend on hosting and can be done any time | A dictation and an English WhatsApp voice note are both transcribed by Parakeet; a voice note in another language is marked "not transcribed" with its language |
+| S1 | **Parakeet:** replaces Whisper tiny.en for dictation and voice notes, with a language check on voice notes. Does not depend on hosting and can be done any time **Done 12 Dec 2026** (PR for `feature/s1-parakeet`): voice notes checked with Whisper tiny, transcribed in 30 s pieces; 5 stored English notes transcribed, a silent one marked `nn`; about 2 GB peak memory. | A dictation and an English WhatsApp voice note are both transcribed by Parakeet; a voice note in another language is marked "not transcribed" with its language |
 | S2 | **Other languages:** add Cohere Transcribe 2 Nano (or a better engine) once it runs from Node and passes the same test | A French voice note is transcribed in French |
 
 Later: licence check tied to the account, phone access through an encrypted relay, a small local language model for clean-up when the agent is down, a model for Yoruba, Hausa and Igbo voice notes.
