@@ -1,22 +1,23 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pipeline, type AutomaticSpeechRecognitionPipeline } from '@huggingface/transformers';
 import { OggOpusDecoder } from 'ogg-opus-decoder';
 import type { Logger } from 'pino';
 import { safeReason } from '../lib/errors.js';
-import { MODEL_DTYPE, MODELS } from '../lib/models.js';
 import type { PrismaClient } from '../lib/prisma.js';
 
+/** What a voice note became: its English text, or the other language it was spoken in (not transcribed). */
+export type VoiceNoteResult = { text: string } | { language: string };
+
 export interface Transcriber {
-  transcribe(filePath: string): Promise<string>;
+  transcribe(filePath: string): Promise<VoiceNoteResult>;
   close(): Promise<void>;
 }
 
-const WHISPER_RATE = 16_000;
+export const SPEECH_RATE = 16_000;
 
-/** Mono 48 kHz (Opus) to 16 kHz (Whisper): average each group of samples, a simple low-pass. */
+/** Mono 48 kHz (Opus) to 16 kHz (the speech models): average each group of samples, a simple low-pass. */
 export function resampleTo16k(samples: Float32Array, fromRate: number): Float32Array {
-  const ratio = fromRate / WHISPER_RATE;
+  const ratio = fromRate / SPEECH_RATE;
   const length = Math.floor(samples.length / ratio);
   const out = new Float32Array(length);
   for (let i = 0; i < length; i += 1) {
@@ -39,10 +40,6 @@ export function toMono(channels: Float32Array[]): Float32Array {
   return mono;
 }
 
-function textOfPart(part: unknown): string {
-  return typeof part === 'object' && part !== null && 'text' in part && typeof part.text === 'string' ? part.text : '';
-}
-
 /** Speech to text for audio that is already decoded: 16 kHz mono samples (dictation from the dashboard). */
 export interface SpeechToText {
   transcribePcm(samples: Float32Array): Promise<string>;
@@ -57,43 +54,110 @@ export function pcm16ToFloat32(bytes: Uint8Array): Float32Array {
   return out;
 }
 
+const PIECE_SECONDS = 30;
+const SEARCH_SECONDS = 5;
+const WINDOW_SECONDS = 0.1;
+
 /**
- * Local Whisper tiny.en. Voice notes arrive as Ogg/Opus files (other formats are rejected);
- * dictation arrives already decoded. One model is shared, and runs one clip at a time, so a
- * dictation and a voice note never load it twice or compete for it.
+ * Splits audio into pieces of at most 30 s, the length Parakeet handles well (a 3 minute note in one piece took
+ * 3.7 GB of memory; in 30 s pieces 1.5 GB). Each cut is made at the quietest 100 ms in the last 5 s before the
+ * limit, so a cut rarely falls inside a word.
  */
-export function createWhisperTranscriber(): Transcriber & SpeechToText {
-  let asr: Promise<AutomaticSpeechRecognitionPipeline> | undefined;
+export function splitForSpeech(samples: Float32Array, rate = SPEECH_RATE): Float32Array[] {
+  const max = PIECE_SECONDS * rate;
+  const window = Math.max(1, Math.round(WINDOW_SECONDS * rate));
+  const pieces: Float32Array[] = [];
+  let start = 0;
+  while (samples.length - start > max) {
+    const searchFrom = start + max - SEARCH_SECONDS * rate;
+    let cut = start + max;
+    let quietest = Number.POSITIVE_INFINITY;
+    for (let at = searchFrom; at + window <= start + max; at += window) {
+      let energy = 0;
+      for (let i = at; i < at + window; i += 1) energy += (samples[i] ?? 0) ** 2;
+      if (energy < quietest) {
+        quietest = energy;
+        cut = at + Math.floor(window / 2);
+      }
+    }
+    pieces.push(samples.subarray(start, cut));
+    start = cut;
+  }
+  if (samples.length > start) pieces.push(samples.subarray(start));
+  return pieces;
+}
+
+/** The speech models behind the transcriber: English speech to text, and which language audio is in. */
+export interface SpeechEngine {
+  /** English text for at most 30 s of 16 kHz mono audio. */
+  recognize(samples: Float32Array): Promise<string>;
+  /** A 2-letter language code for the audio (only its first 30 s are used). */
+  language(samples: Float32Array): string;
+}
+
+/**
+ * Local speech to text with Parakeet (English). Voice notes arrive as Ogg/Opus files (other formats are rejected)
+ * and get a language check first: a note in another language is not transcribed, and its language is returned
+ * instead. If the check itself fails the note is transcribed anyway. Dictation arrives already decoded and skips
+ * the check (the owner speaks English into the dashboard). The engine is loaded on first use, and one clip runs
+ * at a time, so a dictation and a voice note never load the models twice or compete for them.
+ */
+export function createSpeechTranscriber(loadEngine: () => Promise<SpeechEngine>, logger: Logger): Transcriber & SpeechToText {
+  let engine: Promise<SpeechEngine> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
 
-  const run = (audio: Float32Array): Promise<string> => {
+  const enqueue = <T>(work: (speech: SpeechEngine) => Promise<T>): Promise<T> => {
     const next = queue.then(async () => {
-      asr ??= pipeline('automatic-speech-recognition', MODELS.transcription, { dtype: MODEL_DTYPE });
-      // Clips over 30 s are transcribed in overlapping 30 s chunks.
-      const result: unknown = await (await asr)(audio, { chunk_length_s: 30, stride_length_s: 5 });
-      const parts: unknown[] = Array.isArray(result) ? result : [result];
-      return parts.map(textOfPart).join(' ').trim();
+      engine ??= loadEngine();
+      try {
+        return await work(await engine);
+      } catch (error) {
+        // A model that failed to load is tried again on the next clip.
+        if (await engine.then(() => false, () => true)) engine = undefined;
+        throw error;
+      }
     });
     // A failed clip must not block the ones after it.
     queue = next.catch(() => undefined);
     return next;
   };
 
+  const recognizeAll = async (speech: SpeechEngine, samples: Float32Array): Promise<string> => {
+    const parts: string[] = [];
+    for (const piece of splitForSpeech(samples)) parts.push((await speech.recognize(piece)).trim());
+    return parts.filter((part) => part.length > 0).join(' ');
+  };
+
+  const languageOf = (speech: SpeechEngine, samples: Float32Array): string | null => {
+    try {
+      return speech.language(samples.subarray(0, PIECE_SECONDS * SPEECH_RATE));
+    } catch (error) {
+      logger.warn({ reason: safeReason(error) }, 'Language check failed; transcribing the voice note anyway');
+      return null;
+    }
+  };
+
   return {
     async transcribe(filePath) {
       const decoder = new OggOpusDecoder();
       await decoder.ready;
+      let samples: Float32Array;
       try {
         const decoded = await decoder.decodeFile(new Uint8Array(await readFile(filePath)));
-        return await run(resampleTo16k(toMono(decoded.channelData), decoded.sampleRate));
+        samples = resampleTo16k(toMono(decoded.channelData), decoded.sampleRate);
       } finally {
         decoder.free();
       }
+      return enqueue(async (speech) => {
+        const language = languageOf(speech, samples);
+        if (language !== null && language !== 'en') return { language };
+        return { text: await recognizeAll(speech, samples) };
+      });
     },
-    transcribePcm: run,
+    transcribePcm: (samples) => enqueue((speech) => recognizeAll(speech, samples)),
     async close() {
-      if (asr) await (await asr).dispose();
-      asr = undefined;
+      engine = undefined;
+      await queue;
     },
   };
 }
@@ -107,7 +171,8 @@ export class TranscriptionService {
     private readonly logger: Logger,
   ) {}
 
-  async processPending(limit = 3): Promise<{ done: number; failed: number }> {
+  /** done: transcribed; otherLanguage: not transcribed because it is not in English; failed: could not be read. */
+  async processPending(limit = 3): Promise<{ done: number; otherLanguage: number; failed: number }> {
     const rows = await this.prisma.message.findMany({
       where: { transcriptStatus: 'pending', mediaPath: { not: null }, chat: { monitored: true } },
       orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
@@ -115,15 +180,24 @@ export class TranscriptionService {
       select: { id: true, mediaPath: true },
     });
     let done = 0;
+    let otherLanguage = 0;
     let failed = 0;
     for (const row of rows) {
       if (!row.mediaPath) continue;
       try {
-        const text = await this.transcriber.transcribe(join(this.mediaDir, row.mediaPath));
+        const result = await this.transcriber.transcribe(join(this.mediaDir, row.mediaPath));
+        if ('language' in result) {
+          await this.prisma.message.update({
+            where: { id: row.id },
+            data: { transcriptStatus: 'other_language', transcriptLanguage: result.language, transcript: null },
+          });
+          otherLanguage += 1;
+          continue;
+        }
         await this.prisma.message.update({
           where: { id: row.id },
           // The new text means job detection and the embedding must look at this message again.
-          data: { transcriptStatus: 'done', transcript: text.length > 0 ? text : null, processingStatus: 'none', embeddedAt: null },
+          data: { transcriptStatus: 'done', transcript: result.text.length > 0 ? result.text : null, transcriptLanguage: null, processingStatus: 'none', embeddedAt: null },
         });
         done += 1;
       } catch (error) {
@@ -132,6 +206,6 @@ export class TranscriptionService {
         this.logger.warn({ messageId: row.id, reason: safeReason(error) }, 'Transcription failed');
       }
     }
-    return { done, failed };
+    return { done, otherLanguage, failed };
   }
 }

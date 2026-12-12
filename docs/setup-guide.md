@@ -96,7 +96,7 @@ npm run setup
 
 Check: `dashboard/.env.local` now has a value for `DASHBOARD_PASSWORD_HASH_B64`.
 
-**Local models (optional, recommended).** Voice note transcription and search by meaning use two small models, about 65 MB, downloaded once from Hugging Face:
+**Local models (optional, recommended).** Voice note transcription, dictation and search by meaning use local models, about 790 MB, downloaded once from Hugging Face (transcription needs about 2 GB of free memory while it runs):
 
 ```
 npm run models:download

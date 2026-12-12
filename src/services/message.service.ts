@@ -25,8 +25,10 @@ export interface MessageDto {
   text: string | null;
   /** Text read from the image by local OCR, when the message is an image. */
   ocrText: string | null;
-  /** Voice note text from local Whisper, when the message is a voice note. */
+  /** Voice note text from local Parakeet, when the message is an English voice note. */
   transcript: string | null;
+  /** The language a voice note was spoken in when it was not transcribed because it is not English (fr, yo, ...). */
+  transcriptLanguage: string | null;
   /** none | pending | downloaded | failed | skipped */
   mediaStatus: string;
   /** Path to fetch the file from this API (same API key), once downloaded. */
@@ -74,6 +76,7 @@ function toMessageDto(row: MessageRow): MessageDto {
     text: row.text,
     ocrText: row.ocrText,
     transcript: row.transcript,
+    transcriptLanguage: row.transcriptLanguage,
     mediaStatus: row.mediaStatus,
     mediaUrl: row.mediaStatus === 'downloaded' ? `/api/messages/${row.id}/media` : null,
     links: extractLinks(combinedText(row.text, row.ocrText, row.transcript)),

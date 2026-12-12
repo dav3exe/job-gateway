@@ -99,7 +99,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | DELETE | `/sources/:id` | *Owner.* Remove a source; its jobs are kept |
 | GET | `/instructions` | Your instructions for the agent in one read, general to specific: `general`, `platforms` (always `whatsapp`, `telegram`, `web`, `email`), plus the `chats`, `sources` and alert `inboxes` (ids only, no addresses; jobs carry `post.inboxId`) that have their own instructions or send setting. Every level has `sendPolicy` (yours, or null) and `effectiveSendPolicy` (worked out from the levels above; `draft` when nothing is set) |
 | PUT | `/instructions/:platform` | *Owner.* `:platform` is `general` or a platform. `{ "instructions": string \| null, "sendPolicy"?: "draft" \| "send" \| null }`; empty or null clears the text, an omitted `sendPolicy` stays as it is |
-| POST | `/transcribe` | *Owner.* Fallback dictation (browsers without speech recognition): raw 16 kHz mono 16-bit PCM (`application/octet-stream`, up to 3 MB, about 90 s) to `{ text }` with the local Whisper model; the audio is not stored. 503 `FEATURE_UNAVAILABLE` when transcription is off |
+| POST | `/transcribe` | *Owner.* Fallback dictation (browsers without speech recognition): raw 16 kHz mono 16-bit PCM (`application/octet-stream`, up to 3 MB, about 90 s) to `{ text }` with the local Parakeet model; the audio is not stored. 503 `FEATURE_UNAVAILABLE` when transcription is off |
 | POST | `/dictation` | *Owner.* `{ text, subject? }`: dictated text for your agent to tidy. Kept in memory only, for 15 minutes |
 | GET | `/dictation` | Dictations waiting to be tidied, oldest first (the agent reads this) |
 | GET | `/dictation/:id` | *Owner.* One dictation: `status` `pending` or `done`, and `tidiedText` |
@@ -180,13 +180,13 @@ Invoke-RestMethod -Headers $h "http://127.0.0.1:4100/api/messages?q=developer&af
 
 ## Voice notes and search by meaning (local models)
 
-Two small models run on this machine. They are downloaded once (about 65 MB, from Hugging Face, Apache-2.0) into `data/models` (git-ignored); the gateway never downloads at runtime.
+Four models run on this machine: MiniLM for search by meaning (about 23 MB), Parakeet Unified EN 0.6B for speech to text (about 660 MB, CC-BY-4.0), and multilingual Whisper tiny for the language check on voice notes (about 100 MB, MIT). They are downloaded once (about 790 MB, from Hugging Face; the speech models from pinned revisions, each file checked against its SHA-256) into `data/models` (git-ignored); the gateway never downloads at runtime. Parakeet and the language check run with `sherpa-onnx-node` and use about 2 GB of memory while a voice note is being transcribed.
 
 ```powershell
 npm.cmd run models:download
 ```
 
-- **Voice notes** (`TRANSCRIPTION_ENABLED`): Ogg/Opus voice notes from monitored chats are downloaded and transcribed with Whisper tiny.en. The text is in `transcript` on messages, counts toward job detection and is searchable. English only. On silence or noise Whisper can invent a word or two. Voice notes older than a few weeks may no longer be downloadable from WhatsApp.
+- **Voice notes** (`TRANSCRIPTION_ENABLED`): Ogg/Opus voice notes from monitored chats are downloaded and checked for language with Whisper tiny, then transcribed with Parakeet in pieces of up to 30 s (cut at quiet moments). The text is in `transcript` on messages, counts toward job detection and is searchable. English only: a voice note in another language is not transcribed, and its language is in `transcriptLanguage` (for example `fr`). Notes with no speech at all may be marked with a language too. Voice notes older than a few weeks may no longer be downloadable from WhatsApp.
 - **Search by meaning** (`SEMANTIC_SEARCH_ENABLED`): every message's text (caption, image text and transcript), and every website or alert-email job's listing text, is turned into a MiniLM vector. `GET /api/search?q=...&role=...&platform=...&limit=...` returns the closest results, ranked together, each with a `score` from -1 to 1 (about 0.3 and up is related) and either a `message` or a `job`. `platform` is one or several of `whatsapp`, `telegram`, `web`, `email`. If the model is missing, it answers 503 `FEATURE_UNAVAILABLE`. Semantic similarity is not used for duplicate detection, because posts built from the same template for different roles score high too.
 
 If a model is missing, the gateway logs a warning and runs without that feature.

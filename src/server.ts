@@ -19,11 +19,12 @@ import { IngestService } from './services/ingest.service.js';
 import { JobService } from './services/job.service.js';
 import { MediaService } from './services/media.service.js';
 import { createTesseractEngine, OcrService } from './services/ocr.service.js';
-import { configureModels, isModelDownloaded, MODELS } from './lib/models.js';
+import { configureModels, isModelDownloaded, isSpeechModelDownloaded, MODELS, SPEECH_MODELS } from './lib/models.js';
+import { loadSherpaSpeech } from './lib/sherpa-speech.js';
 import type { MediaKind } from './schemas/normalized-event.schema.js';
 import { createMiniLmEmbedder, EmbeddingService } from './services/embedding.service.js';
 import { ProcessingService } from './services/processing.service.js';
-import { createWhisperTranscriber, TranscriptionService } from './services/transcription.service.js';
+import { createSpeechTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
@@ -48,9 +49,9 @@ async function main(): Promise<void> {
   // Local models: only used if enabled and already downloaded (npm run models:download). Never fetched at runtime.
   const root = process.cwd();
   configureModels(root, false);
-  const transcriptionOn = env.TRANSCRIPTION_ENABLED && isModelDownloaded(root, MODELS.transcription);
+  const transcriptionOn = env.TRANSCRIPTION_ENABLED && isSpeechModelDownloaded(root, SPEECH_MODELS.parakeet) && isSpeechModelDownloaded(root, SPEECH_MODELS.language);
   const searchOn = env.SEMANTIC_SEARCH_ENABLED && isModelDownloaded(root, MODELS.embeddings);
-  if (env.TRANSCRIPTION_ENABLED && !transcriptionOn) logger.warn('Transcription is on but the model is missing; run npm run models:download');
+  if (env.TRANSCRIPTION_ENABLED && !transcriptionOn) logger.warn('Transcription is on but the speech models (Parakeet and the language check) are missing; run npm run models:download');
   if (env.SEMANTIC_SEARCH_ENABLED && !searchOn) logger.warn('Semantic search is on but the model is missing; run npm run models:download');
 
   const ingest = new IngestService(
@@ -145,7 +146,7 @@ async function main(): Promise<void> {
     : new DisabledWhatsappAdapter();
 
   const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(root) : undefined;
-  const transcriber = transcriptionOn ? createWhisperTranscriber() : undefined;
+  const transcriber = transcriptionOn ? createSpeechTranscriber(() => loadSherpaSpeech(root), logger) : undefined;
   const embedder = searchOn ? createMiniLmEmbedder() : undefined;
   const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
