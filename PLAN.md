@@ -491,6 +491,10 @@ A full security audit of the whole codebase with the `security-audit` skill (Clo
 - **After the report:** Tolu reads the findings first. Fixes go in small PRs into `dev`, one per finding or close group, each with a test that fails without the fix. Nothing in the report that names a real secret, address or chat is committed or published.
 - **Done when:** the report and its coverage ledger exist, every finding is triaged (fix, accept with a reason, or false positive), and the fixes Tolu chose are merged.
 
+### Hosted dashboard and desktop app (planned 12 Dec 2026, not started)
+
+The dashboard moves to our own hosted site with accounts, while the gateway becomes an Electron desktop app for Windows and macOS that keeps all data on the user's computer and shows what it is doing. The browser reads the local gateway directly after pairing. The same plan replaces the local speech model: Parakeet Unified EN becomes the default (20% of words wrong on Tolu's test clips, against 66% for today's Whisper tiny.en), with Whisper large-v3-turbo for other languages (milestone S1). Full plan, test results and milestones H0 to H7 and S1: [`docs/plans/hosted-dashboard.md`](docs/plans/hosted-dashboard.md).
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |
