@@ -29,6 +29,8 @@ function getRoutes(): string[] {
 
 /** The event stream stays open by design and only counts listeners in memory; events.test.ts covers it. */
 const STREAMING = new Set(['/events']);
+/** Routes whose service this test leaves out (email inboxes; their list and get only read, see email-account.service.ts). */
+const UNWIRED = new Set(['/email-accounts', '/email-accounts/:id']);
 
 let db: TestDb;
 let app: Express;
@@ -96,8 +98,9 @@ describe('GET routes are read-only', () => {
       const path = route.replace(':id', ids[resource] ?? 'missing');
       const res = await request(app).get(`/api${path}`).set(AUTH);
       called.push(`${path} ${String(res.status)}`);
-      // 503 is a service this test leaves out (email inboxes); 500 would mean the route crashed.
-      expect(res.status, `GET ${path}`).not.toBe(500);
+      // A 503 would skip the route's real work, so only routes whose service this app leaves out may answer it.
+      if (UNWIRED.has(route)) expect(res.status, `GET ${path}`).toBe(503);
+      else expect(res.status, `GET ${path}`).toBeLessThan(500);
     }
     const after = await snapshot();
 

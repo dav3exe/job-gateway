@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { createApp, type AppDeps } from '../../src/app.js';
 import { GatewayEvents } from '../../src/lib/events.js';
 import { silentLogger } from '../helpers/fixtures.js';
@@ -11,6 +12,7 @@ import { createTestDb, type TestDb } from '../helpers/test-db.js';
 const API_KEY = 'test-key-0123456789-0123456789-0123456789';
 const AUTH = { Authorization: `Bearer ${API_KEY}` };
 const DASHBOARD = 'https://app.example.com';
+const errorBody = z.object({ message: z.string(), code: z.string() });
 
 let db: TestDb;
 
@@ -40,7 +42,7 @@ describe('Host check (DNS rebinding)', () => {
     const res = await request(makeApp()).get('/api/health').set(AUTH).set('Host', 'rebind.example:4100');
 
     expect(res.status).toBe(421);
-    expect(res.body).toEqual({ message: expect.any(String), code: 'WRONG_HOST' });
+    expect(errorBody.parse(res.body).code).toBe('WRONG_HOST');
   });
 
   it('refuses the open guide routes for another domain too', async () => {
@@ -100,7 +102,7 @@ describe('Website access (CORS)', () => {
     const res = await request(makeApp()).get('/api/jobs').set(AUTH).set('Origin', 'https://other.example');
 
     expect(res.status).toBe(403);
-    expect(res.body).toEqual({ message: expect.any(String), code: 'ORIGIN_NOT_ALLOWED' });
+    expect(errorBody.parse(res.body).code).toBe('ORIGIN_NOT_ALLOWED');
     expect(res.headers['access-control-allow-origin']).toBeUndefined();
   });
 
