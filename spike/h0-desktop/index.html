@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'">
+<title>Job Gateway (H0 spike)</title>
+<style>
+  body { font: 14px/1.5 system-ui, sans-serif; margin: 20px; color: #1a1a1a; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.lead { margin: 0 0 16px; color: #555; }
+  table { border-collapse: collapse; width: 100%; }
+  td { padding: 6px 8px; border-bottom: 1px solid #e5e5e5; vertical-align: top; word-break: break-word; }
+  td.name { width: 180px; font-weight: 600; }
+  .ok { color: #15803d; } .bad { color: #b91c1c; } .wait { color: #a16207; }
+  #summary { font-weight: 600; margin: 12px 0; }
+  button { font: inherit; padding: 6px 12px; }
+</style>
+</head>
+<body>
+<h1>Job Gateway: H0 desktop test</h1>
+<p class="lead">This test starts the gateway inside the app, checks its native parts and saves one test job. Closing the window keeps it running in the tray; quit from the tray icon.</p>
+<div id="summary" class="wait">Running checks...</div>
+<table id="rows"></table>
+<p><button id="open">Open data folder (has h0-report.json)</button></p>
+<script>
+  const rows = document.getElementById('rows');
+  const summary = document.getElementById('summary');
+  document.getElementById('open').addEventListener('click', () => window.h0.openData());
+  const cell = (text, cls) => { const td = document.createElement('td'); td.textContent = text; if (cls) td.className = cls; return td; };
+  const add = (name, ok, detail) => {
+    const tr = document.createElement('tr');
+    tr.append(cell(name, 'name'), cell(ok === undefined ? 'running' : ok ? 'OK' : 'FAILED', ok === undefined ? 'wait' : ok ? 'ok' : 'bad'), cell(typeof detail === 'string' ? detail : JSON.stringify(detail)));
+    rows.append(tr);
+  };
+  window.h0.onStatus((report) => {
+    rows.textContent = '';
+    add('platform', true, `${report.platform}${report.packaged ? ' (installed app)' : ' (from source)'}`);
+    for (const [name, step] of Object.entries(report.steps)) {
+      if (name === 'nativeModules') {
+        for (const [mod, r] of Object.entries(step)) add(mod, r.ok, r.detail);
+      } else {
+        add(name, step.ok, step.lastLines ? `${typeof step.detail === 'string' ? step.detail : JSON.stringify(step.detail)} | ${step.lastLines.join(' | ')}` : step.detail);
+      }
+    }
+    if (report.finishedAt) {
+      summary.textContent = report.allOk ? 'All checks passed.' : 'Some checks failed. Send h0-report.json to Tolu.';
+      summary.className = report.allOk ? 'ok' : 'bad';
+    }
+  });
+</script>
+</body>
+</html>
