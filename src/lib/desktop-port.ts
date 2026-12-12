@@ -19,4 +19,8 @@ export function desktopPort(): ParentPort | null {
 /** Messages the gateway sends the desktop app. */
 export type DesktopMessage =
   | { type: 'pairing-code'; code: string; origin: string; name: string; expiresAt: string }
-  | { type: 'pairing-ended' };
+  | { type: 'pairing-ended' }
+  // From the model worker (src/model-worker.ts).
+  | { type: 'models'; search: boolean; speech: boolean }
+  | { type: 'models-progress'; step: string; doneBytes: number; totalBytes: number }
+  | { type: 'models-failed'; message: string };

@@ -2,53 +2,28 @@
  * One-time download of the local models into data/models (git-ignored), then a quick check that each one
  * loads and runs. Speech models come from a pinned Hugging Face revision and every file's SHA-256 is checked;
  * files already present at the right size are kept. Run: npm run models:download
+ * (The desktop app downloads the same files through src/model-worker.ts.)
  */
-import { createHash } from 'node:crypto';
-import { createWriteStream, existsSync, mkdirSync, renameSync, rmSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { dirname } from 'node:path';
-import { Readable } from 'node:stream';
-import { pipeline as streamPipeline } from 'node:stream/promises';
-import type { ReadableStream as WebReadableStream } from 'node:stream/web';
 import { pipeline } from '@huggingface/transformers';
+import { downloadModels } from '../src/lib/model-download.js';
+import { configureModels, MODEL_DTYPE, MODELS, modelsDir } from '../src/lib/models.js';
 import { loadSherpaSpeech } from '../src/lib/sherpa-speech.js';
-import { configureModels, MODEL_DTYPE, MODELS, modelsDir, SPEECH_MODELS, speechModelFile, type SpeechModel } from '../src/lib/models.js';
 
 const root = process.cwd();
-configureModels(root, true);
 console.log(`Downloading into ${modelsDir(root)}`);
+let lastStep = '';
+await downloadModels(root, ({ step, doneBytes, totalBytes }) => {
+  if (step !== lastStep) console.log(`  ${step}`);
+  lastStep = step;
+  if (doneBytes === totalBytes) console.log(`  ${(totalBytes / 1e6).toFixed(0)} MB of speech models in place`);
+});
 
-async function sha256Of(path: string): Promise<string> {
-  return createHash('sha256').update(await readFile(path)).digest('hex');
-}
-
-async function fetchSpeechModel(model: SpeechModel): Promise<void> {
-  for (const file of model.files) {
-    const target = speechModelFile(root, model, file.name);
-    if (existsSync(target) && statSync(target).size === file.bytes) continue;
-    mkdirSync(dirname(target), { recursive: true });
-    const url = `https://huggingface.co/${model.repo}/resolve/${model.revision}/${file.name}`;
-    console.log(`  ${model.folder}/${file.name} (${(file.bytes / 1e6).toFixed(1)} MB)`);
-    const response = await fetch(url);
-    if (!response.ok || !response.body) throw new Error(`Download failed (${String(response.status)}): ${url}`);
-    const partial = `${target}.part`;
-    await streamPipeline(Readable.fromWeb(response.body as WebReadableStream<Uint8Array>), createWriteStream(partial));
-    const hash = await sha256Of(partial);
-    if (hash !== file.sha256) {
-      rmSync(partial, { force: true });
-      throw new Error(`${file.name} does not match its expected SHA-256; nothing was kept.`);
-    }
-    renameSync(partial, target);
-  }
-}
-
+configureModels(root, false);
 const embed = await pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE });
 const vector = await embed('Backend developer, remote', { pooling: 'mean', normalize: true });
 console.log(`${MODELS.embeddings}: ok, ${String(vector.dims.at(-1))}-dimension vectors`);
 await embed.dispose();
 
-await fetchSpeechModel(SPEECH_MODELS.parakeet);
-await fetchSpeechModel(SPEECH_MODELS.language);
 const speech = await loadSherpaSpeech(root);
 const silence = new Float32Array(16_000);
 console.log(`Parakeet: ok (1 s of silence -> ${JSON.stringify(await speech.recognize(silence))})`);

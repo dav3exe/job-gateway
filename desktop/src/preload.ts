@@ -19,6 +19,7 @@ const panel: PanelApi = {
   openDataFolder: () => ipcRenderer.invoke('panel:open-data-folder'),
   copyAgentKey: () => ipcRenderer.invoke('panel:copy-agent-key'),
   deleteAllData: () => ipcRenderer.invoke('panel:delete-all-data'),
+  downloadModels: () => ipcRenderer.invoke('panel:download-models'),
 };
 
 contextBridge.exposeInMainWorld('panel', panel);

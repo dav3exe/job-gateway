@@ -1,10 +1,11 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
 import type { ChatApp, PanelState } from '../shared/types.js';
 import { GatewayApi } from './gateway-api.js';
 import { GatewayProcess } from './gateway-process.js';
 import { loadKeys, type GatewayKeys } from './keys.js';
+import { Models } from './models.js';
 
 /** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
 const PORT = Number(process.env.JOB_GATEWAY_PORT ?? 4100);
@@ -59,6 +60,10 @@ const gateway = new GatewayProcess({
   },
 });
 
+const models = new Models(join(ROOT, 'app'), dataDir(), () => {
+  changed();
+});
+
 const api = new GatewayApi(
   () => gateway.url,
   () => keys?.apiKey ?? '',
@@ -88,6 +93,7 @@ async function state(): Promise<PanelState> {
     live,
     pairing: gateway.pairing && Date.parse(gateway.pairing.expiresAt) > Date.now() ? gateway.pairing : null,
     activity: gateway.activity.slice(0, 100),
+    models: models.state,
   };
 }
 
@@ -199,13 +205,18 @@ async function deleteAllData(): Promise<{ deleted: boolean }> {
     title: 'Delete all data',
     message: 'Delete everything the gateway stored on this computer?',
     detail:
-      'This removes saved messages, jobs, pictures, voice notes, the WhatsApp and Telegram links, alert inboxes, paired browsers and the agent key. It cannot be undone. The gateway then starts again, empty.',
+      'This removes saved messages, jobs, pictures, voice notes, the WhatsApp and Telegram links, alert inboxes, paired browsers and the agent key. It cannot be undone. The gateway then starts again, empty. The downloaded speech and search models are kept: they hold none of your data.',
   };
   const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
   if (response !== 1) return { deleted: false };
   await gateway.stop();
   const dir = dataDir();
-  for (const name of ['data', 'gateway.log', 'keys.bin']) rmSync(join(dir, name), { recursive: true, force: true });
+  // Everything but the models (shared, about 790 MB, none of the user's data).
+  const data = join(dir, 'data');
+  if (existsSync(data)) {
+    for (const name of readdirSync(data)) if (name !== 'models') rmSync(join(data, name), { recursive: true, force: true });
+  }
+  for (const name of ['gateway.log', 'keys.bin', 'screenshots']) rmSync(join(dir, name), { recursive: true, force: true });
   keys = null;
   live = null;
   gateway.activity.length = 0;
@@ -240,7 +251,20 @@ ipcMain.handle('panel:open-data-folder', async () => {
 ipcMain.handle('panel:copy-agent-key', async () => {
   if (keys) await clipboard.writeText(keys.agentApiKey);
 });
-ipcMain.handle('panel:delete-all-data', () => deleteAllData());
+ipcMain.handle('panel:delete-all-data', async () => {
+  const result = await deleteAllData();
+  await models.check();
+  return result;
+});
+// The gateway looks for the models when it starts, so a running gateway restarts to use them.
+ipcMain.handle('panel:download-models', async () => {
+  if (!(await models.download())) return;
+  gateway.note('info', 'Voice notes and search by meaning are ready');
+  if (gateway.run === 'running') {
+    await gateway.stop();
+    await startGateway();
+  }
+});
 
 app.on('second-instance', showWindow);
 app.on('before-quit', () => {
@@ -275,6 +299,23 @@ async function takeScreenshots(): Promise<void> {
     writeFileSync(join(out, `panel-${String(width)}.png`), image.toPNG());
     console.log(`SCREENSHOT ${String(width)} overflowX=${String(overflow)} height=${String(height)}`);
   }
+  // The model download, when the models are missing: click it and wait for the gateway to restart with them.
+  const downloading = Boolean(
+    await target.webContents.executeJavaScript(
+      "(() => { const b = document.querySelector('[data-key=\"models\"]'); if (b) b.click(); return Boolean(b); })()",
+    ),
+  );
+  if (downloading) {
+    const deadline = Date.now() + 15 * 60_000;
+    await new Promise((resolve) => setTimeout(resolve, 1_500));
+    while ((models.state.downloading || gateway.run !== 'running') && Date.now() < deadline) {
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+    }
+    target.setContentSize(1280, 1000);
+    await new Promise((resolve) => setTimeout(resolve, 4_000));
+    writeFileSync(join(out, 'panel-models.png'), (await target.webContents.capturePage()).toPNG());
+    console.log(`SCREENSHOT models present=${JSON.stringify(models.state.present)} error=${String(models.state.error)}`);
+  }
   // The WhatsApp link panel, when a QR code is waiting.
   const opened = Boolean(
     await target.webContents.executeJavaScript(
@@ -294,6 +335,7 @@ void app.whenReady().then(async () => {
   Menu.setApplicationMenu(null);
   createWindow();
   createTray();
+  void models.check();
   const starting = startGateway();
   if (SCREENSHOTS) {
     await starting;

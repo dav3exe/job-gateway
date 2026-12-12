@@ -235,6 +235,57 @@ async function toggleLinking(): Promise<void> {
   ui.linkCode = ui.linking ? await panel.linkCode() : null;
 }
 
+const mb = (bytes: number): string => String(Math.round(bytes / 1e6));
+
+function modelsModule(state: PanelState): HTMLElement {
+  const { present, downloading, error } = state.models;
+  const ready = present?.speech === true && present.search;
+  const row = (title: string, on: boolean | undefined, note: string) =>
+    h(
+      'li',
+      { class: 'row' },
+      h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, title), h('p', { class: 'row-note' }, note)),
+      on === undefined ? null : h('span', { class: `badge ${on ? 'badge-on' : 'badge-off'}` }, on ? 'Ready' : 'Not yet'),
+    );
+  let body: HTMLElement | null = null;
+  if (downloading) {
+    const percent = downloading.totalBytes > 0 ? Math.min(100, Math.floor((downloading.doneBytes / downloading.totalBytes) * 100)) : 0;
+    // Set through the style object: the window's CSP refuses inline style attributes.
+    const fill = h('span', { class: 'meter-fill' });
+    fill.style.width = `${String(percent)}%`;
+    body = h(
+      'div',
+      { class: 'module-body' },
+      h('p', { class: 'num' }, `${downloading.step} · ${mb(downloading.doneBytes)} of ${mb(downloading.totalBytes)} MB`),
+      h(
+        'div',
+        { class: 'meter', role: 'progressbar', 'aria-label': 'Model download', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(percent) },
+        fill,
+      ),
+      h('p', { class: 'muted' }, 'You can close this window; the download carries on. The gateway restarts by itself when it is done.'),
+    );
+  } else if (present && !ready) {
+    body = h(
+      'div',
+      { class: 'module-body' },
+      h('p', {}, 'About 790 MB, downloaded once from Hugging Face and checked file by file. After that they run on this computer, offline: your voice notes never leave it.'),
+      error ? h('p', { class: 'alarm-text', role: 'alert' }, error) : null,
+      h('div', { class: 'actions' }, button(error ? 'Try again' : 'Download models', 'models', () => panel.downloadModels())),
+    );
+  }
+  return module(
+    'Voice notes and search',
+    { id: 'models', aside: present ? (ready ? 'Ready' : undefined) : 'Checking…' },
+    h(
+      'ul',
+      {},
+      row('Voice notes to text', present?.speech, 'English voice notes become text; other languages are marked, not guessed'),
+      row('Search by meaning', present?.search, 'Finds jobs by what they say, not only by exact words'),
+    ),
+    body,
+  );
+}
+
 function connectionsModule(state: PanelState): HTMLElement {
   const live = state.live;
   const email = live?.emailAlerts;
@@ -505,7 +556,7 @@ function draw(): void {
     h(
       'div',
       { class: 'mosaic' },
-      h('div', { class: 'stack span-5' }, statusModule(state), browsersModule(state), agentModule(state)),
+      h('div', { class: 'stack span-5' }, statusModule(state), modelsModule(state), browsersModule(state), agentModule(state)),
       h('div', { class: 'stack span-7' }, connectionsModule(state), readsModule(state), activityModule(state), settingsModule(state)),
     ),
   );
