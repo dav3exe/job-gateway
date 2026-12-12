@@ -264,3 +264,15 @@ model AuthState {
   value     String
   updatedAt DateTime @updatedAt
 }
+
+/// A browser paired with this gateway to use the hosted dashboard. Only a SHA-256 hash of its secret is kept;
+/// deleting the row stops that browser at once. A paired browser has the owner's permissions.
+model DashboardDevice {
+  id         String   @id @default(cuid())
+  /// What the browser called itself when pairing, for example "Chrome on Windows".
+  name       String
+  secretHash String   @unique
+  /// The website it paired from, for example https://app.example.com.
+  origin     String
+  createdAt  DateTime @default(now())
+}

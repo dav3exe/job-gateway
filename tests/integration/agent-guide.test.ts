@@ -79,7 +79,7 @@ describe('agent guide coverage', () => {
       `/api${(match[1] ?? '').replace(/:([a-z]+)/gi, '<$1>')}`,
     );
     // Mounted in app.ts, outside the router, so they can be read without a key.
-    paths.push('/api/guide', '/api/setup-guide');
+    paths.push('/api/guide', '/api/setup-guide', '/api/pair/start', '/api/pair/confirm');
     expect(paths.length).toBeGreaterThan(20);
     expect(paths.filter((path) => !guide.includes(path))).toEqual([]);
   });

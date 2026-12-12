@@ -8,6 +8,7 @@ import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
+import { PairingService } from './services/pairing.service.js';
 import { BackfillService } from './services/backfill.service.js';
 import { mediaRouter } from './lib/media-router.js';
 import { TelegramAdapter } from './telegram/telegram-adapter.js';
@@ -206,6 +207,13 @@ async function main(): Promise<void> {
   );
 
   // The owner can pause reading WhatsApp or Telegram on the dashboard; a pause survives a restart.
+  // Pairing codes go to this terminal only (the desktop app shows them in its window), never to the log or the API.
+  const pairing = new PairingService(prisma, logger, {
+    showCode: ({ code, origin, name, expiresAt }) => {
+      console.log(`\n  Pairing code for ${name} on ${origin}: ${code.slice(0, 3)} ${code.slice(3)}  (until ${expiresAt.toLocaleTimeString()})\n  Type it only into a page you opened yourself.\n`);
+    },
+  });
+
   const chatApps = new ChatAppService(prisma, { ...(env.WHATSAPP_ENABLED ? { whatsapp: adapter } : {}), telegram }, logger);
 
   const app = createApp({
@@ -223,6 +231,7 @@ async function main(): Promise<void> {
     ...(embeddings ? { search: embeddings } : {}),
     ...(transcriber ? { speech: transcriber } : {}),
     dashboardOrigins: env.DASHBOARD_ORIGINS,
+    pairing,
     // With ALLOW_REMOTE other devices use this machine's network name, which cannot be known here.
     allowedHostnames: env.ALLOW_REMOTE ? null : LOOPBACK_HOSTNAMES,
   });

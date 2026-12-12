@@ -407,3 +407,14 @@ export const updateEmailAccountBodySchema = z
     { error: 'Nothing to change.' },
   );
 export type UpdateEmailAccountBody = z.infer<typeof updateEmailAccountBodySchema>;
+
+/** A browser asking to pair with this gateway (hosted dashboard). */
+export const startPairingBodySchema = z.strictObject({
+  /** How the browser describes itself, for example "Chrome on Windows". */
+  name: z.string().trim().min(1).max(60),
+});
+
+export const confirmPairingBodySchema = z.strictObject({
+  pairingId: z.uuid(),
+  code: z.string().regex(/^\d{6}$/, { error: 'The code is 6 digits.' }),
+});

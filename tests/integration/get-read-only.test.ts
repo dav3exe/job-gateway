@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createApp } from '../../src/app.js';
 import { GatewayEvents } from '../../src/lib/events.js';
 import { IngestService } from '../../src/services/ingest.service.js';
+import { PairingService } from '../../src/services/pairing.service.js';
 import { normalizeMessage } from '../../src/whatsapp/normalize.js';
 import { silentLogger, syntheticMessage } from '../helpers/fixtures.js';
 import { createTestDb, type TestDb } from '../helpers/test-db.js';
@@ -60,6 +61,7 @@ beforeEach(async () => {
     logger: silentLogger,
     mediaDir: join(tmpdir(), 'wag-get-read-only-unused'),
     events: new GatewayEvents(),
+    pairing: new PairingService(db.prisma, silentLogger, { showCode: () => undefined }),
   });
 });
 

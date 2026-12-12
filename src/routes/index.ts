@@ -6,6 +6,7 @@ import type { createEventsController } from '../controllers/events.controller.js
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
+import type { createPairingController } from '../controllers/pairing.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
 import type { createSourceController } from '../controllers/source.controller.js';
 import { ownerOnly } from '../middleware/api-key.js';
@@ -18,6 +19,7 @@ export interface Controllers {
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
+  pairing: ReturnType<typeof createPairingController>;
   session: ReturnType<typeof createSessionController>;
   sources: ReturnType<typeof createSourceController>;
 }
@@ -26,7 +28,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, dictation, emailAccounts, events, instructions, jobs, messages, session, sources }: Controllers): Router {
+export function createRouter({ chats, dictation, emailAccounts, events, instructions, jobs, messages, pairing, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -78,6 +80,10 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.get('/email-accounts/:id', ownerOnly, emailAccounts.get);
   router.patch('/email-accounts/:id', ownerOnly, emailAccounts.update);
   router.delete('/email-accounts/:id', ownerOnly, emailAccounts.remove);
+
+  // Browsers paired for the hosted dashboard (pairing itself is in app.ts, before the key check).
+  router.get('/devices', ownerOnly, pairing.list);
+  router.delete('/devices/:id', ownerOnly, pairing.remove);
 
   // Agents read the owner's instructions; only the owner writes them.
   router.get('/instructions', instructions.get);
