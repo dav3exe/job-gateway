@@ -140,7 +140,7 @@ What "functional" means here, using what already exists (today's `/` page, `dash
 - **List** of jobs with time, title, company, place and source (chat, website, alert email or "Forwarded by you"), with paging when there are more than one page.
 - **Selected job** on the right (stacked under the list on phones): title, company, place; **Shortlist, Mark applied, Skip** (the existing `setJobStatus` server action, with the pressed state showing the current status); the full post; text read from a flyer, marked "may contain errors", with **Open the original flyer** (the existing media dialog); Apply via, Deadline, Found in, Found. "Not decided yet" or the decision in the module header.
 - **Opportunities tab:** the mockup's simple "Leads to reach out to" list (source, contact, To contact / Contacted / Replied), backed by `kind=opportunity`. Approving drafts moves to the Agent page in the mockup; keep a link from a lead with a draft waiting to where it can be approved, so nothing becomes unreachable.
-- **Links in:** Home's "See all" and the five count tiles open `/jobs` with that status; a job row on Home opens `/jobs` with that job selected.
+- **Links in:** Home's "See all" opens `/jobs` with that status, and a job row on Home opens `/jobs` with that job selected. Home's five count tiles switch Home's own list in place instead (Dave, 12 Dec, replacing "the tiles open `/jobs`").
 - **Nav:** the "Jobs" tab opens `/jobs` and is current there; Home has its own tab at `/` (Dave, 12 Dec).
 - Loading, empty ("No new jobs" with what fills the list) and error states, as on today's page.
 
