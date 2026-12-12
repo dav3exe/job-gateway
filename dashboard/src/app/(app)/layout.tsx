@@ -165,7 +165,7 @@ async function SweepBadge() {
     summary.needs_you ? `${String(summary.needs_you)} need you` : '',
   ].filter(Boolean).join(', ');
   return (
-    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 max-[24.3125rem]:ml-1 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
       {summary.attention}
       <span className="sr-only">{` job sites: ${words}`}</span>
     </span>
@@ -180,7 +180,7 @@ async function SetupBadge() {
   const left = onboarding ? onboarding.required - onboarding.done : 0;
   if (left <= 0) return null;
   return (
-    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
+    <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 max-[24.3125rem]:ml-1 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
       {left}
       <span className="sr-only">{` setup ${left === 1 ? 'step' : 'steps'} left`}</span>
     </span>
