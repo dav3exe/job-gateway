@@ -65,6 +65,9 @@ const INTRO: Record<View, string> = {
 
 const JOB_SOURCES = ['whatsapp', 'telegram', 'web', 'email'] as const;
 
+/** The setup steps that give the gateway somewhere to read jobs from. */
+const SOURCE_STEPS: ReadonlySet<string> = new Set(['chats', 'inboxes', 'sites']);
+
 interface HrefOptions {
   view?: View;
   /** Leave the status out, so the page picks it: New, or Shortlisted when nothing is new. */
@@ -136,8 +139,13 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   const [health, newest] = caughtUp
     ? await Promise.all([gateway.health().catch(() => null), gateway.jobs({ limit: 1 }).catch(() => null)])
     : [null, null];
-  /** Setup is not finished: an empty list points at the checklist on the Gateway page. */
-  const setupLeft = onboarding !== null && onboarding.done < onboarding.required;
+  /**
+   * Only a gateway with nowhere to read jobs from is "not set up": no watched chat, alert inbox or job site.
+   * Then an empty list points at the checklist; otherwise it never mentions setup (Tolu, 12 Dec 2026).
+   */
+  const noSources = onboarding !== null && !onboarding.steps.some((step) => SOURCE_STEPS.has(step.id) && step.state === 'done');
+  /** The owner's general instructions are not written yet (the setup step of that name). */
+  const noInstructions = onboarding?.steps.some((step) => step.id === 'instructions' && step.state !== 'done') ?? false;
   const counts = COUNTS[view];
   const current = counts.find((count) => count.status === status) ?? counts[0];
   /** A view's count adds up only the statuses it has a filter for (not duplicates), so it never points at nothing. */
@@ -210,7 +218,8 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
         <CaughtUp
           summary={summary}
           draftsPending={everything.drafts.pending}
-          setup={setupLeft && onboarding ? { done: onboarding.done, required: onboarding.required } : null}
+          noSources={noSources}
+          noInstructions={noInstructions}
           agentOn={health ? health.agents.listening > 0 || health.agents.working : null}
           newestAt={newest?.items[0]?.createdAt ?? null}
           filtered={from.length > 0}
@@ -224,14 +233,21 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                   ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
                   : view === 'opportunities'
                     ? status === 'new'
-                      ? 'No leads to contact. Your agent records them here, for example new projects from a channel your instructions point it to.'
+                      ? 'No leads to contact. Leads are teams worth reaching out to, such as new projects a channel posts; your agent records them when your instructions for that chat ask it to.'
                       : 'No opportunities with this status yet.'
                     : 'No jobs with this status yet.'}
-                {setupLeft && !draft ? (
+                {draft ? null : noSources ? (
                   <>
                     {' '}
                     <Link href="/gateway#setup" className="font-bold text-ink underline underline-offset-2">
-                      Start by setting up your gateway
+                      Set up where jobs come from
+                    </Link>
+                  </>
+                ) : view === 'opportunities' && status === 'new' ? (
+                  <>
+                    {' '}
+                    <Link href="/gateway#instructions" className="font-bold text-ink underline underline-offset-2">
+                      Point your agent at a chat
                     </Link>
                   </>
                 ) : null}
@@ -280,7 +296,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                 <JobDetail job={selected} />
               </JobDetailsPanel>
             ) : (
-              <p className="p-3 text-[0.8125rem] text-muted">Pick a job from the list to see its details.</p>
+              <p className="p-3 text-[0.8125rem] text-muted">{view === 'opportunities' ? 'Pick a lead from the list to see its details.' : 'Pick a job from the list to see its details.'}</p>
             )}
           </Module>
           {selectedId ? <RevealOnSmallScreens targetId="selected-job" selectionKey={selectedId} /> : null}

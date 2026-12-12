@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { Bot, ChevronRight, FilePen, Inbox, ListChecks, Send, Star, Undo2, type LucideIcon } from 'lucide-react';
+import { Bot, ChevronRight, FilePen, Inbox, ListChecks, NotebookPen, Send, Star, Undo2, type LucideIcon } from 'lucide-react';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
 import type { Summary } from '@/schemas/gateway.schema';
@@ -17,8 +17,10 @@ interface CaughtUpProps {
   summary: Summary;
   /** Drafts of any kind waiting for the owner's approval. */
   draftsPending: number;
-  /** Required setup steps done and in all, or null when setup is complete or the gateway is too old to say. */
-  setup: { done: number; required: number } | null;
+  /** Nowhere to read jobs from yet: no watched chat, alert inbox or job site. */
+  noSources: boolean;
+  /** The owner's general instructions are not written yet. */
+  noInstructions: boolean;
   /** Whether an agent is listening or working; null when the gateway's health could not be read. */
   agentOn: boolean | null;
   /** When the newest job was found, or null when none exists yet. */
@@ -32,18 +34,27 @@ const plural = (count: number, one: string, many = `${one}s`) => `${String(count
 /**
  * Shown in place of an empty New list (and when Shortlisted is empty too), so an empty inbox reads as
  * "caught up, here is what to do next" rather than "nothing to do here" (Tolu, 12 Dec 2026). Steps come
- * from real counts only: what blocks new jobs first (setup, no agent), then work still open (the shortlist,
+ * from real counts only: what blocks new jobs first (no sources, no instructions, no agent), then work still open (the shortlist,
  * drafts, applied jobs to follow up, skipped jobs to look over), then more places to look.
  */
-export function CaughtUp({ summary, draftsPending, setup, agentOn, newestAt, filtered }: CaughtUpProps) {
+export function CaughtUp({ summary, draftsPending, noSources, noInstructions, agentOn, newestAt, filtered }: CaughtUpProps) {
   const steps: Step[] = [];
-  if (setup) {
+  // Setup is only mentioned when there is nowhere to read jobs from; a set-up gateway is never told to set up.
+  if (noSources) {
     steps.push({
       key: 'setup',
       href: '/gateway#setup',
       icon: ListChecks,
-      title: 'Finish setting up your gateway',
-      detail: `${String(setup.done)} of ${String(setup.required)} steps done. Jobs only arrive from what is set up.`,
+      title: 'Set up where jobs come from',
+      detail: 'No chats, job websites or alert emails are set up yet, so no jobs can arrive.',
+    });
+  } else if (noInstructions) {
+    steps.push({
+      key: 'instructions',
+      href: '/gateway#instructions',
+      icon: NotebookPen,
+      title: 'Tell your agent what you want',
+      detail: 'The roles, places and pay you want, and what to skip. It decides better in your own words.',
     });
   }
   if (agentOn === false) {
@@ -91,13 +102,16 @@ export function CaughtUp({ summary, draftsPending, setup, agentOn, newestAt, fil
       detail: 'Your agent can be wrong. Put any job back with one click.',
     });
   }
-  steps.push({
-    key: 'sources',
-    href: '/sources',
-    icon: Inbox,
-    title: 'Add more places to look',
-    detail: 'More chats, job websites or alert emails mean more jobs.',
-  });
+  // With nothing set up, the first step already says it.
+  if (!noSources) {
+    steps.push({
+      key: 'sources',
+      href: '/sources',
+      icon: Inbox,
+      title: 'Add more places to look',
+      detail: 'More chats, job websites or alert emails mean more jobs.',
+    });
+  }
 
   return (
     <Module title="Nothing new right now" className="lg:col-span-12">
