@@ -15,6 +15,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { TabRow, type Tab } from '@/components/tab-row';
 import { gateway } from '@/lib/gateway';
 import { newerPage, olderPage, pageNumber, pagingParamsSchema, readPaging, setPaging, type Paging } from '@/lib/paging';
+import { hasNoSources, openStep } from '@/lib/setup';
 import { parseSources } from '@/lib/sources';
 import { jobStatusSchema, type Job, type JobStatus } from '@/schemas/gateway.schema';
 import { CaughtUp } from './caught-up';
@@ -49,6 +50,8 @@ const COUNTS: Record<View, Count[]> = {
   ],
   opportunities: [
     { status: 'new', label: 'To contact', short: 'New' },
+    // Agents shortlist leads too (a draft waiting on the owner's pitch): without this they were counted but unseen.
+    { status: 'shortlisted', label: 'Shortlisted', short: 'Short' },
     { status: 'contacted', label: 'Contacted', short: 'Sent' },
     { status: 'replied', label: 'Replied', short: 'Replied' },
     { status: 'skipped', label: 'Not interested', short: 'No' },
@@ -98,10 +101,11 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   const parsed = paramsSchema.parse(raw);
   const { view, draft, job: selectedId } = parsed;
   /**
-   * Opened without a status (the nav tab, Home): New, or the shortlist when nothing is new, so the page
-   * never opens on an empty list while there is work waiting (Tolu, 12 Dec 2026). A chosen status is kept.
+   * Opened without a status (the nav tab, Home, the Jobs and Opportunities tabs): New (To contact), or the
+   * shortlist when nothing is new, so the page never opens on an empty list while there is work waiting
+   * (Tolu, 12 Dec 2026). A chosen status is kept.
    */
-  const pickForMe = raw.status === undefined && !draft && view === 'jobs';
+  const pickForMe = raw.status === undefined && !draft;
   const kind = view === 'opportunities' ? 'opportunity' : 'job';
   const from = parseSources(parsed.from, JOB_SOURCES);
   const paging = readPaging(parsed);
@@ -133,14 +137,16 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
   const [health, newest] = caughtUp
     ? await Promise.all([gateway.health().catch(() => null), gateway.jobs({ limit: 1 }).catch(() => null)])
     : [null, null];
-  /** Setup is not finished: an empty list points at the checklist on the Gateway page. */
-  const setupLeft = onboarding !== null && onboarding.done < onboarding.required;
+  /** An empty list points at the setup checklist only when there is nowhere to read jobs from. */
+  const noSources = hasNoSources(onboarding);
+  const noInstructions = openStep(onboarding, 'instructions') !== undefined;
   const counts = COUNTS[view];
   const current = counts.find((count) => count.status === status) ?? counts[0];
-  const total = (s: typeof summary) => s.new + s.shortlisted + s.applied + s.skipped + s.contacted + s.replied;
+  /** A view's count adds up only the statuses it has a filter for (not duplicates), so it never points at nothing. */
+  const total = (s: typeof summary, of: View) => COUNTS[of].reduce((sum, count) => (count.status === 'duplicate' ? sum : sum + s[count.status]), 0);
   const views: { view: View; label: string; count: number }[] = [
-    { view: 'jobs', label: 'Jobs', count: total(kind === 'job' ? summary : otherSummary) },
-    { view: 'opportunities', label: 'Opportunities', count: total(kind === 'opportunity' ? summary : otherSummary) },
+    { view: 'jobs', label: 'Jobs', count: total(kind === 'job' ? summary : otherSummary, 'jobs') },
+    { view: 'opportunities', label: 'Opportunities', count: total(kind === 'opportunity' ? summary : otherSummary, 'opportunities') },
   ];
   const viewTabs: Tab[] = views.map((option) => ({
     key: option.view,
@@ -206,7 +212,8 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
         <CaughtUp
           summary={summary}
           draftsPending={everything.drafts.pending}
-          setup={setupLeft && onboarding ? { done: onboarding.done, required: onboarding.required } : null}
+          noSources={noSources}
+          noInstructions={noInstructions}
           agentOn={health ? health.agents.listening > 0 || health.agents.working : null}
           newestAt={newest?.items[0]?.createdAt ?? null}
           filtered={from.length > 0}
@@ -220,14 +227,21 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                   ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
                   : view === 'opportunities'
                     ? status === 'new'
-                      ? 'No leads to contact. Your agent records them here, for example new projects from a channel your instructions point it to.'
+                      ? 'No leads to contact. Leads are teams worth reaching out to rather than job posts, such as a new project found in a chat, on a website or in an alert email. Your agent records them when your instructions ask it to.'
                       : 'No opportunities with this status yet.'
                     : 'No jobs with this status yet.'}
-                {setupLeft && !draft ? (
+                {draft ? null : noSources ? (
                   <>
                     {' '}
                     <Link href="/gateway#setup" className="font-bold text-ink underline underline-offset-2">
-                      Start by setting up your gateway
+                      Set up where jobs come from
+                    </Link>
+                  </>
+                ) : view === 'opportunities' && status === 'new' ? (
+                  <>
+                    {' '}
+                    <Link href="/gateway#instructions" className="font-bold text-ink underline underline-offset-2">
+                      Tell your agent what leads to look for
                     </Link>
                   </>
                 ) : null}
@@ -276,7 +290,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                 <JobDetail job={selected} />
               </JobDetailsPanel>
             ) : (
-              <p className="p-3 text-[0.8125rem] text-muted">Pick a job from the list to see its details.</p>
+              <p className="p-3 text-[0.8125rem] text-muted">{view === 'opportunities' ? 'Pick a lead from the list to see its details.' : 'Pick a job from the list to see its details.'}</p>
             )}
           </Module>
           {selectedId ? <RevealOnSmallScreens targetId="selected-job" selectionKey={selectedId} /> : null}
