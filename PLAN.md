@@ -481,6 +481,16 @@ The dashboard moves to the simpler layout of the "Job gateway · Mockup 1" artif
 
 **Tolu's milestone, first:** the gateway work the new pages need: (1) source pictures (WhatsApp and Telegram chat pictures, job website logos), stored locally and served owner-only; (2) instructions and a Sending choice per alert inbox; (3) each chat's last message, its time and jobs this week in the chat list; (4) job counts since a given time for Home's summary; (5) the setup-script test from onboarding step 3. Full list in the plan. Then Tolu builds the Gateway page. Onboarding step 3 is done by whoever builds Home (its First visit state is the onboarding).
 
+### Security audit (planned 12 Dec 2026, not started)
+
+A full security audit of the whole codebase with the `security-audit` skill (Cloudflare's, installed in `~/.claude/skills/security-audit`), in its **full audit mode**: all six phases and the report files it defines. Asked for by Tolu on 12 Dec 2026, now that the gateway is public on GitHub and heading for other users.
+
+- **Why now:** the repository is public, CodeRabbit's trial ran out (it falls back to a rate-limited free plan around 23 Dec), and GitHub's own scanning (CodeQL, secret scanning, Dependabot security updates) is off. Nothing reviews the code for vulnerabilities at the moment.
+- **Scope:** the gateway (`src/`, `prisma/`, `scripts/`), the dashboard (`dashboard/`), the MCP server, and the GitHub Actions workflows. Areas to cover at least: owner and agent API keys and what each may reach; the dashboard login, session cookie and `requireSession()` on every page, action and route; Zod validation of every body, query and param; the owner-only media, picture and logo routes (path handling, no other user's or chat's files); `guarded-fetch` and site-logo fetching (SSRF, redirects, sizes); job site sweeps and reported URLs; alert inbox app passwords (encryption at rest, never in logs or responses); WhatsApp (Baileys) and Telegram session files; secrets in logs, errors and the agent guide; the event stream; dependencies (`npm audit` for gateway and dashboard).
+- **Rules:** look only. Read the code and run it only inside the skill's sandbox rules; never probe or attack a live site, the owner's accounts, WhatsApp or Telegram. Its two validator scripts (`validate-findings.cjs`, `validate-coverage-ledger.cjs`) refuse native Windows: run them under WSL, or say plainly that they could not run.
+- **After the report:** Tolu reads the findings first. Fixes go in small PRs into `dev`, one per finding or close group, each with a test that fails without the fix. Nothing in the report that names a real secret, address or chat is committed or published.
+- **Done when:** the report and its coverage ledger exist, every finding is triaged (fix, accept with a reason, or false positive), and the fixes Tolu chose are merged.
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |
@@ -494,7 +504,7 @@ The dashboard moves to the simpler layout of the "Job gateway · Mockup 1" artif
 
 ## 11. Next action
 
-See the owner's local `HANDOFF.md` (5 Dec 2026, not in the repository): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
+**12 Dec 2026:** run the full security audit above (`security-audit` skill, full audit mode). Earlier note: see the owner's local `HANDOFF.md` (5 Dec 2026, not in the repository): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
 
 ## Sources
 
