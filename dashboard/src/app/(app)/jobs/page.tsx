@@ -233,7 +233,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                   ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
                   : view === 'opportunities'
                     ? status === 'new'
-                      ? 'No leads to contact. Leads are teams worth reaching out to, such as new projects a channel posts; your agent records them when your instructions for that chat ask it to.'
+                      ? 'No leads to contact. Leads are teams worth reaching out to rather than job posts, such as a new project found in a chat, on a website or in an alert email. Your agent records them when your instructions ask it to.'
                       : 'No opportunities with this status yet.'
                     : 'No jobs with this status yet.'}
                 {draft ? null : noSources ? (
@@ -247,7 +247,7 @@ async function JobsContent({ searchParams }: { searchParams: Promise<Record<stri
                   <>
                     {' '}
                     <Link href="/gateway#instructions" className="font-bold text-ink underline underline-offset-2">
-                      Point your agent at a chat
+                      Tell your agent what leads to look for
                     </Link>
                   </>
                 ) : null}
