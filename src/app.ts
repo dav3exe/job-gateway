@@ -13,6 +13,8 @@ import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
 import { createPairingController } from './controllers/pairing.controller.js';
+import { createFileLinkController } from './controllers/file-link.controller.js';
+import { FileLinks } from './lib/file-links.js';
 import type { PairingService } from './services/pairing.service.js';
 import { createDictationController } from './controllers/dictation.controller.js';
 import { createEmailAccountController } from './controllers/email-account.controller.js';
@@ -65,10 +67,12 @@ export interface AppDeps {
   allowedHostnames?: readonly string[] | null;
   /** Pairing browsers for the hosted dashboard; without it the pairing routes answer 503 and only the keys work. */
   pairing?: PairingService;
+  /** Signs the short-lived file links; tests pass one with their own clock. */
+  fileLinks?: FileLinks;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, fileLinks = new FileLinks() }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
@@ -79,14 +83,19 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const jobQueries = new JobQueryService(prisma, events);
   const presence = new AgentPresence();
   const pairingController = createPairingController(pairing, logger);
+  const fileLinkController = createFileLinkController(fileLinks, logger);
+  const chatController = createChatController(new ChatService(prisma), messages, logger, pictures);
+  const messageController = createMessageController(messages, logger, search, jobQueries);
+  const sourceController = createSourceController(new SourceService(prisma, events), logger, pictures);
   const router = createRouter({
-    chats: createChatController(new ChatService(prisma), messages, logger, pictures),
+    chats: chatController,
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
     emailAccounts: createEmailAccountController(emailAccounts, logger),
     events: createEventsController(events, logger, presence),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
-    messages: createMessageController(messages, logger, search, jobQueries),
+    fileLinks: fileLinkController,
+    messages: messageController,
     pairing: pairingController,
     session: createSessionController(
       new SessionService(prisma, whatsapp, optionalSources, presence, chatApps),
@@ -94,7 +103,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
       new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram),
       chatApps,
     ),
-    sources: createSourceController(new SourceService(prisma, events), logger, pictures),
+    sources: sourceController,
   });
 
   // The agent guides are open without a key: they explain how to get one and hold no secrets or data.
@@ -106,6 +115,12 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   // and the code it needs is shown only on this computer.
   app.post('/api/pair/start', express.json({ limit: '4kb' }), pairingController.start);
   app.post('/api/pair/confirm', express.json({ limit: '4kb' }), pairingController.confirm);
+
+  // Pictures and voice notes for <img> and <audio>, which cannot send a key: each needs a 60-second link for
+  // that one file from POST /api/file-links (owner key or a paired browser).
+  app.get('/api/files/message-media/:id', fileLinkController.requireLink('message-media'), messageController.media);
+  app.get('/api/files/chat-picture/:id', fileLinkController.requireLink('chat-picture'), chatController.picture);
+  app.get('/api/files/source-logo/:id', fileLinkController.requireLink('source-logo'), sourceController.logo);
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).

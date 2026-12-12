@@ -80,6 +80,8 @@ describe('agent guide coverage', () => {
     );
     // Mounted in app.ts, outside the router, so they can be read without a key.
     paths.push('/api/guide', '/api/setup-guide', '/api/pair/start', '/api/pair/confirm');
+    // The file link routes are mounted in app.ts too, before the key check.
+    paths.push('/api/files/message-media/<id>', '/api/files/chat-picture/<id>', '/api/files/source-logo/<id>');
     expect(paths.length).toBeGreaterThan(20);
     expect(paths.filter((path) => !guide.includes(path))).toEqual([]);
   });
