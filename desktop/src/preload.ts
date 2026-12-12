@@ -1,0 +1,24 @@
+import { contextBridge, ipcRenderer } from 'electron';
+import type { ChatApp, PanelApi } from './shared/types.js';
+
+/** The only things the window can ask for. It never gets a key or Node access. */
+const panel: PanelApi = {
+  state: () => ipcRenderer.invoke('panel:state'),
+  onChange: (listener) => {
+    ipcRenderer.on('panel:changed', () => {
+      listener();
+    });
+  },
+  start: () => ipcRenderer.invoke('panel:start'),
+  stop: () => ipcRenderer.invoke('panel:stop'),
+  quit: () => ipcRenderer.invoke('panel:quit'),
+  setPaused: (app: ChatApp, paused: boolean) => ipcRenderer.invoke('panel:set-paused', app, paused),
+  linkCode: () => ipcRenderer.invoke('panel:link-code'),
+  removeBrowser: (id: string) => ipcRenderer.invoke('panel:remove-browser', id),
+  setStartAtLogin: (on: boolean) => ipcRenderer.invoke('panel:set-start-at-login', on),
+  openDataFolder: () => ipcRenderer.invoke('panel:open-data-folder'),
+  copyAgentKey: () => ipcRenderer.invoke('panel:copy-agent-key'),
+  deleteAllData: () => ipcRenderer.invoke('panel:delete-all-data'),
+};
+
+contextBridge.exposeInMainWorld('panel', panel);

@@ -47,3 +47,29 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm run lint
+
+  desktop:
+    name: Desktop (typecheck, lint, build)
+    runs-on: ubuntu-latest
+    env:
+      # Only the types and compiler are needed here, not the Electron program itself.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            desktop/package-lock.json
+      # The desktop lint reuses the gateway's ESLint from the repository root.
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - run: npm run typecheck
+        working-directory: desktop
+      - run: npm run lint
+        working-directory: desktop
+      - run: npm run build
+        working-directory: desktop

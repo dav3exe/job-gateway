@@ -1,0 +1,304 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
+import type { ChatApp, PanelState } from '../shared/types.js';
+import { GatewayApi } from './gateway-api.js';
+import { GatewayProcess } from './gateway-process.js';
+import { loadKeys, type GatewayKeys } from './keys.js';
+
+/** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
+const PORT = Number(process.env.JOB_GATEWAY_PORT ?? 4100);
+const startedHidden = (): boolean =>
+  process.argv.includes('--hidden') || (process.platform === 'darwin' && app.getLoginItemSettings().wasOpenedAtLogin);
+const SCREENSHOTS = process.argv.includes('--screenshots');
+const ROOT = join(__dirname, '..', '..');
+
+// JOB_GATEWAY_DATA_DIR keeps a test run's data apart from the real one.
+if (process.env.JOB_GATEWAY_DATA_DIR) app.setPath('userData', process.env.JOB_GATEWAY_DATA_DIR);
+if (!app.requestSingleInstanceLock()) app.quit();
+
+let window: BrowserWindow | null = null;
+let tray: Tray | null = null;
+let quitting = false;
+let keys: GatewayKeys | null = null;
+let live: PanelState['live'] = null;
+let toldAboutTray = false;
+
+const dataDir = (): string => {
+  const dir = join(app.getPath('userData'), 'gateway');
+  mkdirSync(dir, { recursive: true });
+  return dir;
+};
+
+/** Websites allowed to use this gateway (the hosted dashboard), from settings.json in the data folder. */
+function dashboardOrigins(): string[] {
+  const file = join(dataDir(), 'settings.json');
+  if (!existsSync(file)) return [];
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    const origins = typeof parsed === 'object' && parsed !== null && 'dashboardOrigins' in parsed ? parsed.dashboardOrigins : [];
+    return Array.isArray(origins) ? origins.filter((origin): origin is string => typeof origin === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+const changed = () => {
+  window?.webContents.send('panel:changed');
+  updateTray();
+};
+
+const gateway = new GatewayProcess({
+  appDir: join(ROOT, 'app'),
+  dataDir: dataDir(),
+  port: PORT,
+  dashboardOrigins: dashboardOrigins(),
+  onChange: () => {
+    if (gateway.pairing) showWindow();
+    changed();
+  },
+});
+
+const api = new GatewayApi(
+  () => gateway.url,
+  () => keys?.apiKey ?? '',
+);
+
+async function refreshLive(): Promise<void> {
+  if (gateway.run !== 'running') {
+    live = null;
+    return;
+  }
+  try {
+    live = await api.live();
+  } catch {
+    // Keep the last answer for a moment; a stopped gateway shows as stopped through its run state.
+  }
+}
+
+async function state(): Promise<PanelState> {
+  await refreshLive();
+  return {
+    run: gateway.run,
+    runNote: gateway.runNote,
+    port: PORT,
+    dataDir: dataDir(),
+    startedAt: gateway.startedAt?.toISOString() ?? null,
+    startAtLogin: app.getLoginItemSettings().openAtLogin,
+    live,
+    pairing: gateway.pairing && Date.parse(gateway.pairing.expiresAt) > Date.now() ? gateway.pairing : null,
+    activity: gateway.activity.slice(0, 100),
+  };
+}
+
+async function startGateway(): Promise<void> {
+  try {
+    keys = await loadKeys(dataDir());
+  } catch (error) {
+    gateway.note('error', error instanceof Error ? error.message : String(error));
+    return;
+  }
+  await gateway.start(keys);
+  changed();
+}
+
+function showWindow(): void {
+  if (!window) return;
+  if (window.isMinimized()) window.restore();
+  window.show();
+  window.focus();
+}
+
+function createWindow(): void {
+  window = new BrowserWindow({
+    width: 1200,
+    height: 860,
+    minWidth: 480,
+    minHeight: 560,
+    show: false,
+    title: 'Job Gateway',
+    backgroundColor: '#f7f8fa',
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: join(__dirname, '..', 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  void window.loadFile(join(ROOT, 'build', 'renderer', 'index.html'));
+  window.once('ready-to-show', () => {
+    if (!startedHidden()) window?.show();
+  });
+  // Links (a paired site, the guide) open in the person's own browser, never inside the app.
+  window.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://') || url.startsWith('http://127.0.0.1')) void shell.openExternal(url);
+    return { action: 'deny' };
+  });
+  window.webContents.on('will-navigate', (event) => {
+    event.preventDefault();
+  });
+  // Closing the window keeps the gateway running in the tray; Quit stops it.
+  window.on('close', (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    window?.hide();
+    // A one-time note that it is still running (Windows shows tray balloons; macOS keeps it in the menu bar).
+    if (!toldAboutTray && tray && process.platform === 'win32') {
+      toldAboutTray = true;
+      tray.displayBalloon({ title: 'Job Gateway is still running', content: 'It keeps reading in the background. Use the tray icon to open it or quit.' });
+    }
+  });
+}
+
+function trayIcon(): Electron.NativeImage {
+  const image = nativeImage.createFromPath(join(ROOT, 'assets', 'tray.png'));
+  return image.isEmpty() ? nativeImage.createEmpty() : image;
+}
+
+function updateTray(): void {
+  if (!tray) return;
+  const words: Record<PanelState['run'], string> = {
+    starting: 'starting',
+    running: 'running',
+    stopped: 'stopped',
+    failed: 'stopped (needs you)',
+  };
+  tray.setToolTip(`Job Gateway: ${words[gateway.run]}`);
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open Job Gateway', click: showWindow },
+      { type: 'separator' },
+      gateway.run === 'running' || gateway.run === 'starting'
+        ? { label: 'Stop the gateway', click: () => void gateway.stop() }
+        : { label: 'Start the gateway', click: () => void startGateway() },
+      { label: 'Open data folder', click: () => void shell.openPath(dataDir()) },
+      { type: 'separator' },
+      {
+        label: 'Quit (stops the gateway)',
+        click: () => {
+          app.quit();
+        },
+      },
+    ]),
+  );
+}
+
+function createTray(): void {
+  tray = new Tray(trayIcon());
+  tray.on('click', showWindow);
+  updateTray();
+}
+
+async function deleteAllData(): Promise<{ deleted: boolean }> {
+  const options = {
+    type: 'warning' as const,
+    buttons: ['Cancel', 'Delete everything'],
+    defaultId: 0,
+    cancelId: 0,
+    title: 'Delete all data',
+    message: 'Delete everything the gateway stored on this computer?',
+    detail:
+      'This removes saved messages, jobs, pictures, voice notes, the WhatsApp and Telegram links, alert inboxes, paired browsers and the agent key. It cannot be undone. The gateway then starts again, empty.',
+  };
+  const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
+  if (response !== 1) return { deleted: false };
+  await gateway.stop();
+  const dir = dataDir();
+  for (const name of ['data', 'gateway.log', 'keys.bin']) rmSync(join(dir, name), { recursive: true, force: true });
+  keys = null;
+  live = null;
+  gateway.activity.length = 0;
+  gateway.note('info', 'All data deleted');
+  await startGateway();
+  return { deleted: true };
+}
+
+ipcMain.handle('panel:state', () => state());
+ipcMain.handle('panel:start', () => startGateway());
+ipcMain.handle('panel:stop', () => gateway.stop());
+ipcMain.handle('panel:quit', () => {
+  app.quit();
+});
+ipcMain.handle('panel:set-paused', (_event, chatApp: unknown, paused: unknown) => {
+  if ((chatApp !== 'whatsapp' && chatApp !== 'telegram') || typeof paused !== 'boolean') return { ok: false, message: 'Not a chat app.' };
+  return api.setPaused(chatApp satisfies ChatApp, paused);
+});
+ipcMain.handle('panel:link-code', () => api.linkCode());
+ipcMain.handle('panel:remove-browser', (_event, id: unknown) => {
+  if (typeof id !== 'string' || id.length === 0 || id.length > 64) return { ok: false, message: 'Not a paired browser.' };
+  return api.removeBrowser(id);
+});
+ipcMain.handle('panel:set-start-at-login', (_event, on: unknown) => {
+  // Windows passes --hidden at sign-in; macOS reports wasOpenedAtLogin instead.
+  app.setLoginItemSettings({ openAtLogin: on === true, args: ['--hidden'] });
+  changed();
+});
+ipcMain.handle('panel:open-data-folder', async () => {
+  await shell.openPath(dataDir());
+});
+ipcMain.handle('panel:copy-agent-key', async () => {
+  if (keys) await clipboard.writeText(keys.agentApiKey);
+});
+ipcMain.handle('panel:delete-all-data', () => deleteAllData());
+
+app.on('second-instance', showWindow);
+app.on('before-quit', () => {
+  quitting = true;
+});
+app.on('will-quit', (event) => {
+  if (gateway.run === 'stopped' || gateway.run === 'failed') return;
+  event.preventDefault();
+  void gateway.stop().finally(() => {
+    app.exit(0);
+  });
+});
+// The app lives in the tray; closing every window does not quit it.
+app.on('window-all-closed', () => undefined);
+
+/** Saves pictures of the window at several widths (for checking the layout), then quits. */
+async function takeScreenshots(): Promise<void> {
+  const target = window;
+  if (!target) return;
+  const out = join(dataDir(), 'screenshots');
+  mkdirSync(out, { recursive: true });
+  // Let the first state arrive and render.
+  await new Promise((resolve) => setTimeout(resolve, 4_000));
+  for (const width of [480, 768, 1024, 1280, 1920]) {
+    target.setContentSize(width, 1000);
+    await new Promise((resolve) => setTimeout(resolve, 1_200));
+    const height = Number(await target.webContents.executeJavaScript('document.documentElement.scrollHeight'));
+    target.setContentSize(width, Math.min(Math.max(height, 600), 4000));
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    const overflow = Boolean(await target.webContents.executeJavaScript('document.documentElement.scrollWidth > window.innerWidth'));
+    const image = await target.webContents.capturePage();
+    writeFileSync(join(out, `panel-${String(width)}.png`), image.toPNG());
+    console.log(`SCREENSHOT ${String(width)} overflowX=${String(overflow)} height=${String(height)}`);
+  }
+  // The WhatsApp link panel, when a QR code is waiting.
+  const opened = Boolean(
+    await target.webContents.executeJavaScript(
+      "(() => { const b = document.querySelector('[data-key=\"link\"]'); if (b) b.click(); return Boolean(b); })()",
+    ),
+  );
+  if (opened) {
+    target.setContentSize(1280, 1600);
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    writeFileSync(join(out, 'panel-link.png'), (await target.webContents.capturePage()).toPNG());
+    console.log('SCREENSHOT link');
+  }
+  console.log(`SCREENSHOTS ${out}`);
+}
+
+void app.whenReady().then(async () => {
+  Menu.setApplicationMenu(null);
+  createWindow();
+  createTray();
+  const starting = startGateway();
+  if (SCREENSHOTS) {
+    await starting;
+    window?.webContents.send('panel:changed');
+    await takeScreenshots();
+    app.quit();
+  }
+});
