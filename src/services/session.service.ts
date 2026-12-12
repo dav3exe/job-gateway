@@ -89,7 +89,7 @@ export class SessionService {
       emailAlerts: await this.emailAlertHealth(),
       lastMessageReceivedAt: latest?.receivedAt.toISOString() ?? null,
       // Open event streams (an agent's watcher holds one), so the dashboard can say whether an agent is listening.
-      agents: this.presence?.snapshot() ?? { listening: 0, agentKey: 0, since: null, lastLeftAt: null },
+      agents: this.presence?.snapshot() ?? { listening: 0, agentKey: 0, since: null, lastLeftAt: null, working: false, lastActivityAt: null },
     };
   }
 

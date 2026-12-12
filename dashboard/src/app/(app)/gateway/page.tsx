@@ -208,7 +208,16 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
             </span>
           </ConnectionRow>
           <ConnectionRow id="agent" label="Your agent" icon={<Bot aria-hidden className="size-4" strokeWidth={1.5} />}>
-            {health.agents.listening > 0 ? (
+            {health.agents.working ? (
+              // Acting on jobs, drafts or dictations right now (a call in the last 90 s), listening or not.
+              <span className="font-bold">
+                Working
+                <span className="font-normal text-muted">
+                  {health.agents.lastActivityAt ? <> · last action <TimeAgo iso={health.agents.lastActivityAt} /></> : null}
+                  {health.agents.listening > 0 ? ' · listening' : ''}
+                </span>
+              </span>
+            ) : health.agents.listening > 0 ? (
               <span className="font-bold">
                 Listening{health.agents.listening > 1 ? ` (${String(health.agents.listening)} watchers)` : ''}
                 {health.agents.since ? <span className="font-normal text-muted"> since <TimeAgo iso={health.agents.since} /></span> : null}
@@ -274,7 +283,7 @@ async function GatewayContent({ searchParams }: { searchParams: SearchParams }) 
         </div>
       </FoldingModule>
 
-      <FoldingModule id="start-agent" title="How to start an agent" defaultOpen={health.agents.listening === 0} className="lg:col-span-12">
+      <FoldingModule id="start-agent" title="How to start an agent" defaultOpen={health.agents.listening === 0 && !health.agents.working} className="lg:col-span-12">
         <div className="flex max-w-prose flex-col gap-2 p-4 text-[0.8125rem]">
           <p>
             Open your AI agent (for example Claude Code, Codex or any agent that can run commands) in this project folder and ask it to connect to the gateway. It reads the

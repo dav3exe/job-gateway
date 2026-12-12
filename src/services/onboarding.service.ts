@@ -84,7 +84,9 @@ export class OnboardingService {
           : { id: 'chats', state: 'done', required: chatAppOn, detail: `${plural(sources.length, 'chat')} watched` };
 
     const instructionsText = general?.instructions?.trim() ?? '';
-    const listening = this.presence?.snapshot().listening ?? 0;
+    const presence = this.presence?.snapshot();
+    const listening = presence?.listening ?? 0;
+    const working = presence?.working ?? false;
 
     const steps: OnboardingStep[] = [
       whatsapp,
@@ -97,7 +99,12 @@ export class OnboardingService {
         required: true,
         detail: instructionsText ? 'Written' : 'Not written yet',
       },
-      { id: 'agent', state: listening > 0 ? 'done' : 'waiting', required: true, detail: listening > 0 ? 'Listening' : 'No agent listening yet' },
+      {
+        id: 'agent',
+        state: listening > 0 || working ? 'done' : 'waiting',
+        required: true,
+        detail: working ? 'Working' : listening > 0 ? 'Listening' : 'No agent listening yet',
+      },
     ];
     const required = steps.filter((step) => step.required);
     const done = required.filter((step) => step.state === 'done').length;
