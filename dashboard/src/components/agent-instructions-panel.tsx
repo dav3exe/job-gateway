@@ -2,7 +2,7 @@
 
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
-import { saveInstructionsFor } from '@/app/(app)/gateway/actions';
+import { useInstructionActions } from '@/hooks/use-instruction-actions';
 import { InstructionsForm } from '@/components/instructions-form';
 import { Module } from '@/components/module';
 import { SourcePicture } from '@/components/source-picture';
@@ -30,6 +30,7 @@ interface AgentInstructionsPanelProps {
  */
 export function AgentInstructionsPanel({ choices, initial, notice, className }: AgentInstructionsPanelProps) {
   const router = useRouter();
+  const { saveInstructionsFor } = useInstructionActions();
   const [value, setValue] = useState(initial);
   /** Unsaved text or work in progress (recording, polishing, saving): the dropdown waits so nothing is lost. */
   const [locked, setLocked] = useState(false);
@@ -119,7 +120,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, className }: 
             instructions={choice.instructions}
             sendPolicy={choice.sendPolicy}
             inherits={choice.inherits}
-            save={saveInstructionsFor.bind(null, choice.value)}
+            save={(input) => saveInstructionsFor(choice.value, input)}
             onLockChange={setLocked}
           />
         )}
