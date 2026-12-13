@@ -16,6 +16,8 @@ export const gatewayKeys = {
   pendingDrafts: () => [...gatewayKeys.jobs(), 'pending-drafts'] as const,
   /** Counts per status; `since` is a named window ("last-24h") worked out when it is read. */
   summary: (kind: string | undefined, since: string | undefined) => [...gatewayKeys.jobs(), 'summary', { kind, since }] as const,
+  capabilities: () => [...gatewayKeys.all, 'capabilities'] as const,
+  sweepSummary: () => [...gatewayKeys.all, 'sweep-summary'] as const,
   instructions: () => [...gatewayKeys.all, 'instructions'] as const,
   onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
   jobSites: () => [...gatewayKeys.all, 'job-sites'] as const,

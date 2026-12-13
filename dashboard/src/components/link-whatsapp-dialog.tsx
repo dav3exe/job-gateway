@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
-import { linkCodeSchema, type LinkCode } from '@/schemas/gateway.schema';
+import { browserGateway } from '@/lib/gateway-browser';
+import type { LinkCode } from '@/schemas/gateway.schema';
 
 const POLL_MS = 3_000;
 
@@ -24,10 +25,8 @@ export function LinkWhatsAppDialog() {
     let stopped = false;
     const load = async () => {
       try {
-        const res = await fetch('/api/link-code', { cache: 'no-store' });
-        if (!res.ok) throw new Error(String(res.status));
-        const body = (await res.json()) as { data: unknown };
-        const next = linkCodeSchema.parse(body.data);
+        // Straight from the gateway with this browser's paired secret; it links an account, so it is never cached.
+        const next = await browserGateway.linkCode();
         if (stopped) return;
         setCode(next);
         setFailed(false);
