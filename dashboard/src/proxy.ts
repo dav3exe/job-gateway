@@ -1,14 +1,38 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { contentSecurityPolicy } from './lib/csp';
 import { isValidSession, SESSION_COOKIE } from './lib/session-token';
 
-/** Optimistic check: send signed-out visitors to /login early. Pages and actions still verify the session. */
+/**
+ * Sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it to its
+ * own scripts), and sends signed-out visitors to /login early. Pages and actions still verify the session.
+ */
 export async function proxy(request: NextRequest) {
-  const valid = await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET);
-  if (!valid) return NextResponse.redirect(new URL('/login', request.url));
-  return NextResponse.next();
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
+  const signIn = request.nextUrl.pathname === '/login';
+
+  let response: NextResponse;
+  if (!signIn && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
+    response = NextResponse.redirect(new URL('/login', request.url));
+  } else {
+    const headers = new Headers(request.headers);
+    headers.set('x-nonce', nonce);
+    headers.set('Content-Security-Policy', policy);
+    response = NextResponse.next({ request: { headers } });
+  }
+  response.headers.set('Content-Security-Policy', policy);
+  return response;
 }
 
 export const config = {
-  // Everything except the sign-in page and Next.js assets.
-  matcher: ['/((?!login|_next/static|_next/image|favicon.ico).*)'],
+  // Every page, the sign-in page included; not Next.js assets or link prefetches (they carry no page scripts).
+  matcher: [
+    {
+      source: '/((?!_next/static|_next/image|favicon.ico).*)',
+      missing: [
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+      ],
+    },
+  ],
 };
