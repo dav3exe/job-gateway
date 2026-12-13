@@ -63,6 +63,8 @@ export const chatAppResultSchema = z.object({ app: chatAppSchema, status: z.stri
 
 export const healthSchema = z.object({
   status: z.literal('ok'),
+  /** The gateway's own id (older gateways do not send it). */
+  gatewayId: z.string().nullish(),
   whatsapp: z.string(),
   /** off | open | paused (older gateways do not send it) */
   telegram: z.string().catch('off'),

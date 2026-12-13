@@ -35,6 +35,7 @@ import { wantsSweep } from './lib/sweep.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
 import { DisabledWhatsappAdapter } from './whatsapp/disabled-adapter.js';
 import { ChatAppService } from './services/chat-app.service.js';
+import { gatewayId } from './models/gateway-identity.model.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
 
@@ -212,6 +213,8 @@ async function main(): Promise<void> {
   // Pairing codes go to the desktop app's window when it runs the gateway, else to this terminal; never to the log or the API.
   const desktop = desktopPort();
   const toDesktop = (message: DesktopMessage) => desktop?.postMessage(message);
+  // Made once and kept, so GET /api/health can report it without writing.
+  await gatewayId(prisma);
   const pairing = new PairingService(prisma, logger, {
     showCode: ({ code, origin, name, expiresAt }) => {
       if (desktop) {

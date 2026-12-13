@@ -149,10 +149,10 @@ function CodeForm({ pairing, onEnded }: { pairing: { pairingId: string; expiresA
   const client = useQueryClient();
   const confirm = useMutation({
     mutationFn: (code: string) => browserGateway.pairConfirm(pairing.pairingId, code),
-    onSuccess: ({ device, secret }) => {
+    onSuccess: ({ device, secret, gatewayId }) => {
       // A new pairing starts with an empty cache, so nothing read before (or refused) shows.
       client.clear();
-      savePairing({ secret, deviceId: device.id, name: device.name });
+      savePairing({ secret, deviceId: device.id, name: device.name, ...(gatewayId ? { gatewayId } : {}) });
     },
     onError: (error) => {
       // 410: the code expired, was used up or replaced; only a new code helps.

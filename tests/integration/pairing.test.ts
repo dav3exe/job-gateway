@@ -20,7 +20,7 @@ const OTHER_DASHBOARD = 'http://127.0.0.1:4200';
 const errorBody = z.object({ message: z.string(), code: z.string() });
 const startBody = z.strictObject({ data: z.strictObject({ pairingId: z.uuid(), expiresAt: z.iso.datetime() }) });
 const confirmBody = z.object({
-  data: z.object({ secret: z.string().startsWith('jgd_'), device: z.object({ id: z.string(), name: z.string(), origin: z.string() }) }),
+  data: z.object({ secret: z.string().startsWith('jgd_'), gatewayId: z.string(), device: z.object({ id: z.string(), name: z.string(), origin: z.string() }) }),
 });
 const devicesBody = z.object({ data: z.object({ items: z.array(z.object({ id: z.string(), name: z.string(), lastUsedAt: z.string().nullable() })) }) });
 
@@ -105,6 +105,20 @@ describe('pairing a browser', () => {
     expect(health.status).toBe(200);
     expect(devices.status).toBe(200);
     expect(cleared).toBe(1);
+  });
+
+  it("returns the gateway's own id, the same for every browser and in the health check", async () => {
+    const first = await startOk();
+    const one = confirmBody.parse((await confirm(first, lastCode())).body).data;
+    now += 3 * 60_000;
+    const second = await startOk(OTHER_DASHBOARD);
+    const two = confirmBody.parse((await confirm(second, lastCode(), OTHER_DASHBOARD)).body).data;
+    const health = await request(app).get('/api/health').set('Authorization', `Bearer ${two.secret}`).set('Origin', OTHER_DASHBOARD);
+
+    expect(one.gatewayId).toMatch(/^gw_[0-9a-f-]{36}$/);
+    expect(two.gatewayId).toBe(one.gatewayId);
+    expect(z.object({ data: z.object({ gatewayId: z.string() }) }).parse(health.body).data.gatewayId).toBe(one.gatewayId);
+    expect(await db.prisma.gatewayIdentity.count()).toBe(1);
   });
 
   it('stores only a hash of the secret', async () => {

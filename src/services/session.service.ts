@@ -2,6 +2,7 @@ import { qrSvg } from '../lib/qr-svg.js';
 import type { AgentPresence } from '../lib/agent-presence.js';
 import { AppError } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { existingGatewayId } from '../models/gateway-identity.model.js';
 import { findLatestReceived } from '../models/message.model.js';
 import type { WhatsappAdapter } from '../whatsapp/whatsapp-adapter.js';
 import type { ChatAppService } from './chat-app.service.js';
@@ -80,6 +81,9 @@ export class SessionService {
     const latest = await findLatestReceived(this.prisma);
     return {
       status: 'ok' as const,
+      // This gateway's own id (not a secret), so a paired browser can tell which of its owner's gateways it reached.
+      // Made at start-up; null only before the first start of a gateway with this change.
+      gatewayId: await existingGatewayId(this.prisma),
       whatsapp: this.whatsapp.status(),
       telegram: this.optional.telegram?.status() ?? ('off' as const),
       // When the owner paused each chat app on the dashboard (whatsapp or telegram is then "paused"), else null.
