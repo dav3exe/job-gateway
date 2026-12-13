@@ -155,6 +155,52 @@ describe('GET /api/files/...', () => {
     expect((await request(restarted).get(url)).status).toBe(403);
   });
 
+  /** A watched chat with one downloaded file of this type, as the media download leaves it. */
+  async function storedMedia(name: string, mimetype: string, body: Buffer | string, fileName?: string): Promise<string> {
+    const chat = await db.prisma.chat.create({ data: { jid: `${name}@g.us`, type: 'group', monitored: true } });
+    const message = await db.prisma.message.create({
+      data: { chatId: chat.id, waMessageId: name, fromMe: false, type: 'document', sentAt: new Date(now), origin: 'live', media: { mimetype, ...(fileName ? { fileName } : {}) }, mediaStatus: 'downloaded' },
+    });
+    writeFileSync(join(dir, `${message.id}.bin`), body);
+    await db.prisma.message.update({ where: { id: message.id }, data: { mediaPath: `${message.id}.bin` } });
+    return message.id;
+  }
+
+  it('opens images, audio and PDFs inline, never sniffed, and serves byte ranges for seeking', async () => {
+    const app = makeApp();
+    const id = await storedMedia('PIC', 'image/png', PNG);
+    const url = await linkFor(app, 'message-media', id);
+
+    const res = await request(app).get(url);
+    expect(res.status).toBe(200);
+    expect(res.headers['x-content-type-options']).toBe('nosniff');
+    expect(res.headers['content-disposition']).toBe('inline');
+    expect(res.headers['content-security-policy']).toBeUndefined();
+
+    const part = await request(app).get(url).set('Range', 'bytes=0-3');
+    expect(part.status).toBe(206);
+    expect(part.headers['content-range']).toBe(`bytes 0-3/${String(PNG.length)}`);
+  });
+
+  it('sends a document that could run scripts (HTML, SVG) as a sandboxed download', async () => {
+    const app = makeApp();
+    for (const [name, type] of [['HTML', 'text/html'], ['SVG', 'image/svg+xml']] as const) {
+      const id = await storedMedia(name, type, '<script>alert(1)</script>');
+      const res = await request(app).get(await linkFor(app, 'message-media', id));
+      expect(res.status).toBe(200);
+      expect(res.headers['content-disposition']).toBe('attachment');
+      expect(res.headers['content-security-policy']).toBe("sandbox; default-src 'none'");
+      expect(res.headers['x-content-type-options']).toBe('nosniff');
+    }
+  });
+
+  it("names a download with the sender's file name", async () => {
+    const app = makeApp();
+    const id = await storedMedia('DOC', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'x', 'CV template.docx');
+    const res = await request(app).get(await linkFor(app, 'message-media', id));
+    expect(res.headers['content-disposition']).toBe('attachment; filename="CV template.docx"');
+  });
+
   it('answers 404 for a valid link to a file that does not exist', async () => {
     const app = makeApp();
 

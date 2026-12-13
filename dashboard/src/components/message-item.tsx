@@ -26,7 +26,7 @@ interface MessageItemProps {
 /** One stored message with every text the gateway has for it: caption, image text, transcript. */
 export function MessageItem({ message, score, variant = 'row', highlighted = false }: MessageItemProps) {
   const where = originLabel({ role: message.chatRole, chatName: message.chatName, isForwarded: message.isForwarded });
-  const media = message.mediaUrl ? `/media/${message.id}` : null;
+  const media = message.mediaUrl ? message.id : null;
   // An image sent as a document is still an image: show it fitted, not in a document frame.
   const isImageFile = message.type === 'image' || (message.type === 'document' && (message.media?.mimetype ?? '').startsWith('image/'));
   const image = media && isImageFile ? media : null;
@@ -34,11 +34,11 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
   // The docked player links back to the note in its chat on Messages, which stays right whichever chat is newest.
   const voice =
     media && message.type === 'audio'
-      ? { src: media, title: `Voice note · ${where}`, back: `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}&at=${encodeURIComponent(message.sentAt)}#msg-${message.id}` }
+      ? { title: `Voice note · ${where}`, back: `/messages?chat=${encodeURIComponent(message.chatId)}&message=${encodeURIComponent(message.id)}&at=${encodeURIComponent(message.sentAt)}#msg-${message.id}` }
       : null;
   const imageAlt = message.ocrText ? `Image: ${firstChars(message.ocrText, 120)}` : 'Image attached to this message';
   const document = media && message.type === 'document' && !isImageFile ? (
-    <DocumentTile src={media} fileName={fileName} mimetype={message.media?.mimetype ?? ''} fileSize={message.media?.fileSize} />
+    <DocumentTile mediaId={media} fileName={fileName} mimetype={message.media?.mimetype ?? ''} fileSize={message.media?.fileSize} />
   ) : null;
 
   if (variant === 'bubble') {
@@ -55,8 +55,8 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
           className={`flex w-fit max-w-[min(34rem,88%)] min-w-0 flex-col gap-1.5 border px-2.5 py-2 ${mine ? 'border-line bg-paper' : 'border-line bg-white'} ${highlighted ? 'shadow-[inset_0_0_0_1px_var(--color-ink)]' : ''}`}
         >
           {label ? <p className="text-[0.6875rem] font-bold text-muted">{label}</p> : null}
-          {image ? <ImagePreview src={image} alt={imageAlt} /> : null}
-          {voice ? <VoiceNote src={voice.src} title={voice.title} messageId={message.id} seconds={message.media?.seconds} returnHref={voice.back} inline /> : null}
+          {image ? <ImagePreview mediaId={image} alt={imageAlt} /> : null}
+          {voice ? <VoiceNote title={voice.title} messageId={message.id} seconds={message.media?.seconds} returnHref={voice.back} inline /> : null}
           {message.text ? <p className="text-[0.8125rem] leading-relaxed break-words whitespace-pre-line">{message.text}</p> : null}
           <MachineText message={message} className={mine ? 'bg-white' : 'bg-paper'} />
           {document}
@@ -94,9 +94,9 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
       {!message.text && !message.ocrText && !message.transcript ? (
         <p className="mt-1 text-[0.8125rem] text-muted">{message.deletedAt ? 'Deleted by the sender.' : 'No readable text.'}</p>
       ) : null}
-      {voice ? <VoiceNote src={voice.src} title={voice.title} messageId={message.id} seconds={message.media?.seconds} returnHref={voice.back} /> : null}
+      {voice ? <VoiceNote title={voice.title} messageId={message.id} seconds={message.media?.seconds} returnHref={voice.back} /> : null}
       </div>
-      {image ? <ImagePreview src={image} alt={imageAlt} /> : null}
+      {image ? <ImagePreview mediaId={image} alt={imageAlt} /> : null}
       {document}
     </article>
   );

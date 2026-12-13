@@ -6,6 +6,7 @@ import type { EmbeddingService } from '../services/embedding.service.js';
 import type { JobQueryService } from '../services/job-query.service.js';
 import type { JobDto } from '../services/job-query.service.js';
 import type { MessageDto, MessageService } from '../services/message.service.js';
+import { setFileSafety } from '../lib/file-safety.js';
 
 /** One search result: a message, or a website or email job. */
 type SearchItem = { score: number; message: MessageDto } | { score: number; job: JobDto };
@@ -63,6 +64,7 @@ export function createMessageController(
         const file = await messages.mediaFile(id);
         res.type(file.mimetype);
         res.set('Cache-Control', 'no-store');
+        setFileSafety(res, file.mimetype, file.fileName);
         res.sendFile(file.path, (error) => {
           if (error && !res.headersSent) sendError(res, error, logger);
         });
