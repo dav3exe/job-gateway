@@ -6,7 +6,7 @@ import { useForm, useWatch } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { mailServerFor } from '@/lib/mail-servers';
 import { addEmailInboxFormSchema, BLANK_SERVER, isEmail, showsServerFields, type AddEmailInboxFormInput } from '@/schemas/email-inbox.schema';
-import { addEmailInbox } from './actions';
+import { useSourceActions } from './use-source-actions';
 import { MailServerSection } from './mail-server-section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -23,6 +23,7 @@ export function EmailInboxForm({ defaultSenders }: { defaultSenders: string[] })
   // Also given to the fields as defaultValue, so the page arrives with them filled, not only once React runs.
   const empty: AddEmailInboxFormInput = { address: '', password: '', senders: defaultSenders.join('\n'), customServer: false, ...BLANK_SERVER };
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const { addEmailInbox } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const {
     register,

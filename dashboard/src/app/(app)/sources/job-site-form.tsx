@@ -5,7 +5,7 @@ import { useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { jobSiteFormSchema, type JobSiteFormInput } from '@/schemas/job-site.schema';
-import { addJobSite } from './actions';
+import { useSourceActions } from './use-source-actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -15,6 +15,7 @@ const EMPTY: JobSiteFormInput = { url: '', searchFor: '' };
 /** Paste a job site and say what to look for there; the agent picks it up on its next search. */
 export function JobSiteForm() {
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
+  const { addJobSite } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const {
     register,
