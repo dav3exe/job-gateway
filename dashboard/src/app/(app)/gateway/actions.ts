@@ -6,7 +6,7 @@ import { instructionsForSchema } from '@/lib/instructions-for';
 import { requireSession } from '@/lib/session';
 import { instructionTargetSchema } from '@/schemas/gateway.schema';
 import { instructionsSaveSchema, sendPolicyPatch, type InstructionsSaveInput } from '@/schemas/instructions.schema';
-import type { ActionResult } from '../actions';
+import type { ActionResult } from '@/lib/action-result';
 import { saveChatInstructions, saveSiteInstructions } from '../sources/actions';
 
 /** Saves your general instructions, or one platform's, with the send setting; empty text removes them. */

@@ -1,9 +1,9 @@
 'use client';
 
 import { useState, useTransition } from 'react';
-import { setJobStatus } from '@/app/(app)/actions';
 import type { JobStatus, SettableStatus } from '@/schemas/gateway.schema';
 import { Button } from '@/components/ui/button';
+import { useJobActions } from '@/hooks/use-job-actions';
 
 type Action = { status: SettableStatus; label: string; primary?: boolean };
 
@@ -30,6 +30,7 @@ interface JobActionsProps {
 
 /** One click records the decision; the current status shows as a pressed button and can be undone. */
 export function JobActions({ jobId, status, kind, quiet = false }: JobActionsProps) {
+  const { setJobStatus } = useJobActions();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
   const actions = kind === 'opportunity' ? OPPORTUNITY_ACTIONS : JOB_ACTIONS;

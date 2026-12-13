@@ -16,7 +16,7 @@ import {
   type EmailInboxFormResult,
 } from '@/schemas/email-inbox.schema';
 import { chatAppSchema, SWEEP_HOURS, type ChatApp } from '@/schemas/gateway.schema';
-import type { ActionResult } from '../actions';
+import type { ActionResult } from '@/lib/action-result';
 
 const idSchema = z.string().min(1).max(64);
 
