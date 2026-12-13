@@ -10,14 +10,12 @@ import { PlayerControls, useAudio } from './audio-player';
  * the docked player's title links back here (#msg-<id>), scrolling it into view.
  */
 export function VoiceNote({
-  src,
   title,
   messageId,
   seconds,
   inline = false,
   returnHref,
 }: {
-  src: string;
   title: string;
   messageId: string;
   /** Its length, when the gateway knows it. */
@@ -28,7 +26,7 @@ export function VoiceNote({
   returnHref?: string | undefined;
 }) {
   const { track } = useAudio();
-  const isLoaded = track?.src === src;
+  const isLoaded = track?.mediaId === messageId;
   // Open if you opened or closed it yourself; otherwise open exactly when it is the note loaded in the player.
   const [chosen, setChosen] = useState<boolean | null>(null);
   const open = inline || (chosen ?? isLoaded);
@@ -46,7 +44,7 @@ export function VoiceNote({
   if (inline) {
     return (
       <div ref={box} className={`border p-1.5 ${isLoaded ? 'border-ink' : 'border-line'}`}>
-        <PlayerControls track={{ src, title, href: here }} label="voice note" seconds={seconds} />
+        <PlayerControls track={{ mediaId: messageId, title, href: here }} label="voice note" seconds={seconds} />
       </div>
     );
   }
@@ -60,7 +58,7 @@ export function VoiceNote({
       <div className={`grid transition-[grid-template-rows] duration-200 ease-out ${open ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}>
         <div className="overflow-hidden" inert={!open}>
           <div className={`mt-1.5 border p-2 ${isLoaded ? 'border-ink' : 'border-line'}`}>
-            <PlayerControls track={{ src, title, href: here }} label="voice note" seconds={seconds} />
+            <PlayerControls track={{ mediaId: messageId, title, href: here }} label="voice note" seconds={seconds} />
           </div>
         </div>
       </div>

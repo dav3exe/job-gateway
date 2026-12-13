@@ -101,7 +101,7 @@ export class MessageService {
   ) {}
 
   /** Absolute path and type of a downloaded file, only for messages in monitored chats. */
-  async mediaFile(id: string): Promise<{ path: string; mimetype: string }> {
+  async mediaFile(id: string): Promise<{ path: string; mimetype: string; fileName: string | null }> {
     const message = await this.prisma.message.findFirst({
       where: { id, mediaStatus: 'downloaded', chat: { monitored: true } },
       select: { mediaPath: true, media: true },
@@ -112,7 +112,7 @@ export class MessageService {
     // mediaPath is always "<id>.<ext>" written by the gateway; this guards against anything else.
     if (!path.startsWith(root + sep)) throw notFound('Media');
     const info = mediaInfoSchema.safeParse(message.media);
-    return { path, mimetype: (info.success ? info.data.mimetype : undefined) ?? 'application/octet-stream' };
+    return { path, mimetype: (info.success ? info.data.mimetype : undefined) ?? 'application/octet-stream', fileName: (info.success ? info.data.fileName : undefined) ?? null };
   }
 
   async list(

@@ -48,6 +48,31 @@ const fileLinksSchema = z.object({ items: z.array(z.object({ kind: z.string(), i
 
 export type FileKind = 'message-media' | 'chat-picture' | 'source-logo';
 
+/** Links asked for in the same moment (every picture on a page as it mounts) go to the gateway as one request. */
+const BATCH_MS = 10;
+/** The gateway takes up to 200 files a request. */
+const BATCH_MAX = 200;
+let pending: { kind: FileKind; id: string; resolve: (url: string | null) => void; reject: (error: unknown) => void }[] = [];
+let flushTimer: ReturnType<typeof setTimeout> | undefined;
+
+function flushFileLinks(): void {
+  flushTimer = undefined;
+  const asked = pending;
+  pending = [];
+  for (let start = 0; start < asked.length; start += BATCH_MAX) {
+    const chunk = asked.slice(start, start + BATCH_MAX);
+    const files = [...new Map(chunk.map((item) => [`${item.kind}:${item.id}`, { kind: item.kind, id: item.id }])).values()];
+    browserGateway.fileLinks(files).then(
+      (links) => {
+        for (const item of chunk) item.resolve(links.get(`${item.kind}:${item.id}`) ?? null);
+      },
+      (error: unknown) => {
+        for (const item of chunk) item.reject(error);
+      },
+    );
+  }
+}
+
 export const browserGateway = {
   ...createGatewayApi(call, remove),
 
@@ -85,5 +110,13 @@ export const browserGateway = {
   async fileLinks(files: { kind: FileKind; id: string }[]): Promise<Map<string, string>> {
     const { items } = await call('/api/file-links', fileLinksSchema, { method: 'POST', body: JSON.stringify({ files }) });
     return new Map(items.map((item) => [`${item.kind}:${item.id}`, `${GATEWAY_URL}${item.url}`]));
+  },
+
+  /** One file's 60-second link, sent together with any others asked for at the same moment. */
+  fileLink(kind: FileKind, id: string): Promise<string | null> {
+    return new Promise((resolve, reject) => {
+      pending.push({ kind, id, resolve, reject });
+      flushTimer ??= setTimeout(flushFileLinks, BATCH_MS);
+    });
   },
 };

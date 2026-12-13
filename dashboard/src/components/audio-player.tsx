@@ -5,9 +5,11 @@ import Link from 'next/link';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { browserGateway } from '@/lib/gateway-browser';
 
 interface Track {
-  src: string;
+  /** The voice note's message id: its file comes from the gateway through a short-lived link. */
+  mediaId: string;
   title: string;
   /** Where the voice note is listed (page, filters and list page) plus its anchor, to go back to it. */
   href?: string | undefined;
@@ -18,6 +20,8 @@ interface AudioState {
   playing: boolean;
   time: number;
   duration: number;
+  /** The current note could not be loaded (deleted, or the gateway stopped). */
+  loadError: boolean;
   /** Starts this track (or resumes it when it is already loaded). */
   play: (track: Track) => void;
   pause: () => void;
@@ -45,20 +49,73 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(0);
+  /** Whether the note was playing, read in the error handler (the element is paused by then). */
+  const playingRef = useRef(false);
 
-  const play = useCallback((next: Track) => {
+  /** The track whose link is loaded in the element, so a renewed link is not mistaken for a new track. */
+  const loaded = useRef<string | null>(null);
+  /** When the current link was fetched: a failure soon after is the file itself, not an expired link. */
+  const linkAt = useRef(0);
+  const [loadError, setLoadError] = useState(false);
+
+  /** Gets a fresh link (they last 60 seconds) and loads it, resuming at `at`. */
+  const load = useCallback(async (mediaId: string, at: number, resume: boolean) => {
     const element = audio.current;
     if (!element) return;
-    if (element.getAttribute('src') !== next.src) {
-      element.src = next.src;
-      setTime(0);
-      setDuration(0);
-    }
-    setTrack(next);
-    void element.play().catch(() => {
+    const url = await browserGateway.fileLink('message-media', mediaId).catch(() => null);
+    if (loaded.current !== mediaId) return; // another note was chosen meanwhile
+    if (!url) {
+      setLoadError(true);
       setPlaying(false);
-    });
+      return;
+    }
+    linkAt.current = Date.now();
+    element.src = url;
+    if (at > 0) element.currentTime = at;
+    if (resume) {
+      void element.play().catch(() => {
+        setPlaying(false);
+      });
+    }
   }, []);
+
+  const play = useCallback(
+    (next: Track) => {
+      const element = audio.current;
+      if (!element) return;
+      setTrack(next);
+      setLoadError(false);
+      if (loaded.current !== next.mediaId) {
+        loaded.current = next.mediaId;
+        element.pause();
+        setTime(0);
+        setDuration(0);
+        void load(next.mediaId, 0, true);
+        return;
+      }
+      void element.play().catch(() => {
+        setPlaying(false);
+      });
+    },
+    [load],
+  );
+
+  /**
+   * The link expired while the note was paused or still loading (the browser asks for more of the file as it
+   * plays or seeks): get a new one and carry on from the same place. A fresh link that fails is a real error.
+   */
+  const onError = useCallback(() => {
+    const element = audio.current;
+    const mediaId = loaded.current;
+    if (!element || !mediaId) return;
+    if (Date.now() - linkAt.current < 5_000) {
+      setLoadError(true);
+      setPlaying(false);
+      return;
+    }
+    linkAt.current = Date.now();
+    void load(mediaId, element.currentTime, !element.paused || playingRef.current);
+  }, [load]);
   const pause = useCallback(() => {
     audio.current?.pause();
   }, []);
@@ -72,12 +129,14 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
       element.removeAttribute('src');
       element.load();
     }
+    loaded.current = null;
+    setLoadError(false);
     setTrack(null);
     setPlaying(false);
     setTime(0);
   }, []);
 
-  const value = useMemo(() => ({ track, playing, time, duration, play, pause, seek, stop }), [track, playing, time, duration, play, pause, seek, stop]);
+  const value = useMemo(() => ({ track, playing, time, duration, loadError, play, pause, seek, stop }), [track, playing, time, duration, loadError, play, pause, seek, stop]);
 
   return (
     <AudioContext.Provider value={value}>
@@ -85,9 +144,10 @@ export function AudioPlayerProvider({ children }: { children: ReactNode }) {
       <audio
         ref={audio}
         preload="metadata"
-        onPlay={() => { setPlaying(true); }}
-        onPause={() => { setPlaying(false); }}
-        onEnded={() => { setPlaying(false); }}
+        onPlay={() => { playingRef.current = true; setPlaying(true); }}
+        onPause={() => { if (!audio.current?.error) playingRef.current = false; setPlaying(false); }}
+        onEnded={() => { playingRef.current = false; setPlaying(false); }}
+        onError={onError}
         onTimeUpdate={(event) => { setTime(event.currentTarget.currentTime); }}
         onLoadedMetadata={(event) => { setDuration(event.currentTarget.duration); }}
         className="hidden"
@@ -108,8 +168,8 @@ export function useAudio(): AudioState {
  * note's length when the gateway knows it, shown before the note is loaded instead of 0:00.
  */
 export function PlayerControls({ track, label, seconds }: { track: Track; label: string; seconds?: number | null | undefined }) {
-  const { track: current, playing, time, duration, play, pause, seek } = useAudio();
-  const isThis = current?.src === track.src;
+  const { track: current, playing, time, duration, loadError, play, pause, seek } = useAudio();
+  const isThis = current?.mediaId === track.mediaId;
   const thisPlaying = isThis && playing;
   return (
     <div className="flex items-center gap-2">
@@ -132,6 +192,11 @@ export function PlayerControls({ track, label, seconds }: { track: Track; label:
         aria-label={`Position in ${label}`}
         className="h-1 min-w-0 flex-1 cursor-pointer accent-red disabled:cursor-default"
       />
+      {isThis && loadError ? (
+        <span role="status" className="shrink-0 text-xs text-red">
+          Could not load
+        </span>
+      ) : null}
       <span className="num shrink-0 text-xs text-muted">
         {formatSeconds(isThis ? time : 0)} / {formatSeconds(isThis && duration > 0 ? duration : (seconds ?? 0))}
       </span>

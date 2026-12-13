@@ -3,9 +3,8 @@ import { formatFull } from '@/lib/format';
 import { applyRoute, contactHref, foundIn, jobCompany, jobLocation, jobTitle, safeHref } from '@/lib/job-view';
 import type { Job } from '@/schemas/gateway.schema';
 import { DraftPanel } from './draft-panel';
-import { Button } from './ui/button';
 import { JobActions } from './job-actions';
-import { ImagePreview } from './message-media';
+import { ImagePreview, MediaLink } from './message-media';
 import { SourceIcon } from './source-icon';
 import { VoiceNote } from './voice-note';
 
@@ -30,7 +29,7 @@ export function JobDetail({ job }: { job: Job }) {
   const deadline = typeof job.extracted?.deadline === 'string' ? job.extracted.deadline : null;
   const contactLink = job.contact ? contactHref(job.contact) : null;
   const draftWaiting = job.draft?.status === 'pending' || job.draft?.status === 'changes_requested';
-  const media = job.post.mediaUrl && job.post.messageId ? `/media/${job.post.messageId}` : null;
+  const media = job.post.mediaUrl && job.post.messageId ? job.post.messageId : null;
 
   return (
     <div className="flex flex-col gap-3 p-3">
@@ -58,20 +57,18 @@ export function JobDetail({ job }: { job: Job }) {
           </div>
         ) : null}
 
-        {media && job.post.type === 'image' ? <ImagePreview src={media} alt="Job flyer as posted" buttonLabel="Open the original flyer" /> : null}
+        {media && job.post.type === 'image' ? <ImagePreview mediaId={media} alt="Job flyer as posted" buttonLabel="Open the original flyer" /> : null}
         {media && job.post.type === 'audio' && job.post.messageId ? (
           // The docked player links back to #msg-<id> and scrolls the enclosing article into view.
           <article id={`msg-${job.post.messageId}`} aria-label="Voice note" className="scroll-mt-2">
-            <VoiceNote src={media} title={`Voice note · ${foundIn(job)}`} messageId={job.post.messageId} />
+            <VoiceNote title={`Voice note · ${foundIn(job)}`} messageId={job.post.messageId} />
           </article>
         ) : null}
         {media && job.post.type === 'document' ? (
-          <Button asChild className="self-start">
-            <a href={media} target="_blank" rel="noreferrer">
-              <FileText aria-hidden className="size-4" strokeWidth={1.5} />
-              Open the original document
-            </a>
-          </Button>
+          <MediaLink mediaId={media}>
+            <FileText aria-hidden className="size-4" strokeWidth={1.5} />
+            Open the original document
+          </MediaLink>
         ) : null}
 
         {job.post.deletedAt ? <p className="text-xs font-bold text-red">The poster deleted this message.</p> : null}

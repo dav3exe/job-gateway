@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
+import { useFileLink } from '@/hooks/use-file-link';
 import { emailServiceLogo, type EmailService } from '@/lib/email-service';
 import { cn } from '@/lib/utils';
 
@@ -46,21 +47,20 @@ interface SourcePictureProps {
   decorative?: boolean;
 }
 
-/**
- * The session-checked dashboard address of the picture, or null when there is none. Until the gateway
- * sends the fields they are missing, which means no picture. `v` changes when the picture is refreshed,
- * so the browser does not show an old one from its cache. An inbox's service logo is a bundled file.
- */
-function pictureSrc(chat: PictureChat | undefined, site: PictureSite | undefined, emailService: EmailService | null): string | null {
-  if (emailService) return emailServiceLogo(emailService);
-  if (chat?.hasPicture) return `/pictures/chats/${encodeURIComponent(chat.id)}${chat.pictureUpdatedAt ? `?v=${encodeURIComponent(chat.pictureUpdatedAt)}` : ''}`;
-  if (site?.hasLogo) return `/pictures/sources/${encodeURIComponent(site.id)}${site.logoUpdatedAt ? `?v=${encodeURIComponent(site.logoUpdatedAt)}` : ''}`;
-  return null;
-}
-
 /** A chat's picture, a job site's logo or an inbox's email service logo, falling back to the platform icon. */
 export function SourcePicture({ platform, chat, site, emailService = null, alt = '', size = 'md', className, decorative = false }: SourcePictureProps) {
-  const src = pictureSrc(chat, site, emailService);
+  // An inbox's service logo is a bundled file; a chat's picture and a site's logo come from the gateway
+  // through a short-lived link (missing fields mean the gateway has no picture). `v` (when the picture was
+  // last refreshed) goes on the address, so the browser never shows an older copy from its cache.
+  const file = emailService
+    ? null
+    : chat?.hasPicture
+      ? { kind: 'chat-picture' as const, id: chat.id, version: chat.pictureUpdatedAt ?? '' }
+      : site?.hasLogo
+        ? { kind: 'source-logo' as const, id: site.id, version: site.logoUpdatedAt ?? '' }
+        : null;
+  const link = useFileLink(file?.kind ?? 'chat-picture', file?.id ?? null);
+  const src = emailService ? emailServiceLogo(emailService) : link.url ? `${link.url}${file?.version ? `&v=${encodeURIComponent(file.version)}` : ''}` : null;
   const ref = useRef<HTMLImageElement>(null);
   // Remembers which address failed, so a new address is tried again without resetting by hand.
   const [failed, setFailed] = useState<string | null>(null);
@@ -68,10 +68,10 @@ export function SourcePicture({ platform, chat, site, emailService = null, alt =
   // An image that failed before React attached its error handler would otherwise never report it.
   useEffect(() => {
     const image = ref.current;
-    if (src && image?.complete && image.naturalWidth === 0) setFailed(src);
-  }, [src]);
+    if (src && image?.complete && image.naturalWidth === 0 && !link.renew()) setFailed(src);
+  }, [src, link]);
 
-  if (!src || failed === src) {
+  if (!src || failed === src || link.failed) {
     if (size === 'sm') return <SourceIcon platform={platform} className={cn(ICON.sm, className)} decorative={decorative} />;
     return (
       <span className={cn('inline-flex shrink-0 items-center justify-center border border-line bg-paper', BOX[size], className)}>
@@ -81,14 +81,17 @@ export function SourcePicture({ platform, chat, site, emailService = null, alt =
   }
 
   return (
-    // Pictures and site logos come from the owner's own gateway through a session-checked route, not static assets.
+    // Pictures and site logos come from the owner's own gateway through a short-lived link, not static assets.
     // eslint-disable-next-line @next/next/no-img-element
     <img
       ref={ref}
       src={src}
       alt={alt}
       loading="lazy"
-      onError={() => setFailed(src)}
+      onError={() => {
+        // An expired link is renewed (a new address, tried again); a fresh one that fails means no picture.
+        if (!link.renew()) setFailed(src);
+      }}
       // A service logo is a mark on a clear ground, so it sits inside the box on white instead of filling it.
       className={cn('shrink-0 border border-line bg-paper object-cover', emailService && 'bg-white object-contain p-1', BOX[size], className)}
     />
