@@ -18,7 +18,7 @@ import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/
 import { gatewayKeys } from '@/lib/query-keys';
 import type { Instructions, InstructionPlatform, Job, SendPolicy } from '@/schemas/gateway.schema';
 import { DoneLine } from './done-line';
-import { RetryButton } from './retry-button';
+import { RetryButton } from '@/components/retry-button';
 import { UndoDecision } from './undo-decision';
 
 const FILTERS = [
