@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shell, Tray } from 'electron';
 import type { ChatApp, PanelState } from '../shared/types.js';
@@ -7,6 +7,7 @@ import { GatewayProcess } from './gateway-process.js';
 import { forgetTelegramApp, loadKeys, loadTelegramApp, saveTelegramApp, type GatewayKeys, type TelegramApp } from './keys.js';
 import { TelegramLogin } from './telegram-login.js';
 import { Models } from './models.js';
+import { dashboardOrigins } from './origins.js';
 
 /** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
 const PORT = Number(process.env.JOB_GATEWAY_PORT ?? 4100);
@@ -33,19 +34,6 @@ const dataDir = (): string => {
   return dir;
 };
 
-/** Websites allowed to use this gateway (the hosted dashboard), from settings.json in the data folder. */
-function dashboardOrigins(): string[] {
-  const file = join(dataDir(), 'settings.json');
-  if (!existsSync(file)) return [];
-  try {
-    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
-    const origins = typeof parsed === 'object' && parsed !== null && 'dashboardOrigins' in parsed ? parsed.dashboardOrigins : [];
-    return Array.isArray(origins) ? origins.filter((origin): origin is string => typeof origin === 'string') : [];
-  } catch {
-    return [];
-  }
-}
-
 const changed = () => {
   window?.webContents.send('panel:changed');
   updateTray();
@@ -55,7 +43,7 @@ const gateway = new GatewayProcess({
   appDir: join(ROOT, 'app'),
   dataDir: dataDir(),
   port: PORT,
-  dashboardOrigins: dashboardOrigins(),
+  dashboardOrigins: dashboardOrigins(dataDir(), !app.isPackaged),
   onChange: () => {
     if (gateway.pairing) showWindow();
     changed();

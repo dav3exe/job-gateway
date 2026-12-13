@@ -1,0 +1,38 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+
+/**
+ * The hosted dashboard's address. Empty until it has a stable one (a `*.vercel.app` alias, later the `app.` domain);
+ * every copy of the app lets that site pair without anyone writing a settings file.
+ */
+export const HOSTED_DASHBOARD_ORIGINS: readonly string[] = [];
+
+/** The dashboard's dev server (`npm run dev` in dashboard/). Allowed only when the app runs from source, never in an installer. */
+export const LOCAL_DEV_DASHBOARD_ORIGIN = 'http://127.0.0.1:4200';
+
+/** The gateway's own rule (src/config/env.ts): an exact origin, https, or http only on this computer. A bad one would stop it starting. */
+export function isDashboardOrigin(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (url.origin !== value) return false;
+  return url.protocol === 'https:' || (url.protocol === 'http:' && ['127.0.0.1', 'localhost'].includes(url.hostname));
+}
+
+/** Extra origins from `settings.json` in the data folder (`{ "dashboardOrigins": [...] }`); anything else in it is ignored. */
+function settingsOrigins(dataDir: string): string[] {
+  const file = join(dataDir, 'settings.json');
+  if (!existsSync(file)) return [];
+  try {
+    const parsed: unknown = JSON.parse(readFileSync(file, 'utf8'));
+    const origins = typeof parsed === 'object' && parsed !== null && 'dashboardOrigins' in parsed ? parsed.dashboardOrigins : [];
+    return Array.isArray(origins) ? origins.filter((origin): origin is string => typeof origin === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Websites allowed to pair with this gateway: the hosted dashboard, the dev server when run from source, and settings.json. */
+export function dashboardOrigins(dataDir: string, runFromSource: boolean): string[] {
+  const all = [...HOSTED_DASHBOARD_ORIGINS, ...(runFromSource ? [LOCAL_DEV_DASHBOARD_ORIGIN] : []), ...settingsOrigins(dataDir)];
+  return [...new Set(all)].filter(isDashboardOrigin);
+}
