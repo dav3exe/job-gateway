@@ -20,7 +20,7 @@ npm.cmd run setup-env
 npm.cmd run set-password
 ```
 
-`setup-env` writes `.env.local` (git-ignored) with the gateway URL and API key from `../.env` and a new session secret. `set-password` asks for a dashboard password twice, typed hidden, and stores only its bcrypt hash.
+`setup-env` writes `.env.local` (git-ignored) with a new session secret. The dashboard holds no gateway key: each browser pairs with the gateway and reads it with its own secret. `set-password` asks for a dashboard password twice, typed hidden, and stores only its bcrypt hash.
 
 ## Run it
 

@@ -174,8 +174,8 @@ Each is one or more small PRs into `dev`.
 | H1 | **Gateway hardening:** `Host` check, CORS allowlist, GET audit, tests (Vitest + Supertest) | Tests prove a wrong host, a wrong origin and a missing secret all fail |
 | H2 | **Pairing and device secrets** | A browser pairs with a code, works, and stops working the moment it is removed |
 | H3 | **Desktop control panel:** status, connections, activity log, paired browsers, pause, quit, delete all data, start at login **Done 12 Dec 2026** (PR for `feature/h3-desktop-panel`): the window in the dashboard's look, checked at 480 to 1920 px; the gateway sends the pairing code to the window over the process channel. Model download in the app added the same day. Still to come: Telegram login in the app, recent agents beyond "listening". | A new user can see everything the gateway reads and stop it in one click |
-| H4 | **Browser data layer in the dashboard,** page by page with the redesign owners | Every page works with the gateway called only from the browser |
-| H5 | **Signed media URLs and fetch-based event stream** **Gateway side done 12 Dec 2026** (PR for `feature/h5-file-links`): `POST /api/file-links` and 60-second HMAC links at `/api/files/...`; `/api/events` tested with `fetch`, an `Authorization` header and the dashboard's origin. The dashboard uses them in H4. | Images and live updates work in the hosted app |
+| H4 | **Browser data layer in the dashboard,** page by page **Done 13 Dec 2026** (PRs #72 to #82): a "Connect this browser" screen pairs the browser and keeps its secret in local storage; every page (Home, Jobs, Messages, Search, Agent, Sources, Gateway) and the top bar read the gateway from the browser with TanStack React Query, and every action calls it directly. Pictures, voice notes and documents load through file links (an expired link is renewed; a voice note resumes where it was). Live updates come from `/api/events` read with `fetch` (a paired browser's stream does not count as an agent listening). Dictation and transcription go straight to the gateway. The dashboard's proxy routes and its server gateway client are gone, and it no longer holds the gateway's key. | Every page works with the gateway called only from the browser |
+| H5 | **Signed media URLs and fetch-based event stream** **Gateway side done 12 Dec 2026** (PR for `feature/h5-file-links`): `POST /api/file-links` and 60-second HMAC links at `/api/files/...`; `/api/events` tested with `fetch`, an `Authorization` header and the dashboard's origin. The dashboard uses them since H4 (13 Dec 2026), and the file routes send the safety headers the dashboard proxy used to (nosniff; anything that could run scripts is a sandboxed download). | Images and live updates work in the hosted app |
 | H6 | **Accounts, `app.` subdomain, CSP, connection screen** on a Vercel preview | A new user goes from sign-up to a working dashboard on the preview |
 | H7 | **Signing, notarisation, auto-update, download page** | Signed installers on both systems update themselves |
 
@@ -204,5 +204,5 @@ Later: licence check tied to the account, phone access through an encrypted rela
 
 1. The domain names for the public site and the app.
 2. Whether we support only Chrome and Edge at launch if Safari or Firefox fail in H0.
-3. When H4 starts relative to the UI redesign.
+3. ~~When H4 starts relative to the UI redesign.~~ Done 13 Dec 2026, by Dave alone after the redesign.
 4. Whether S1 goes in before the desktop app work, since it helps today's users too.
