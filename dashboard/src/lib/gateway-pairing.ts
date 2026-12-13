@@ -21,6 +21,8 @@ export const pairingSchema = z.object({
   secret: z.string().startsWith('jgd_').min(20),
   deviceId: z.string().min(1),
   name: z.string(),
+  /** The gateway's own id (src/models/gateway-identity.model.ts); missing for pairings made before it existed. */
+  gatewayId: z.string().min(1).optional(),
 });
 export type Pairing = z.infer<typeof pairingSchema>;
 

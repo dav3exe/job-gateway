@@ -278,3 +278,11 @@ model DashboardDevice {
   origin     String
   createdAt  DateTime @default(now())
 }
+
+/// This gateway's own id, made once (one row, id "self"). The hosted dashboard uses it to tell a user's gateways
+/// apart; it is not a secret. Deleting all data makes a new one, as it is then a new gateway.
+model GatewayIdentity {
+  id        String   @id @default("self")
+  gatewayId String   @unique
+  createdAt DateTime @default(now())
+}

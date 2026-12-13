@@ -2,6 +2,7 @@ import { createHash, randomBytes, randomInt, randomUUID, timingSafeEqual } from 
 import type { Logger } from 'pino';
 import { AppError, notFound } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { gatewayId } from '../models/gateway-identity.model.js';
 
 /** What the gateway shows the owner in its own window (or terminal) while a browser pairs. Never sent over HTTP. */
 export interface PairingCode {
@@ -90,7 +91,7 @@ export class PairingService {
     return { pairingId: pending.id, expiresAt: new Date(pending.expiresAt).toISOString() };
   }
 
-  async confirm(pairingId: string, code: string, origin: string): Promise<{ device: DashboardDeviceDto; secret: string }> {
+  async confirm(pairingId: string, code: string, origin: string): Promise<{ device: DashboardDeviceDto; secret: string; gatewayId: string }> {
     const pending = this.pending;
     if (!pending || pending.id !== pairingId || pending.origin !== origin || pending.expiresAt <= this.now()) {
       throw new AppError(410, 'PAIRING_FAILED', 'This pairing has ended. Start again to get a new code.');
@@ -105,7 +106,8 @@ export class PairingService {
     const secret = SECRET_PREFIX + randomBytes(32).toString('base64url');
     const row = await this.prisma.dashboardDevice.create({ data: { name: pending.name, origin, secretHash: hashSecret(secret) } });
     this.logger.info({ deviceId: row.id, origin }, 'Browser paired');
-    return { device: this.toDto(row), secret };
+    // The gateway's own id lets the hosted dashboard tell this gateway apart from the user's others.
+    return { device: this.toDto(row), secret, gatewayId: await gatewayId(this.prisma) };
   }
 
   /** The device a secret belongs to, or null. Looked up on every request, so a removed browser stops at once. */
