@@ -433,7 +433,7 @@ Tests run against a temporary copy of the migrated database. `tests/fixtures/` h
 
 ## Security and recovery
 
-- `.env`, `data/` (the database with the encrypted session, and downloaded media) and `spike/data/` are git-ignored. Never commit them.
+- `.env`, `data/` (the database with the encrypted session, and downloaded media) are git-ignored. Never commit them.
 - The WhatsApp session is encrypted with `AUTH_ENCRYPTION_KEY`. Losing the key means scanning the QR code again.
 - The SQLite file itself is not encrypted. Keep device encryption (BitLocker) on.
 - Logs carry counts and internal ids, not message text or phone numbers. `BAILEYS_LOG_LEVEL` above `silent` can print raw identifiers.

@@ -252,7 +252,7 @@ Do this on a spare number first if you have one, then link the real business num
 - [ ] Drop the network for 2 minutes, confirm reconnect without relinking.
 - [ ] Leave it running 24 hours.
 
-**Done when:** `spike/FINDINGS.md` answers each item above with yes, no or partial plus evidence, and the capability matrix is updated from it. If 1:1 or groups fail, stop and decide on the fallback before M1.
+**Done when:** `spike/FINDINGS.md` (now `docs/spike-findings.md`; the spike code was removed on 13 Dec 2026) answers each item above with yes, no or partial plus evidence, and the capability matrix is updated from it. If 1:1 or groups fail, stop and decide on the fallback before M1.
 
 ### M1: Connection service (built together with M2 on 2 Dec 2026)
 - [x] Project setup, strict TS, ESLint, env schema, logger with redaction.
