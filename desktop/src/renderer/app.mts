@@ -640,6 +640,30 @@ function settingsModule(state: PanelState): HTMLElement {
         h(
           'div',
           { class: 'row-main' },
+          h('p', { class: 'row-title' }, 'Import an existing gateway'),
+          h('p', { class: 'row-note' }, 'Ran the gateway from its project folder before? Bring its jobs, messages, links and keys here. Stop the old one first.'),
+          resultLine('import'),
+        ),
+        h(
+          'div',
+          { class: 'row-end' },
+          button(
+            'Import…',
+            'import',
+            async () => {
+              const result = await panel.importGateway();
+              if (result.message) ui.results.set('import', { text: result.message, error: !result.ok });
+            },
+            { small: true, icon: 'folder' },
+          ),
+        ),
+      ),
+      h(
+        'li',
+        { class: 'row' },
+        h(
+          'div',
+          { class: 'row-main' },
           h('p', { class: 'row-title' }, 'Delete all data'),
           h('p', { class: 'row-note' }, 'Removes everything the gateway saved on this computer, including the WhatsApp link. You confirm first.'),
           resultLine('delete'),

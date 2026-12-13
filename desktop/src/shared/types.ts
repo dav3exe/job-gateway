@@ -120,6 +120,8 @@ export interface PanelApi {
   setStartAtLogin(on: boolean): Promise<void>;
   openDataFolder(): Promise<void>;
   copyAgentKey(): Promise<void>;
+  /** Picks a gateway project folder and brings in its data and keys; message is empty when cancelled. */
+  importGateway(): Promise<{ ok: boolean; message: string }>;
   deleteAllData(): Promise<{ deleted: boolean }>;
   downloadModels(): Promise<void>;
   saveTelegramApp(apiId: string, apiHash: string): Promise<{ ok: boolean; message: string }>;
