@@ -341,7 +341,7 @@ After code changes, run `npm.cmd run build`, then `npm.cmd run autostart:remove`
 
 For the dashboard, the gateway keeps a small picture of every **watched** chat (the group, channel or contact photo, from WhatsApp or Telegram) and the logo of every job website, under `pictures/` next to the media folder (`data/pictures` by default, git-ignored). Unwatched chats get none. They are fetched in the background (a few minutes after start, then every 15 minutes for whatever is due): chats about once a day, since WhatsApp's picture links expire, and logos about once a week. A picture that is missing or hidden is recorded as none; one the app cannot give right now is asked for again next time, keeping the old one.
 
-A site's logo comes from the site itself (the icon its home page names, else `/favicon.ico`), never from a third-party favicon service. Because agents can add sites, these fetches refuse any address on this computer or a private network (checked at connect time and after every redirect), stop after 5 seconds and 512 KB of page or 256 KB of picture, and keep only PNG, JPEG, GIF, WebP and ICO, recognised by their bytes; SVG is never kept. The owner reads them with `GET /api/chats/:id/picture` and `GET /api/sources/:id/logo`, and the dashboard shows them through its own signed-in routes `/pictures/chats/[id]` and `/pictures/sources/[id]`.
+A site's logo comes from the site itself (the icon its home page names, else `/favicon.ico`), never from a third-party favicon service. Because agents can add sites, these fetches refuse any address on this computer or a private network (checked at connect time and after every redirect), stop after 5 seconds and 512 KB of page or 256 KB of picture, and keep only PNG, JPEG, GIF, WebP and ICO, recognised by their bytes; SVG is never kept. The owner reads them with `GET /api/chats/:id/picture` and `GET /api/sources/:id/logo`, and the dashboard loads them in the browser through 60-second file links (`POST /api/file-links`, then `/api/files/chat-picture/:id` and `/api/files/source-logo/:id`).
 
 ## Retention
 
@@ -402,7 +402,7 @@ npm.cmd run setup-env
 npm.cmd run set-password
 ```
 
-`setup-env` writes `dashboard/.env.local` (git-ignored) with the gateway URL and API key from `../.env` and a new session secret. `set-password` asks for a dashboard password twice with hidden typing and stores only its bcrypt hash.
+`setup-env` writes `dashboard/.env.local` (git-ignored) with a new session secret. The dashboard holds no gateway key: each browser pairs with the gateway (below) and reads it with its own secret. `set-password` asks for a dashboard password twice with hidden typing and stores only its bcrypt hash.
 
 Run it (http://127.0.0.1:4200, this computer only):
 
