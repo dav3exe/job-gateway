@@ -416,6 +416,10 @@ npm.cmd start
 
 Use `npm.cmd run dev` while changing it: saved changes show in the browser within a second or two, without a rebuild (first visits to a page are slower while it compiles). Sign-in sets a 7-day httpOnly session cookie; five wrong passwords in 15 minutes lock sign-in for the rest of that window. The cookie is not marked `secure` because the dashboard runs over plain http on 127.0.0.1.
 
+**Accounts (hosted dashboard, `AUTH_MODE=accounts`).** Instead of one password, people sign up and sign in with an email and password (`/signup`, `/login`). Accounts live in Neon Postgres through Prisma with Neon's adapter (`dashboard/prisma/schema.prisma`): `users` (email, bcrypt hash, never selected unless asked for), `saved_gateways` (each gateway a user's browsers paired with: its `gatewayId`, the browser's name, when it was paired and last reached) and `auth_attempts` (rate limits: 10 failed sign-ins per email or per address, 5 sign-ups per address, in 15 minutes). Nothing about jobs or chats is stored there. Sign-in gives the same answer for an unknown email and a wrong password. Set `AUTH_MODE=accounts`, `DATABASE_URL` (Neon's pooled connection string) and `DATABASE_URL_UNPOOLED` (direct, for migrations), then create the tables with `npm.cmd run db:deploy` in `dashboard/`. The session cookie is `secure` in production with accounts.
+
+Each signed-in person has their own pairing in the browser (`job-gateway:pairing:<subject>` in local storage), so a second account on the same browser never uses the first one's gateway; with accounts, Sign out also removes every pairing kept in that browser. After pairing (and on each page load), the browser tells the account which gateway it reached: `GET /api/gateways` lists them, `POST /api/gateways` (`{ gatewayId, name }`) saves or marks one seen, `DELETE /api/gateways/:id` forgets one; all scoped to the signed-in account, another account's answers 404. Tests: `npm.cmd test` in `dashboard/` runs them against an in-memory Postgres (PGlite), nothing to install.
+
 ## Development
 
 ```powershell

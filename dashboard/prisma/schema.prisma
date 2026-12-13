@@ -1,0 +1,54 @@
+// The hosted dashboard's own data (AUTH_MODE=accounts), on Neon Postgres: accounts and which gateways each one
+// paired with. The user's jobs and chats never come here; they stay on their gateway.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id           String         @id @default(uuid()) @db.Uuid
+  /// Stored lowercased and trimmed (signUpSchema), so one address is one account.
+  email        String         @unique @db.VarChar(254)
+  /// bcrypt; left out of every query unless asked for (omit in src/lib/db.ts).
+  passwordHash String         @db.VarChar(100)
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime       @updatedAt @db.Timestamptz(3)
+  gateways     SavedGateway[]
+
+  @@map("users")
+}
+
+/// A gateway one of the user's browsers paired with: its id (gw_..., from the gateway), the name the browser gave
+/// itself, and when it was paired and last reached, as the browser reports it. No secret is stored here.
+model SavedGateway {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gatewayId  String   @db.VarChar(64)
+  name       String   @db.VarChar(100)
+  pairedAt   DateTime @db.Timestamptz(3)
+  lastSeenAt DateTime @db.Timestamptz(3)
+
+  @@unique([userId, gatewayId])
+  @@index([userId, lastSeenAt(sort: Desc)])
+  @@map("saved_gateways")
+}
+
+/// One failed sign-in or one sign-up under a key such as signin:email:<address> or signup:ip:<address>, for rate
+/// limits. Rows older than the window are deleted as new ones are checked.
+model AuthAttempt {
+  id  BigInt   @id @default(autoincrement())
+  key String   @db.VarChar(300)
+  at  DateTime @db.Timestamptz(3)
+
+  @@index([key, at])
+  @@index([at])
+  @@map("auth_attempts")
+}
