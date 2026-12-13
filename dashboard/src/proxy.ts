@@ -4,16 +4,21 @@ import { isValidSession, SESSION_COOKIE } from './lib/session-token';
 
 /**
  * Sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it to its
- * own scripts), and sends signed-out visitors to /login early. Pages and actions still verify the session.
+ * own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API routes
+ * still verify the session.
  */
 export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
-  const signIn = request.nextUrl.pathname === '/login';
+  const path = request.nextUrl.pathname;
+  const open = path === '/login' || path === '/signup';
 
   let response: NextResponse;
-  if (!signIn && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
-    response = NextResponse.redirect(new URL('/login', request.url));
+  if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
+    // API callers get the error shape, not a sign-in page.
+    response = path.startsWith('/api/')
+      ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
+      : NextResponse.redirect(new URL('/login', request.url));
   } else {
     const headers = new Headers(request.headers);
     headers.set('x-nonce', nonce);

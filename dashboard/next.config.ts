@@ -1,6 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The dev server logs each Server Function call with its arguments, which would put passwords typed into
+  // sign-in and sign-up in the terminal and its log files.
+  logging: { serverFunctions: false },
   // No cacheComponents (Partial Prerendering): its prerendered shells cannot carry the per-request CSP nonce.
   turbopack: {
     rules: {

@@ -24,3 +24,25 @@ export function sessionSecret(): string {
 export function passwordHash(): string {
   return passwordHashSchema.parse(process.env.DASHBOARD_PASSWORD_HASH_B64);
 }
+
+/**
+ * How people sign in. `password` (the default): one owner, the password from set-password, for a dashboard run
+ * on the same computer as the gateway. `accounts`: email and password accounts kept in Neon Postgres, for the hosted
+ * dashboard (docs/plans/hosted-dashboard.md, H6).
+ */
+const authModeSchema = z.enum(['password', 'accounts'], { error: 'AUTH_MODE is password or accounts.' }).default('password');
+
+export type AuthMode = z.infer<typeof authModeSchema>;
+
+export function authMode(): AuthMode {
+  return authModeSchema.parse(process.env.AUTH_MODE || undefined);
+}
+
+const databaseUrlSchema = z
+  .string({ error: 'DATABASE_URL is not set. Accounts (AUTH_MODE=accounts) keep their users in Neon Postgres.' })
+  .regex(/^postgres(ql)?:\/\//, { error: 'DATABASE_URL starts with postgresql:// (copy it from the Neon console).' });
+
+/** Neon's pooled connection string, for the app. Migrations use DATABASE_URL_UNPOOLED (prisma.config.ts). */
+export function databaseUrl(): string {
+  return databaseUrlSchema.parse(process.env.DATABASE_URL);
+}

@@ -47,6 +47,8 @@ jobs:
       - run: npm run build
       - run: npm run typecheck
       - run: npm run lint
+      # Accounts against an in-memory Postgres (PGlite); nothing outside the runner.
+      - run: npm test
 
   desktop:
     name: Desktop (typecheck, lint, build)
