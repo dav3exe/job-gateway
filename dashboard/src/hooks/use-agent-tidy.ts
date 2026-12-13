@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { browserGateway } from '@/lib/gateway-browser';
+import { GatewayError } from '@/lib/gateway-core';
 
 /** How often to ask whether the agent has answered. */
 const POLL_MS = 2000;
@@ -12,19 +14,6 @@ export type AgentTidyStatus = 'idle' | 'waiting';
 
 /** How a wait ended: the agent answered, it was cancelled (Stop waiting, closing the box), or no answer came. */
 export type AgentTidyOutcome = 'tidied' | 'cancelled' | 'failed';
-
-function messageOf(body: unknown): string | null {
-  return typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string' ? body.message : null;
-}
-
-function dictationOf(body: unknown): { id: string; status: string; tidiedText: string | null } | null {
-  const data = typeof body === 'object' && body !== null && 'data' in body ? body.data : null;
-  if (typeof data !== 'object' || data === null) return null;
-  const id = 'id' in data && typeof data.id === 'string' ? data.id : null;
-  const status = 'status' in data && typeof data.status === 'string' ? data.status : null;
-  const tidiedText = 'tidiedText' in data && typeof data.tidiedText === 'string' ? data.tidiedText : null;
-  return id && status ? { id, status, tidiedText } : null;
-}
 
 /**
  * Sends the whole instructions text to the owner's AI agent (through the gateway) and waits for its tidied version:
@@ -57,15 +46,11 @@ export function useAgentTidy() {
       if (waiting.current === 0) setStatus('idle');
     };
 
-    const created = await fetch('/api/dictation', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ text, subject }),
-    }).catch(() => null);
-    const createdBody: unknown = await created?.json().catch(() => null);
-    const dictation = dictationOf(createdBody);
-    if (!created?.ok || !dictation) {
-      finish(`${messageOf(createdBody) ?? 'Could not reach the gateway.'} Your own words are still in the box.`);
+    let dictationId: string;
+    try {
+      dictationId = (await browserGateway.queueDictation({ text, subject })).id;
+    } catch (error) {
+      finish(`${error instanceof GatewayError ? error.message : 'Could not reach the gateway.'} Your own words are still in the box.`);
       return run.current === mine ? 'failed' : 'cancelled';
     }
 
@@ -73,10 +58,9 @@ export function useAgentTidy() {
     while (Date.now() < deadline) {
       await new Promise((resolve) => setTimeout(resolve, POLL_MS));
       if (run.current !== mine) return 'cancelled';
-      const response = await fetch(`/api/dictation/${dictation.id}`, { cache: 'no-store' }).catch(() => null);
+      const current = await browserGateway.dictation(dictationId).catch((error: unknown) => (error instanceof GatewayError && error.status === 404 ? 'gone' : null));
       if (run.current !== mine) return 'cancelled';
-      const current = dictationOf(await response?.json().catch(() => null));
-      if (response?.status === 404) {
+      if (current === 'gone') {
         finish('The gateway restarted before your agent answered. Your own words are still in the box.');
         return 'failed';
       }

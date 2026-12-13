@@ -65,6 +65,17 @@ export const browserGateway = {
     }
   },
 
+  /**
+   * Turns recorded audio (16 kHz mono 16-bit PCM) into text with the gateway's local Whisper model. The audio
+   * goes only to the owner's own gateway. Transcribing can take a while on a slow computer, hence the long wait.
+   */
+  async transcribe(audio: ArrayBuffer): Promise<string> {
+    const response = await send('/api/transcribe', { method: 'POST', headers: { 'Content-Type': 'application/octet-stream' }, body: audio }, 120_000);
+    const body: unknown = await response.json().catch(() => null);
+    if (!response.ok) throw errorFrom(response.status, body);
+    return dataFrom(body, z.object({ text: z.string() })).text;
+  },
+
   /** Asks the gateway to show a pairing code in its own window. Open route; the code never comes back here. */
   pairStart: (name: string) => call('/api/pair/start', pairingStartSchema, { method: 'POST', body: JSON.stringify({ name }) }),
   /** Trades the code the owner typed for this browser's secret. */
