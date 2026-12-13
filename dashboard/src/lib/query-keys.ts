@@ -10,5 +10,13 @@ export const gatewayKeys = {
   jobList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.jobs(), 'list', params] as const,
   /** One page of the Agent page's decisions (see decisionPage there). */
   decisions: (status: string | undefined, cursor: string | undefined) => [...gatewayKeys.jobs(), 'decisions', { status, cursor }] as const,
+  /** Home's latest few decisions and every waiting draft (each read page by page). */
+  latestDecisions: () => [...gatewayKeys.jobs(), 'latest-decisions'] as const,
+  pendingDrafts: () => [...gatewayKeys.jobs(), 'pending-drafts'] as const,
+  /** Counts per status; `since` is a named window ("last-24h") worked out when it is read. */
+  summary: (kind: string | undefined, since: string | undefined) => [...gatewayKeys.jobs(), 'summary', { kind, since }] as const,
   instructions: () => [...gatewayKeys.all, 'instructions'] as const,
+  onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
+  emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
+  suggestedChats: () => [...gatewayKeys.all, 'chats', 'suggested'] as const,
 };

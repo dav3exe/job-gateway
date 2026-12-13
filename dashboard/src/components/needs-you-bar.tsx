@@ -3,7 +3,6 @@ import { X } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { dismissNeedsYou } from '@/app/(app)/actions';
 import { Button } from '@/components/ui/button';
-import { dismissedNeedsYou } from '@/lib/needs-you';
 
 export interface NeedsYouItem {
   /**
@@ -17,11 +16,11 @@ export interface NeedsYouItem {
 
 /**
  * One thing waiting on the owner, with the action that deals with it and a Dismiss button.
- * Shows the first item not dismissed in this browser; dismissing it brings up the next, if any.
+ * Shows the first item not dismissed in this browser (`dismissed`, from its cookie); dismissing it
+ * brings up the next, if any.
  */
-export async function NeedsYouBar({ items }: { items: NeedsYouItem[] }) {
-  const dismissed = await dismissedNeedsYou();
-  const waiting = items.filter((item) => !dismissed.has(item.key));
+export function NeedsYouBar({ items, dismissed }: { items: NeedsYouItem[]; dismissed: readonly string[] }) {
+  const waiting = items.filter((item) => !dismissed.includes(item.key));
   const item = waiting[0];
   if (!item) return null;
   const more = waiting.length - 1;
