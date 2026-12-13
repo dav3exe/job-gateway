@@ -1,12 +1,14 @@
 import type { Metadata } from 'next';
+import { Button } from '@/components/ui/button';
 import { authMode } from '@/lib/env';
-import { EmailForm } from './email-form';
+import { SIGN_IN_ERRORS, signInErrorSchema } from '@/schemas/account.schema';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = { title: 'Sign in · Job gateway' };
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
   const accounts = authMode() === 'accounts';
+  const error = signInErrorSchema.safeParse((await searchParams).error);
   return (
     <main className="grid min-h-dvh place-items-center bg-paper px-4">
       <section className="module w-full max-w-sm" aria-labelledby="login-heading">
@@ -17,7 +19,16 @@ export default function LoginPage() {
           {accounts ? (
             <>
               <p className="text-sm text-muted">Sign in to see the jobs your gateway found. Your chats and jobs stay on your computer.</p>
-              <EmailForm mode="signin" />
+              {error.success ? (
+                <p role="alert" className="text-sm text-red">
+                  {SIGN_IN_ERRORS[error.data]}
+                </p>
+              ) : null}
+              <Button asChild variant="primary" className="w-full">
+                {/* A full page load, not a client navigation: the route answers with a redirect to Google. */}
+                <a href="/api/auth/google/start">Continue with Google</a>
+              </Button>
+              <p className="text-xs text-muted">Google only tells this dashboard your email address.</p>
             </>
           ) : (
             <>

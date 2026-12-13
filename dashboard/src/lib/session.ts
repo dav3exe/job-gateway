@@ -4,17 +4,23 @@ import { redirect } from 'next/navigation';
 import { authMode, sessionSecret } from './env';
 import { SESSION_COOKIE, SESSION_DAYS, sessionSubject, signSession, userIdOf, type SessionSubject } from './session-token';
 
-export async function createSession(subject: SessionSubject): Promise<void> {
-  const token = await signSession(sessionSecret(), subject);
-  (await cookies()).set(SESSION_COOKIE, token, {
+/** The session cookie: its name, signed token and options, for `cookies().set` or a response's cookies. */
+export async function sessionCookie(subject: SessionSubject) {
+  return {
+    name: SESSION_COOKIE,
+    value: await signSession(sessionSecret(), subject),
     httpOnly: true,
-    sameSite: 'lax',
+    sameSite: 'lax' as const,
     // The hosted dashboard (accounts) is https. Run on this computer it is plain http on 127.0.0.1, where
     // browsers drop `secure` cookies.
     secure: authMode() === 'accounts' && process.env.NODE_ENV === 'production',
     path: '/',
     maxAge: SESSION_DAYS * 24 * 60 * 60,
-  });
+  };
+}
+
+export async function createSession(subject: SessionSubject): Promise<void> {
+  (await cookies()).set(await sessionCookie(subject));
 }
 
 export async function deleteSession(): Promise<void> {

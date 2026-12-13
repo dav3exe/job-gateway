@@ -1,8 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { ApiError } from '@/lib/api-error';
-import { signInSchema, signUpSchema } from '@/schemas/account.schema';
-import { signIn, signUp } from '@/services/account.service';
-import { assertAttemptsLeft, ATTEMPT_WINDOW_MS, clearAttempts, noteAttempt } from '@/services/auth-attempts.service';
+import { signInWithGoogle } from '@/services/account.service';
 import { listGateways, MAX_GATEWAYS, recordGateway, removeGateway } from '@/services/saved-gateways.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
@@ -20,12 +18,11 @@ beforeEach(async () => {
   await test.reset();
 });
 
-const PASSWORD = 'correct horse battery';
 const GATEWAY_A = 'gw_00000000-0000-4000-8000-00000000000a';
 const GATEWAY_B = 'gw_00000000-0000-4000-8000-00000000000b';
 
-/** Signs up through the same schema the form uses, so emails are normalised the same way. */
-const newAccount = (email = 'Dave@Example.com ') => signUp(test.db, signUpSchema.parse({ email, password: PASSWORD }));
+/** A first Google sign-in, as the callback makes it after checking the ID token. */
+const newAccount = (email = 'dave@example.com', sub = `google-${email.split('@')[0] ?? ''}`) => signInWithGoogle(test.db, { sub, email });
 
 async function refusal(promise: Promise<unknown>): Promise<ApiError> {
   const error: unknown = await promise.then(
@@ -36,77 +33,30 @@ async function refusal(promise: Promise<unknown>): Promise<ApiError> {
   return error;
 }
 
-describe('accounts', () => {
-  it('signs up, stores only a bcrypt hash, and signs in with the email in any case', async () => {
-    const { userId } = await newAccount();
-    const stored = await test.db.user.findUniqueOrThrow({ where: { id: userId }, select: { email: true, passwordHash: true } });
-    const signedIn = await signIn(test.db, signInSchema.parse({ email: 'DAVE@example.COM', password: PASSWORD }));
+describe('Google accounts', () => {
+  it('makes an account on the first sign-in and finds the same one by Google id after', async () => {
+    const first = await newAccount();
+    const again = await signInWithGoogle(test.db, { sub: 'google-dave', email: 'dave@example.com' });
 
-    expect(stored.email).toBe('dave@example.com');
-    expect(stored.passwordHash).toMatch(/^\$2[aby]\$12\$/);
-    expect(stored.passwordHash).not.toContain(PASSWORD);
-    expect(signedIn.userId).toBe(userId);
-  });
-
-  it('leaves the password hash out of queries that do not ask for it', async () => {
-    const { userId } = await newAccount();
-    const user = await test.db.user.findUniqueOrThrow({ where: { id: userId } });
-
-    expect(user).not.toHaveProperty('passwordHash');
-    expect(user.email).toBe('dave@example.com');
-  });
-
-  it('refuses a second account with the same email (any case) with 409, and keeps one row', async () => {
-    await newAccount();
-    const error = await refusal(newAccount('dave@EXAMPLE.com'));
-
-    expect(error.status).toBe(409);
-    expect(error.code).toBe('EMAIL_TAKEN');
+    expect(again.userId).toBe(first.userId);
     expect(await test.rows('users')).toBe(1);
   });
 
-  it('gives the same answer for a wrong password and an unknown email', async () => {
+  it('keeps the email up to date when the Google account changes address', async () => {
+    const { userId } = await newAccount();
+    await signInWithGoogle(test.db, { sub: 'google-dave', email: 'dave@new.example.com' });
+
+    const user = await test.db.user.findUniqueOrThrow({ where: { id: userId } });
+    expect(user.email).toBe('dave@new.example.com');
+  });
+
+  it('never joins a different Google account to an existing one by email: 409, one row', async () => {
     await newAccount();
-    const wrong = await refusal(signIn(test.db, { email: 'dave@example.com', password: 'not the password' }));
-    const unknown = await refusal(signIn(test.db, { email: 'nobody@example.com', password: PASSWORD }));
+    const error = await refusal(signInWithGoogle(test.db, { sub: 'someone-else', email: 'dave@example.com' }));
 
-    expect(wrong.status).toBe(401);
-    expect(unknown.status).toBe(401);
-    expect(wrong.code).toBe('INVALID_CREDENTIALS');
-    expect(unknown.message).toBe(wrong.message);
-  });
-});
-
-describe('sign-in attempts', () => {
-  const keys = ['signin:email:dave@example.com', 'signin:ip:203.0.113.9'];
-
-  it('refuses with 429 once a key reaches the limit, and counts each key on its own', async () => {
-    const now = new Date('2026-12-13T12:00:00Z');
-    for (let i = 0; i < 3; i += 1) await noteAttempt(test.db, keys, now);
-
-    const error = await refusal(assertAttemptsLeft(test.db, [keys[0] ?? ''], 3, now));
-    await expect(assertAttemptsLeft(test.db, ['signin:email:other@example.com'], 3, now)).resolves.toBeUndefined();
-
-    expect(error.status).toBe(429);
-    expect(error.code).toBe('RATE_LIMITED');
-  });
-
-  it('stops counting attempts after 15 minutes and deletes them', async () => {
-    const then = new Date('2026-12-13T12:00:00Z');
-    for (let i = 0; i < 3; i += 1) await noteAttempt(test.db, keys, then);
-    const later = new Date(then.getTime() + ATTEMPT_WINDOW_MS + 1);
-
-    await expect(assertAttemptsLeft(test.db, keys, 3, later)).resolves.toBeUndefined();
-    expect(await test.db.authAttempt.count()).toBe(0);
-  });
-
-  it('clears only the account key after a good sign-in, so the address limit still holds', async () => {
-    const now = new Date('2026-12-13T12:00:00Z');
-    for (let i = 0; i < 3; i += 1) await noteAttempt(test.db, keys, now);
-    await clearAttempts(test.db, keys[0] ?? '');
-
-    expect(await test.db.authAttempt.count({ where: { key: keys[0] } })).toBe(0);
-    expect(await test.db.authAttempt.count({ where: { key: keys[1] } })).toBe(3);
+    expect(error.status).toBe(409);
+    expect(error.code).toBe('EMAIL_IN_USE');
+    expect(await test.rows('users')).toBe(1);
   });
 });
 
