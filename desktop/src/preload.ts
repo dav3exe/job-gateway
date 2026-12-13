@@ -20,6 +20,11 @@ const panel: PanelApi = {
   copyAgentKey: () => ipcRenderer.invoke('panel:copy-agent-key'),
   deleteAllData: () => ipcRenderer.invoke('panel:delete-all-data'),
   downloadModels: () => ipcRenderer.invoke('panel:download-models'),
+  saveTelegramApp: (apiId: string, apiHash: string) => ipcRenderer.invoke('panel:telegram-app', apiId, apiHash),
+  startTelegramLogin: () => ipcRenderer.invoke('panel:telegram-start'),
+  sendTelegramPassword: (password: string) => ipcRenderer.invoke('panel:telegram-password', password),
+  cancelTelegramLogin: () => ipcRenderer.invoke('panel:telegram-cancel'),
+  forgetTelegramApp: () => ipcRenderer.invoke('panel:telegram-forget-app'),
 };
 
 contextBridge.exposeInMainWorld('panel', panel);

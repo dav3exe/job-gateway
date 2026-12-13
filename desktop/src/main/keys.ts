@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { safeStorage } from 'electron';
 
@@ -54,4 +54,42 @@ export async function loadKeys(dir: string): Promise<GatewayKeys> {
   const text = JSON.stringify(keys);
   writeFileSync(file, encrypted ? await safeStorage.encryptStringAsync(text) : text, { mode: 0o600 });
   return keys;
+}
+
+export interface TelegramApp {
+  apiId: number;
+  apiHash: string;
+}
+
+const TELEGRAM_FILE = 'telegram-app.bin';
+
+function isTelegramApp(value: unknown): value is TelegramApp {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'apiId' in value &&
+    typeof value.apiId === 'number' &&
+    'apiHash' in value &&
+    typeof value.apiHash === 'string'
+  );
+}
+
+/** The owner's Telegram API ID and hash (from my.telegram.org), kept encrypted like the keys. */
+export async function loadTelegramApp(dir: string): Promise<TelegramApp | null> {
+  const file = join(dir, TELEGRAM_FILE);
+  if (!existsSync(file)) return null;
+  const raw = readFileSync(file);
+  const text = (await safeStorage.isAsyncEncryptionAvailable()) ? (await safeStorage.decryptStringAsync(raw)).result : raw.toString('utf8');
+  const parsed: unknown = JSON.parse(text);
+  return isTelegramApp(parsed) ? parsed : null;
+}
+
+export async function saveTelegramApp(dir: string, app: TelegramApp): Promise<void> {
+  const text = JSON.stringify(app);
+  const encrypted = await safeStorage.isAsyncEncryptionAvailable();
+  writeFileSync(join(dir, TELEGRAM_FILE), encrypted ? await safeStorage.encryptStringAsync(text) : text, { mode: 0o600 });
+}
+
+export function forgetTelegramApp(dir: string): void {
+  rmSync(join(dir, TELEGRAM_FILE), { force: true });
 }

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { utilityProcess, type UtilityProcess } from 'electron';
 import type { ActivityEntry, GatewayRun, PairingCode } from '../shared/types.js';
 import { toActivity } from './activity.js';
-import type { GatewayKeys } from './keys.js';
+import type { GatewayKeys, TelegramApp } from './keys.js';
 import { migrate } from './migrate.js';
 
 const MAX_ACTIVITY = 200;
@@ -63,9 +63,29 @@ export class GatewayProcess {
     this.options.onChange();
   }
 
-  async start(keys: GatewayKeys): Promise<void> {
+  /** The gateway's settings, also used by the Telegram login worker (same database and encryption key). */
+  env(keys: GatewayKeys, telegram: TelegramApp | null): NodeJS.ProcessEnv {
+    return {
+      ...process.env,
+      NODE_ENV: 'production',
+      HOST: '127.0.0.1',
+      PORT: String(this.options.port),
+      DATABASE_URL: 'file:./data/gateway.db',
+      MEDIA_DIR: 'data/media',
+      API_KEY: keys.apiKey,
+      AGENT_API_KEY: keys.agentApiKey,
+      AUTH_ENCRYPTION_KEY: keys.encryptionKey,
+      DASHBOARD_ORIGINS: this.options.dashboardOrigins.join(','),
+      LOG_FORMAT: 'json',
+      // Telegram is on once the owner has given its API ID and hash; it reads nothing until linked.
+      TELEGRAM_ENABLED: telegram ? 'true' : 'false',
+      ...(telegram ? { TELEGRAM_API_ID: String(telegram.apiId), TELEGRAM_API_HASH: telegram.apiHash } : {}),
+    };
+  }
+
+  async start(keys: GatewayKeys, telegram: TelegramApp | null = null): Promise<void> {
     if (this.child) return;
-    const { appDir, dataDir, port } = this.options;
+    const { appDir, dataDir } = this.options;
     this.run = 'starting';
     this.runNote = null;
     this.stopping = false;
@@ -84,19 +104,7 @@ export class GatewayProcess {
       cwd: dataDir,
       serviceName: 'Job Gateway',
       stdio: 'pipe',
-      env: {
-        ...process.env,
-        NODE_ENV: 'production',
-        HOST: '127.0.0.1',
-        PORT: String(port),
-        DATABASE_URL: 'file:./data/gateway.db',
-        MEDIA_DIR: 'data/media',
-        API_KEY: keys.apiKey,
-        AGENT_API_KEY: keys.agentApiKey,
-        AUTH_ENCRYPTION_KEY: keys.encryptionKey,
-        DASHBOARD_ORIGINS: this.options.dashboardOrigins.join(','),
-        LOG_FORMAT: 'json',
-      },
+      env: this.env(keys, telegram),
     });
     this.child = child;
     let partial = '';

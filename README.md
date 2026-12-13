@@ -366,7 +366,9 @@ npm.cmd start
 
 **Voice notes and search** has a Download models button: the same pinned, hash-checked files as `npm.cmd run models:download` (about 790 MB, from `src/lib/model-download.ts`), fetched by `src/model-worker.ts` in its own process with progress, into the data folder. The gateway restarts to use them. Delete all data keeps them, since they hold none of the user's data. Under the app the WhatsApp QR code is shown only in the window, never printed to the log.
 
-Not in the app yet: the Telegram login (still `npm.cmd run telegram:login` from the repository) and signed installers (H7).
+**Telegram** links from the window too (Link Telegram on its row): the owner enters the API ID and hash from my.telegram.org once (kept encrypted with the keychain, in `telegram-app.bin`), scans a QR code with Telegram on their phone, and types their two-step password if they have one. `src/telegram-login-worker.ts` does the login in its own process; the QR code and password prompt go to the window over the process channel and nothing is printed or logged; only the session is kept, encrypted in the database. The gateway then restarts with Telegram on.
+
+Not in the app yet: signed installers (H7).
 
 ## Dashboard (`dashboard/`)
 

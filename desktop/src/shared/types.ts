@@ -62,6 +62,17 @@ export interface ModelsState {
   error: string | null;
 }
 
+/** Linking Telegram from the window. */
+export interface TelegramLoginState {
+  stage: 'starting' | 'qr' | 'password' | 'checking' | 'linked' | 'failed';
+  /** The QR code to scan, as SVG made by the gateway. */
+  svg: string | null;
+  /** The owner's own password hint, from Telegram. */
+  hint: string | null;
+  wrongPassword: boolean;
+  message: string | null;
+}
+
 export interface PanelState {
   run: GatewayRun;
   /** Why it stopped or failed, in plain words. */
@@ -84,6 +95,7 @@ export interface PanelState {
   } | null;
   pairing: PairingCode | null;
   models: ModelsState;
+  telegram: { appSaved: boolean; login: TelegramLoginState | null };
   activity: ActivityEntry[];
 }
 
@@ -110,4 +122,9 @@ export interface PanelApi {
   copyAgentKey(): Promise<void>;
   deleteAllData(): Promise<{ deleted: boolean }>;
   downloadModels(): Promise<void>;
+  saveTelegramApp(apiId: string, apiHash: string): Promise<{ ok: boolean; message: string }>;
+  startTelegramLogin(): Promise<void>;
+  sendTelegramPassword(password: string): Promise<void>;
+  cancelTelegramLogin(): Promise<void>;
+  forgetTelegramApp(): Promise<void>;
 }

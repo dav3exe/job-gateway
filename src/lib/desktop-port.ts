@@ -1,10 +1,19 @@
 /** The channel to the desktop app, when the gateway runs inside it (Electron utilityProcess). */
 interface ParentPort {
   postMessage(message: unknown): void;
+  /** Messages from the app arrive as { data }. */
+  on(event: 'message', listener: (event: { data: unknown }) => void): void;
 }
 
 function isParentPort(value: unknown): value is ParentPort {
-  return typeof value === 'object' && value !== null && 'postMessage' in value && typeof value.postMessage === 'function';
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'postMessage' in value &&
+    typeof value.postMessage === 'function' &&
+    'on' in value &&
+    typeof value.on === 'function'
+  );
 }
 
 /**
@@ -23,4 +32,12 @@ export type DesktopMessage =
   // From the model worker (src/model-worker.ts).
   | { type: 'models'; search: boolean; speech: boolean }
   | { type: 'models-progress'; step: string; doneBytes: number; totalBytes: number }
-  | { type: 'models-failed'; message: string };
+  | { type: 'models-failed'; message: string }
+  // From the Telegram login worker (src/telegram-login-worker.ts).
+  | { type: 'telegram-qr'; svg: string }
+  | { type: 'telegram-password'; hint: string | null; wrong: boolean }
+  | { type: 'telegram-linked'; name: string }
+  | { type: 'telegram-failed'; message: string };
+
+/** Messages the desktop app sends the Telegram login worker. */
+export type DesktopReply = { type: 'telegram-password'; password: string };
