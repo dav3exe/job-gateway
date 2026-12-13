@@ -48,21 +48,6 @@ export const gateway = {
    * Dictation: 16 kHz mono 16-bit audio to text, by the gateway's local Whisper model. Own fetch
    * because the body is binary and the first call loads the model, which takes longer than 10 s.
    */
-  async transcribe(audio: ArrayBuffer): Promise<string> {
-    await connection();
-    const { GATEWAY_URL, GATEWAY_API_KEY } = gatewayEnv();
-    const response = await fetch(`${GATEWAY_URL}/api/transcribe`, {
-      method: 'POST',
-      cache: 'no-store',
-      headers: { Authorization: `Bearer ${GATEWAY_API_KEY}`, 'Content-Type': 'application/octet-stream' },
-      body: audio,
-      signal: AbortSignal.timeout(120_000),
-    }).catch(() => null);
-    if (!response) throw new GatewayError('The gateway is not running, or took too long to transcribe.', 503, 'GATEWAY_DOWN');
-    const body: unknown = await response.json().catch(() => null);
-    if (!response.ok) throw errorFrom(response.status, body);
-    return dataFrom(body, z.object({ text: z.string() })).text;
-  },
 
   /** Raw media bytes for the media route; returns null when the gateway has no file for it. */
   async media(messageId: string): Promise<{ body: ArrayBuffer; contentType: string } | null> {

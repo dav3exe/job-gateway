@@ -1,5 +1,7 @@
 'use client';
 
+import { browserGateway } from '@/lib/gateway-browser';
+import { GatewayError } from '@/lib/gateway-core';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { cleanTranscript, SpeechSegmenter, toPcm16 } from '@/lib/speech-segments';
 import { MAX_DICTATION_SECONDS, type Dictation, type DictationStatus } from '@/hooks/dictation-types';
@@ -39,19 +41,11 @@ function micError(error: unknown): string {
 }
 
 async function transcribePiece(audio16k: Float32Array): Promise<string> {
-  const response = await fetch('/api/transcribe', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/octet-stream' },
-    body: toPcm16(audio16k),
-  });
-  const body: unknown = await response.json().catch(() => null);
-  const data = typeof body === 'object' && body !== null && 'data' in body ? body.data : null;
-  const text = typeof data === 'object' && data !== null && 'text' in data && typeof data.text === 'string' ? data.text : null;
-  if (!response.ok || text === null) {
-    const message = typeof body === 'object' && body !== null && 'message' in body && typeof body.message === 'string' ? body.message : null;
-    throw new Error(message ?? 'Could not turn that into text.');
+  try {
+    return cleanTranscript(await browserGateway.transcribe(toPcm16(audio16k)));
+  } catch (error) {
+    throw new Error(error instanceof GatewayError ? error.message : 'Could not turn that into text.');
   }
-  return cleanTranscript(text);
 }
 
 /**
