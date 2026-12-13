@@ -9,6 +9,7 @@ import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useLocalNetworkAccess } from '@/hooks/use-local-network-access';
 import { browserGateway } from '@/lib/gateway-browser';
 import { GatewayError } from '@/lib/gateway-core';
 import { savePairing } from '@/lib/gateway-pairing';
@@ -31,7 +32,11 @@ const messageOf = (error: unknown, fallback: string): string => (error instanceo
  * and trades the code the owner types for this browser's secret.
  */
 export function ConnectGateway() {
-  const reach = useQuery({ queryKey: [...gatewayKeys.all, 'reachable'], queryFn: () => browserGateway.reachable(), staleTime: 0, retry: false });
+  const access = useLocalNetworkAccess();
+  // While the browser would ask, the page waits for "Look for my gateway", so the prompt comes after the explanation.
+  const [lookNow, setLookNow] = useState(false);
+  const mayLook = access === 'not-needed' || access === 'unknown' || access === 'granted' || (access === 'prompt' && lookNow);
+  const reach = useQuery({ queryKey: [...gatewayKeys.all, 'reachable'], queryFn: () => browserGateway.reachable(), staleTime: 0, retry: false, enabled: mayLook });
   const [pairing, setPairing] = useState<{ pairingId: string; expiresAt: string; name: string } | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
 
@@ -55,7 +60,28 @@ export function ConnectGateway() {
 
       <Module title="Your gateway" className="max-w-2xl">
         <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
-          {reach.isPending ? (
+          {access === 'denied' ? (
+            <div role="alert" className="flex flex-col gap-2">
+              <p className="font-bold">Your browser is blocking this site from reaching the gateway.</p>
+              <p className="text-muted">The gateway runs on this computer, and this site needs your permission to reach it. To allow it again:</p>
+              <ol className="flex list-decimal flex-col gap-1 pl-5 text-muted">
+                <li>Click the icon at the left of the address bar.</li>
+                <li>Find the setting for apps and services on this device (Chrome calls it local network access) and set it to Allow.</li>
+                <li>This page carries on by itself once it is allowed. If it does not, reload it.</li>
+              </ol>
+            </div>
+          ) : access === 'prompt' && !lookNow ? (
+            <div className="flex flex-col gap-2">
+              <p>
+                The gateway runs on this computer. When this page first looks for it, your browser asks whether this site may reach apps and services on this device. Choose <span className="font-bold">Allow</span>. The gateway still answers only browsers you pair with a code from its own window.
+              </p>
+              <div>
+                <Button type="button" variant="primary" size="sm" onClick={() => setLookNow(true)}>
+                  Look for my gateway
+                </Button>
+              </div>
+            </div>
+          ) : access === 'checking' || reach.isPending ? (
             <p role="status" className="text-muted">
               Looking for your gateway…
             </p>
