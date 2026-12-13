@@ -2,10 +2,11 @@
 
 import { useState, useTransition } from 'react';
 import { Button } from '@/components/ui/button';
-import { setChatWatched } from './actions';
+import { useSourceActions } from './use-source-actions';
 
 /** Start or stop watching one WhatsApp chat. Watching starts from now; earlier posts are not fetched. */
 export function ChatWatchButton({ id, name, watched }: { id: string; name: string; watched: boolean }) {
+  const { setChatWatched } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
 

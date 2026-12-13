@@ -12,13 +12,14 @@ import { Textarea } from '@/components/ui/textarea';
 import type { EmailInbox } from '@/schemas/gateway.schema';
 import { mailServerFor } from '@/lib/mail-servers';
 import { editEmailInboxFormSchema, type EditEmailInboxFormInput } from '@/schemas/email-inbox.schema';
-import { removeEmailInbox, setEmailInboxEnabled, updateEmailInbox } from './actions';
+import { useSourceActions } from './use-source-actions';
 import { MailServerSection } from './mail-server-section';
 
 type Status = { ok: boolean; message: string } | null;
 
 /** On/off, edit, and remove with a second click to confirm. Jobs found through the inbox are kept. */
 export function EmailInboxControls({ inbox }: { inbox: EmailInbox }) {
+  const { removeEmailInbox, setEmailInboxEnabled } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const [result, setResult] = useState<Status>(null);
@@ -120,6 +121,7 @@ function EditEmailInbox({ inbox, disabled, onSaved, fixSignIn = false }: { inbox
   const fixButton = useRef<HTMLButtonElement>(null);
   const openedByFix = useRef(false);
   const [status, setStatus] = useState<Status>(null);
+  const { updateEmailInbox } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const {
     register,

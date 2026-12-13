@@ -3,13 +3,14 @@
 import { useEffect, useOptimistic, useState, useTransition } from 'react';
 import { Switch } from '@/components/ui/switch';
 import type { ChatApp } from '@/schemas/gateway.schema';
-import { setChatAppOn } from './actions';
+import { useSourceActions } from './use-source-actions';
 
 /**
  * The switch for reading one chat app. It moves at once, then follows the gateway: if the gateway refuses
  * (it cannot connect again, say) it moves back and the reason shows under it.
  */
 export function ChatAppSwitch({ app, name, on }: { app: ChatApp; name: string; on: boolean }) {
+  const { setChatAppOn } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const [shown, setShown] = useOptimistic(on);
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);

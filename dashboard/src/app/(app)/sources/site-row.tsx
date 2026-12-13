@@ -12,7 +12,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { safeHref } from '@/lib/job-view';
 import { cn } from '@/lib/utils';
 import { SWEEP_HOURS, type JobSite, type Sweep, type SweepState } from '@/schemas/gateway.schema';
-import { removeJobSite, setJobSiteEnabled, setSiteSweepHours, sweepSiteNow } from './actions';
+import { useSourceActions } from './use-source-actions';
 import { instructionsHref, instructionsSummary } from './instructions-link';
 
 const TICK_MS = 30_000;
@@ -99,6 +99,7 @@ function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: stri
 /** A job site's row, and under it, when the site asked for a sign-in, the note the page passes in. */
 export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
   const now = useNow();
+  const { removeJobSite, setJobSiteEnabled, setSiteSweepHours, sweepSiteNow } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<Result | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);

@@ -18,10 +18,12 @@ export const gatewayKeys = {
   summary: (kind: string | undefined, since: string | undefined) => [...gatewayKeys.jobs(), 'summary', { kind, since }] as const,
   instructions: () => [...gatewayKeys.all, 'instructions'] as const,
   onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
+  jobSites: () => [...gatewayKeys.all, 'job-sites'] as const,
   emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
   /** Chats and their messages. Chat settings changes invalidate this. */
   chats: () => [...gatewayKeys.all, 'chats'] as const,
-  suggestedChats: () => [...gatewayKeys.chats(), 'suggested'] as const,
+  suggestedChats: (platform?: string) => [...gatewayKeys.chats(), 'suggested', { platform }] as const,
+  watchedChats: () => [...gatewayKeys.chats(), 'watched'] as const,
   chatList: (params: Record<string, string | number | boolean | undefined>) => [...gatewayKeys.chats(), 'list', params] as const,
   /** One chat's page of messages as the conversation shows it (a linked message is looked for first). */
   conversation: (chatId: string, at: Record<string, string | undefined>) => [...gatewayKeys.chats(), 'conversation', chatId, at] as const,
