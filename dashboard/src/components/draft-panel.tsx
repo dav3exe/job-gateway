@@ -5,8 +5,8 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
-import { approveDraft, sendDraftBack } from '@/app/(app)/actions';
 import { FormField } from '@/components/form-field';
+import { useJobActions } from '@/hooks/use-job-actions';
 import { withDone, type Done } from '@/lib/done-notice';
 import { formatFull } from '@/lib/format';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
@@ -86,6 +86,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
   }, [draftVersion, draftSubject, draftText, resetEdit, resetBack]);
 
   const router = useRouter();
+  const { approveDraft, sendDraftBack } = useJobActions();
   /**
    * `done` (approval variant): the draft leaves the waiting list once this succeeds, taking this panel
    * with it, so the page's own status line says what happened instead.

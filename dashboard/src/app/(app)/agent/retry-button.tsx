@@ -1,13 +1,11 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
-import { useTransition } from 'react';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 
-/** Loads the page's data again in place, for a block whose gateway call failed. */
-export function RetryButton({ label = 'Try again' }: { label?: string }) {
-  const router = useRouter();
-  const [pending, startTransition] = useTransition();
+/** Loads a block's data again in place, for a block whose gateway call failed. */
+export function RetryButton({ onRetry, label = 'Try again' }: { onRetry: () => Promise<unknown>; label?: string }) {
+  const [pending, setPending] = useState(false);
 
   return (
     <Button
@@ -16,9 +14,8 @@ export function RetryButton({ label = 'Try again' }: { label?: string }) {
       disabled={pending}
       aria-busy={pending}
       onClick={() => {
-        startTransition(() => {
-          router.refresh();
-        });
+        setPending(true);
+        void onRetry().finally(() => setPending(false));
       }}
     >
       {pending ? 'Trying again…' : label}

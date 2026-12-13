@@ -2,8 +2,8 @@
 
 import { useRouter } from 'next/navigation';
 import { useState, useTransition } from 'react';
-import { undoDecision } from '@/app/(app)/actions';
 import { Button } from '@/components/ui/button';
+import { useJobActions } from '@/hooks/use-job-actions';
 import { withDone } from '@/lib/done-notice';
 import type { JobStatus } from '@/schemas/gateway.schema';
 
@@ -16,6 +16,7 @@ import type { JobStatus } from '@/schemas/gateway.schema';
  */
 export function UndoDecision({ jobId, jobTitle, status, changedAt }: { jobId: string; jobTitle: string; status: JobStatus; changedAt: string | null }) {
   const router = useRouter();
+  const { undoDecision } = useJobActions();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
