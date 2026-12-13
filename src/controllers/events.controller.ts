@@ -20,8 +20,9 @@ export function createEventsController(events: GatewayEvents, logger: Logger, pr
       try {
         if (open >= MAX_STREAMS) throw new AppError(503, 'BUSY', 'Too many open event streams. Close one and retry.');
         open += 1;
-        // Counted for the health check, so the dashboard can show whether an agent is listening.
-        const leave = presence?.connect(callerOf(res));
+        // Counted for the health check, so the dashboard can show whether an agent is listening. A paired
+        // browser (the dashboard refreshing itself) is not an agent, so its stream is left out of the count.
+        const leave = typeof res.locals.deviceId === 'string' ? undefined : presence?.connect(callerOf(res));
         res.status(200).set({
           'Content-Type': 'text/event-stream',
           'Cache-Control': 'no-store',
