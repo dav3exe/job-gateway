@@ -2,33 +2,19 @@ import { z } from 'zod';
 
 /** Field names match the User and SavedGateway models (prisma/schema.prisma). */
 
-const email = z
-  .string()
-  .trim()
-  .min(1, { error: 'Enter your email address.' })
-  .max(254, { error: 'That email address is too long.' })
-  .pipe(z.email({ error: 'Enter an email address like name@example.com.' }))
-  .transform((value) => value.toLowerCase());
+/** Why a Google sign-in came back to /login (`?error=`), and what the page says about it. */
+export const SIGN_IN_ERRORS = {
+  cancelled: 'Sign-in was cancelled. Try again when you are ready.',
+  expired: 'That sign-in took too long or was started in another tab. Try again.',
+  google: 'Google could not confirm who you are. Try again, with an account whose email Google has verified.',
+  email_in_use: 'Another account here already uses this email.',
+  setup: 'Google sign-in is not set up on this dashboard yet.',
+  failed: 'Something went wrong on our side. Try again in a minute.',
+} as const;
 
-export const signInSchema = z.object({
-  email,
-  password: z.string().min(1, { error: 'Enter your password.' }).max(200, { error: 'That is longer than any password this dashboard accepts.' }),
-});
+export type SignInError = keyof typeof SIGN_IN_ERRORS;
 
-export const signUpSchema = z.object({
-  email,
-  password: z
-    .string()
-    .min(10, { error: 'Use at least 10 characters.' })
-    .max(200, { error: 'Use at most 200 characters.' }),
-});
-
-export type SignInInput = z.input<typeof signInSchema>;
-export type SignInValues = z.output<typeof signInSchema>;
-export type SignUpInput = z.input<typeof signUpSchema>;
-export type SignUpValues = z.output<typeof signUpSchema>;
-
-export type AccountFormResult = { ok: false; message: string } | undefined;
+export const signInErrorSchema = z.enum(Object.keys(SIGN_IN_ERRORS) as [SignInError, ...SignInError[]]);
 
 /** POST /api/gateways: what a browser reports after pairing with (or reaching) a gateway. */
 export const recordGatewaySchema = z.strictObject({

@@ -1,14 +1,11 @@
 import { PrismaNeon } from '@prisma/adapter-neon';
 import { Prisma, PrismaClient } from '@/generated/prisma/client';
 
-/** Password hashes are left out of every query; sign-in asks for the hash by name. */
-const OMIT = { user: { passwordHash: true } } satisfies Prisma.GlobalOmitConfig;
-
 type Adapter = NonNullable<Prisma.PrismaClientOptions['adapter']>;
 
 /** A client over any driver adapter: Neon in the app, plain Postgres in the tests. */
 export function createDb(adapter: Adapter) {
-  return new PrismaClient({ adapter, omit: OMIT });
+  return new PrismaClient({ adapter });
 }
 
 export type Db = ReturnType<typeof createDb>;

@@ -27,7 +27,7 @@ export function passwordHash(): string {
 
 /**
  * How people sign in. `password` (the default): one owner, the password from set-password, for a dashboard run
- * on the same computer as the gateway. `accounts`: email and password accounts kept in Neon Postgres, for the hosted
+ * on the same computer as the gateway. `accounts`: Google sign-in, accounts kept in Neon Postgres, for the hosted
  * dashboard (docs/plans/hosted-dashboard.md, H6).
  */
 const authModeSchema = z.enum(['password', 'accounts'], { error: 'AUTH_MODE is password or accounts.' }).default('password');
@@ -45,4 +45,16 @@ const databaseUrlSchema = z
 /** Neon's pooled connection string, for the app. Migrations use DATABASE_URL_UNPOOLED (prisma.config.ts). */
 export function databaseUrl(): string {
   return databaseUrlSchema.parse(process.env.DATABASE_URL);
+}
+
+const googleSchema = z.object({
+  clientId: z
+    .string({ error: 'GOOGLE_CLIENT_ID is not set. Accounts sign in with Google (Google Cloud console, OAuth client).' })
+    .regex(/^[\w.-]+\.apps\.googleusercontent\.com$/, { error: 'GOOGLE_CLIENT_ID ends with .apps.googleusercontent.com.' }),
+  clientSecret: z.string({ error: 'GOOGLE_CLIENT_SECRET is not set.' }).min(10, { error: 'GOOGLE_CLIENT_SECRET looks too short.' }),
+});
+
+/** The Google OAuth client the hosted dashboard signs people in with (AUTH_MODE=accounts). */
+export function googleClient(): z.infer<typeof googleSchema> {
+  return googleSchema.parse({ clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET });
 }
