@@ -5,13 +5,13 @@ import { useRouter } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
 import { z } from 'zod';
 import { statusLabel } from '@/components/status-badge';
+import type { ActionResult } from '@/lib/action-result';
 import { browserGateway } from '@/lib/gateway-browser';
 import { GatewayError } from '@/lib/gateway-core';
 import { gatewayKeys } from '@/lib/query-keys';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
-import { jobStatusSchema } from '@/schemas/gateway.schema';
+import { jobStatusSchema, settableStatusSchema } from '@/schemas/gateway.schema';
 
-export type ActionResult = { ok: true; message: string } | { ok: false; message: string };
 
 /**
  * An Undo refused because the decision changed since the page loaded (the refresh may move the row),
@@ -20,6 +20,7 @@ export type ActionResult = { ok: true; message: string } | { ok: false; message:
 export type UndoResult = ActionResult | { ok: false; message: string; changed: true } | { ok: true; message: string; alreadyNew: true };
 
 const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema, shownAt: z.string().max(40).nullable() });
+const setStatusSchema = z.object({ jobId: z.string().min(1).max(64), status: settableStatusSchema });
 const draftRefSchema = z.object({ jobId: z.string().min(1).max(64), version: z.number().int().min(1) });
 
 const messageOf = (error: unknown, fallback: string): string => (error instanceof GatewayError ? error.message : fallback);
@@ -48,6 +49,20 @@ export function useJobActions() {
 
   return useMemo(
     () => ({
+      /** Records your decision on a job, the same field the agent writes. */
+      async setJobStatus(jobId: string, status: string): Promise<ActionResult> {
+        const parsed = setStatusSchema.safeParse({ jobId, status });
+        if (!parsed.success) return { ok: false, message: 'That status cannot be set.' };
+        try {
+          await browserGateway.updateJob(parsed.data.jobId, { status: parsed.data.status });
+          return { ok: true, message: `Marked ${parsed.data.status}.` };
+        } catch (error) {
+          return { ok: false, message: messageOf(error, 'Could not save the change.') };
+        } finally {
+          await refresh();
+        }
+      },
+
       /**
        * Agent page Undo: puts a decided job back to New, but only if it still has the very decision the row
        * showed: the same status made at the same time (`shownAt`, its statusChangedAt), so a decision that
