@@ -19,5 +19,11 @@ export const gatewayKeys = {
   instructions: () => [...gatewayKeys.all, 'instructions'] as const,
   onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
   emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
-  suggestedChats: () => [...gatewayKeys.all, 'chats', 'suggested'] as const,
+  /** Chats and their messages. Chat settings changes invalidate this. */
+  chats: () => [...gatewayKeys.all, 'chats'] as const,
+  suggestedChats: () => [...gatewayKeys.chats(), 'suggested'] as const,
+  chatList: (params: Record<string, string | number | boolean | undefined>) => [...gatewayKeys.chats(), 'list', params] as const,
+  /** One chat's page of messages as the conversation shows it (a linked message is looked for first). */
+  conversation: (chatId: string, at: Record<string, string | undefined>) => [...gatewayKeys.chats(), 'conversation', chatId, at] as const,
+  messageList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.all, 'messages', params] as const,
 };
