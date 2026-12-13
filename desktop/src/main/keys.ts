@@ -51,9 +51,15 @@ export async function loadKeys(dir: string): Promise<GatewayKeys> {
     agentApiKey: randomBytes(32).toString('hex'),
     encryptionKey: randomBytes(32).toString('base64'),
   };
-  const text = JSON.stringify(keys);
-  writeFileSync(file, encrypted ? await safeStorage.encryptStringAsync(text) : text, { mode: 0o600 });
+  await saveKeys(dir, keys);
   return keys;
+}
+
+/** Replaces the saved keys (an imported gateway's), encrypted the same way. */
+export async function saveKeys(dir: string, keys: GatewayKeys): Promise<void> {
+  const text = JSON.stringify(keys);
+  const encrypted = await safeStorage.isAsyncEncryptionAvailable();
+  writeFileSync(join(dir, FILE), encrypted ? await safeStorage.encryptStringAsync(text) : text, { mode: 0o600 });
 }
 
 export interface TelegramApp {

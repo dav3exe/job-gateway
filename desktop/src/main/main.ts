@@ -4,7 +4,8 @@ import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeImage, shel
 import type { ChatApp, PanelState } from '../shared/types.js';
 import { GatewayApi } from './gateway-api.js';
 import { GatewayProcess } from './gateway-process.js';
-import { forgetTelegramApp, loadKeys, loadTelegramApp, saveTelegramApp, type GatewayKeys, type TelegramApp } from './keys.js';
+import { copyGatewayData, portInUse, readImportSource } from './import-gateway.js';
+import { forgetTelegramApp, loadKeys, loadTelegramApp, saveKeys, saveTelegramApp, type GatewayKeys, type TelegramApp } from './keys.js';
 import { TelegramLogin } from './telegram-login.js';
 import { Models } from './models.js';
 import { dashboardOrigins } from './origins.js';
@@ -236,6 +237,56 @@ async function deleteAllData(): Promise<{ deleted: boolean }> {
   return { deleted: true };
 }
 
+/**
+ * Brings in a gateway that was run from its project folder: its data and keys (import-gateway.ts). The owner
+ * picks the folder and confirms; the old gateway must be stopped, since WhatsApp allows one live link.
+ */
+async function importGateway(): Promise<{ ok: boolean; message: string }> {
+  const pick = { title: 'Choose the gateway folder (the job-gateway project, with .env and data)', properties: ['openDirectory' as const] };
+  const picked = window ? await dialog.showOpenDialog(window, pick) : await dialog.showOpenDialog(pick);
+  const folder = picked.filePaths[0];
+  if (picked.canceled || !folder) return { ok: false, message: '' };
+
+  let source;
+  try {
+    source = readImportSource(folder);
+  } catch (error) {
+    return { ok: false, message: error instanceof Error ? error.message : String(error) };
+  }
+  const confirm = {
+    type: 'warning' as const,
+    buttons: ['Cancel', 'Import'],
+    defaultId: 1,
+    cancelId: 0,
+    title: 'Import a gateway',
+    message: 'Replace what this app holds with the gateway in that folder?',
+    detail:
+      'Its messages, jobs, pictures, WhatsApp and Telegram links, inboxes and keys come here. What this app held now is kept in a folder named data.before-import, not deleted. Afterwards run only this app: the old one would fight it over the WhatsApp link.',
+  };
+  const { response } = window ? await dialog.showMessageBox(window, confirm) : await dialog.showMessageBox(confirm);
+  if (response !== 1) return { ok: false, message: '' };
+
+  await gateway.stop();
+  telegramLogin.cancel();
+  if (await portInUse(source.port)) {
+    await startGateway();
+    return { ok: false, message: `Something is still running on port ${String(source.port)}: stop the old gateway (close its terminal or npm start), then import again.` };
+  }
+  try {
+    const kept = copyGatewayData(source, dataDir());
+    await saveKeys(dataDir(), source.keys);
+    if (source.telegram) await saveTelegramApp(dataDir(), source.telegram);
+    gateway.note('info', kept ? 'Gateway imported (earlier data kept beside it)' : 'Gateway imported');
+  } catch (error) {
+    gateway.note('error', `Import failed: ${error instanceof Error ? error.message : String(error)}`);
+    await startGateway();
+    return { ok: false, message: `The import stopped: ${error instanceof Error ? error.message : String(error)}` };
+  }
+  await startGateway();
+  await models.check();
+  return { ok: true, message: 'Imported. The gateway started with your data; WhatsApp and Telegram reconnect on their own.' };
+}
+
 ipcMain.handle('panel:state', () => state());
 ipcMain.handle('panel:start', () => startGateway());
 ipcMain.handle('panel:stop', () => gateway.stop());
@@ -262,6 +313,7 @@ ipcMain.handle('panel:open-data-folder', async () => {
 ipcMain.handle('panel:copy-agent-key', async () => {
   if (keys) await clipboard.writeText(keys.agentApiKey);
 });
+ipcMain.handle('panel:import-gateway', () => importGateway());
 ipcMain.handle('panel:delete-all-data', async () => {
   const result = await deleteAllData();
   await models.check();
