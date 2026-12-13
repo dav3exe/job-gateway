@@ -9,7 +9,7 @@ import type { ChatAppService } from './chat-app.service.js';
 
 export type CapabilityStatus = 'supported' | 'unverified' | 'unsupported';
 
-/** What has been proven against a real account (spike/FINDINGS.md). Update it when that changes. */
+/** What has been proven against a real account (docs/spike-findings.md). Update it when that changes. */
 export const CAPABILITIES: Record<string, { status: CapabilityStatus; note: string }> = {
   individual: {
     status: 'supported',
