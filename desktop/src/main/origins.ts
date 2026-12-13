@@ -2,10 +2,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * The hosted dashboard's address. Empty until it has a stable one (a `*.vercel.app` alias, later the `app.` domain);
- * every copy of the app lets that site pair without anyone writing a settings file.
+ * The hosted dashboard's address (its Vercel production alias; the `app.` domain joins it once there is one).
+ * Every copy of the app lets that site pair without anyone writing a settings file. Pairing still needs the
+ * code shown in this app's window.
  */
-export const HOSTED_DASHBOARD_ORIGINS: readonly string[] = [];
+export const HOSTED_DASHBOARD_ORIGINS: readonly string[] = ['https://job-gateway-one.vercel.app'];
 
 /** The dashboard's dev server (`npm run dev` in dashboard/). Allowed only when the app runs from source, never in an installer. */
 export const LOCAL_DEV_DASHBOARD_ORIGIN = 'http://127.0.0.1:4200';
