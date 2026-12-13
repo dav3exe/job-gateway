@@ -64,7 +64,7 @@ export function createMessageController(
         const file = await messages.mediaFile(id);
         res.type(file.mimetype);
         res.set('Cache-Control', 'no-store');
-        setFileSafety(res, file.mimetype, file.fileName);
+        setFileSafety(res, file.mimetype, file.fileName, req.query.download === '1');
         res.sendFile(file.path, (error) => {
           if (error && !res.headersSent) sendError(res, error, logger);
         });

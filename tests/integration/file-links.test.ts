@@ -194,6 +194,16 @@ describe('GET /api/files/...', () => {
     }
   });
 
+  it('sends even a playable file as a named download when the link asks for it', async () => {
+    const app = makeApp();
+    const id = await storedMedia('AUDIO', 'audio/mpeg', 'x', 'interview.mp3');
+    const url = await linkFor(app, 'message-media', id);
+    expect((await request(app).get(url)).headers['content-disposition']).toBe('inline');
+    const res = await request(app).get(`${url}&download=1`);
+    expect(res.status).toBe(200);
+    expect(res.headers['content-disposition']).toBe('attachment; filename=interview.mp3');
+  });
+
   it("names a download with the sender's file name", async () => {
     const app = makeApp();
     const id = await storedMedia('DOC', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'x', 'CV template.docx');

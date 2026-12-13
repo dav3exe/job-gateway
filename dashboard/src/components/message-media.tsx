@@ -95,8 +95,8 @@ export function DocumentTile({ mediaId, fileName, mimetype, fileSize }: { mediaI
           <div className="flex flex-col items-start gap-3 p-4 text-[0.8125rem]">
             <p>This kind of file ({extension}) cannot be shown inside the browser.</p>
             <Button asChild>
-              {/* From another site the browser ignores `download`; the gateway names the file instead. */}
-              <a href={src ?? undefined} download={fileName}>
+              {/* From another site the browser ignores `download`: `download=1` makes the gateway send it as a named download. */}
+              <a href={src ? `${src}&download=1` : undefined} download={fileName}>
                 Download {fileName}
               </a>
             </Button>
