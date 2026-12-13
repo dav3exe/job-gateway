@@ -25,5 +25,8 @@ export const gatewayKeys = {
   chatList: (params: Record<string, string | number | boolean | undefined>) => [...gatewayKeys.chats(), 'list', params] as const,
   /** One chat's page of messages as the conversation shows it (a linked message is looked for first). */
   conversation: (chatId: string, at: Record<string, string | undefined>) => [...gatewayKeys.chats(), 'conversation', chatId, at] as const,
+  /** A search by meaning, and the chat and messages around a chosen message result. */
+  search: (params: Record<string, string | undefined>) => [...gatewayKeys.all, 'search', params] as const,
+  searchContext: (messageId: string) => [...gatewayKeys.all, 'search', 'context', messageId] as const,
   messageList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.all, 'messages', params] as const,
 };
