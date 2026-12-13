@@ -1,0 +1,78 @@
+import { z } from 'zod';
+import { createGatewayApi, dataFrom, errorFrom, GatewayError } from './gateway-core';
+import { clearPairing, readPairing } from './gateway-pairing';
+
+/**
+ * The gateway called from the browser with this browser's paired secret, for pages whose data is fetched
+ * on the client (H4 in docs/plans/hosted-dashboard.md). The gateway must list this site's origin in its
+ * DASHBOARD_ORIGINS. Use it through React Query (see `query-keys.ts`), not on its own in an effect.
+ */
+
+/** The gateway on this computer. The port is fixed at 4100 (the plan's CSP names it); a local build may override it. */
+export const GATEWAY_URL = process.env.NEXT_PUBLIC_GATEWAY_URL ?? 'http://127.0.0.1:4100';
+
+const NOT_ANSWERING = 'Your gateway is not answering.';
+
+async function send(path: string, init: RequestInit, timeoutMs = 10_000): Promise<Response> {
+  const secret = readPairing()?.secret;
+  const headers = new Headers(init.headers);
+  if (secret) headers.set('Authorization', `Bearer ${secret}`);
+  if (typeof init.body === 'string') headers.set('Content-Type', 'application/json');
+  let response: Response;
+  try {
+    response = await fetch(`${GATEWAY_URL}${path}`, { ...init, headers, cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(timeoutMs) });
+  } catch {
+    // Not running, blocked by the browser, or this site is not in DASHBOARD_ORIGINS: a page cannot tell these apart.
+    throw new GatewayError(NOT_ANSWERING, 503, 'GATEWAY_DOWN');
+  }
+  // The gateway no longer knows this secret (the browser was removed in its window): pair again.
+  if (response.status === 401 && secret) clearPairing();
+  return response;
+}
+
+async function call<T extends z.ZodType>(path: string, schema: T, init: RequestInit = {}): Promise<z.infer<T>> {
+  const response = await send(path, init);
+  const body: unknown = await response.json().catch(() => null);
+  if (!response.ok) throw errorFrom(response.status, body);
+  return dataFrom(body, schema);
+}
+
+async function remove(path: string): Promise<void> {
+  const response = await send(path, { method: 'DELETE' });
+  if (!response.ok) throw errorFrom(response.status, await response.json().catch(() => null));
+}
+
+const pairingStartSchema = z.object({ pairingId: z.string(), expiresAt: z.string() });
+const pairingConfirmSchema = z.object({ device: z.object({ id: z.string(), name: z.string() }), secret: z.string() });
+const fileLinksSchema = z.object({ items: z.array(z.object({ kind: z.string(), id: z.string(), url: z.string(), expiresAt: z.string() })) });
+
+export type FileKind = 'message-media' | 'chat-picture' | 'source-logo';
+
+export const browserGateway = {
+  ...createGatewayApi(call, remove),
+
+  /**
+   * Whether the gateway answers this site at all, without a secret: any HTTP answer means it runs and lets
+   * this origin in; a network failure means it is off, blocked, or this origin is not allowed. HEAD on the
+   * open guide route, so nothing is read and no 401 shows in the console.
+   */
+  async reachable(): Promise<boolean> {
+    try {
+      await fetch(`${GATEWAY_URL}/api/guide`, { method: 'HEAD', cache: 'no-store', credentials: 'omit', signal: AbortSignal.timeout(5_000) });
+      return true;
+    } catch {
+      return false;
+    }
+  },
+
+  /** Asks the gateway to show a pairing code in its own window. Open route; the code never comes back here. */
+  pairStart: (name: string) => call('/api/pair/start', pairingStartSchema, { method: 'POST', body: JSON.stringify({ name }) }),
+  /** Trades the code the owner typed for this browser's secret. */
+  pairConfirm: (pairingId: string, code: string) => call('/api/pair/confirm', pairingConfirmSchema, { method: 'POST', body: JSON.stringify({ pairingId, code }) }),
+
+  /** 60-second links for files an <img> or <audio> shows, which cannot send the secret themselves. */
+  async fileLinks(files: { kind: FileKind; id: string }[]): Promise<Map<string, string>> {
+    const { items } = await call('/api/file-links', fileLinksSchema, { method: 'POST', body: JSON.stringify({ files }) });
+    return new Map(items.map((item) => [`${item.kind}:${item.id}`, `${GATEWAY_URL}${item.url}`]));
+  },
+};
