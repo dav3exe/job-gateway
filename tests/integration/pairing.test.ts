@@ -1,3 +1,5 @@
+import type { Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Express } from 'express';
@@ -138,6 +140,34 @@ describe('pairing a browser', () => {
     expect(items[0]?.name).toBe('Chrome on Windows');
     expect(items[0]?.lastUsedAt).toBe(new Date(now).toISOString());
     expect(agent.status).toBe(403);
+  });
+
+  it("does not count a paired browser's event stream as an agent listening", async () => {
+    const { secret } = await pair();
+    const server: Server = await new Promise((resolve) => {
+      const listening = app.listen(0, '127.0.0.1', () => { resolve(listening); });
+    });
+    const base = `http://127.0.0.1:${String((server.address() as AddressInfo).port)}`;
+    const listeningNow = async (): Promise<number> => {
+      const res = await fetch(`${base}/api/health`, { headers: { Authorization: `Bearer ${API_KEY}` } });
+      return z.object({ data: z.object({ agents: z.object({ listening: z.number() }) }) }).parse(await res.json()).data.agents.listening;
+    };
+    const browser = new AbortController();
+    const agent = new AbortController();
+    try {
+      const fromBrowser = await fetch(`${base}/api/events`, { headers: { Authorization: `Bearer ${secret}`, Origin: DASHBOARD }, signal: browser.signal });
+      expect(fromBrowser.status).toBe(200);
+      expect(await listeningNow()).toBe(0);
+
+      const fromAgent = await fetch(`${base}/api/events`, { headers: { Authorization: `Bearer ${AGENT_KEY}` }, signal: agent.signal });
+      expect(fromAgent.status).toBe(200);
+      expect(await listeningNow()).toBe(1);
+    } finally {
+      browser.abort();
+      agent.abort();
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => { resolve(); }));
+    }
   });
 
   it('returns 404 when removing a browser that is not paired', async () => {

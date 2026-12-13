@@ -3,24 +3,35 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { GATEWAY_URL } from '@/lib/gateway-browser';
+import { clearPairing, readPairing, usePairedDevice } from '@/lib/gateway-pairing';
+import { gatewayKeys } from '@/lib/query-keys';
 
 const REFRESH_MS = 60_000;
+/** Many events can come at once (a chat catching up): one refetch for the lot. */
+const EVENT_SETTLE_MS = 2_000;
+/** After the stream ends or fails, wait this long before opening it again. */
+const RECONNECT_MS = 5_000;
 
 /**
- * Re-fetches the page's data every minute (server-rendered parts and the browser's gateway queries) while the tab is visible, and as soon as you come
- * back to the tab. It keeps the URL (selected job, filters), scroll position and anything typed in a
- * form. A hidden tab makes no requests to the gateway.
+ * Keeps the page fresh, keeping the URL (selected job, filters), scroll position and anything typed in a form:
+ * - every minute while the tab is visible, and as soon as you come back to it, every gateway query is
+ *   refetched and the server-rendered parts refreshed;
+ * - while the tab is visible and this browser is paired, the gateway's event stream (/api/events) is held
+ *   open, and a new job, message, draft decision or due sweep refetches at once.
+ * A hidden tab makes no requests and holds no stream: the gateway has a few stream slots only.
  */
 export function AutoRefresh() {
   const router = useRouter();
   const client = useQueryClient();
+  const device = usePairedDevice();
 
   useEffect(() => {
     let last = Date.now();
     const refresh = () => {
       last = Date.now();
       router.refresh();
-      void client.invalidateQueries();
+      void client.invalidateQueries({ queryKey: gatewayKeys.all });
     };
     const timer = setInterval(() => {
       if (document.visibilityState === 'visible') refresh();
@@ -35,6 +46,77 @@ export function AutoRefresh() {
       document.removeEventListener('visibilitychange', onVisible);
     };
   }, [router, client]);
+
+  useEffect(() => {
+    if (!device) return;
+    let stream: AbortController | null = null;
+    let retry: ReturnType<typeof setTimeout> | undefined;
+    let settle: ReturnType<typeof setTimeout> | undefined;
+    let stopped = false;
+
+    const changed = () => {
+      clearTimeout(settle);
+      settle = setTimeout(() => void client.invalidateQueries({ queryKey: gatewayKeys.all }), EVENT_SETTLE_MS);
+    };
+
+    const open = async () => {
+      const secret = readPairing()?.secret;
+      if (stopped || stream || !secret || document.visibilityState !== 'visible') return;
+      const controller = new AbortController();
+      stream = controller;
+      try {
+        // EventSource cannot send a header, so the stream is read with fetch; the secret never goes in the address.
+        const res = await fetch(`${GATEWAY_URL}/api/events`, {
+          headers: { Authorization: `Bearer ${secret}` },
+          cache: 'no-store',
+          credentials: 'omit',
+          signal: controller.signal,
+        });
+        if (res.status === 401) {
+          clearPairing();
+          return;
+        }
+        if (!res.ok || !res.body) throw new Error(String(res.status));
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffered = '';
+        for (;;) {
+          const { value, done } = await reader.read();
+          if (done) break;
+          buffered += decoder.decode(value, { stream: true });
+          // Events end with a blank line; only the event's name matters here (its data holds ids only).
+          const blocks = buffered.split('\n\n');
+          buffered = blocks.pop() ?? '';
+          if (blocks.some((block) => block.split('\n').some((line) => line.startsWith('event:') && !line.includes('dictation.requested')))) changed();
+        }
+      } catch {
+        // Closed on purpose, the gateway stopped, or the network dropped: the retry below decides.
+      } finally {
+        if (stream === controller) stream = null;
+      }
+      if (!stopped && !controller.signal.aborted) retry = setTimeout(() => void open(), RECONNECT_MS);
+    };
+
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') {
+        void open();
+      } else {
+        clearTimeout(retry);
+        stream?.abort();
+        stream = null;
+      }
+    };
+
+    void open();
+    document.addEventListener('visibilitychange', onVisible);
+    return () => {
+      stopped = true;
+      clearTimeout(retry);
+      clearTimeout(settle);
+      stream?.abort();
+      document.removeEventListener('visibilitychange', onVisible);
+    };
+  }, [device, client]);
 
   return null;
 }
