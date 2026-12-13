@@ -1,0 +1,167 @@
+'use client';
+
+import { zodResolver } from '@hookform/resolvers/zod';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { useForm } from 'react-hook-form';
+import { FormField } from '@/components/form-field';
+import { Module } from '@/components/module';
+import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { browserGateway } from '@/lib/gateway-browser';
+import { GatewayError } from '@/lib/gateway-core';
+import { savePairing } from '@/lib/gateway-pairing';
+import { gatewayKeys } from '@/lib/query-keys';
+import { pairingCodeSchema, type PairingCodeInput, type PairingCodeValues } from '@/schemas/pairing.schema';
+
+/** "Chrome on Windows": how this browser is listed in the gateway's window, so the owner can tell browsers apart. */
+function browserName(): string {
+  const agent = navigator.userAgent;
+  const browser = /Edg\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'A browser';
+  const system = /Windows/.test(agent) ? 'Windows' : /Mac OS X/.test(agent) ? 'macOS' : /Android/.test(agent) ? 'Android' : /iPhone|iPad/.test(agent) ? 'iOS' : /Linux/.test(agent) ? 'Linux' : null;
+  return system ? `${browser} on ${system}` : browser;
+}
+
+const messageOf = (error: unknown, fallback: string): string => (error instanceof GatewayError ? error.message : fallback);
+
+/**
+ * Shown instead of the dashboard until this browser is paired with the gateway. It first checks the gateway
+ * answers this site at all, then asks it for a code (shown only in the gateway's own window or terminal),
+ * and trades the code the owner types for this browser's secret.
+ */
+export function ConnectGateway() {
+  const reach = useQuery({ queryKey: [...gatewayKeys.all, 'reachable'], queryFn: () => browserGateway.reachable(), staleTime: 0, retry: false });
+  const [pairing, setPairing] = useState<{ pairingId: string; expiresAt: string; name: string } | null>(null);
+  const [ended, setEnded] = useState<string | null>(null);
+
+  const start = useMutation({
+    mutationFn: async () => {
+      const name = browserName();
+      const started = await browserGateway.pairStart(name);
+      return { ...started, name };
+    },
+    onSuccess: (started) => {
+      setEnded(null);
+      setPairing(started);
+    },
+  });
+
+  return (
+    <div className="page-shell flex flex-col">
+      <PageHeader title="Connect this browser">
+        <p>The dashboard reads your jobs and chats straight from the gateway on this computer. Pair this browser once so the gateway knows it is you.</p>
+      </PageHeader>
+
+      <Module title="Your gateway" className="max-w-2xl">
+        <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
+          {reach.isPending ? (
+            <p role="status" className="text-muted">
+              Looking for your gateway…
+            </p>
+          ) : reach.data === false ? (
+            <div role="alert" className="flex flex-col gap-2">
+              <p className="font-bold">Your gateway is not answering.</p>
+              <ul className="flex list-disc flex-col gap-1 pl-5 text-muted">
+                <li>Start it: open the Job Gateway app, or run <code className="num">npm.cmd start</code> in the project folder.</li>
+                <li>If your browser asked whether this site may reach devices on your network and you chose Block, allow it again in the site settings (the icon at the left of the address bar).</li>
+                <li>
+                  If you run the gateway yourself, its <code>.env</code> must list this site in <code>DASHBOARD_ORIGINS</code>: <code className="break-all">{window.location.origin}</code>. Restart the gateway after changing it.
+                </li>
+              </ul>
+              <div>
+                <Button type="button" size="sm" disabled={reach.isFetching} aria-busy={reach.isFetching} onClick={() => void reach.refetch()}>
+                  {reach.isFetching ? 'Looking…' : 'Try again'}
+                </Button>
+              </div>
+            </div>
+          ) : pairing ? (
+            <CodeForm
+              pairing={pairing}
+              onEnded={(message) => {
+                setPairing(null);
+                setEnded(message);
+              }}
+            />
+          ) : (
+            <div className="flex flex-col gap-2">
+              <p>
+                The gateway is running. Ask it for a code: it shows the code in the Job Gateway window (or in the terminal where the gateway runs), and nowhere else, so only someone at this computer can pair.
+              </p>
+              {ended ? (
+                <p role="alert" className="text-red">
+                  {ended}
+                </p>
+              ) : null}
+              {start.isError ? (
+                <p role="alert" className="text-red">
+                  {messageOf(start.error, 'The gateway could not start pairing. Try again.')}
+                </p>
+              ) : null}
+              <div>
+                <Button type="button" variant="primary" size="sm" disabled={start.isPending} aria-busy={start.isPending} onClick={() => start.mutate()}>
+                  {start.isPending ? 'Asking…' : 'Get a pairing code'}
+                </Button>
+              </div>
+            </div>
+          )}
+        </div>
+      </Module>
+    </div>
+  );
+}
+
+function CodeForm({ pairing, onEnded }: { pairing: { pairingId: string; expiresAt: string; name: string }; onEnded: (message: string) => void }) {
+  const {
+    register,
+    handleSubmit,
+    setError,
+    setFocus,
+    formState: { errors },
+  } = useForm<PairingCodeInput, unknown, PairingCodeValues>({ resolver: zodResolver(pairingCodeSchema), defaultValues: { code: '' } });
+
+  const client = useQueryClient();
+  const confirm = useMutation({
+    mutationFn: (code: string) => browserGateway.pairConfirm(pairing.pairingId, code),
+    onSuccess: ({ device, secret }) => {
+      // A new pairing starts with an empty cache, so nothing read before (or refused) shows.
+      client.clear();
+      savePairing({ secret, deviceId: device.id, name: device.name });
+    },
+    onError: (error) => {
+      // 410: the code expired, was used up or replaced; only a new code helps.
+      if (error instanceof GatewayError && error.status === 410) {
+        onEnded(error.message);
+        return;
+      }
+      setError('code', { message: messageOf(error, 'Could not pair. Try again.') });
+      setFocus('code');
+    },
+  });
+
+  const until = new Date(pairing.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  const onSubmit = handleSubmit(
+    (values) => confirm.mutate(values.code),
+    () => setFocus('code'),
+  );
+
+  return (
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className="flex flex-col gap-3">
+      <p>
+        The gateway is showing a 6 digit code for <span className="font-bold">{pairing.name}</span>. Type it here before {until}.
+      </p>
+      <FormField id="pairing-code" label="Pairing code" error={errors.code?.message}>
+        {(control) => (
+          // autoFocus: the one field on this screen, opened by the button just pressed
+          <Input {...control} {...register('code')} autoFocus inputMode="numeric" autoComplete="one-time-code" maxLength={7} className="num w-40 tracking-widest" />
+        )}
+      </FormField>
+      {/* No Cancel: the gateway runs one pairing at a time, so a new code could not be asked for until this one ends anyway. */}
+      <div>
+        <Button type="submit" variant="primary" size="sm" disabled={confirm.isPending} aria-busy={confirm.isPending}>
+          {confirm.isPending ? 'Pairing…' : 'Pair this browser'}
+        </Button>
+      </div>
+    </form>
+  );
+}

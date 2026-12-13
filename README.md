@@ -372,7 +372,9 @@ Not in the app yet: signed installers (H7).
 
 ## Dashboard (`dashboard/`)
 
-A Next.js 16 (App Router) app for you, at http://127.0.0.1:4200. It reads everything from the gateway's API on the server side; the gateway API key never reaches the browser.
+A Next.js 16 (App Router) app for you, at http://127.0.0.1:4200. It is moving from reading the gateway on the server (with the gateway API key, which never reaches the browser) to reading it from the browser, page by page, so it can later be hosted (`docs/plans/hosted-dashboard.md`, H4). The browser uses its own secret from pairing, never the API key.
+
+**Pairing this browser (once per browser).** Until a browser is paired, the dashboard shows "Connect this browser" instead of the page. The gateway must allow the dashboard's address: `DASHBOARD_ORIGINS=http://127.0.0.1:4200` in the gateway's `.env` (the default in `.env.example`; restart the gateway after changing it). Open the dashboard at exactly that address (`localhost:4200` is a different site and would need its own entry and pairing), press Get a pairing code, and type the 6 digit code the gateway prints in its terminal (or shows in the desktop app's window). The secret is kept in this browser's local storage; removing the browser in the desktop app (or `DELETE /api/devices/:id`) stops it at once and the dashboard asks to pair again. `NEXT_PUBLIC_GATEWAY_URL` in `dashboard/.env.local` changes where the browser looks for the gateway (default `http://127.0.0.1:4100`).
 
 - **Top bar:** the icon of each connected app (WhatsApp, Telegram) with how many chats are watched there; a red square and "off" when one is disconnected.
 - **Jobs:** counts per status, the list (15 per page, Newer / Older), filtered by source (a multi-select: WhatsApp, Telegram, Websites, Email), the selected job with its flyer, image text and the agent's note, and one-click Shortlist / Mark applied / Skip / Back to new. Each job shows its source as an icon (WhatsApp, Telegram, a globe for websites, an envelope for alert emails) and "found by agent" where it applies.

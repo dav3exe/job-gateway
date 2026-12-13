@@ -3,6 +3,7 @@ import Link from 'next/link';
 import { Suspense } from 'react';
 import { AudioPlayerProvider } from '@/components/audio-player';
 import { AutoRefresh } from '@/components/auto-refresh';
+import { GatewayGate, GatewayQueryProvider } from '@/components/gateway-provider';
 import { SourceIcon } from '@/components/source-icon';
 import { StickyHeader } from '@/components/sticky-header';
 import { TimeAgo } from '@/components/time-ago';
@@ -195,57 +196,61 @@ async function Guarded({ children }: { children: React.ReactNode }) {
 
 export default function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <TooltipProvider>
-      <AudioPlayerProvider>
-        <AutoRefresh />
-        <a href="#main" className="skip-link">
-          Skip to content
-        </a>
-        {/* Below 768 px: brand and connection share the first line, the tabs a row of six icon columns below. */}
-        <StickyHeader className="flex flex-wrap items-center bg-ink pl-3 text-white">
-          <span className="order-1 mr-3 py-2 text-sm font-bold md:py-0">Job gateway</span>
-          {/* Phones: the tab columns run edge to edge, out from under the header's left padding. */}
-          <div className="order-3 -ml-3 w-[calc(100%+0.75rem)] md:order-2 md:ml-0 md:w-auto">
-            <TopNav
-              badges={{
-                '/sources': (
-                  <Suspense fallback={null}>
-                    <SweepBadge />
-                  </Suspense>
-                ),
-                '/gateway': (
-                  <Suspense fallback={null}>
-                    <SetupBadge />
-                  </Suspense>
-                ),
-              }}
-            />
-          </div>
-          <div className="order-2 ml-auto flex items-center gap-2 px-3 text-xs md:order-3 md:gap-3">
-            <Suspense fallback={<span className="text-faint">Checking connection…</span>}>
-              <ConnectionState />
+    <GatewayQueryProvider>
+      <TooltipProvider>
+        <AudioPlayerProvider>
+          <AutoRefresh />
+          <a href="#main" className="skip-link">
+            Skip to content
+          </a>
+          {/* Below 768 px: brand and connection share the first line, the tabs a row of six icon columns below. */}
+          <StickyHeader className="flex flex-wrap items-center bg-ink pl-3 text-white">
+            <span className="order-1 mr-3 py-2 text-sm font-bold md:py-0">Job gateway</span>
+            {/* Phones: the tab columns run edge to edge, out from under the header's left padding. */}
+            <div className="order-3 -ml-3 w-[calc(100%+0.75rem)] md:order-2 md:ml-0 md:w-auto">
+              <TopNav
+                badges={{
+                  '/sources': (
+                    <Suspense fallback={null}>
+                      <SweepBadge />
+                    </Suspense>
+                  ),
+                  '/gateway': (
+                    <Suspense fallback={null}>
+                      <SetupBadge />
+                    </Suspense>
+                  ),
+                }}
+              />
+            </div>
+            <div className="order-2 ml-auto flex items-center gap-2 px-3 text-xs md:order-3 md:gap-3">
+              <Suspense fallback={<span className="text-faint">Checking connection…</span>}>
+                <ConnectionState />
+              </Suspense>
+              <form action={signOut}>
+                {/* Below 1024 px an icon (its words for screen readers and in the hint), so the bar stays one line. */}
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <button type="submit" className="flex min-h-10 min-w-10 items-center justify-center px-2 text-xs text-white underline-offset-2 hover:underline">
+                      <LogOut aria-hidden className="size-4 lg:hidden" strokeWidth={1.75} />
+                      <span className="max-lg:sr-only">Sign out</span>
+                    </button>
+                  </TooltipTrigger>
+                  <TooltipContent className="lg:hidden">Sign out</TooltipContent>
+                </Tooltip>
+              </form>
+            </div>
+          </StickyHeader>
+          {/* Bottom padding leaves room for the docked voice note player. */}
+          <main id="main" tabIndex={-1} className="p-2 pb-16 outline-none">
+            <Suspense fallback={<Loading />}>
+              <Guarded>
+                <GatewayGate>{children}</GatewayGate>
+              </Guarded>
             </Suspense>
-            <form action={signOut}>
-              {/* Below 1024 px an icon (its words for screen readers and in the hint), so the bar stays one line. */}
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <button type="submit" className="flex min-h-10 min-w-10 items-center justify-center px-2 text-xs text-white underline-offset-2 hover:underline">
-                    <LogOut aria-hidden className="size-4 lg:hidden" strokeWidth={1.75} />
-                    <span className="max-lg:sr-only">Sign out</span>
-                  </button>
-                </TooltipTrigger>
-                <TooltipContent className="lg:hidden">Sign out</TooltipContent>
-              </Tooltip>
-            </form>
-          </div>
-        </StickyHeader>
-        {/* Bottom padding leaves room for the docked voice note player. */}
-        <main id="main" tabIndex={-1} className="p-2 pb-16 outline-none">
-          <Suspense fallback={<Loading />}>
-            <Guarded>{children}</Guarded>
-          </Suspense>
-        </main>
-      </AudioPlayerProvider>
-    </TooltipProvider>
+          </main>
+        </AudioPlayerProvider>
+      </TooltipProvider>
+    </GatewayQueryProvider>
   );
 }
