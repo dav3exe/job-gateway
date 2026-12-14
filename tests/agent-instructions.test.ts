@@ -49,6 +49,8 @@ describe('Copy agent instructions', () => {
 
   it('gives a PowerShell and a bash watcher on Windows, and bash on a Mac', () => {
     expect(windows).toContain('```powershell');
+    // PowerShell does not wait for the app's windowed exe unless its output is piped.
+    expect(windows).toContain('--until-work | Write-Output; Remove-Item Env:ELECTRON_RUN_AS_NODE');
     expect(windows).toContain('"C:/Users/me/AppData/Local/Programs/Job Gateway/Job Gateway.exe"');
     expect(mac).not.toContain('```powershell');
     expect(mac).toContain('"/Applications/Job Gateway.app/Contents/MacOS/Job Gateway"');

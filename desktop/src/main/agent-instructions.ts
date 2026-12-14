@@ -46,7 +46,10 @@ export function fillAgentInstructions(template: string, { key, port, exe, appDir
           'In PowerShell:',
           '',
           '```powershell',
-          `$env:ELECTRON_RUN_AS_NODE = '1'; $env:AGENT_API_KEY = '${key}'; $env:PORT = '${String(port)}'; & "${exe}" "${watcher}" --until-work`,
+          // The app's exe is a windowed program, which PowerShell does not wait for: piping its output makes it
+          // wait (and pass the lines on). The settings are cleared after, so other apps started from this shell
+          // (VS Code, for one) do not run as Node.
+          `$env:ELECTRON_RUN_AS_NODE = '1'; $env:AGENT_API_KEY = '${key}'; $env:PORT = '${String(port)}'; & "${exe}" "${watcher}" --until-work | Write-Output; Remove-Item Env:ELECTRON_RUN_AS_NODE, Env:AGENT_API_KEY, Env:PORT`,
           '```',
         ].join('\n')
       : ['```bash', shellLine, '```'].join('\n');
