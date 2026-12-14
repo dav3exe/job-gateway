@@ -32,7 +32,41 @@ Lessons:
 2. The origin allowlist and the `Host` check are still needed on top of it.
 3. Every user meets the Chrome prompt once. The dashboard must explain it before it appears and help them if they click Block.
 
-Not tested yet: Edge, Firefox, Safari, Brave, phones, a packaged gateway.
+Tested on a Mac on 13 and 14 Dec 2026, see "Mac results" below. Not tested yet: Brave, phones, Apple Silicon.
+
+### Mac results (13 and 14 Dec 2026)
+
+Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
+
+**H0 spike (13 Dec):** the window, menu bar icon and .dmg worked, but the gateway did not start, because `onnxruntime-node` has no Intel Mac build. Fixed in PR #94: the gateway starts with search by meaning off.
+
+**Browsers**
+
+| Browser | Support | What was tested |
+| --- | --- | --- |
+| Chrome | Supported | Paired with the installed app from the hosted dashboard (`job-gateway-one.vercel.app`), which then read the gateway |
+| Edge | Supported | Not tested in Edge itself on a Mac; the connect screen was checked in Chrome with Edge's user agent |
+| Safari 18.6 | Not supported | Blocks an `https` page from calling `http://127.0.0.1` as insecure content, with no permission prompt. The connect screen says to use Chrome or Edge |
+| Firefox 161 | Not supported | The connect screen says to use Chrome or Edge. Whether it blocks the call was not tested |
+
+**Desktop app (14 Dec),** built with `npm run dist` and installed from the .dmg, test data only:
+
+| Check | Result |
+| --- | --- |
+| Size | .dmg 333 MB, installed app 947 MB |
+| First start | Works. The first time it was opened nothing happened; the second time it took about a minute. Later starts took 7 seconds |
+| Menu bar icon | Clear in dark mode and in light mode. The menu bar stayed dark in light mode because of the wallpaper, so it has not been seen on a light bar |
+| Pairing from the hosted dashboard in Chrome, after Google sign-in | Works |
+| Save a job and read it back | Works |
+| Pause and resume (WhatsApp, not linked) | Works |
+| Closing the window, then Open, Open data folder and Quit from the menu | Works |
+| Opening the app again (Finder, Dock) while it runs in the menu bar | Did nothing: macOS sends "activate", and the app only listened for Windows' second-instance. Fixed in this branch: it shows the window, except for the activation at launch, so a copy started hidden at sign-in stays hidden |
+| Start when I sign in | **Fails.** macOS answers "Unable to set login item: Operation not permitted", and the switch goes back to off without saying why. The likely cause, not confirmed, is that the app is not signed (H7) |
+| Model download in the app | Works: the speech models (766 MB) in under 3 minutes; the search model is skipped. |
+| Voice notes to text | The packaged speech code and models work, run directly rather than through WhatsApp, with computer-spoken recordings: an English Ogg/Opus note came back as the right text, and a French one was marked `fr` and not transcribed |
+| Delete all data | Works. Cancel keeps everything; the downloaded models are kept on purpose |
+
+**Downloaded copy (14 Dec):** macOS blocks it. The unsigned .dmg was downloaded in Safari (from a local server, which adds the same quarantine flag as a website) and opened without a warning. The app copied from it did not open: "“Job Gateway” Not Opened. Apple could not verify “Job Gateway” is free of malware that may harm your Mac or compromise your privacy.", with only Done and Move to Bin. Right-click then Open showed the same message. **Open Anyway works:** after one blocked attempt, System Settings, Privacy & Security, Security showed "“Job Gateway” was blocked to protect your Mac" with an Open Anyway button; after clicking it and confirming with the Mac password, the same downloaded copy started, gateway included (macOS ran it from a temporary location, App Translocation, because it had not been moved). So testers have a way in, but it takes several steps in System Settings that most people would not find: Apple signing and notarisation (H7) still need to come before a Mac release.
 
 ## How the gateway and dashboard work today
 
@@ -203,6 +237,6 @@ Later: licence check tied to the account, phone access through an encrypted rela
 ## Decisions for Tolu
 
 1. The domain names for the public site and the app.
-2. Whether we support only Chrome and Edge at launch if Safari or Firefox fail in H0.
+2. ~~Whether we support only Chrome and Edge at launch if Safari or Firefox fail in H0.~~ Chrome and Edge only for now, 13 Dec 2026.
 3. ~~When H4 starts relative to the UI redesign.~~ Done 13 Dec 2026, by Dave alone after the redesign.
 4. Whether S1 goes in before the desktop app work, since it helps today's users too.

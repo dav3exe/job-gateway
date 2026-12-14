@@ -265,7 +265,8 @@ describe.skipIf(!embeddingsModelHere)('meaning-based search with the real MiniLM
 });
 
 describe('search without the model', () => {
-  it('answers 503 FEATURE_UNAVAILABLE instead of failing', async () => {
+  // A computer that cannot run it answers 501 instead: the next test.
+  it.skipIf(!isSemanticSearchSupported())('answers 503 FEATURE_UNAVAILABLE instead of failing', async () => {
     const app = createApp({
       prisma: db.prisma,
       whatsapp: { status: () => 'open', logout: () => Promise.resolve() },
