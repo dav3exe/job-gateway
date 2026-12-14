@@ -64,6 +64,8 @@ Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
 | Model download in the app | Works: the speech models (766 MB) in under 3 minutes; the search model is skipped. Turning a real voice note into text was not tested |
 | Delete all data | Works. Cancel keeps everything; the downloaded models are kept on purpose |
 
+**Downloaded copy (14 Dec):** macOS blocks it. The unsigned .dmg was downloaded in Safari (from a local server, which adds the same quarantine flag as a website) and opened without a warning. The app copied from it did not open: "“Job Gateway” Not Opened. Apple could not verify “Job Gateway” is free of malware that may harm your Mac or compromise your privacy.", with only Done and Move to Bin. Right-click then Open showed the same message. Allowing it in System Settings, Privacy & Security was not tried. So Apple signing and notarisation (H7) need to come before a Mac release.
+
 ## How the gateway and dashboard work today
 
 - The gateway (`src/app.ts`) is Express on `127.0.0.1:4100`. Every `/api` route needs `Authorization: Bearer <key>`: the owner key or the agent key (`src/middleware/api-key.ts`). `/api/guide` and `/api/setup-guide` are open. There is no CORS and no `Host` check, which is fine today because only local programs call it.
