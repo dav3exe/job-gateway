@@ -85,7 +85,8 @@ const fakeDownloader = {
 let realOcr: OcrEngine;
 
 beforeAll(() => {
-  realOcr = createTesseractEngine(process.cwd());
+  // A folder with no node_modules, like the desktop app's data folder the gateway runs in.
+  realOcr = createTesseractEngine(mkdtempSync(join(tmpdir(), 'wag-ocr-root-')));
 });
 
 afterAll(async () => {
