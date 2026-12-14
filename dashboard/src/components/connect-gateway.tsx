@@ -10,39 +10,34 @@ import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLocalNetworkAccess } from '@/hooks/use-local-network-access';
+import { browserName, isSupportedBrowser } from '@/lib/browser';
 import { browserGateway } from '@/lib/gateway-browser';
 import { GatewayError } from '@/lib/gateway-core';
 import { savePairing } from '@/lib/gateway-pairing';
 import { gatewayKeys } from '@/lib/query-keys';
 import { pairingCodeSchema, type PairingCodeInput, type PairingCodeValues } from '@/schemas/pairing.schema';
 
-/** "Chrome on Windows": how this browser is listed in the gateway's window, so the owner can tell browsers apart. */
-function browserName(): string {
-  const agent = navigator.userAgent;
-  const browser = /Edg\//.test(agent) ? 'Edge' : /OPR\//.test(agent) ? 'Opera' : /Firefox\//.test(agent) ? 'Firefox' : /Chrome\//.test(agent) ? 'Chrome' : /Safari\//.test(agent) ? 'Safari' : 'A browser';
-  const system = /Windows/.test(agent) ? 'Windows' : /Mac OS X/.test(agent) ? 'macOS' : /Android/.test(agent) ? 'Android' : /iPhone|iPad/.test(agent) ? 'iOS' : /Linux/.test(agent) ? 'Linux' : null;
-  return system ? `${browser} on ${system}` : browser;
-}
-
 const messageOf = (error: unknown, fallback: string): string => (error instanceof GatewayError ? error.message : fallback);
 
 /**
  * Shown instead of the dashboard until this browser is paired with the gateway. It first checks the gateway
  * answers this site at all, then asks it for a code (shown only in the gateway's own window or terminal),
- * and trades the code the owner types for this browser's secret.
+ * and trades the code the owner types for this browser's secret. A browser that is not supported is told so, and
+ * the gateway is never looked for.
  */
 export function ConnectGateway() {
+  const supported = isSupportedBrowser(navigator.userAgent);
   const access = useLocalNetworkAccess();
   // While the browser would ask, the page waits for "Look for my gateway", so the prompt comes after the explanation.
   const [lookNow, setLookNow] = useState(false);
   const mayLook = access === 'not-needed' || access === 'unknown' || access === 'granted' || (access === 'prompt' && lookNow);
-  const reach = useQuery({ queryKey: [...gatewayKeys.all, 'reachable'], queryFn: () => browserGateway.reachable(), staleTime: 0, retry: false, enabled: mayLook });
+  const reach = useQuery({ queryKey: [...gatewayKeys.all, 'reachable'], queryFn: () => browserGateway.reachable(), staleTime: 0, retry: false, enabled: supported && mayLook });
   const [pairing, setPairing] = useState<{ pairingId: string; expiresAt: string; name: string } | null>(null);
   const [ended, setEnded] = useState<string | null>(null);
 
   const start = useMutation({
     mutationFn: async () => {
-      const name = browserName();
+      const name = browserName(navigator.userAgent);
       const started = await browserGateway.pairStart(name);
       return { ...started, name };
     },
@@ -55,12 +50,18 @@ export function ConnectGateway() {
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Connect this browser">
-        <p>The dashboard reads your jobs and chats straight from the gateway on this computer. Pair this browser once so the gateway knows it is you.</p>
+        <p>The dashboard reads your jobs and chats straight from the gateway on this computer.{supported ? ' Pair this browser once so the gateway knows it is you.' : null}</p>
       </PageHeader>
 
       <Module title="Your gateway" className="max-w-2xl">
         <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
-          {access === 'denied' ? (
+          {!supported ? (
+            <div role="alert" className="flex flex-col gap-2">
+              <p className="font-bold">This browser is not supported yet.</p>
+              <p className="text-muted">The dashboard works in Chrome and Edge for now. On the computer where your gateway runs, open this address in Chrome or Edge:</p>
+              <code className="break-all">{window.location.origin}</code>
+            </div>
+          ) : access === 'denied' ? (
             <div role="alert" className="flex flex-col gap-2">
               <p className="font-bold">Your browser is blocking this site from reaching the gateway.</p>
               <p className="text-muted">The gateway runs on this computer, and this site needs your permission to reach it. To allow it again:</p>
