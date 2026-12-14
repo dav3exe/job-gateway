@@ -61,6 +61,7 @@ Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
 | Pause and resume (WhatsApp, not linked) | Works |
 | Closing the window, then Open, Open data folder and Quit from the menu | Works |
 | Start when I sign in | **Fails.** macOS answers "Unable to set login item: Operation not permitted", and the switch goes back to off without saying why. The likely cause, not confirmed, is that the app is not signed (H7) |
+| Model download in the app | Works: the speech models (766 MB) in under 3 minutes; the search model is skipped. Turning a real voice note into text was not tested |
 | Delete all data | Works. Cancel keeps everything; the downloaded models are kept on purpose |
 
 ## How the gateway and dashboard work today
