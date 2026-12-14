@@ -32,7 +32,35 @@ Lessons:
 2. The origin allowlist and the `Host` check are still needed on top of it.
 3. Every user meets the Chrome prompt once. The dashboard must explain it before it appears and help them if they click Block.
 
-Not tested yet: Edge, Firefox, Safari, Brave, phones, a packaged gateway.
+Tested on a Mac on 13 and 14 Dec 2026, see "Mac results" below. Not tested yet: Brave, phones, Apple Silicon.
+
+### Mac results (13 and 14 Dec 2026)
+
+Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
+
+**H0 spike (13 Dec):** the window, menu bar icon and .dmg worked, but the gateway did not start, because `onnxruntime-node` has no Intel Mac build. Fixed in PR #94: the gateway starts with search by meaning off.
+
+**Browsers**
+
+| Browser | Support | What was tested |
+| --- | --- | --- |
+| Chrome | Supported | Pairing and the pages work with a local dashboard |
+| Edge | Supported | Not tested in Edge itself on a Mac; the connect screen was checked in Chrome with Edge's user agent |
+| Safari 18.6 | Not supported | Blocks an `https` page from calling `http://127.0.0.1` as insecure content, with no permission prompt. The connect screen says to use Chrome or Edge |
+| Firefox 161 | Not supported | The connect screen says to use Chrome or Edge. Whether it blocks the call was not tested |
+
+**Desktop app (14 Dec),** built with `npm run dist` and installed from the .dmg, test data only:
+
+| Check | Result |
+| --- | --- |
+| Size | .dmg 333 MB, installed app 947 MB |
+| First start | Works. The first time it was opened nothing happened; the second time it took about a minute. Later starts took 7 seconds |
+| Menu bar icon | Clear in a dark menu bar. Not seen in a real light one |
+| Save a job and read it back | Works |
+| Pause and resume (WhatsApp, not linked) | Works |
+| Closing the window, then Open, Open data folder and Quit from the menu | Works |
+| Start when I sign in | **Fails.** macOS answers "Unable to set login item: Operation not permitted", and the switch goes back to off without saying why. The likely cause, not confirmed, is that the app is not signed (H7) |
+| Delete all data | Works. Cancel keeps everything; the downloaded models are kept on purpose |
 
 ## How the gateway and dashboard work today
 
@@ -203,6 +231,6 @@ Later: licence check tied to the account, phone access through an encrypted rela
 ## Decisions for Tolu
 
 1. The domain names for the public site and the app.
-2. Whether we support only Chrome and Edge at launch if Safari or Firefox fail in H0.
+2. ~~Whether we support only Chrome and Edge at launch if Safari or Firefox fail in H0.~~ Chrome and Edge only for now, 13 Dec 2026.
 3. ~~When H4 starts relative to the UI redesign.~~ Done 13 Dec 2026, by Dave alone after the redesign.
 4. Whether S1 goes in before the desktop app work, since it helps today's users too.
