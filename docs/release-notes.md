@@ -30,4 +30,8 @@ You do this again after installing each new version.
 
 Your chats, jobs, links and keys are kept.
 
+## Known issues
+
+- **Mac:** "Start when I sign in" (On this computer) does not work yet. Open Job Gateway yourself after you sign in.
+
 Before you start, read the notes for testers: https://github.com/dav3exe/job-gateway/blob/dev/docs/testers.md
