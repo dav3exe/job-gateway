@@ -18,6 +18,7 @@ const panel: PanelApi = {
   setStartAtLogin: (on: boolean) => ipcRenderer.invoke('panel:set-start-at-login', on),
   openDataFolder: () => ipcRenderer.invoke('panel:open-data-folder'),
   copyAgentKey: () => ipcRenderer.invoke('panel:copy-agent-key'),
+  copyPairingCode: () => ipcRenderer.invoke('panel:copy-pairing-code'),
   importGateway: () => ipcRenderer.invoke('panel:import-gateway'),
   deleteAllData: () => ipcRenderer.invoke('panel:delete-all-data'),
   downloadModels: () => ipcRenderer.invoke('panel:download-models'),
