@@ -102,7 +102,7 @@ Check: `dashboard/.env.local` now has a value for `DASHBOARD_PASSWORD_HASH_B64`.
 npm run models:download
 ```
 
-Without them the gateway still runs, but those two features answer `FEATURE_UNAVAILABLE`.
+Without them the gateway still runs, but those two features answer `FEATURE_UNAVAILABLE`. On an Intel Mac search by meaning cannot run at all, so its model is skipped; the rest works.
 
 ## 3. Choose the sources (ask the person)
 
@@ -203,7 +203,7 @@ The loop lasts as long as your session. When the session ends, nothing listens, 
 | The gateway says "Logged out" and stops | The WhatsApp link was removed on the phone | The person starts the gateway again and scans a new code (step 5). |
 | `401 UNAUTHORIZED` | The keys in `.env` changed after your MCP server started | Restart the session, or reconnect the MCP server. |
 | `403 FORBIDDEN` | An owner-only action | The person does it on the dashboard. |
-| `503 FEATURE_UNAVAILABLE` | Voice note transcription or search by meaning is off (`TRANSCRIPTION_ENABLED` or `SEMANTIC_SEARCH_ENABLED` is `false` in `.env`), or its local model is missing | Read the error message and check that setting. If it is `false`, the owner turned it off: ask before turning it on. If it is on, run `npm run models:download`. Either way, restart the gateway afterwards. |
+| `503 FEATURE_UNAVAILABLE` | Voice note transcription or search by meaning is off (`TRANSCRIPTION_ENABLED` or `SEMANTIC_SEARCH_ENABLED` is `false` in `.env`), or its local model is missing | Read the error message and check that setting. If it is `false`, the owner turned it off: ask before turning it on. If it is on, run `npm run models:download` (this does not help search by meaning on an Intel Mac, which cannot run it). Either way, restart the gateway afterwards. |
 | Tools named in the agent guide are missing | The session started before they existed | Start a new session. |
 | "running scripts is disabled on this system" | PowerShell blocked `npm.ps1` | Use `npm.cmd`. |
 | An alert inbox fails (`emailAlerts.failing` in `/api/health`) | A wrong app password, or IMAP turned off | The person checks it on the Sources page (Edit). |

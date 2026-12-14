@@ -191,7 +191,7 @@ npm.cmd run models:download
 - **Voice notes** (`TRANSCRIPTION_ENABLED`): Ogg/Opus voice notes from monitored chats are downloaded and checked for language with Whisper tiny, then transcribed with Parakeet in pieces of up to 30 s (cut at quiet moments). The text is in `transcript` on messages, counts toward job detection and is searchable. English only: a voice note in another language is not transcribed, and its language is in `transcriptLanguage` (for example `fr`). Notes with no speech at all may be marked with a language too. Voice notes older than a few weeks may no longer be downloadable from WhatsApp.
 - **Search by meaning** (`SEMANTIC_SEARCH_ENABLED`): every message's text (caption, image text and transcript), and every website or alert-email job's listing text, is turned into a MiniLM vector. `GET /api/search?q=...&role=...&platform=...&limit=...` returns the closest results, ranked together, each with a `score` from -1 to 1 (about 0.3 and up is related) and either a `message` or a `job`. `platform` is one or several of `whatsapp`, `telegram`, `web`, `email`. If the model is missing, it answers 503 `FEATURE_UNAVAILABLE`. Semantic similarity is not used for duplicate detection, because posts built from the same template for different roles score high too.
 
-If a model is missing, the gateway logs a warning and runs without that feature.
+If a model is missing, the gateway logs a warning and runs without that feature. Intel Macs cannot run search by meaning (`onnxruntime-node` has no build for them): the gateway logs one line saying so, `models:download` skips MiniLM, and `GET /api/search` answers 503 `FEATURE_UNAVAILABLE`. Finding messages by their words (`GET /api/messages?q=...`) and voice notes still work.
 
 ## Live events
 

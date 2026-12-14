@@ -30,7 +30,7 @@ export type DesktopMessage =
   | { type: 'pairing-code'; code: string; origin: string; name: string; expiresAt: string }
   | { type: 'pairing-ended' }
   // From the model worker (src/model-worker.ts).
-  | { type: 'models'; search: boolean; speech: boolean }
+  | { type: 'models'; search: boolean; speech: boolean; searchSupported: boolean }
   | { type: 'models-progress'; step: string; doneBytes: number; totalBytes: number }
   | { type: 'models-failed'; message: string }
   // From the Telegram login worker (src/telegram-login-worker.ts).

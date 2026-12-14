@@ -21,6 +21,8 @@ const PLAIN: Record<string, string> = {
   'Transcription is on but the speech models (Parakeet and the language check) are missing; run npm run models:download':
     'Voice notes are not turned into text yet: download the models above',
   'Semantic search is on but the model is missing; run npm run models:download': 'Search by meaning is off until the models are downloaded',
+  'Semantic search is off: its model runtime (onnxruntime-node) has no build for this computer':
+    'Search by meaning cannot run on this computer; everything else works',
 };
 
 /** Fields worth showing beside a message: counts, never text, names or ids. */

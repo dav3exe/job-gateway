@@ -23,13 +23,14 @@ export class Models {
     return this.run('check');
   }
 
-  /** Resolves true when every model is present afterwards. */
+  /** Resolves true when every model this computer can use is present afterwards. */
   async download(): Promise<boolean> {
     if (this.state.downloading) return false;
     this.state = { ...this.state, downloading: { step: 'Starting', doneBytes: 0, totalBytes: 0 }, error: null };
     this.onChange();
     await this.run('download');
-    const complete = this.state.present?.search === true && this.state.present.speech;
+    const { present } = this.state;
+    const complete = present?.speech === true && (present.search || !present.searchSupported);
     this.state = {
       ...this.state,
       downloading: null,
@@ -61,7 +62,14 @@ export class Models {
           }, 1_000);
         }
         if (type === 'models') {
-          this.state = { ...this.state, present: { search: field(message, 'search') === true, speech: field(message, 'speech') === true } };
+          this.state = {
+            ...this.state,
+            present: {
+              search: field(message, 'search') === true,
+              speech: field(message, 'speech') === true,
+              searchSupported: field(message, 'searchSupported') === true,
+            },
+          };
         } else if (type === 'models-progress') {
           const doneBytes = field(message, 'doneBytes');
           const totalBytes = field(message, 'totalBytes');

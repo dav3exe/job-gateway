@@ -5,11 +5,12 @@ import { dirname } from 'node:path';
 import { Readable, Transform } from 'node:stream';
 import { pipeline as streamPipeline } from 'node:stream/promises';
 import type { ReadableStream as WebReadableStream } from 'node:stream/web';
-import { pipeline } from '@huggingface/transformers';
 import {
   configureModels,
   isModelDownloaded,
+  isSemanticSearchSupported,
   isSpeechModelDownloaded,
+  loadTransformers,
   MODEL_DTYPE,
   MODELS,
   SPEECH_MODELS,
@@ -21,11 +22,15 @@ import {
 export interface ModelsPresent {
   search: boolean;
   speech: boolean;
+  /** False where search by meaning cannot run on this computer, so its model is never downloaded. */
+  searchSupported: boolean;
 }
 
 export function modelsPresent(root: string): ModelsPresent {
+  const searchSupported = isSemanticSearchSupported();
   return {
-    search: isModelDownloaded(root, MODELS.embeddings),
+    searchSupported,
+    search: searchSupported && isModelDownloaded(root, MODELS.embeddings),
     speech: isSpeechModelDownloaded(root, SPEECH_MODELS.parakeet) && isSpeechModelDownloaded(root, SPEECH_MODELS.language),
   };
 }
@@ -50,6 +55,7 @@ async function sha256Of(path: string): Promise<string> {
  * Downloads the local models into <root>/data/models: MiniLM through transformers.js, and the speech models
  * from one pinned Hugging Face revision with every file's SHA-256 checked. Files already present at the right
  * size are kept, so a stopped download carries on where it stopped. Nothing is kept that fails its check.
+ * MiniLM is skipped where search by meaning cannot run.
  */
 export async function downloadModels(root: string, onProgress: (progress: DownloadProgress) => void = () => undefined): Promise<void> {
   configureModels(root, true);
@@ -58,9 +64,12 @@ export async function downloadModels(root: string, onProgress: (progress: Downlo
     onProgress({ step, doneBytes, totalBytes: SPEECH_BYTES });
   };
 
-  report('Search model');
-  const embed = await pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE });
-  await embed.dispose();
+  if (isSemanticSearchSupported()) {
+    report('Search model');
+    const { pipeline } = await loadTransformers();
+    const embed = await pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE });
+    await embed.dispose();
+  }
 
   for (const model of SPEECH) {
     await fetchSpeechModel(root, model, (bytes, step) => {

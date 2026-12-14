@@ -7,6 +7,7 @@ import type { JobQueryService } from '../services/job-query.service.js';
 import type { JobDto } from '../services/job-query.service.js';
 import type { MessageDto, MessageService } from '../services/message.service.js';
 import { setFileSafety } from '../lib/file-safety.js';
+import { isSemanticSearchSupported } from '../lib/models.js';
 
 /** One search result: a message, or a website or email job. */
 type SearchItem = { score: number; message: MessageDto } | { score: number; job: JobDto };
@@ -22,7 +23,13 @@ export function createMessageController(
       try {
         const query = searchQuerySchema.parse(req.query);
         if (!search) {
-          throw new AppError(503, 'FEATURE_UNAVAILABLE', 'Semantic search is off or its model is not downloaded (npm run models:download).');
+          throw new AppError(
+            503,
+            'FEATURE_UNAVAILABLE',
+            isSemanticSearchSupported()
+              ? 'Semantic search is off or its model is not downloaded (npm run models:download).'
+              : 'Semantic search cannot run on this computer: its model runtime has no build for it. Finding messages by their words still works (GET /api/messages?q=...).',
+          );
         }
         const hits = await search.search(query.q, { limit: query.limit, ...(query.role ? { role: query.role } : {}), ...(query.platform ? { platform: query.platform } : {}) });
         // Messages and website or email jobs, ranked together; each item carries one of them.

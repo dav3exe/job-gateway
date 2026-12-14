@@ -1,8 +1,8 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
-import { pipeline, type FeatureExtractionPipeline } from '@huggingface/transformers';
+import type { FeatureExtractionPipeline } from '@huggingface/transformers';
 import type { Logger } from 'pino';
-import { MODEL_DTYPE, MODELS } from '../lib/models.js';
+import { loadTransformers, MODEL_DTYPE, MODELS } from '../lib/models.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { combinedText } from './job.service.js';
 
@@ -22,7 +22,7 @@ export function createMiniLmEmbedder(): Embedder {
   return {
     async embed(texts) {
       if (texts.length === 0) return [];
-      extractor ??= pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE });
+      extractor ??= loadTransformers().then(({ pipeline }) => pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE }));
       const output = await (await extractor)(texts, { pooling: 'mean', normalize: true });
       const dims = output.dims.at(-1) ?? 0;
       const data = output.data;

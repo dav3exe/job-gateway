@@ -1,6 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { env } from '@huggingface/transformers';
 
 /** Local AI models, downloaded once by `npm run models:download` into data/models. */
 export const MODELS = {
@@ -61,15 +60,39 @@ export function speechModelFile(projectRoot: string, model: SpeechModel, name: s
   return join(modelsDir(projectRoot), model.folder, name);
 }
 
+/** The computers onnxruntime-node 1.30.0 (pinned by transformers.js 4.3.2) has a build for. Intel Macs have none. */
+const ONNX_RUNTIME_BUILDS = new Set(['darwin-arm64', 'linux-arm64', 'linux-x64', 'win32-arm64', 'win32-x64']);
+
+/**
+ * Whether search by meaning can run on this computer. The speech models do not depend on this: sherpa-onnx-node
+ * brings its own runtime.
+ */
+export function isSemanticSearchSupported(platform: string = process.platform, arch: string = process.arch): boolean {
+  return ONNX_RUNTIME_BUILDS.has(`${platform}-${arch}`);
+}
+
+let modelSettings: { dir: string; allowDownload: boolean } | undefined;
+
 /**
  * Points transformers.js at the local model folder. The gateway runs with allowDownload false,
  * so after the one-time download nothing is fetched from Hugging Face.
  */
 export function configureModels(projectRoot: string, allowDownload: boolean): void {
-  env.cacheDir = modelsDir(projectRoot);
-  env.localModelPath = modelsDir(projectRoot);
-  env.allowLocalModels = true;
-  env.allowRemoteModels = allowDownload;
+  modelSettings = { dir: modelsDir(projectRoot), allowDownload };
+}
+
+/**
+ * Loads transformers.js with the settings from configureModels. Never import it at the top of a file: loading it
+ * loads onnxruntime-node, which throws where it has no build (see isSemanticSearchSupported) and would stop the gateway.
+ */
+export async function loadTransformers() {
+  if (!modelSettings) throw new Error('configureModels must run before transformers.js is loaded.');
+  const transformers = await import('@huggingface/transformers');
+  transformers.env.cacheDir = modelSettings.dir;
+  transformers.env.localModelPath = modelSettings.dir;
+  transformers.env.allowLocalModels = true;
+  transformers.env.allowRemoteModels = modelSettings.allowDownload;
+  return transformers;
 }
 
 /** Whether a transformers.js model has been downloaded (its config file is in the cache). */
