@@ -4,9 +4,8 @@
  * files already present at the right size are kept. Run: npm run models:download
  * (The desktop app downloads the same files through src/model-worker.ts.)
  */
-import { pipeline } from '@huggingface/transformers';
 import { downloadModels } from '../src/lib/model-download.js';
-import { configureModels, MODEL_DTYPE, MODELS, modelsDir } from '../src/lib/models.js';
+import { configureModels, isSemanticSearchSupported, loadTransformers, MODEL_DTYPE, MODELS, modelsDir } from '../src/lib/models.js';
 import { loadSherpaSpeech } from '../src/lib/sherpa-speech.js';
 
 const root = process.cwd();
@@ -19,10 +18,15 @@ await downloadModels(root, ({ step, doneBytes, totalBytes }) => {
 });
 
 configureModels(root, false);
-const embed = await pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE });
-const vector = await embed('Backend developer, remote', { pooling: 'mean', normalize: true });
-console.log(`${MODELS.embeddings}: ok, ${String(vector.dims.at(-1))}-dimension vectors`);
-await embed.dispose();
+if (isSemanticSearchSupported()) {
+  const { pipeline } = await loadTransformers();
+  const embed = await pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE });
+  const vector = await embed('Backend developer, remote', { pooling: 'mean', normalize: true });
+  console.log(`${MODELS.embeddings}: ok, ${String(vector.dims.at(-1))}-dimension vectors`);
+  await embed.dispose();
+} else {
+  console.log(`${MODELS.embeddings}: skipped, search by meaning cannot run on this computer (${process.platform}-${process.arch})`);
+}
 
 const speech = await loadSherpaSpeech(root);
 const silence = new Float32Array(16_000);

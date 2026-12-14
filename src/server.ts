@@ -20,7 +20,7 @@ import { IngestService } from './services/ingest.service.js';
 import { JobService } from './services/job.service.js';
 import { MediaService } from './services/media.service.js';
 import { createTesseractEngine, OcrService } from './services/ocr.service.js';
-import { configureModels, isModelDownloaded, isSpeechModelDownloaded, MODELS, SPEECH_MODELS } from './lib/models.js';
+import { configureModels, isModelDownloaded, isSemanticSearchSupported, isSpeechModelDownloaded, MODELS, SPEECH_MODELS } from './lib/models.js';
 import { loadSherpaSpeech } from './lib/sherpa-speech.js';
 import type { MediaKind } from './schemas/normalized-event.schema.js';
 import { createMiniLmEmbedder, EmbeddingService } from './services/embedding.service.js';
@@ -52,9 +52,14 @@ async function main(): Promise<void> {
   const root = process.cwd();
   configureModels(root, false);
   const transcriptionOn = env.TRANSCRIPTION_ENABLED && isSpeechModelDownloaded(root, SPEECH_MODELS.parakeet) && isSpeechModelDownloaded(root, SPEECH_MODELS.language);
-  const searchOn = env.SEMANTIC_SEARCH_ENABLED && isModelDownloaded(root, MODELS.embeddings);
+  const searchSupported = isSemanticSearchSupported();
+  const searchOn = env.SEMANTIC_SEARCH_ENABLED && searchSupported && isModelDownloaded(root, MODELS.embeddings);
   if (env.TRANSCRIPTION_ENABLED && !transcriptionOn) logger.warn('Transcription is on but the speech models (Parakeet and the language check) are missing; run npm run models:download');
-  if (env.SEMANTIC_SEARCH_ENABLED && !searchOn) logger.warn('Semantic search is on but the model is missing; run npm run models:download');
+  if (env.SEMANTIC_SEARCH_ENABLED && !searchSupported) {
+    logger.warn({ platform: process.platform, arch: process.arch }, 'Semantic search is off: its model runtime (onnxruntime-node) has no build for this computer');
+  } else if (env.SEMANTIC_SEARCH_ENABLED && !searchOn) {
+    logger.warn('Semantic search is on but the model is missing; run npm run models:download');
+  }
 
   const ingest = new IngestService(
     prisma,

@@ -351,7 +351,7 @@ ipcMain.handle('panel:telegram-forget-app', () => {
 // The gateway looks for the models when it starts, so a running gateway restarts to use them.
 ipcMain.handle('panel:download-models', async () => {
   if (!(await models.download())) return;
-  gateway.note('info', 'Voice notes and search by meaning are ready');
+  gateway.note('info', models.state.present?.searchSupported === false ? 'Voice notes are ready' : 'Voice notes and search by meaning are ready');
   if (gateway.run === 'running') await restartGateway();
 });
 

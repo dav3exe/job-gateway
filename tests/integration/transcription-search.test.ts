@@ -11,7 +11,7 @@ import { createJobBodySchema } from '../../src/schemas/api.schema.js';
 import { JobQueryService } from '../../src/services/job-query.service.js';
 import { GatewayEvents } from '../../src/lib/events.js';
 import { sealMediaRef } from '../../src/lib/media-ref.js';
-import { configureModels, isModelDownloaded, MODELS } from '../../src/lib/models.js';
+import { configureModels, isModelDownloaded, isSemanticSearchSupported, MODELS } from '../../src/lib/models.js';
 import { createMiniLmEmbedder, EmbeddingService, type Embedder } from '../../src/services/embedding.service.js';
 import { IngestService } from '../../src/services/ingest.service.js';
 import { JobService } from '../../src/services/job.service.js';
@@ -26,7 +26,7 @@ const API_KEY = 'test-key-0123456789-0123456789-0123456789';
 const AUTH = { Authorization: `Bearer ${API_KEY}` };
 const key = randomBytes(32);
 const root = process.cwd();
-const embeddingsModelHere = isModelDownloaded(root, MODELS.embeddings);
+const embeddingsModelHere = isSemanticSearchSupported() && isModelDownloaded(root, MODELS.embeddings);
 
 let db: TestDb;
 let ingest: IngestService;

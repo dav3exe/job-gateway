@@ -248,13 +248,14 @@ const mb = (bytes: number): string => String(Math.round(bytes / 1e6));
 
 function modelsModule(state: PanelState): HTMLElement {
   const { present, downloading, error } = state.models;
-  const ready = present?.speech === true && present.search;
-  const row = (title: string, on: boolean | undefined, note: string) =>
+  const noSearch = present?.searchSupported === false;
+  const ready = present?.speech === true && (present.search || noSearch);
+  const row = (title: string, on: boolean | undefined, note: string, off = 'Not yet') =>
     h(
       'li',
       { class: 'row' },
       h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, title), h('p', { class: 'row-note' }, note)),
-      on === undefined ? null : h('span', { class: `badge ${on ? 'badge-on' : 'badge-off'}` }, on ? 'Ready' : 'Not yet'),
+      on === undefined ? null : h('span', { class: `badge ${on ? 'badge-on' : 'badge-off'}` }, on ? 'Ready' : off),
     );
   let body: HTMLElement | null = null;
   if (downloading) {
@@ -289,7 +290,9 @@ function modelsModule(state: PanelState): HTMLElement {
       'ul',
       {},
       row('Voice notes to text', present?.speech, 'English voice notes become text; other languages are marked, not guessed'),
-      row('Search by meaning', present?.search, 'Finds jobs by what they say, not only by exact words'),
+      noSearch
+        ? row('Search by meaning', false, 'This computer cannot run it. Everything else works.', 'Not available')
+        : row('Search by meaning', present?.search, 'Finds jobs by what they say, not only by exact words'),
     ),
     body,
   );

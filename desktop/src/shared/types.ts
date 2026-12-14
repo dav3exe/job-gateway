@@ -56,8 +56,8 @@ export interface PairingCode {
 
 /** The local models for voice notes and search by meaning, kept in the data folder. */
 export interface ModelsState {
-  /** null until the first check has run. */
-  present: { search: boolean; speech: boolean } | null;
+  /** null until the first check has run. searchSupported is false where search by meaning cannot run (Intel Macs). */
+  present: { search: boolean; speech: boolean; searchSupported: boolean } | null;
   downloading: { step: string; doneBytes: number; totalBytes: number } | null;
   error: string | null;
 }
