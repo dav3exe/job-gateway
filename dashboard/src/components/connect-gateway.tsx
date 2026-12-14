@@ -5,6 +5,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
+import { DownloadAppBody } from '@/components/download-app';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { Button } from '@/components/ui/button';
@@ -47,13 +48,36 @@ export function ConnectGateway() {
     },
   });
 
+  const notAnswering = reach.data === false;
+  // The app may not be installed yet: offer it until the gateway answers (hidden while looking, so a running
+  // gateway does not flash it), and in a browser that is not supported, which never looks. Its download is the
+  // red button only where this view has no other.
+  const offerApp = !supported || access === 'denied' || (access === 'prompt' && !lookNow) || notAnswering;
+
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Connect this browser">
-        <p>The dashboard reads your jobs and chats straight from the gateway on this computer.{supported ? ' Pair this browser once so the gateway knows it is you.' : null}</p>
+        <p>
+          The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.
+          {supported ? ' Install the app if you have not yet, then pair this browser once so the app knows it is you.' : null}
+        </p>
       </PageHeader>
 
-      <Module title="Your gateway" className="max-w-2xl">
+      {offerApp ? (
+        <Module title="Install the Job Gateway app" className="max-w-4xl">
+          <DownloadAppBody
+            primary={!supported || notAnswering || access === 'denied'}
+            intro={
+              <p>
+                It runs on your computer, reads the chats, websites and job alert emails you choose, and keeps everything on that computer.{' '}
+                {supported ? 'Install it and open it, then pair this browser below.' : 'Install it and open it, then open this page in Chrome or Edge to pair.'}
+              </p>
+            }
+          />
+        </Module>
+      ) : null}
+
+      <Module title="Your gateway" className="max-w-4xl">
         <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
           {!supported ? (
             <div role="alert" className="flex flex-col gap-2">
@@ -86,11 +110,12 @@ export function ConnectGateway() {
             <p role="status" className="text-muted">
               Looking for your gateway…
             </p>
-          ) : reach.data === false ? (
+          ) : notAnswering ? (
             <div role="alert" className="flex flex-col gap-2">
               <p className="font-bold">Your gateway is not answering.</p>
               <ul className="flex list-disc flex-col gap-1 pl-5 text-muted">
-                <li>Start it: open the Job Gateway app, or run <code className="num">npm.cmd start</code> in the project folder.</li>
+                <li>Not installed yet? Download it above, install it and open it.</li>
+                <li>Installed: open the Job Gateway app, or run <code className="num">npm.cmd start</code> in the project folder.</li>
                 <li>If your browser asked whether this site may reach devices on your network and you chose Block, allow it again in the site settings (the icon at the left of the address bar).</li>
                 <li>
                   If you run the gateway yourself, its <code>.env</code> must list this site in <code>DASHBOARD_ORIGINS</code>: <code className="break-all">{window.location.origin}</code>. Restart the gateway after changing it.

@@ -368,7 +368,16 @@ npm.cmd start
 
 **Telegram** links from the window too (Link Telegram on its row): the owner enters the API ID and hash from my.telegram.org once (kept encrypted with the keychain, in `telegram-app.bin`), scans a QR code with Telegram on their phone, and types their two-step password if they have one. `src/telegram-login-worker.ts` does the login in its own process; the QR code and password prompt go to the window over the process channel and nothing is printed or logged; only the session is kept, encrypted in the database. The gateway then restarts with Telegram on.
 
-Not in the app yet: signed installers (H7).
+**Releasing a version** (`.github/workflows/desktop-release.yml`):
+
+1. Raise `version` in `desktop/package.json` (and its lockfile: `npm.cmd install --package-lock-only` in `desktop/`) in a pull request into `dev`, and merge it.
+2. Tag that commit and push the tag: `git tag desktop-v0.2.0` then `git push origin desktop-v0.2.0`. The tag must match the version, or the workflow stops.
+3. The workflow builds `Job-Gateway-Setup.exe` on Windows, `Job-Gateway-mac-arm64.dmg` on an Apple Silicon Mac and `Job-Gateway-mac-x64.dmg` on an Intel Mac, and puts them in a **draft** release with `docs/release-notes.md` as its notes.
+4. Check the draft (install the Windows file over the installed app; a Mac tester opens the Mac files), then press **Publish**. Only then do the dashboard's download buttons (`dashboard/src/lib/app-downloads.ts`, which link to the newest published release) give the new version.
+
+Running the workflow by hand (Actions, Desktop release, Run workflow) only builds the files, as artifacts of that run, with no release.
+
+The apps are not signed: Windows shows "Windows protected your PC" (More info, Run anyway) and macOS needs Open Anyway in Privacy & Security on first open (the Mac build is signed ad hoc, which Apple Silicon needs to run it at all). Notes for testers: `docs/testers.md`. Signing with a Windows certificate and an Apple Developer account is not done yet (H7).
 
 ## Dashboard (`dashboard/`)
 
