@@ -50,7 +50,8 @@
     "asar": false,
     "directories": {
       "app": ".",
-      "output": "release"
+      "output": "release",
+      "buildResources": "build-resources"
     },
     "files": [
       "build/**",

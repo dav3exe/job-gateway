@@ -31,10 +31,11 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page, the sign-in page included; not Next.js assets or link prefetches (they carry no page scripts).
+  // Every page, the sign-in page included; not Next.js assets, the logo and icons (the sign-in page shows them
+  // before anyone is signed in), or link prefetches (they carry no page scripts).
   matcher: [
     {
-      source: '/((?!_next/static|_next/image|favicon.ico).*)',
+      source: '/((?!_next/static|_next/image|favicon.ico$|icon.png$|apple-icon.png$|logo.png$).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },
