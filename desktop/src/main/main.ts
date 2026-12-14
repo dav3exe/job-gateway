@@ -134,6 +134,8 @@ function createWindow(): void {
     minHeight: 560,
     show: false,
     title: 'Job Gateway',
+    // The installed app takes its icon from the executable; this one covers running from the project and Linux.
+    icon: join(ROOT, 'assets', 'icon.png'),
     backgroundColor: '#f7f8fa',
     autoHideMenuBar: true,
     webPreferences: {
