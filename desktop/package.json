@@ -1,7 +1,7 @@
 {
   "name": "job-gateway-desktop",
   "productName": "Job Gateway",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "The Job Gateway desktop app: runs the gateway on this computer and shows what it reads, with one-click stop.",
   "author": "dav3exe",
@@ -60,7 +60,8 @@
       "package.json"
     ],
     "win": {
-      "target": "nsis"
+      "target": "nsis",
+      "artifactName": "Job-Gateway-Setup.${ext}"
     },
     "nsis": {
       "oneClick": false,
@@ -69,7 +70,9 @@
     "mac": {
       "target": "dmg",
       "category": "public.app-category.productivity",
-      "identity": null
+      "artifactName": "Job-Gateway-mac-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false
     }
   },
   "overrides": {

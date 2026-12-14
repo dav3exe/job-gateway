@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
 import { CopyCommand } from '@/components/copy-command';
 import { LoadFailed } from '@/components/load-failed';
+import { DownloadAppBody } from '@/components/download-app';
 import { FoldingModule } from '@/components/folding-module';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
@@ -306,6 +307,10 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
             hearing about new work without noticing. To add the gateway&apos;s tools to an agent, see README: MCP server.
           </p>
         </div>
+      </FoldingModule>
+
+      <FoldingModule id="get-app" title="Get the app for another computer" className="lg:col-span-12">
+        <DownloadAppBody intro={<p className="max-w-prose">The Job Gateway app for Windows and Mac. Each computer runs its own gateway, with its own chats and jobs.</p>} />
       </FoldingModule>
 
       <FoldingModule id="good-to-know" title="Good to know" className="lg:col-span-12">
