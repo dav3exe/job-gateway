@@ -371,11 +371,16 @@ npm.cmd start
 **Releasing a version** (`.github/workflows/desktop-release.yml`):
 
 1. Raise `version` in `desktop/package.json` (and its lockfile: `npm.cmd install --package-lock-only` in `desktop/`) in a pull request into `dev`, and merge it.
-2. Tag that commit and push the tag: `git tag desktop-v0.2.0` then `git push origin desktop-v0.2.0`. The tag must match the version, or the workflow stops.
+2. Tag that commit and push the tag: `git tag desktop-v0.2.1` then `git push origin desktop-v0.2.1`. The tag must match the version, or the workflow stops.
 3. The workflow builds `Job-Gateway-Setup.exe` on Windows, `Job-Gateway-mac-arm64.dmg` on an Apple Silicon Mac and `Job-Gateway-mac-x64.dmg` on an Intel Mac, and puts them in a **draft** release with `docs/release-notes.md` as its notes.
 4. Check the draft (install the Windows file over the installed app; a Mac tester opens the Mac files), then press **Publish**. Only then do the dashboard's download buttons (`dashboard/src/lib/app-downloads.ts`, which link to the newest published release) give the new version.
 
 Running the workflow by hand (Actions, Desktop release, Run workflow) only builds the files, as artifacts of that run, with no release.
+
+**Updates** (`desktop/src/main/updater.ts`, shown as the Updates row under On this computer). The installed app checks a minute after it starts and every 6 hours, and on Check now; run from the project folder it does not.
+- **Windows:** electron-updater reads `latest.yml` from the newest published release, downloads the new installer in the background, and checks its SHA-512. It installs when the app quits, after the gateway has stopped, or at once with Restart to update (in the window and the tray).
+- **Mac:** an unsigned app cannot replace itself. The app asks GitHub for the newest release and, when it is newer, shows Download update (window and tray) and a notification. The button opens the right `.dmg` for the chip, and the steps say how to replace the app.
+- **Testing locally:** `JOB_GATEWAY_UPDATE_URL=http://127.0.0.1:<port>` points the installed Windows app at a folder holding a newer `latest.yml` and installer. Only this computer's address is accepted.
 
 The apps are not signed: Windows shows "Windows protected your PC" (More info, Run anyway) and macOS needs Open Anyway in Privacy & Security on first open (the Mac build is signed ad hoc, which Apple Silicon needs to run it at all). Notes for testers: `docs/testers.md`. Signing with a Windows certificate and an Apple Developer account is not done yet (H7).
 

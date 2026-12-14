@@ -644,6 +644,54 @@ function activityModule(state: PanelState): HTMLElement {
   );
 }
 
+/** The Updates row: this version, then what the last check found and what can be done about it. */
+function updateRow(state: PanelState): HTMLElement {
+  const update = state.update;
+  const checkNow = button('Check now', 'update-check', () => panel.checkForUpdates(), { small: true, icon: 'refresh' });
+  const checked = update.checkedAt ? ` (checked ${time(update.checkedAt)})` : '';
+  let note: Child;
+  let end: Child = checkNow;
+  let more: Child = null;
+
+  if (update.mode === 'off') {
+    note = 'Updates are checked only in the installed app on Windows and Mac.';
+    end = null;
+  } else if (update.stage === 'checking') {
+    note = 'Checking for a newer version…';
+    end = null;
+  } else if (update.stage === 'downloading') {
+    note = `Downloading version ${update.newVersion ?? ''}… ${String(update.percent ?? 0)}%`;
+    end = null;
+  } else if (update.stage === 'ready') {
+    note = `Version ${update.newVersion ?? ''} is ready. It installs when you quit, and the gateway starts again with your data.`;
+    end = button('Restart to update', 'update-restart', () => panel.restartToUpdate(), { small: true, primary: true, icon: 'refresh' });
+  } else if (update.stage === 'available') {
+    note = `Version ${update.newVersion ?? ''} is available${checked}.`;
+    end = button('Download update', 'update-download', () => panel.openUpdateDownload(), { small: true, primary: true, icon: 'download' });
+    more = h(
+      'ol',
+      { class: 'steps row-note' },
+      h('li', {}, 'Quit Job Gateway (menu bar icon, Quit).'),
+      h('li', {}, 'Open the download and drag Job Gateway onto Applications. Choose Replace.'),
+      h('li', {}, 'Open it. When macOS blocks it, go to System Settings, Privacy & Security, and click Open Anyway.'),
+      h('li', {}, 'Your chats, jobs, links and keys are kept.'),
+    );
+  } else if (update.stage === 'error') {
+    note = h('span', { class: 'is-error-text' }, update.message ?? 'The update check failed.');
+  } else if (update.stage === 'up-to-date') {
+    note = `Up to date${checked}.`;
+  } else {
+    note = update.mode === 'install' ? 'Checks a minute after starting and every 6 hours, and installs new versions when you quit.' : 'Checks a minute after starting and every 6 hours.';
+  }
+
+  return h(
+    'li',
+    { class: 'row' },
+    h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, 'Updates · ', h('span', { class: 'num' }, `version ${update.version}`)), h('p', { class: 'row-note' }, note), more),
+    end ? h('div', { class: 'row-end' }, end) : null,
+  );
+}
+
 function settingsModule(state: PanelState): HTMLElement {
   return module(
     'On this computer',
@@ -651,6 +699,7 @@ function settingsModule(state: PanelState): HTMLElement {
     h(
       'ul',
       {},
+      updateRow(state),
       h(
         'li',
         { class: 'row' },

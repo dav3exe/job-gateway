@@ -606,3 +606,8 @@ li.row:last-child {
   font-size: 0.8125rem;
   overflow-wrap: anywhere;
 }
+
+/* An update check that failed says so in red, in words. */
+.is-error-text {
+  color: var(--red);
+}

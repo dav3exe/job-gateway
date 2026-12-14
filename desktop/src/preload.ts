@@ -27,6 +27,9 @@ const panel: PanelApi = {
   sendTelegramPassword: (password: string) => ipcRenderer.invoke('panel:telegram-password', password),
   cancelTelegramLogin: () => ipcRenderer.invoke('panel:telegram-cancel'),
   forgetTelegramApp: () => ipcRenderer.invoke('panel:telegram-forget-app'),
+  checkForUpdates: () => ipcRenderer.invoke('panel:update-check'),
+  restartToUpdate: () => ipcRenderer.invoke('panel:update-restart'),
+  openUpdateDownload: () => ipcRenderer.invoke('panel:update-download'),
 };
 
 contextBridge.exposeInMainWorld('panel', panel);

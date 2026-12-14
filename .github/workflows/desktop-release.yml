@@ -25,7 +25,11 @@ jobs:
         include:
           - name: Windows
             os: windows-latest
-            files: desktop/release/Job-Gateway-Setup.exe
+            # latest.yml and the blockmap are what installed copies read to update themselves.
+            files: |
+              desktop/release/Job-Gateway-Setup.exe
+              desktop/release/Job-Gateway-Setup.exe.blockmap
+              desktop/release/latest.yml
           # Each kind of Mac is built on its own: sharp and sherpa-onnx install a separate native
           # package per chip, so one Mac cannot build a working app for the other.
           - name: Mac (Apple Silicon)
@@ -58,7 +62,8 @@ jobs:
       - run: npm ci
       - run: npm ci
         working-directory: desktop
-      # electron-builder would otherwise try to publish by itself when it sees a tag; the release job does it.
+      # electron-builder would otherwise publish by itself when it sees a tag (the publish config in
+      # desktop/package.json is only for the update files it writes); the release job does it.
       - run: npm run dist -- --publish never
         working-directory: desktop
       - uses: actions/upload-artifact@v7

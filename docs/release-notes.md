@@ -25,6 +25,9 @@ You do this again after installing each new version.
 
 ## Updating
 
-Install the new version over the old one (on a Mac, drag it onto Applications and choose Replace). Your chats, jobs, links and keys are kept.
+- **Windows:** the app updates itself. It downloads a new version in the background and installs it when you quit, or click **Restart to update** in its window.
+- **Mac:** the app tells you when a new version is out (On this computer, Updates). Click **Download update**, quit Job Gateway, drag the new one onto Applications and choose Replace, then use Open Anyway again.
+
+Your chats, jobs, links and keys are kept.
 
 Before you start, read the notes for testers: https://github.com/dav3exe/job-gateway/blob/dev/docs/testers.md
