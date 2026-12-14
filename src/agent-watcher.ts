@@ -23,11 +23,11 @@
  * every 30 seconds, so a busy channel does not wake the agent for every post. On start and after a
  * reconnect it reports what is already waiting, since the event stream has no replay. An outage is
  * one line when it starts and one when the gateway is back, since every line wakes the agent.
- * Uses the agent key from .env (API_KEY if there is none); never prints it or any message text.
+ * Uses AGENT_API_KEY (API_KEY if there is none), from .env in the project or from the command's own
+ * settings in the Job Gateway app; never prints it or any message text. Ships in the app as dist/agent-watcher.js.
  */
 import { parseArgs } from 'node:util';
 import { z } from 'zod';
-import { loadEnv } from '../src/config/env.js';
 
 const { values } = parseArgs({ options: { only: { type: 'string' }, 'until-work': { type: 'boolean', default: false } } });
 const untilWork = values['until-work'];
@@ -35,9 +35,23 @@ const only = z.enum(['dictation', 'jobs']).optional().parse(values.only);
 const watchDictations = only !== 'jobs';
 const watchJobs = only !== 'dictation';
 
-const env = loadEnv();
-const key = env.AGENT_API_KEY ?? env.API_KEY;
-const base = `http://${env.HOST === '0.0.0.0' ? '127.0.0.1' : env.HOST}:${String(env.PORT)}`;
+// Only the key and address: in the project they come from .env (npm scripts load it), and from the
+// Job Gateway app they are set in the command the owner's copied instructions give the agent.
+const settings = z
+  .object({
+    AGENT_API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
+    API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
+    HOST: z.string().default('127.0.0.1'),
+    PORT: z.coerce.number().int().default(4100),
+  })
+  .safeParse(process.env);
+const key = settings.success ? (settings.data.AGENT_API_KEY ?? settings.data.API_KEY) : undefined;
+if (!settings.success || !key) {
+  console.error('No agent key: set AGENT_API_KEY (at least 32 characters) for this command, or run it in the project folder with its .env.');
+  process.exit(2);
+}
+const host = settings.data.HOST;
+const base = `http://${host === '0.0.0.0' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${String(settings.data.PORT)}`;
 // The watcher header keeps its own checks from showing the agent as working on the dashboard (src/app.ts).
 const headers = { Authorization: `Bearer ${key}`, 'x-job-gateway-watcher': '1' };
 const RETRY_MS = 5000;

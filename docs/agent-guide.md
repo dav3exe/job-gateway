@@ -8,6 +8,8 @@ A local service on the owner's computer. It reads the WhatsApp and Telegram chat
 
 ## Connect
 
+**Through the Job Gateway app:** the owner presses Copy agent instructions in the app and pastes the result to you. That text has your key, a ready MCP setup that runs on the app's own Node, and the watcher command; follow it, and skip everything below about the project folder, `.env`, `npm` and the setup guide.
+
 You need the gateway running on the owner's computer (by default `http://127.0.0.1:4100`). If a call cannot connect, ask the owner to start it. If it is not set up on this computer yet (no `.env` or no `dist/` in the project folder), or you were asked to set it up, follow [`setup-guide.md`](setup-guide.md) first: it covers installing, the steps only the owner can do, and connecting.
 
 ### MCP (preferred)

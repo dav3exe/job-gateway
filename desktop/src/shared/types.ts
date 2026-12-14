@@ -138,7 +138,8 @@ export interface PanelApi {
   removeBrowser(id: string): Promise<{ ok: boolean; message: string }>;
   setStartAtLogin(on: boolean): Promise<void>;
   openDataFolder(): Promise<void>;
-  copyAgentKey(): Promise<void>;
+  /** Puts the full instructions for the owner's AI agent, with the agent key, on the clipboard. */
+  copyAgentInstructions(): Promise<void>;
   copyPairingCode(): Promise<void>;
   /** Picks a gateway project folder and brings in its data and keys; message is empty when cancelled. */
   importGateway(): Promise<{ ok: boolean; message: string }>;
