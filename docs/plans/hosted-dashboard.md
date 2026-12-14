@@ -44,7 +44,7 @@ Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
 
 | Browser | Support | What was tested |
 | --- | --- | --- |
-| Chrome | Supported | Pairing and the pages work with a local dashboard |
+| Chrome | Supported | Paired with the installed app from the hosted dashboard (`job-gateway-one.vercel.app`), which then read the gateway |
 | Edge | Supported | Not tested in Edge itself on a Mac; the connect screen was checked in Chrome with Edge's user agent |
 | Safari 18.6 | Not supported | Blocks an `https` page from calling `http://127.0.0.1` as insecure content, with no permission prompt. The connect screen says to use Chrome or Edge |
 | Firefox 161 | Not supported | The connect screen says to use Chrome or Edge. Whether it blocks the call was not tested |
@@ -56,6 +56,7 @@ Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
 | Size | .dmg 333 MB, installed app 947 MB |
 | First start | Works. The first time it was opened nothing happened; the second time it took about a minute. Later starts took 7 seconds |
 | Menu bar icon | Clear in a dark menu bar. Not seen in a real light one |
+| Pairing from the hosted dashboard in Chrome, after Google sign-in | Works |
 | Save a job and read it back | Works |
 | Pause and resume (WhatsApp, not linked) | Works |
 | Closing the window, then Open, Open data folder and Quit from the menu | Works |
