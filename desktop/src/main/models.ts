@@ -67,7 +67,8 @@ export class Models {
             present: {
               search: field(message, 'search') === true,
               speech: field(message, 'speech') === true,
-              searchSupported: field(message, 'searchSupported') === true,
+              // A gateway from before this field (an older prepared app folder) can run it everywhere it could before.
+              searchSupported: field(message, 'searchSupported') !== false,
             },
           };
         } else if (type === 'models-progress') {

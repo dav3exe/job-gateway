@@ -36,7 +36,8 @@ const dataDir = (): string => {
 };
 
 const changed = () => {
-  window?.webContents.send('panel:changed');
+  // While quitting, the gateway reports its stop after the window has closed; a closed window takes no messages.
+  if (window && !window.isDestroyed()) window.webContents.send('panel:changed');
   updateTray();
 };
 
@@ -153,6 +154,9 @@ function createWindow(): void {
   });
   window.webContents.on('will-navigate', (event) => {
     event.preventDefault();
+  });
+  window.on('closed', () => {
+    window = null;
   });
   // Closing the window keeps the gateway running in the tray; Quit stops it.
   window.on('close', (event) => {

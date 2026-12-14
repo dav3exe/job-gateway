@@ -94,18 +94,22 @@ function messageText(message: Message, words: string[]): string {
   return texts.find((text) => words.some((word) => text.toLowerCase().includes(word))) ?? texts[0] ?? '';
 }
 
+/** Why search by meaning is off: its models are not downloaded, or this computer cannot run them (Intel Macs). */
+type SearchOff = 'models' | 'computer';
+
 /** The Search page, read from the gateway in the browser (H4). The address is parsed in page.tsx. */
 export function SearchView({ q, app, result }: { q: string | undefined; app: SearchApp | undefined; result: string | undefined }) {
   const query = q && q.length >= 2 ? q : undefined;
   const search = useQuery({
     queryKey: gatewayKeys.search({ q: query, app }),
-    queryFn: async (): Promise<{ hits: SearchHit[]; off: boolean }> => {
+    queryFn: async (): Promise<{ hits: SearchHit[]; off: SearchOff | null }> => {
       try {
-        return { hits: (await browserGateway.search({ q: query ?? '', ...(app ? { platform: app } : {}), limit: 25 })).items, off: false };
+        return { hits: (await browserGateway.search({ q: query ?? '', ...(app ? { platform: app } : {}), limit: 25 })).items, off: null };
       } catch (error) {
-        // Search by meaning needs the gateway's models; without them it says so instead of failing.
-        if (!(error instanceof GatewayError) || error.code !== 'FEATURE_UNAVAILABLE') throw error;
-        return { hits: [], off: true };
+        // Search by meaning needs the gateway's models, and a computer that can run them; without either it says so instead of failing.
+        if (error instanceof GatewayError && error.code === 'FEATURE_UNAVAILABLE') return { hits: [], off: 'models' };
+        if (error instanceof GatewayError && error.code === 'FEATURE_UNSUPPORTED') return { hits: [], off: 'computer' };
+        throw error;
       }
     },
     enabled: query !== undefined,
@@ -114,7 +118,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
   if (query && search.isError) return <LoadFailed error={search.error} onRetry={() => search.refetch()} />;
   if (query && !search.data) return <SearchLoading />;
   const hits = query ? (search.data?.hits ?? []) : [];
-  const off = query ? (search.data?.off ?? false) : false;
+  const off = query ? (search.data?.off ?? null) : null;
   const words = query ? queryWords(query) : [];
   const selected = hits.find((hit) => hitId(hit) === result) ?? hits[0];
 
@@ -174,10 +178,17 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
             </ul>
           </div>
         </Module>
-      ) : off ? (
+      ) : off === 'computer' ? (
+        <Module title="Search by meaning cannot run here">
+          <p className="p-3 text-[0.8125rem]">
+            The computer your gateway runs on cannot search by meaning (Intel Macs cannot). Everything else works, and your agent can still find posts by their words.
+          </p>
+        </Module>
+      ) : off === 'models' ? (
         <Module title="Search by meaning is off">
           <p className="p-3 text-[0.8125rem]">
-            The gateway cannot search by meaning yet. Run <code className="bg-paper px-1">npm run models:download</code> in the gateway folder, then start the gateway again.
+            The gateway cannot search by meaning yet. In the Job Gateway app, choose <span className="font-bold">Download models</span> in its window. If you run the gateway from its folder instead, run{' '}
+            <code className="bg-paper px-1">npm run models:download</code> there, then start the gateway again.
           </p>
         </Module>
       ) : hits.length === 0 ? (

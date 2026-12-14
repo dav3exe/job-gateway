@@ -280,4 +280,29 @@ describe('search without the model', () => {
     expect(res.status).toBe(503);
     expect(z.object({ code: z.string() }).parse(res.body).code).toBe('FEATURE_UNAVAILABLE');
   });
+
+  it('answers 501 FEATURE_UNSUPPORTED on a computer that cannot run it (an Intel Mac)', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const arch = Object.getOwnPropertyDescriptor(process, 'arch');
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    Object.defineProperty(process, 'arch', { value: 'x64' });
+    try {
+      const app = createApp({
+        prisma: db.prisma,
+        whatsapp: { status: () => 'open', logout: () => Promise.resolve() },
+        apiKey: API_KEY,
+        logger: silentLogger,
+        mediaDir,
+        events: new GatewayEvents(),
+      });
+
+      const res = await request(app).get('/api/search?q=backend').set(AUTH);
+
+      expect(res.status).toBe(501);
+      expect(z.object({ code: z.string() }).parse(res.body).code).toBe('FEATURE_UNSUPPORTED');
+    } finally {
+      if (platform) Object.defineProperty(process, 'platform', platform);
+      if (arch) Object.defineProperty(process, 'arch', arch);
+    }
+  });
 });
