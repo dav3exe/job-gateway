@@ -173,8 +173,13 @@ function createWindow(): void {
   });
 }
 
+/**
+ * macOS gets a black and transparent picture, which it colours to suit a light or dark menu bar (the "Template"
+ * ending tells it to). Every other system gets the colour icon.
+ */
 function trayIcon(): Electron.NativeImage {
-  const image = nativeImage.createFromPath(join(ROOT, 'assets', 'tray.png'));
+  const name = process.platform === 'darwin' ? 'trayTemplate.png' : 'tray.png';
+  const image = nativeImage.createFromPath(join(ROOT, 'assets', name));
   return image.isEmpty() ? nativeImage.createEmpty() : image;
 }
 
