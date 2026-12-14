@@ -9,6 +9,7 @@ import { forgetTelegramApp, loadKeys, loadTelegramApp, saveKeys, saveTelegramApp
 import { TelegramLogin } from './telegram-login.js';
 import { Models } from './models.js';
 import { dashboardOrigins } from './origins.js';
+import { Updater } from './updater.js';
 
 /** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
 const PORT = Number(process.env.JOB_GATEWAY_PORT ?? 4100);
@@ -56,6 +57,15 @@ const models = new Models(join(ROOT, 'app'), dataDir(), () => {
   changed();
 });
 
+const updater = new Updater({
+  onChange: () => {
+    changed();
+  },
+  note: (level, text) => {
+    gateway.note(level, text);
+  },
+});
+
 const api = new GatewayApi(
   () => gateway.url,
   () => keys?.apiKey ?? '',
@@ -87,6 +97,7 @@ async function state(): Promise<PanelState> {
     activity: gateway.activity.slice(0, 100),
     models: models.state,
     telegram: { appSaved: telegramApp !== null, login: telegramLogin.state },
+    update: updater.state,
   };
 }
 
@@ -199,6 +210,7 @@ function updateTray(): void {
   tray.setContextMenu(
     Menu.buildFromTemplate([
       { label: 'Open Job Gateway', click: showWindow },
+      ...updateTrayItems(),
       { type: 'separator' },
       gateway.run === 'running' || gateway.run === 'starting'
         ? { label: 'Stop the gateway', click: () => void gateway.stop() }
@@ -213,6 +225,23 @@ function updateTray(): void {
       },
     ]),
   );
+}
+
+/** "Restart to update" once a Windows update is ready; "Download version x" once a Mac one is found. */
+function updateTrayItems(): Electron.MenuItemConstructorOptions[] {
+  const { stage, newVersion } = updater.state;
+  if (updater.readyToInstall && newVersion) {
+    return [
+      {
+        label: `Restart to update (version ${newVersion})`,
+        click: () => {
+          updater.restartToUpdate();
+        },
+      },
+    ];
+  }
+  if (stage === 'available' && newVersion) return [{ label: `Download version ${newVersion}`, click: () => void updater.openDownload() }];
+  return [];
 }
 
 function createTray(): void {
@@ -368,6 +397,11 @@ ipcMain.handle('panel:telegram-forget-app', () => {
   changed();
 });
 // The gateway looks for the models when it starts, so a running gateway restarts to use them.
+ipcMain.handle('panel:update-check', () => updater.check());
+ipcMain.handle('panel:update-restart', () => {
+  updater.restartToUpdate();
+});
+ipcMain.handle('panel:update-download', () => updater.openDownload());
 ipcMain.handle('panel:download-models', async () => {
   if (!(await models.download())) return;
   gateway.note('info', models.state.present?.searchSupported === false ? 'Voice notes are ready' : 'Voice notes and search by meaning are ready');
@@ -385,9 +419,12 @@ app.on('before-quit', () => {
   quitting = true;
 });
 app.on('will-quit', (event) => {
-  if (gateway.run === 'stopped' || gateway.run === 'failed') return;
+  // The gateway stops before anything else, so it is never cut off mid-write; then a downloaded update (Windows)
+  // starts installing, and replaces the app once this process has gone.
   event.preventDefault();
-  void gateway.stop().finally(() => {
+  const stopping = gateway.run === 'stopped' || gateway.run === 'failed' ? Promise.resolve() : gateway.stop();
+  void stopping.finally(() => {
+    updater.installOnQuit();
     app.exit(0);
   });
 });
@@ -478,6 +515,7 @@ void app.whenReady().then(async () => {
   createWindow();
   createTray();
   void models.check();
+  if (!SCREENSHOTS) updater.start();
   const starting = startGateway();
   if (SCREENSHOTS) {
     await starting;

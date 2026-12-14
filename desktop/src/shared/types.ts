@@ -73,6 +73,24 @@ export interface TelegramLoginState {
   message: string | null;
 }
 
+/**
+ * Updates of the app itself. `install`: Windows downloads and installs a newer version. `download`: a Mac finds
+ * one and opens its download (an unsigned app cannot replace itself). `off`: not the installed app, or no updates
+ * for this system.
+ */
+export interface UpdateState {
+  mode: 'install' | 'download' | 'off';
+  /** This app's version. */
+  version: string;
+  stage: 'idle' | 'checking' | 'up-to-date' | 'downloading' | 'ready' | 'available' | 'error';
+  newVersion: string | null;
+  /** Download progress, 0 to 100, while downloading. */
+  percent: number | null;
+  /** Why the last check failed, in plain words. */
+  message: string | null;
+  checkedAt: string | null;
+}
+
 export interface PanelState {
   run: GatewayRun;
   /** Why it stopped or failed, in plain words. */
@@ -97,6 +115,7 @@ export interface PanelState {
   models: ModelsState;
   telegram: { appSaved: boolean; login: TelegramLoginState | null };
   activity: ActivityEntry[];
+  update: UpdateState;
 }
 
 /** The QR code to link WhatsApp, as SVG made by this computer's gateway, or null when none is waiting. */
@@ -130,4 +149,9 @@ export interface PanelApi {
   sendTelegramPassword(password: string): Promise<void>;
   cancelTelegramLogin(): Promise<void>;
   forgetTelegramApp(): Promise<void>;
+  checkForUpdates(): Promise<void>;
+  /** Windows: quits, installs the downloaded version and opens it. */
+  restartToUpdate(): Promise<void>;
+  /** Mac: opens the newer version's download in the browser. */
+  openUpdateDownload(): Promise<void>;
 }

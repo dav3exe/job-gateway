@@ -1,6 +1,6 @@
 # Desktop auto-update (milestone U1)
 
-Status: planned 14 Dec 2026, waiting for Tolu's review. Comes after R1 (public test release, `public-release.md`), which sets up the releases.
+Status: built 14 Dec 2026 (PR into dev). Tested on Windows against a local update server: 0.2.0 found 0.2.1, downloaded it, Restart to update installed it and the gateway came back with all its data. The Mac check (step 5b) still needs a test on a Mac. First release with updates: 0.2.1 (the 0.2.0 build was never published).
 
 **Goal:** someone who installed Job Gateway once gets every later version without reinstalling. The app finds the new version, downloads it in the background, and installs it the next time it quits (or at once, when the person clicks Restart to update). Their data and links stay as they are, as they do today when a new installer runs over the old one.
 

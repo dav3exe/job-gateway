@@ -1,7 +1,7 @@
 {
   "name": "job-gateway-desktop",
   "productName": "Job Gateway",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "description": "The Job Gateway desktop app: runs the gateway on this computer and shows what it reads, with one-click stop.",
   "author": "dav3exe",
@@ -28,6 +28,7 @@
     "@tesseract.js-data/eng": "1.0.0",
     "@whiskeysockets/baileys": "7.0.0",
     "better-sqlite3": "13.2.0",
+    "electron-updater": "6.8.11",
     "express": "5.3.0",
     "imapflow": "2.12.2",
     "mailparser": "3.15.2",
@@ -73,7 +74,15 @@
       "artifactName": "Job-Gateway-mac-${arch}.${ext}",
       "identity": "-",
       "hardenedRuntime": false
-    }
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "dav3exe",
+        "repo": "job-gateway",
+        "releaseType": "draft"
+      }
+    ]
   },
   "overrides": {
     "better-sqlite3": "13.2.0"
