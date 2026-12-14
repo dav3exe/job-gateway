@@ -498,6 +498,17 @@ li.row:last-child {
   display: inline-block;
   width: 0.5em;
 }
+.pair-row {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+/* A square button holding only its icon, beside what it acts on. */
+.button.icon-only {
+  width: 36px;
+  padding: 0;
+  justify-content: center;
+}
 
 /* Fields: 1 px line border, 2 px radius, 36 px tall, as in the dashboard. */
 .stack-form > * + * {

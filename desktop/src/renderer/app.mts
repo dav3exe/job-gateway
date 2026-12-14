@@ -68,9 +68,20 @@ function module(title: string, options: { id?: string; aside?: Child; className?
   );
 }
 
-function button(label: string, key: string, onClick: () => Promise<void>, options: { primary?: boolean; small?: boolean; icon?: LineIcon } = {}): HTMLElement {
-  const classes = ['button', options.primary ? 'primary' : '', options.small ? 'sm' : ''].filter(Boolean).join(' ');
-  const element = h('button', { class: classes, type: 'button', 'data-key': key, disabled: ui.busy.has(key) }, options.icon ? icon(options.icon) : null, label);
+function button(
+  label: string,
+  key: string,
+  onClick: () => Promise<void>,
+  options: { primary?: boolean; small?: boolean; icon?: LineIcon; iconOnly?: boolean } = {},
+): HTMLElement {
+  const classes = ['button', options.primary ? 'primary' : '', options.small ? 'sm' : '', options.iconOnly ? 'icon-only' : ''].filter(Boolean).join(' ');
+  // An icon-only button keeps its label for screen readers and as a tooltip.
+  const element = h(
+    'button',
+    { class: classes, type: 'button', 'data-key': key, disabled: ui.busy.has(key), ...(options.iconOnly ? { 'aria-label': label, title: label } : {}) },
+    options.icon ? icon(options.icon) : null,
+    options.iconOnly ? null : label,
+  );
   element.addEventListener('click', () => {
     void act(key, onClick);
   });
@@ -527,7 +538,21 @@ function pairingModule(state: PanelState): HTMLElement | null {
     h(
       'div',
       { class: 'module-body' },
-      h('p', { class: 'pair-code', 'aria-label': `Code ${pairing.code.split('').join(' ')}` }, pairing.code.slice(0, 3), h('span', { class: 'gap' }), pairing.code.slice(3)),
+      h(
+        'div',
+        { class: 'pair-row' },
+        h('p', { class: 'pair-code', 'aria-label': `Code ${pairing.code.split('').join(' ')}` }, pairing.code.slice(0, 3), h('span', { class: 'gap' }), pairing.code.slice(3)),
+        button(
+          'Copy code',
+          'copy-pairing-code',
+          async () => {
+            await panel.copyPairingCode();
+            ui.results.set('copy-pairing-code', { text: 'Copied. Paste it on the page that asked.', error: false });
+          },
+          { icon: 'copy', iconOnly: true },
+        ),
+      ),
+      resultLine('copy-pairing-code'),
       h('p', {}, `${pairing.name} on ${pairing.origin} asked to use this gateway. Type this code there only if you opened that page yourself.`),
       h('p', { class: 'muted' }, 'If you did not, ignore it: the code ends by itself.'),
     ),

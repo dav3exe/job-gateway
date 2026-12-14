@@ -319,6 +319,10 @@ ipcMain.handle('panel:open-data-folder', async () => {
 ipcMain.handle('panel:copy-agent-key', async () => {
   if (keys) await clipboard.writeText(keys.agentApiKey);
 });
+// Only the code on screen now; nothing once it has ended.
+ipcMain.handle('panel:copy-pairing-code', async () => {
+  if (gateway.pairing) await clipboard.writeText(gateway.pairing.code);
+});
 ipcMain.handle('panel:import-gateway', () => importGateway());
 ipcMain.handle('panel:delete-all-data', async () => {
   const result = await deleteAllData();
