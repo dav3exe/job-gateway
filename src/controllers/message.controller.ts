@@ -22,14 +22,16 @@ export function createMessageController(
     search: async (req: Request, res: Response): Promise<void> => {
       try {
         const query = searchQuerySchema.parse(req.query);
-        if (!search) {
+        if (!search && !isSemanticSearchSupported()) {
+          // 501, not 503: no download or restart changes this on this computer.
           throw new AppError(
-            503,
-            'FEATURE_UNAVAILABLE',
-            isSemanticSearchSupported()
-              ? 'Semantic search is off or its model is not downloaded (npm run models:download).'
-              : 'Semantic search cannot run on this computer: its model runtime has no build for it. Finding messages by their words still works (GET /api/messages?q=...).',
+            501,
+            'FEATURE_UNSUPPORTED',
+            'Semantic search cannot run on this computer: its model runtime has no build for it. Finding messages by their words still works (GET /api/messages?q=...).',
           );
+        }
+        if (!search) {
+          throw new AppError(503, 'FEATURE_UNAVAILABLE', 'Semantic search is off or its model is not downloaded (npm run models:download).');
         }
         const hits = await search.search(query.q, { limit: query.limit, ...(query.role ? { role: query.role } : {}), ...(query.platform ? { platform: query.platform } : {}) });
         // Messages and website or email jobs, ranked together; each item carries one of them.

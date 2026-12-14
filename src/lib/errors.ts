@@ -15,6 +15,7 @@ export type ErrorCode =
   | 'RATE_LIMITED'
   | 'PAIRING_FAILED'
   | 'FEATURE_UNAVAILABLE'
+  | 'FEATURE_UNSUPPORTED'
   | 'INTERNAL_ERROR';
 
 /** An error that is safe to show to the API caller. */
