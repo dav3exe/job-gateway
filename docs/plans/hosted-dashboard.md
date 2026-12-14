@@ -55,13 +55,14 @@ Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
 | --- | --- |
 | Size | .dmg 333 MB, installed app 947 MB |
 | First start | Works. The first time it was opened nothing happened; the second time it took about a minute. Later starts took 7 seconds |
-| Menu bar icon | Clear in a dark menu bar. Not seen in a real light one |
+| Menu bar icon | Clear in dark mode and in light mode. The menu bar stayed dark in light mode because of the wallpaper, so it has not been seen on a light bar |
 | Pairing from the hosted dashboard in Chrome, after Google sign-in | Works |
 | Save a job and read it back | Works |
 | Pause and resume (WhatsApp, not linked) | Works |
 | Closing the window, then Open, Open data folder and Quit from the menu | Works |
 | Start when I sign in | **Fails.** macOS answers "Unable to set login item: Operation not permitted", and the switch goes back to off without saying why. The likely cause, not confirmed, is that the app is not signed (H7) |
-| Model download in the app | Works: the speech models (766 MB) in under 3 minutes; the search model is skipped. Turning a real voice note into text was not tested |
+| Model download in the app | Works: the speech models (766 MB) in under 3 minutes; the search model is skipped. |
+| Voice notes to text | The packaged speech code and models work, run directly rather than through WhatsApp, with computer-spoken recordings: an English Ogg/Opus note came back as the right text, and a French one was marked `fr` and not transcribed |
 | Delete all data | Works. Cancel keeps everything; the downloaded models are kept on purpose |
 
 **Downloaded copy (14 Dec):** macOS blocks it. The unsigned .dmg was downloaded in Safari (from a local server, which adds the same quarantine flag as a website) and opened without a warning. The app copied from it did not open: "“Job Gateway” Not Opened. Apple could not verify “Job Gateway” is free of malware that may harm your Mac or compromise your privacy.", with only Done and Move to Bin. Right-click then Open showed the same message. Allowing it in System Settings, Privacy & Security was not tried. So Apple signing and notarisation (H7) need to come before a Mac release.
