@@ -9,6 +9,7 @@ import { forgetTelegramApp, loadKeys, loadTelegramApp, saveKeys, saveTelegramApp
 import { TelegramLogin } from './telegram-login.js';
 import { Models } from './models.js';
 import { dashboardOrigins } from './origins.js';
+import { agentInstructions } from './agent-instructions.js';
 import { Updater } from './updater.js';
 
 /** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
@@ -354,8 +355,10 @@ ipcMain.handle('panel:set-start-at-login', (_event, on: unknown) => {
 ipcMain.handle('panel:open-data-folder', async () => {
   await shell.openPath(dataDir());
 });
-ipcMain.handle('panel:copy-agent-key', async () => {
-  if (keys) await clipboard.writeText(keys.agentApiKey);
+ipcMain.handle('panel:copy-agent-instructions', async () => {
+  if (!keys) return;
+  const text = await agentInstructions({ key: keys.agentApiKey, port: PORT, exe: process.execPath, appDir: join(ROOT, 'app'), platform: process.platform });
+  await clipboard.writeText(text);
 });
 // Only the code on screen now; nothing once it has ended.
 ipcMain.handle('panel:copy-pairing-code', async () => {

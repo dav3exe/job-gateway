@@ -601,29 +601,33 @@ function browsersModule(state: PanelState): HTMLElement {
   );
 }
 
-function agentModule(state: PanelState): HTMLElement {
+function agentModule(): HTMLElement {
   return module(
     'Connect your agent',
     { id: 'agent' },
     h(
       'div',
       { class: 'module-body' },
-      h('p', {}, 'Your AI agent reads jobs from this address with the agent key. It can read and record jobs; it cannot change what is watched or see your inboxes.'),
-      h('code', { class: 'code-line num' }, `http://127.0.0.1:${String(state.port)}/api/guide`),
+      h(
+        'p',
+        {},
+        'Copy the instructions and paste them into the AI you use on this computer (Claude Code, Codex, Cursor or any other that can run commands or use MCP). They tell it how to connect, every tool it can use and how to work through your jobs.',
+      ),
+      h('p', { class: 'row-note' }, 'They include your agent key, so paste them only into your own AI. A website chat cannot reach the gateway.'),
       h(
         'div',
         { class: 'actions' },
         button(
-          'Copy agent key',
-          'copy-key',
+          'Copy agent instructions',
+          'copy-instructions',
           async () => {
-            await panel.copyAgentKey();
-            ui.results.set('copy-key', { text: 'Copied. Paste it only into your own agent’s settings.', error: false });
+            await panel.copyAgentInstructions();
+            ui.results.set('copy-instructions', { text: 'Copied. Paste them into your AI and send.', error: false });
           },
           { icon: 'copy' },
         ),
       ),
-      resultLine('copy-key'),
+      resultLine('copy-instructions'),
     ),
   );
 }
@@ -785,7 +789,7 @@ function draw(): void {
     h(
       'div',
       { class: 'mosaic' },
-      h('div', { class: 'stack span-5' }, statusModule(state), modelsModule(state), browsersModule(state), agentModule(state)),
+      h('div', { class: 'stack span-5' }, statusModule(state), modelsModule(state), browsersModule(state), agentModule()),
       h('div', { class: 'stack span-7' }, connectionsModule(state), readsModule(state), activityModule(state), settingsModule(state)),
     ),
   );
