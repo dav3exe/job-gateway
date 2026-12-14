@@ -60,12 +60,13 @@ Chloe's Intel MacBook Pro (MacBookPro16,2), macOS 15.8.
 | Save a job and read it back | Works |
 | Pause and resume (WhatsApp, not linked) | Works |
 | Closing the window, then Open, Open data folder and Quit from the menu | Works |
+| Opening the app again (Finder, Dock) while it runs in the menu bar | Did nothing: macOS sends "activate", and the app only listened for Windows' second-instance. Fixed in this branch: it shows the window, except for the activation at launch, so a copy started hidden at sign-in stays hidden |
 | Start when I sign in | **Fails.** macOS answers "Unable to set login item: Operation not permitted", and the switch goes back to off without saying why. The likely cause, not confirmed, is that the app is not signed (H7) |
 | Model download in the app | Works: the speech models (766 MB) in under 3 minutes; the search model is skipped. |
 | Voice notes to text | The packaged speech code and models work, run directly rather than through WhatsApp, with computer-spoken recordings: an English Ogg/Opus note came back as the right text, and a French one was marked `fr` and not transcribed |
 | Delete all data | Works. Cancel keeps everything; the downloaded models are kept on purpose |
 
-**Downloaded copy (14 Dec):** macOS blocks it. The unsigned .dmg was downloaded in Safari (from a local server, which adds the same quarantine flag as a website) and opened without a warning. The app copied from it did not open: "“Job Gateway” Not Opened. Apple could not verify “Job Gateway” is free of malware that may harm your Mac or compromise your privacy.", with only Done and Move to Bin. Right-click then Open showed the same message. Allowing it in System Settings, Privacy & Security was not tried. So Apple signing and notarisation (H7) need to come before a Mac release.
+**Downloaded copy (14 Dec):** macOS blocks it. The unsigned .dmg was downloaded in Safari (from a local server, which adds the same quarantine flag as a website) and opened without a warning. The app copied from it did not open: "“Job Gateway” Not Opened. Apple could not verify “Job Gateway” is free of malware that may harm your Mac or compromise your privacy.", with only Done and Move to Bin. Right-click then Open showed the same message. **Open Anyway works:** after one blocked attempt, System Settings, Privacy & Security, Security showed "“Job Gateway” was blocked to protect your Mac" with an Open Anyway button; after clicking it and confirming with the Mac password, the same downloaded copy started, gateway included (macOS ran it from a temporary location, App Translocation, because it had not been moved). So testers have a way in, but it takes several steps in System Settings that most people would not find: Apple signing and notarisation (H7) still need to come before a Mac release.
 
 ## How the gateway and dashboard work today
 

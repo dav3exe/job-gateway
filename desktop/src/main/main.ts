@@ -119,6 +119,9 @@ const telegramLogin = new TelegramLogin(
   },
 );
 
+/** Set once the window has loaded; before that, an activation is the launch itself. */
+let windowReady = false;
+
 function showWindow(): void {
   if (!window) return;
   if (window.isMinimized()) window.restore();
@@ -147,6 +150,7 @@ function createWindow(): void {
   });
   void window.loadFile(join(ROOT, 'build', 'renderer', 'index.html'));
   window.once('ready-to-show', () => {
+    windowReady = true;
     if (!startedHidden()) window?.show();
   });
   // Links (a paired site, the guide) open in the person's own browser, never inside the app.
@@ -371,6 +375,12 @@ ipcMain.handle('panel:download-models', async () => {
 });
 
 app.on('second-instance', showWindow);
+// macOS: opening the app again (Finder, Dock, Launchpad) while it runs in the menu bar activates it rather
+// than starting a second copy, so show the window then. macOS also activates it once at launch, before the
+// window has loaded; that one is ignored, so a copy started hidden at sign-in stays hidden.
+app.on('activate', () => {
+  if (windowReady) showWindow();
+});
 app.on('before-quit', () => {
   quitting = true;
 });
