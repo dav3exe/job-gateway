@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { Noto_Sans_JP } from 'next/font/google';
 import { connection } from 'next/server';
+import { WebAnalytics } from '@/components/web-analytics';
 import './globals.css';
 
 const notoSansJp = Noto_Sans_JP({
@@ -32,7 +33,10 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   await connection();
   return (
     <html lang="en" className={notoSansJp.variable}>
-      <body>{children}</body>
+      <body>
+        {children}
+        <WebAnalytics />
+      </body>
     </html>
   );
 }
