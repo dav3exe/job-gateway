@@ -20,22 +20,38 @@ const CHANGE_EVENT = 'job-gateway:pairing-change';
 
 /**
  * Whose pairing this tab uses: the session's subject (`owner`, or `user:<id>` with accounts), set by
- * PairingScope from the signed-in layout. Each subject has its own slot, so a second account signed in on
+ * PairingScope from the signed-in layout (`guest` on the sign-in page, below). Each subject has its own slot, so a second account signed in on
  * the same browser never uses the first one's gateway. Until it is set there is no pairing.
  */
 let scope: string | null = null;
 
 const storageKey = (): string | null => (scope ? KEY_PREFIX + scope : null);
 
-/** Sets whose pairing to use. The old single slot moves to the owner; an account never inherits it. */
+/**
+ * The sign-in page's scope (accounts): a visitor installs the app and pairs this browser before signing in, so
+ * the pairing waits here until someone signs in. It cannot clash with a subject (`owner`, `user:<id>`).
+ */
+export const GUEST_SCOPE = 'guest';
+
+/** Moves one stored slot to another unless the target already has one; the old slot is removed either way. */
+function moveSlot(from: string, to: string | null): void {
+  const value = window.localStorage.getItem(from);
+  if (value === null) return;
+  if (to && window.localStorage.getItem(to) === null) window.localStorage.setItem(to, value);
+  window.localStorage.removeItem(from);
+}
+
+/**
+ * Sets whose pairing to use. The old single slot moves to the owner; an account never inherits it. A pairing
+ * made on the sign-in page goes to the first person who signs in on this browser afterwards, once (Tolu,
+ * 15 Dec 2026: connect the gateway first, sign in after); a person who already has one keeps theirs.
+ */
 export function setPairingScope(next: string): void {
   if (typeof window === 'undefined' || scope === next) return;
   scope = next;
   try {
-    const legacy = window.localStorage.getItem(LEGACY_KEY);
-    if (legacy === null) return;
-    if (next === 'owner' && window.localStorage.getItem(KEY_PREFIX + next) === null) window.localStorage.setItem(KEY_PREFIX + next, legacy);
-    window.localStorage.removeItem(LEGACY_KEY);
+    moveSlot(LEGACY_KEY, next === 'owner' ? KEY_PREFIX + next : null);
+    if (next !== GUEST_SCOPE) moveSlot(KEY_PREFIX + GUEST_SCOPE, KEY_PREFIX + next);
   } catch {
     // Storage refused (private mode, quota): the browser simply pairs again.
   }
@@ -81,7 +97,7 @@ export function readPairing(): Pairing | null {
 
 export function savePairing(pairing: Pairing): void {
   const key = storageKey();
-  if (!key) throw new Error('Not signed in: there is no one to keep this pairing for.');
+  if (!key) throw new Error('No pairing scope set: there is no one to keep this pairing for.');
   window.localStorage.setItem(key, JSON.stringify(pairingSchema.parse(pairing)));
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
