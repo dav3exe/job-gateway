@@ -1,13 +1,18 @@
 import type { Metadata } from 'next';
 import Image from 'next/image';
+import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
 import { authMode } from '@/lib/env';
+import { currentSubject } from '@/lib/session';
 import { SIGN_IN_ERRORS, signInErrorSchema } from '@/schemas/account.schema';
 import { LoginForm } from './login-form';
 
 export const metadata: Metadata = { title: 'Sign in · Job gateway' };
 
 export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[] }> }) {
+  // Already signed in: go to Home. The same check as every page's requireSession, so the two never send a
+  // visitor back and forth.
+  if (await currentSubject()) redirect('/');
   const accounts = authMode() === 'accounts';
   const error = signInErrorSchema.safeParse((await searchParams).error);
   return (

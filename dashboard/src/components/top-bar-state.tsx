@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Bot, LoaderCircle } from 'lucide-react';
+import { Bot, Settings } from 'lucide-react';
 import Link from 'next/link';
 import { SourceIcon } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
@@ -78,7 +78,8 @@ function AppState({
 
 /**
  * The agent, shown on the robot icon alone (Tolu, 11 Dec 2026), with a red circle at its bottom right:
- * working (it made a call in the last 90 s), the circle holds a turning working sign; listening (its watcher
+ * working (it made a call in the last 90 s), a slightly bigger circle holds a slowly turning gear (a turning arc
+ * read as loading or reconnecting, Tolu, 15 Dec 2026); listening (its watcher
  * holds an event stream open), the circle counts the agents; neither, the robot turns a lighter red with a
  * line through it, because new jobs, due sweeps and dictations wait until someone starts one. The words are
  * in the hint and for screen readers.
@@ -86,8 +87,9 @@ function AppState({
 function AgentState({ listening, since, working, lastActivityAt }: { listening: number; since: string | null; working: boolean; lastActivityAt: string | null }) {
   const on = listening > 0 || working;
   const listeningWords = `${String(listening)} agent${listening === 1 ? '' : 's'} listening`;
+  // Working: the count only when more than one agent is listening (the gear has no room for it; Tolu, 15 Dec 2026).
   const words = working
-    ? `Your agent is working${listening > 0 ? `; ${listeningWords}` : ''}.`
+    ? `Your agent is working${listening > 1 ? `; ${listeningWords}` : ''}.`
     : listening > 0
       ? listeningWords
       : 'No agent listening: new jobs and due sweeps wait. See the Gateway page to start one.';
@@ -99,9 +101,9 @@ function AgentState({ listening, since, working, lastActivityAt }: { listening: 
           <span aria-hidden className={`relative inline-flex ${on ? '' : 'text-red-soft'}`}>
             <Bot className="-my-0.5 size-[1.375rem]" strokeWidth={1.75} />
             {working ? (
-              // A turning arc while the agent works; held still under reduced motion, where it still reads as busy.
-              <span className="absolute -right-1.5 -bottom-1 inline-flex size-3.5 items-center justify-center rounded-full bg-red text-white ring-2 ring-ink">
-                <LoaderCircle className="size-2.5 animate-spin motion-reduce:animate-none" strokeWidth={3} />
+              // A slowly turning gear while the agent works; held still under reduced motion, where it still reads as work.
+              <span className="absolute -right-1.5 -bottom-1 inline-flex size-4 items-center justify-center rounded-full bg-red text-white ring-2 ring-ink">
+                <Settings className="size-3 animate-[spin_2.4s_linear_infinite] motion-reduce:animate-none" strokeWidth={2.25} />
               </span>
             ) : on ? (
               <span className="num absolute -right-1.5 -bottom-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red px-0.5 text-[0.625rem] leading-none font-bold text-white ring-2 ring-ink">

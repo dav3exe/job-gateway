@@ -1,4 +1,5 @@
 import Link from 'next/link';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatFull, formatTime } from '@/lib/format';
 import { originLabel } from '@/lib/job-view';
 import { ExpandableText } from './expandable-text';
@@ -69,9 +70,16 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
             </Link>
           ) : null}
           <p className="num self-end text-[0.6875rem] text-muted">
-            <time dateTime={message.sentAt} title={formatFull(message.sentAt)}>
-              {formatTime(message.sentAt)}
-            </time>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <time dateTime={message.sentAt}>
+                  {formatTime(message.sentAt)}
+                  {/* A tooltip does not open on tap or for a screen reader, so the full date is also read out. */}
+                  <span className="sr-only">{`, ${formatFull(message.sentAt)}`}</span>
+                </time>
+              </TooltipTrigger>
+              <TooltipContent>{formatFull(message.sentAt)}</TooltipContent>
+            </Tooltip>
           </p>
         </div>
       </article>
