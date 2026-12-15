@@ -144,9 +144,13 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
               <SourcePicture platform="web" site={site} className="size-6" />
             )}
             <div className="min-w-0 flex-1">
-              <p className="truncate text-sm font-bold" title={site.name}>
-                {site.name}
-              </p>
+              {/* The whole name in a hint, for when the line cuts it off. */}
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <p className="truncate text-sm font-bold">{site.name}</p>
+                </TooltipTrigger>
+                <TooltipContent>{site.name}</TooltipContent>
+              </Tooltip>
               {/* Relative, so the screen-reader-only "Looking for:" (absolute) is clipped with the line instead of widening the page. */}
               <p className="relative truncate text-xs text-muted">
                 {href ? (
@@ -166,7 +170,16 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 {site.createdBy === 'agent' ? ' · added by agent' : ''}
                 {' · '}
                 <span className="sr-only">Looking for: </span>
-                <span title={site.searchFor ?? undefined}>{site.searchFor ?? 'anything that fits you'}</span>
+                {site.searchFor ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <span>{site.searchFor}</span>
+                    </TooltipTrigger>
+                    <TooltipContent>{site.searchFor}</TooltipContent>
+                  </Tooltip>
+                ) : (
+                  'anything that fits you'
+                )}
               </p>
               {/* Always present so screen readers announce each action's result; hidden while empty. */}
               <p role="status" className={cn('text-xs empty:hidden', result && !result.ok ? 'text-red' : 'text-muted')}>
