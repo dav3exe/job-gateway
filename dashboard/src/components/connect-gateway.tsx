@@ -20,13 +20,28 @@ import { pairingCodeSchema, type PairingCodeInput, type PairingCodeValues } from
 
 const messageOf = (error: unknown, fallback: string): string => (error instanceof GatewayError ? error.message : fallback);
 
-/**
- * Shown instead of the dashboard until this browser is paired with the gateway. It first checks the gateway
- * answers this site at all, then asks it for a code (shown only in the gateway's own window or terminal),
- * and trades the code the owner types for this browser's secret. A browser that is not supported is told so, and
- * the gateway is never looked for.
- */
+/** Shown instead of the dashboard until this browser is paired with the gateway. */
 export function ConnectGateway() {
+  return (
+    <div className="page-shell flex flex-col">
+      <PageHeader title="Connect this browser">
+        <p>
+          The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.
+          {isSupportedBrowser(navigator.userAgent) ? ' Install the app if you have not yet, then pair this browser once so the app knows it is you.' : null}
+        </p>
+      </PageHeader>
+      <ConnectGatewaySteps />
+    </div>
+  );
+}
+
+/**
+ * Install the app, then pair. It first checks the gateway answers this site at all, then asks it for a code
+ * (shown only in the gateway's own window or terminal), and trades the code the owner types for this browser's
+ * secret. A browser that is not supported is told so, and the gateway is never looked for. `alwaysOfferApp`
+ * keeps the download showing even once the gateway answers (the sign-in page, where it comes first).
+ */
+export function ConnectGatewaySteps({ alwaysOfferApp = false }: { alwaysOfferApp?: boolean }) {
   const supported = isSupportedBrowser(navigator.userAgent);
   const access = useLocalNetworkAccess();
   // While the browser would ask, the page waits for "Look for my gateway", so the prompt comes after the explanation.
@@ -55,15 +70,8 @@ export function ConnectGateway() {
   const offerApp = !supported || access === 'denied' || (access === 'prompt' && !lookNow) || notAnswering;
 
   return (
-    <div className="page-shell flex flex-col">
-      <PageHeader title="Connect this browser">
-        <p>
-          The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.
-          {supported ? ' Install the app if you have not yet, then pair this browser once so the app knows it is you.' : null}
-        </p>
-      </PageHeader>
-
-      {offerApp ? (
+    <>
+      {offerApp || alwaysOfferApp ? (
         <Module title="Install the Job Gateway app" className="max-w-4xl">
           <DownloadAppBody
             primary={!supported || notAnswering || access === 'denied'}
@@ -159,7 +167,7 @@ export function ConnectGateway() {
           )}
         </div>
       </Module>
-    </div>
+    </>
   );
 }
 
