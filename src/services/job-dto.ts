@@ -2,6 +2,8 @@ import { extractEmails, extractLinks } from '../lib/extract.js';
 import { resolveSendPolicy, type PolicyPlatform, type SendPolicy, type SendPolicyTable } from '../lib/send-policy.js';
 import type { JobWithMessage } from '../models/job.model.js';
 import { isTelegramJid } from '../telegram/normalize.js';
+import { z } from 'zod';
+import { captureStageSchema } from '../schemas/api.schema.js';
 import { combinedText } from './job.service.js';
 import { checkWriting, storedWritingChecksSchema, type WritingCheck } from '../lib/writing-checks.js';
 
@@ -25,6 +27,22 @@ export interface DraftDto {
    * worth_a_look ones are for the agent to fix and the owner to see. Empty when the text is clean.
    */
   checks: WritingCheck[];
+  /**
+   * What the agent entered in a website application form for this draft: before_submit (the filled form)
+   * and after_submit (the page after sending), each at most once. The screenshot is served to the owner only.
+   */
+  captures: CaptureDto[];
+}
+
+export interface CaptureDto {
+  /** For the owner's file link (kind application-capture) when hasScreenshot. */
+  id: string;
+  stage: 'before_submit' | 'after_submit';
+  pageUrl: string;
+  fields: { label: string; value: string }[];
+  hasScreenshot: boolean;
+  draftVersion: number;
+  updatedAt: string;
 }
 
 export interface JobDto {
@@ -101,8 +119,27 @@ function toDraftDto(job: JobWithMessage): DraftDto | null {
     approvedAt: job.draftApprovedAt?.toISOString() ?? null,
     sentAt: job.draftSentAt?.toISOString() ?? null,
     checks: storedChecks(job),
+    captures: job.captures.flatMap((capture) => {
+      const stage = captureStageSchema.safeParse(capture.stage);
+      const fields = storedFieldsSchema.safeParse(capture.fields);
+      if (!stage.success) return [];
+      return [
+        {
+          id: capture.id,
+          stage: stage.data,
+          pageUrl: capture.pageUrl,
+          fields: fields.success ? fields.data : [],
+          hasScreenshot: capture.fileName !== null,
+          draftVersion: capture.draftVersion,
+          updatedAt: capture.updatedAt.toISOString(),
+        },
+      ];
+    }),
   };
 }
+
+/** Fields read back from the database; anything malformed shows as no fields rather than breaking the job. */
+const storedFieldsSchema = z.array(z.object({ label: z.string(), value: z.string() }));
 
 /** The findings saved with the draft; drafts saved before the checks existed are checked when read. */
 function storedChecks(job: JobWithMessage): WritingCheck[] {

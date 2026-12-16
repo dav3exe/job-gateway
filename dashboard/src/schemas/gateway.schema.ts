@@ -133,6 +133,20 @@ export const draftCheckSchema = z.object({
 });
 export type DraftCheck = z.infer<typeof draftCheckSchema>;
 
+/** What the agent entered in a website application form; mirrors the gateway's CaptureDto. */
+export const draftCaptureSchema = z.object({
+  /** For the screenshot's file link (kind application-capture). */
+  id: z.string(),
+  /** before_submit: the filled form; after_submit: the page after sending. */
+  stage: z.enum(['before_submit', 'after_submit']),
+  pageUrl: z.string(),
+  fields: z.array(z.object({ label: z.string(), value: z.string() })),
+  hasScreenshot: z.boolean(),
+  draftVersion: z.number(),
+  updatedAt: z.string(),
+});
+export type DraftCapture = z.infer<typeof draftCaptureSchema>;
+
 /** The outreach or application message for a job; mirrors the gateway's DraftDto. */
 export const draftSchema = z.object({
   channel: z.string().nullable(),
@@ -148,6 +162,8 @@ export const draftSchema = z.object({
   sentAt: z.string().nullable(),
   /** Empty from a gateway older than the writing checks. */
   checks: z.array(draftCheckSchema).catch([]).default([]),
+  /** Empty from a gateway older than form captures. */
+  captures: z.array(draftCaptureSchema).catch([]).default([]),
 });
 export type Draft = z.infer<typeof draftSchema>;
 

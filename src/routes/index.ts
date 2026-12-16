@@ -75,6 +75,14 @@ export function createRouter({ chats, dictation, emailAccounts, events, fileLink
   router.post('/jobs/:id/draft/approve', ownerOnly, jobs.approveDraft);
   router.post('/jobs/:id/draft/changes', ownerOnly, jobs.requestDraftChanges);
   router.post('/jobs/:id/draft/sent', jobs.markDraftSent);
+  // What the agent entered in a website application form: the fields (JSON), then optionally a screenshot of the
+  // page (the raw image, up to 5 MB; only this route reads more than 64 KB).
+  router.put('/jobs/:id/draft/capture', jobs.attachCapture);
+  router.put(
+    '/jobs/:id/draft/capture/:stage/screenshot',
+    express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '5mb' }),
+    jobs.captureScreenshot,
+  );
   // The writing checks on text an agent is about to send (send setting "send"), without saving a draft.
   router.post('/writing/check', jobs.checkWriting);
 

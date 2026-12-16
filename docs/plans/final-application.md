@@ -98,3 +98,10 @@ In the draft panel (job details and the Agent page), under the message:
 3. Signed links and the dashboard block.
 4. MCP tool, guide and docs.
 5. One PR into `dev`.
+
+## As built (16 Dec 2026)
+
+- A capture with a field labelled like a password, a card or bank number or an ID number is **refused as a whole** (400, naming the fields), instead of having those fields dropped as planned, so nothing secret is ever stored and the agent learns to leave them out.
+- Screenshot checks live in `src/lib/screenshot.ts` (shared by the gateway and the MCP server); the byte check reuses `sniffImage` from `src/lib/image-type.ts`.
+- The hourly clean-up of screenshots no capture points to skips files under ten minutes old, so an upload being saved is never removed.
+- `attach_application` checks the screenshot file (full path, exists, under 5 MB, really an image) before it sends anything, then attaches the fields and uploads the image.

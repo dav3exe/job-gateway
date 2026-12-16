@@ -28,6 +28,7 @@ import { ProcessingService } from './services/processing.service.js';
 import { createSpeechTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
+import { removeOrphanScreenshots } from './services/capture.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
 import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
@@ -252,6 +253,7 @@ async function main(): Promise<void> {
     agentApiKey: env.AGENT_API_KEY,
     logger,
     mediaDir,
+    applicationsDir: join(dirname(mediaDir), 'applications'),
     events,
     ...(embeddings ? { search: embeddings } : {}),
     ...(transcriber ? { speech: transcriber } : {}),
@@ -362,6 +364,16 @@ async function main(): Promise<void> {
   setInterval(refreshPictures, 15 * 60_000).unref();
 
   // Old messages: an hourly check runs the clean-up when it is due (about daily), with the owner's current setting.
+  // Screenshots of application forms whose job has gone (with its chat or message): checked with the messages.
+  const applicationsDir = join(dirname(mediaDir), 'applications');
+  const tidyApplications = () => {
+    removeOrphanScreenshots(prisma, applicationsDir, logger).catch((error: unknown) => {
+      logger.error({ err: error }, 'Application screenshot clean-up failed');
+    });
+  };
+  tidyApplications();
+  setInterval(tidyApplications, 60 * 60_000).unref();
+
   const sweepMessages = () => void retention.sweepIfDue();
   setTimeout(sweepMessages, 60_000).unref();
   setInterval(sweepMessages, 60 * 60_000).unref();

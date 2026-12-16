@@ -22,6 +22,11 @@ export const jobInclude = {
   originMessage: { select: { id: true, chat: { select: chatSelect } } },
   source: { select: { id: true, name: true, url: true, sendPolicy: true } },
   emailAccount: { select: { sendPolicy: true } },
+  // What the agent entered in a website application form for the current draft (one per stage).
+  captures: {
+    select: { id: true, stage: true, draftVersion: true, pageUrl: true, fields: true, fileName: true, createdAt: true, updatedAt: true },
+    orderBy: { stage: 'desc' },
+  },
 } satisfies Prisma.JobPostInclude;
 
 export type JobWithMessage = Prisma.JobPostGetPayload<{ include: typeof jobInclude }>;
