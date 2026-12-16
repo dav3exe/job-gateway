@@ -1,3 +1,4 @@
+import { dirname, join } from 'node:path';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import type { Logger } from 'pino';
 import { createChatController } from './controllers/chat.controller.js';
@@ -31,6 +32,7 @@ import { DictationQueueService } from './services/dictation-queue.service.js';
 import { ChatService } from './services/chat.service.js';
 import { JobQueryService } from './services/job-query.service.js';
 import { DraftService } from './services/draft.service.js';
+import { CaptureService } from './services/capture.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { SourceService } from './services/source.service.js';
@@ -52,6 +54,8 @@ export interface AppDeps {
   logger: Logger;
   /** Folder holding downloaded media files. */
   mediaDir: string;
+  /** Screenshots of filled application forms; defaults to "applications" next to the media folder. */
+  applicationsDir?: string;
   /** Live event bus for GET /api/events. */
   events: GatewayEvents;
   /** Meaning-based search; absent when the embeddings model is off or not downloaded. */
@@ -77,7 +81,7 @@ export interface AppDeps {
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, fileLinks = new FileLinks(), retention }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, applicationsDir = join(dirname(mediaDir), 'applications'), events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, fileLinks = new FileLinks(), retention }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
@@ -86,6 +90,8 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 
   const messages = new MessageService(prisma, mediaDir);
   const jobQueries = new JobQueryService(prisma, events);
+  const captures = new CaptureService(prisma, jobQueries, applicationsDir, logger);
+  const jobController = createJobController(jobQueries, new DraftService(prisma, jobQueries, events, captures), captures, logger);
   const presence = new AgentPresence();
   const pairingController = createPairingController(pairing, logger);
   const fileLinkController = createFileLinkController(fileLinks, logger);
@@ -98,7 +104,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     emailAccounts: createEmailAccountController(emailAccounts, logger),
     events: createEventsController(events, logger, presence),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
-    jobs: createJobController(jobQueries, new DraftService(prisma, jobQueries, events), logger),
+    jobs: jobController,
     fileLinks: fileLinkController,
     messages: messageController,
     pairing: pairingController,
@@ -130,6 +136,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   app.get('/api/files/message-media/:id', fileLinkController.requireLink('message-media'), messageController.media);
   app.get('/api/files/chat-picture/:id', fileLinkController.requireLink('chat-picture'), chatController.picture);
   app.get('/api/files/source-logo/:id', fileLinkController.requireLink('source-logo'), sourceController.logo);
+  app.get('/api/files/application-capture/:id', fileLinkController.requireLink('application-capture'), jobController.captureFile);
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).
@@ -143,7 +150,8 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const handleUncaught: ErrorRequestHandler = (error: unknown, _req, res, _next) => {
     const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
     if (status === 400 || status === 413) {
-      const message = status === 413 ? 'Request body is too large (64 KB for JSON, 3 MB for dictation audio).' : 'Request body must be valid JSON.';
+      const message =
+        status === 413 ? 'Request body is too large (64 KB for JSON, 3 MB for dictation audio, 5 MB for a screenshot).' : 'Request body must be valid JSON.';
       sendError(res, new AppError(status, 'VALIDATION_ERROR', message), logger);
       return;
     }

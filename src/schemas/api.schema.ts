@@ -355,6 +355,33 @@ export const requestDraftChangesBodySchema = z.strictObject({
 /** The agent marks the approved version as sent, once it has sent exactly that text. */
 export const markDraftSentBodySchema = z.strictObject({ version: z.number().int().min(1) });
 
+/** before_submit: the form filled in, not sent yet. after_submit: the page saying it went through. */
+export const captureStageSchema = z.enum(['before_submit', 'after_submit']);
+export type CaptureStage = z.infer<typeof captureStageSchema>;
+
+/** One field the agent filled in a website application form, as labelled on the page; a file upload's value is the file's name. */
+export const captureFieldSchema = z.strictObject({
+  label: z.string().trim().min(1, { error: 'Give each field its label.' }).max(200),
+  value: z.string().trim().max(5000, { error: 'Keep each value under 5,000 characters.' }),
+});
+export type CaptureField = z.infer<typeof captureFieldSchema>;
+
+/** What the agent entered in a website application form, for the draft version it read. */
+export const captureBodySchema = z.strictObject({
+  version: z.number().int().min(1),
+  stage: captureStageSchema,
+  pageUrl: webUrlSchema,
+  fields: z.array(captureFieldSchema).max(100, { error: 'Send at most 100 fields.' }),
+});
+export type CaptureBody = z.infer<typeof captureBodySchema>;
+
+export const captureStageParamSchema = z.object({ id: z.string().min(1).max(64), stage: captureStageSchema });
+
+/** The draft version the screenshot is for, in the query (the body is the image). Digits only, so "" is refused. */
+export const captureScreenshotQuerySchema = z.object({
+  version: z.string().regex(/^\d{1,9}$/, { error: 'Send ?version= with the draft version.' }).transform(Number).pipe(z.number().int().min(1)),
+});
+
 /** An email address, trimmed and lower-cased, so the same inbox or sender is never stored twice. */
 const emailAddressSchema = z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter an email address.' }).max(254));
 

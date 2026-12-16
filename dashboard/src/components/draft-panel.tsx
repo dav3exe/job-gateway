@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
 import { useForm } from 'react-hook-form';
+import { DraftCaptures } from '@/components/draft-capture';
 import { checksAsNote, DraftChecks, hasMustFix } from '@/components/draft-checks';
 import { FormField } from '@/components/form-field';
 import { useJobActions } from '@/hooks/use-job-actions';
@@ -117,7 +118,10 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
   const showSubject = draft.channel === 'email' || Boolean(draft.subject);
   // Findings matter while the draft waits for you; after approval or sending they are history.
   const checks = waiting ? draft.checks : [];
-  const blocked = hasMustFix(checks);
+  // A website form is approved only once you can see what your agent entered in it (the gateway says the same).
+  const isForm = draft.channel === 'form';
+  const formMissing = waiting && isForm && !draft.captures.some((capture) => capture.stage === 'before_submit');
+  const blocked = hasMustFix(checks) || formMissing;
   const sendBackWithChecks = () => {
     setResult(null);
     back.setValue('note', checksAsNote(checks), { shouldValidate: true });
@@ -172,8 +176,9 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
               {(control) => <Textarea {...control} rows={8} className="resize-y" {...edit.register('text')} />}
             </FormField>
             <DraftChecks checks={checks} onSendBack={sendBackWithChecks} disabled={pending} />
+            {isForm ? <DraftCaptures captures={draft.captures} waiting={waiting} /> : null}
             <div className="flex flex-wrap gap-1.5">
-              <Button type="submit" variant={quiet ? 'default' : 'primary'} disabled={pending} aria-busy={pending}>
+              <Button type="submit" variant={quiet ? 'default' : 'primary'} disabled={pending || formMissing} aria-busy={pending}>
                 {pending ? 'Approving…' : 'Approve and let it send'}
               </Button>
               <Button type="button" disabled={pending} onClick={() => { setResult(null); setMode('back'); }}>
@@ -254,6 +259,8 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
         <DraftChecks checks={checks} onSendBack={draft.status === 'pending' && mode === 'read' ? sendBackWithChecks : undefined} disabled={pending} />
       ) : null}
 
+      {isForm || draft.captures.length > 0 ? <DraftCaptures captures={draft.captures} waiting={waiting} /> : null}
+
       {mode === 'back' ? (
         <form onSubmit={(event) => void onSendBack(event)} noValidate className="flex flex-col gap-2">
           <FormField id={`${idBase}-note`} label="What should the agent change?" error={back.formState.errors.note?.message}>
@@ -294,7 +301,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
           ) : null}
           {blocked ? (
             <p id={`${idBase}-blocked`} className="basis-full text-xs text-muted">
-              Approve opens once the items marked in red are gone: edit them out yourself, or send it back.
+              {formMissing ? 'Approve opens once your agent attaches the filled form.' : 'Approve opens once the items marked in red are gone: edit them out yourself, or send it back.'}
             </p>
           ) : null}
         </div>

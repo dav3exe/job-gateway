@@ -4,6 +4,7 @@ import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findJobById, updateDraftIfCurrent, updateJob } from '../models/job.model.js';
 import type { ApproveDraftBody, SaveDraftBody } from '../schemas/api.schema.js';
+import type { CaptureService } from './capture.service.js';
 import type { JobDto } from './job-dto.js';
 import type { JobQueryService } from './job-query.service.js';
 
@@ -19,11 +20,14 @@ export class DraftService {
     private readonly prisma: PrismaClient,
     private readonly jobs: JobQueryService,
     private readonly events?: GatewayEvents,
+    /** The filled application forms attached to drafts; a new draft clears them. */
+    private readonly captures?: Pick<CaptureService, 'clear'>,
   ) {}
 
   /**
    * Saves (or replaces) the draft, with what the writing checks find in it. A new draft is never approved,
-   * whatever was approved before. A draft recorded as already sent is kept with its findings, never refused.
+   * whatever was approved before, and the filled form attached to the old draft goes with it. A draft recorded
+   * as already sent is kept with its findings, never refused.
    */
   async save(id: string, body: SaveDraftBody): Promise<JobDto> {
     if (!(await findJobById(this.prisma, id))) throw notFound('Job');
@@ -42,12 +46,17 @@ export class DraftService {
       draftApprovedAt: null,
       draftSentAt: body.status === 'sent' ? now : null,
     });
+    if (job.captures.length > 0 && this.captures) {
+      await this.captures.clear(id);
+      return this.jobs.get(id);
+    }
     return this.jobs.toDto(job);
   }
 
   /**
    * Owner only. Approves the version the owner saw; edited text or subject replaces the agent's. Refused while
-   * the text that would be sent still has a must-fix finding (a blank placeholder, chat leftovers).
+   * the text that would be sent still has a must-fix finding (a blank placeholder, chat leftovers), and for a
+   * website form until the agent attached the filled form, so the owner never approves a form they have not seen.
    */
   async approve(id: string, body: ApproveDraftBody): Promise<JobDto> {
     const current = await findJobById(this.prisma, id);
@@ -56,6 +65,9 @@ export class DraftService {
     const subject = body.subject !== undefined ? body.subject : current.draftSubject;
     const checks = checkWriting({ text, subject, channel: current.draftChannel });
     if (current.draftVersion === body.version && hasMustFix(checks)) throw new AppError(409, 'CONFLICT', mustFixMessage(checks));
+    if (current.draftVersion === body.version && current.draftChannel === 'form' && !current.captures.some((capture) => capture.stage === 'before_submit')) {
+      throw new AppError(409, 'CONFLICT', 'Your agent has not attached the filled form yet. Approve it once you can see what it entered.');
+    }
     const now = new Date();
     const ok = await updateDraftIfCurrent(
       this.prisma,

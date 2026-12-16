@@ -1,7 +1,7 @@
 import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 
 /** Files a browser may show with a plain <img> or <audio> (which cannot send an Authorization header). */
-export const FILE_KINDS = ['message-media', 'chat-picture', 'source-logo'] as const;
+export const FILE_KINDS = ['message-media', 'chat-picture', 'source-logo', 'application-capture'] as const;
 export type FileKind = (typeof FILE_KINDS)[number];
 
 export interface FileLink {

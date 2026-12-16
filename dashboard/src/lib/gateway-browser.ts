@@ -48,7 +48,7 @@ const pairingStartSchema = z.object({ pairingId: z.string(), expiresAt: z.string
 const pairingConfirmSchema = z.object({ device: z.object({ id: z.string(), name: z.string() }), secret: z.string(), gatewayId: z.string().optional() });
 const fileLinksSchema = z.object({ items: z.array(z.object({ kind: z.string(), id: z.string(), url: z.string(), expiresAt: z.string() })) });
 
-export type FileKind = 'message-media' | 'chat-picture' | 'source-logo';
+export type FileKind = 'message-media' | 'chat-picture' | 'source-logo' | 'application-capture';
 
 /** Links asked for in the same moment (every picture on a page as it mounts) go to the gateway as one request. */
 const BATCH_MS = 10;

@@ -1,10 +1,15 @@
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { sendError } from '../lib/errors.js';
+import { setFileSafety } from '../lib/file-safety.js';
+import type { CaptureService } from '../services/capture.service.js';
 import { checkWriting } from '../lib/writing-checks.js';
 import { callerOf } from '../middleware/api-key.js';
 import {
   approveDraftBodySchema,
+  captureBodySchema,
+  captureScreenshotQuerySchema,
+  captureStageParamSchema,
   checkWritingBodySchema,
   createJobBodySchema,
   idParamSchema,
@@ -18,7 +23,7 @@ import {
 import type { DraftService } from '../services/draft.service.js';
 import type { JobQueryService } from '../services/job-query.service.js';
 
-export function createJobController(jobs: JobQueryService, drafts: DraftService, logger: Logger) {
+export function createJobController(jobs: JobQueryService, drafts: DraftService, captures: CaptureService, logger: Logger) {
   return {
     list: async (req: Request, res: Response): Promise<void> => {
       try {
@@ -96,6 +101,45 @@ export function createJobController(jobs: JobQueryService, drafts: DraftService,
         const { id } = idParamSchema.parse(req.params);
         const { version, note } = requestDraftChangesBodySchema.parse(req.body);
         res.json({ data: await drafts.requestChanges(id, version, note) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    /** The agent attaches what it entered in a website application form to the current draft (one per stage). */
+    attachCapture: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id } = idParamSchema.parse(req.params);
+        const body = captureBodySchema.parse(req.body);
+        res.json({ data: await captures.attach(id, body) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    /** The screenshot for a stage already attached: the raw image is the body, the draft version is ?version=. */
+    captureScreenshot: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id, stage } = captureStageParamSchema.parse(req.params);
+        const { version } = captureScreenshotQuerySchema.parse(req.query);
+        const bytes = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0);
+        res.json({ data: await captures.setScreenshot(id, stage, version, bytes) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    /** Owner only, through a signed link: one capture's screenshot. */
+    captureFile: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id } = idParamSchema.parse(req.params);
+        const file = await captures.screenshot(id);
+        res.type(file.mimetype);
+        res.set('Cache-Control', 'no-store');
+        setFileSafety(res, file.mimetype);
+        res.sendFile(file.path, (error) => {
+          if (error && !res.headersSent) sendError(res, error, logger);
+        });
       } catch (error) {
         sendError(res, error, logger);
       }
