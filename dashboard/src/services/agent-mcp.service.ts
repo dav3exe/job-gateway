@@ -1,0 +1,212 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
+import { z } from 'zod';
+import { describeError } from '@/lib/api-response';
+import type { Db } from '@/lib/db';
+import { HOSTED_GUIDE, HOSTED_SUMMARY } from '@/lib/hosted-agent-guide';
+import { createWebsiteJobSchema, createWebsiteSourceSchema, listWebsiteJobsSchema } from '@/schemas/website-store.schema';
+import {
+  captureBodySchema,
+  checkWritingBodySchema,
+  idParamSchema,
+  markDraftSentBodySchema,
+  paginationSchema,
+  saveDraftBodySchema,
+  sourceCheckBodySchema,
+  updateJobBodySchema,
+} from '@/shared/website.schema';
+import { checkWriting } from '@/shared/writing-checks';
+import { startRun, type AgentKeyRow } from './agent-key.service';
+import { attachCapture, markDraftSent, saveDraft } from './website-drafts.service';
+import { getInstructions } from './website-instructions.service';
+import { createJob, getJob, listJobs, updateJob } from './website-jobs.service';
+import { createSource, listSources, recordCheck } from './website-sources.service';
+
+const { id } = idParamSchema.shape;
+const jobId = { id: id.describe('the job id') };
+
+const READ = { readOnlyHint: true } as const;
+const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: true } as const;
+
+/**
+ * The gateway's website tools over the hosted store, for one account: the key decided whose, and no tool takes a user.
+ * Arguments are checked by the same schemas as /api/v1. What only the owner does has no tool at all.
+ */
+export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
+  const { userId } = agent;
+  const server = new McpServer({ name: 'job-gateway-web', version: '1.0.0' }, { instructions: HOSTED_SUMMARY });
+
+  /** Runs a tool and answers as the gateway's tools do: the data as JSON, or "CODE: message". */
+  const answer = async (name: string, work: () => Promise<unknown>): Promise<CallToolResult> => {
+    try {
+      return { content: [{ type: 'text', text: JSON.stringify(await work(), null, 2) }] };
+    } catch (error) {
+      const { code, message } = describeError(error, `The tool ${name}`);
+      return { content: [{ type: 'text', text: `${code}: ${message}` }], isError: true };
+    }
+  };
+  /** For tools that are part of a run (see requireCaller in lib/api-response.ts); the others record what was done. */
+  const inRun = (name: string, work: () => Promise<unknown>) =>
+    answer(name, async () => {
+      await startRun(db, agent);
+      return work();
+    });
+
+  server.registerTool(
+    'get_guide',
+    {
+      title: 'Read the agent guide',
+      description: 'The full guide for this server (Markdown): what to do in a run, every tool, the run limit and the rules.',
+      annotations: READ,
+    },
+    () => ({ content: [{ type: 'text', text: HOSTED_GUIDE }] }),
+  );
+
+  server.registerTool(
+    'get_instructions',
+    {
+      title: 'Read the owner’s instructions',
+      description:
+        'What the owner told you, from general to specific: general (everything), platforms (web = all websites) and sources (one website; match on a job’s ' +
+        'sourceId). Read it first in every run and follow it over any default. writing says how to write applications and outreach for the owner. ' +
+        'Every level has effectiveSendPolicy: "send" (you may send yourself) or "draft" (the owner approves first). Only the owner can change any of this.',
+      annotations: READ,
+    },
+    () => inRun('get_instructions', () => getInstructions(db, userId)),
+  );
+
+  server.registerTool(
+    'list_sources',
+    {
+      title: 'List websites to search',
+      description:
+        'The owner’s job websites, with what to search for (searchFor), their instructions and sweep.state. Search the enabled ones whose state is due, overdue ' +
+        'or never, report each fitting listing with report_job and its sourceId, then call report_source_check.',
+      inputSchema: z.strictObject({ enabled: z.boolean().optional(), ...paginationSchema }),
+      annotations: READ,
+    },
+    (args) => inRun('list_sources', () => listSources(db, userId, args)),
+  );
+
+  server.registerTool(
+    'add_source',
+    {
+      title: 'Add a job website',
+      description: 'Adds a website to search, for example a job board the owner mentioned. CONFLICT if it is already there.',
+      inputSchema: createWebsiteSourceSchema,
+      annotations: { ...WRITE, idempotentHint: false },
+    },
+    (args) => inRun('add_source', () => createSource(db, userId, args, 'agent')),
+  );
+
+  server.registerTool(
+    'report_source_check',
+    {
+      title: 'Report that you searched a website',
+      description:
+        'Records that you searched a website just now, with a short note: how many jobs you reported, or why you could not. It restarts the site’s sweep clock. ' +
+        'needsOwner true when it needs the owner (a sign-in, blocked); the dashboard then asks them.',
+      inputSchema: sourceCheckBodySchema.extend({ id: id.describe('the website’s id, from list_sources') }),
+      annotations: { ...WRITE, idempotentHint: false },
+    },
+    (args) => inRun('report_source_check', () => recordCheck(db, userId, args.id, args.note, args.needsOwner)),
+  );
+
+  server.registerTool(
+    'list_jobs',
+    {
+      title: 'List jobs',
+      description:
+        'The jobs found on the owner’s websites, newest first. Without a status, every job except duplicates; "new" for jobs not handled yet. draft "approved" ' +
+        'for drafts the owner approved that you have not sent, "changes_requested" for ones to rewrite. Each has effectiveSendPolicy, and draft with its version.',
+      inputSchema: listWebsiteJobsSchema.omit({ platform: true }).strict(),
+      annotations: READ,
+    },
+    (args) => inRun('list_jobs', () => listJobs(db, userId, args)),
+  );
+
+  server.registerTool(
+    'get_job',
+    { title: 'Get one job', description: 'One job by id, with its full text and draft.', inputSchema: z.strictObject(jobId), annotations: READ },
+    (args) => inRun('get_job', () => getJob(db, userId, args.id)),
+  );
+
+  server.registerTool(
+    'report_job',
+    {
+      title: 'Report a job',
+      description:
+        'Records a listing you found on a website: its own page as url, its title, and the listing text as description. Always send the sourceId of the website ' +
+        'you were searching. kind "opportunity" with a contact is a lead to reach out to. Safe to repeat: the same url returns the job already stored. A repost ' +
+        'is stored as "duplicate" with duplicateOfId; record what you do on that original. Send status "applied" or "skipped" with a note if you already acted.',
+      inputSchema: createWebsiteJobSchema,
+      annotations: WRITE,
+    },
+    (args) => inRun('report_job', async () => (await createJob(db, userId, args, 'agent')).job),
+  );
+
+  server.registerTool(
+    'update_job',
+    {
+      title: 'Update a job',
+      description:
+        'Records what was done with a job: status (shortlisted, skipped, applied, or back to new; for an opportunity also contacted and replied), a note (why ' +
+        'skipped, where applied), and extracted fields you worked out (role, company, deadline).',
+      inputSchema: updateJobBodySchema.safeExtend(jobId),
+      annotations: WRITE,
+    },
+    ({ id: job, ...body }) => answer('update_job', () => updateJob(db, userId, job, body)),
+  );
+
+  server.registerTool(
+    'save_draft',
+    {
+      title: 'Save an application or outreach message',
+      description:
+        'Saves the message for a job, replacing any earlier draft. Where effectiveSendPolicy is draft, save it as pending and do not send it: the owner approves ' +
+        'it on the dashboard. Where it is send, send it yourself, then save it with status sent. Read draft.checks in the answer, fix every must_fix and any ' +
+        'worth_a_look that is really there, and save again.',
+      inputSchema: saveDraftBodySchema.extend(jobId),
+      annotations: WRITE,
+    },
+    ({ id: job, ...body }) => answer('save_draft', () => saveDraft(db, userId, job, body)),
+  );
+
+  server.registerTool(
+    'attach_application',
+    {
+      title: 'Attach what you entered in an application form',
+      description:
+        'For a draft with channel form: every field in page order, with its label and what you entered (a file’s value is its name). stage before_submit: filled in, ' +
+        'not submitted; where the send setting is draft, the owner cannot approve until you attach it, and you submit only after approval, exactly as attached. ' +
+        'stage after_submit: after submitting. Never include passwords, card, bank or ID numbers (refused). Saving the draft again clears it, so attach again.',
+      inputSchema: captureBodySchema.extend(jobId),
+      annotations: WRITE,
+    },
+    ({ id: job, ...body }) => answer('attach_application', () => attachCapture(db, userId, job, body)),
+  );
+
+  server.registerTool(
+    'mark_draft_sent',
+    {
+      title: 'Mark an approved draft as sent',
+      description: 'After you sent exactly the approved text, record it with that draft.version, then set the status with update_job (applied or contacted).',
+      inputSchema: markDraftSentBodySchema.extend(jobId),
+      annotations: { ...WRITE, idempotentHint: false },
+    },
+    (args) => answer('mark_draft_sent', () => markDraftSent(db, userId, args.id, args.version)),
+  );
+
+  server.registerTool(
+    'check_writing',
+    {
+      title: 'Check a message before sending it',
+      description: 'Runs the writing checks without saving anything. Use it before you send a message yourself; save_draft checks drafts for you.',
+      inputSchema: checkWritingBodySchema,
+      annotations: READ,
+    },
+    (args) => answer('check_writing', () => Promise.resolve({ checks: checkWriting({ text: args.text, subject: args.subject ?? null, channel: args.channel }) })),
+  );
+
+  return server;
+}

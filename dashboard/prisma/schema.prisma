@@ -25,6 +25,7 @@ model User {
   websiteSources      WebsiteSource[]
   websiteJobs         WebsiteJob[]
   websiteInstructions WebsiteInstruction[]
+  agentKey            AgentKey?
 
   @@map("users")
 }
@@ -141,6 +142,21 @@ model WebsiteCapture {
 
   @@unique([jobId, stage])
   @@map("website_captures")
+}
+
+/// The account's one agent key, for an agent with no gateway. The row stays when the key is removed, so making a new
+/// key does not give the day's runs back.
+model AgentKey {
+  userId               String    @id @db.Uuid
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the key, which is random and shown once. Null: removed.
+  keyHash              String?   @unique @db.VarChar(64)
+  madeAt               DateTime  @db.Timestamptz(3)
+  /// When the agent's last two runs began (services/agent-key.service.ts).
+  runStartedAt         DateTime? @db.Timestamptz(3)
+  previousRunStartedAt DateTime? @db.Timestamptz(3)
+
+  @@map("agent_keys")
 }
 
 /// The owner's standing instructions for the agent: "general" (everything) or "web" (all websites).

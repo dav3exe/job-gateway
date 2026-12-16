@@ -1,4 +1,4 @@
-import { fail, ok, readJson, requireAccount } from '@/lib/api-response';
+import { fail, ok, readJson, requireCaller } from '@/lib/api-response';
 import { createWebsiteSourceSchema } from '@/schemas/website-store.schema';
 import { createSource, listSources } from '@/services/website-sources.service';
 import { listSourcesQuerySchema } from '@/shared/website.schema';
@@ -6,7 +6,7 @@ import { listSourcesQuerySchema } from '@/shared/website.schema';
 /** The account’s websites, newest first. */
 export async function GET(request: Request) {
   try {
-    const { userId, db } = await requireAccount();
+    const { userId, db } = await requireCaller(request);
     const query = listSourcesQuerySchema.parse(Object.fromEntries(new URL(request.url).searchParams));
     return ok(await listSources(db, userId, query));
   } catch (error) {
@@ -17,9 +17,9 @@ export async function GET(request: Request) {
 /** Adds a website. 409 when it is already there. */
 export async function POST(request: Request) {
   try {
-    const { userId, db } = await requireAccount();
+    const { userId, db, caller } = await requireCaller(request);
     const body = createWebsiteSourceSchema.parse(await readJson(request));
-    return ok(await createSource(db, userId, body, 'owner'), 201);
+    return ok(await createSource(db, userId, body, caller), 201);
   } catch (error) {
     return fail(error, 'Adding a website');
   }

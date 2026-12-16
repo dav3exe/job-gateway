@@ -85,7 +85,7 @@ Not needed: Tolu chose without it, 16 Dec 2026.
 **The limit, for owners without a gateway**
 
 - A site on our server is swept every 24 hours (the default) or every 12. The faster choices are shown but disabled, with "Install the gateway to sweep more often". Our server refuses them too, so an agent cannot get round it.
-- The limit belongs to the hosted agent key, so it covers the whole run and not only sweeps. M1-2, which adds the keys, decides how a run is counted. An agent on a gateway never calls our server, so it has no limit.
+- The limit belongs to the hosted agent key, so it covers the whole run and not only sweeps. **How a run is counted (M1-2):** it starts with the agent's first call and lasts one hour; connecting does not start one. An account has two in any 23 hours (an hour short of a day, so a daily schedule that starts early is not refused). The count belongs to the account, so a new key does not reset it. Recording work already done (`update_job`, `save_draft`, `attach_application`, `mark_draft_sent`) is always accepted; otherwise an application sent as the hour ended would be sent again. An agent on a gateway never calls our server, so it has no limit.
 
 **With a gateway: it holds the data, our server holds a copy**
 
