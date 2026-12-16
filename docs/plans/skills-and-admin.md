@@ -127,6 +127,7 @@ When an agent fills in an application form on a website, the owner sees exactly 
 
 - The agent attaches a screenshot of the filled form (or the exact text of each field) just before it submits, through a new upload on the draft (`save_draft` or `mark_draft_sent`), stored by the gateway on the owner's computer.
 - The job's page on the dashboard shows it with the draft, and where the send setting is "I approve first", the owner sees it before the agent presses submit.
+- Planned in [`final-application.md`](final-application.md).
 
 ### K1: Owners who only have an LLM provider key (to discuss first)
 
