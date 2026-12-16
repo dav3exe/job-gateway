@@ -16,12 +16,14 @@ import {
   findJobsPage,
   jobInclude,
   updateJob,
+  type JobOrigin,
   type JobWithMessage,
 } from '../models/job.model.js';
 import { findPlatformSettings } from '../models/platform-setting.model.js';
 import { OUTREACH_STATUSES, type CreateJobBody, type JobStatus, type ListJobsQuery, type UpdateJobBody } from '../schemas/api.schema.js';
 import { toJobDto, type JobDto } from './job-dto.js';
-import { combinedText, findOriginalJob, fingerprint } from './job.service.js';
+import { combinedText, fingerprint } from '../lib/job-text.js';
+import { findOriginalJob } from './job.service.js';
 
 export type { JobDto } from './job-dto.js';
 
@@ -42,6 +44,16 @@ function checkStatusFitsKind(status: string, kind: string): void {
   if (OUTREACH_STATUSES.includes(status as JobStatus) && kind !== 'opportunity') {
     throw new AppError(400, 'VALIDATION_ERROR', `Status "${status}" is for opportunities. Set kind to "opportunity" first, or use applied for a job.`);
   }
+}
+
+/**
+ * Recorded once, when the job is created. A report with a web address but no website source may be a lead from a
+ * chat the agent did not name, so it is "unknown" and stays on this computer.
+ */
+function originOf(body: CreateJobBody, caller: Caller | 'gateway', emailAccountId: string | undefined): JobOrigin {
+  if (body.fromMessageId) return 'chat';
+  if (emailAccountId || caller === 'gateway') return 'email';
+  return body.sourceId ? 'website' : 'unknown';
 }
 
 /** Read and update side of the jobs list, used by the API. */
@@ -108,6 +120,7 @@ export class JobQueryService {
         // Only the gateway's own alert email reader passes this; it is not part of the API body.
         emailAccountId: origin.emailAccountId ?? null,
         createdBy: caller,
+        origin: originOf(body, caller, origin.emailAccountId),
         status,
         duplicateOfId: original?.id ?? null,
         // A job reported as already acted on counts as decided, so it shows in the decisions list.
@@ -173,6 +186,7 @@ export class JobQueryService {
     try {
       const job = await createJob(this.prisma, {
         messageId,
+        origin: 'chat',
         createdBy: caller,
         kind,
         contact: body.contact ?? null,

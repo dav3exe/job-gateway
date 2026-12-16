@@ -12,11 +12,13 @@
     "setup-env": "node scripts/setup-env.mjs",
     "set-password": "node scripts/set-password.mjs",
     "make-link-key": "node scripts/make-link-key.mjs",
+    "copy-shared": "node scripts/copy-shared.mjs",
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.13",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@neondatabase/serverless": "1.2.2",
     "@prisma/adapter-neon": "7.10.1",
     "@prisma/client": "7.10.1",

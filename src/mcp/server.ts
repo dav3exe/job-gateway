@@ -312,7 +312,7 @@ server.registerTool(
     description:
       'Records a job or opportunity so it shows on the owner\'s dashboard, from one of two places. ' +
       'A website listing (Indeed, LinkedIn, a careers page, ...): send the listing\'s own page as url, its title, and the listing text ' +
-      'as description; pass sourceId when you were searching a source from list_sources. ' +
+      'as description; always pass the sourceId of the source you were searching (from list_sources): without it the job never shows on the owner\'s phone. ' +
       'A message in a watched chat that the gateway did not list as a job (for example a new project launch in a channel the owner told you ' +
       'to read): send its messageId (the id from list_messages) and a title, and no url or description. ' +
       'One line of a longer message (a digest listing several new projects): send url (the project\'s site or X profile), the line ' +

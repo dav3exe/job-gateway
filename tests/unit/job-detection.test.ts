@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { combinedText, fingerprint, looksLikeJob } from '../../src/services/job.service.js';
+import { combinedText, fingerprint } from '../../src/lib/job-text.js';
+import { looksLikeJob } from '../../src/services/job.service.js';
 import { extensionFor } from '../../src/services/media.service.js';
 import { cleanOcrText } from '../../src/services/ocr.service.js';
 
