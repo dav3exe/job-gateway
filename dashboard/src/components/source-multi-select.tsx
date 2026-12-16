@@ -64,7 +64,7 @@ export function SourceMultiSelect({ options, selected, name, mode }: Props) {
             {options.map((option) => {
               const id = `${idBase}-${option}`;
               return (
-                <label key={option} htmlFor={id} className="flex min-h-9 cursor-pointer items-center gap-2 px-1.5 text-[0.8125rem] hover:bg-paper">
+                <label key={option} htmlFor={id} className="flex min-h-9 cursor-pointer items-center gap-2 px-1.5 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper">
                   <Checkbox
                     id={id}
                     checked={chosen.includes(option)}

@@ -30,11 +30,22 @@ model Chat {
   /// When the gateway last asked the phone to resend this chat's messages to recover missing media references.
   /// Set after one try; the resend window never moves back, so repeating it would only re-trigger phone syncs.
   mediaRefreshAt DateTime?
+  /// When the newest stored message was sent (kept up to date as messages are stored or deleted), so the chat
+  /// list can sort by it. Null for chats with no stored messages, which includes every unwatched chat.
+  lastMessageAt  DateTime?
+  /// The chat's picture (group, channel or contact photo), saved under the pictures folder as "<id>.<ext>".
+  /// Watched chats only; null when it has none, it is hidden, or the chat is not watched.
+  picturePath      String?
+  /// When the gateway last asked the app for it (also when it found none), for the daily refresh.
+  pictureCheckedAt DateTime?
+  /// When the saved picture last changed, so the dashboard can avoid a stale cached copy.
+  pictureUpdatedAt DateTime?
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   messages  Message[]
 
   @@index([monitored])
+  @@index([lastMessageAt])
 }
 
 model Message {
@@ -74,10 +85,12 @@ model Message {
   ocrText           String?
   /// none | pending | done | failed
   ocrStatus         String    @default("none")
-  /// Voice note text from the local Whisper model.
+  /// Voice note text from the local Parakeet model (English).
   transcript        String?
-  /// none | pending | done | failed
+  /// none | pending | done | failed | other_language (not transcribed: spoken in transcriptLanguage)
   transcriptStatus  String    @default("none")
+  /// The language a voice note was spoken in when it was not English, as a 2-letter code (fr, yo, ...).
+  transcriptLanguage String?
   /// Normalised 384-dimension float32 vector of the message's text (MiniLM), for meaning-based search.
   embedding         Bytes?
   /// When the embedding was computed; cleared when the text changes so it is recomputed.
@@ -109,6 +122,10 @@ model JobPost {
   /// The website an agent found it on. Deleting the website keeps its jobs.
   sourceId        String?
   source          Source?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  /// The alert inbox it was read from (jobs found before inboxes were recorded have none). Removing the
+  /// inbox keeps its jobs.
+  emailAccountId  String?
+  emailAccount    EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: SetNull)
   /// gateway (from a chat) | agent | owner
   createdBy       String    @default("gateway")
   /// job (a post to apply to) | opportunity (a lead to reach out to directly, e.g. a newly launched project)
@@ -146,6 +163,8 @@ model JobPost {
   draftStatus     String?
   /// The owner's reason when sending a draft back.
   draftNote       String?
+  /// What the writing checks found in this draft when it was saved (src/lib/writing-checks.ts): a JSON array.
+  draftChecks     Json?
   /// Goes up on every change, so an approval only applies to the version the owner saw.
   draftVersion    Int       @default(0)
   draftUpdatedAt  DateTime?
@@ -155,11 +174,14 @@ model JobPost {
   updatedAt       DateTime  @updatedAt
 
   @@index([status, createdAt, id])
+  /// What the agent entered in a website application form for the current draft (milestone P1).
+  captures        ApplicationCapture[]
   @@index([draftStatus, draftUpdatedAt])
   @@index([originMessageId])
   @@index([kind, status, createdAt])
   @@index([dedupeKey])
   @@index([sourceId])
+  @@index([emailAccountId])
   @@index([embeddedAt])
 }
 
@@ -191,6 +213,10 @@ model Source {
   sweepRequestedAt DateTime?
   /// The agent's last check said it could not sweep without the owner (login wall, blocked).
   needsOwner       Boolean   @default(false)
+  /// The site's logo, fetched from the site itself and saved under the pictures folder as "<id>.<ext>".
+  logoPath         String?
+  logoCheckedAt    DateTime?
+  logoUpdatedAt    DateTime?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   jobs          JobPost[]
@@ -205,6 +231,8 @@ model PlatformSetting {
   instructions String?
   /// draft | send | null (follow general; general null means draft).
   sendPolicy   String?
+  /// whatsapp and telegram rows only: set while the owner paused reading that app (still linked), null when on.
+  pausedAt     DateTime?
   updatedAt    DateTime @updatedAt
 }
 
@@ -227,8 +255,13 @@ model EmailAccount {
   lastCheckedAt DateTime?
   /// Why the last check failed (cleared by a good check). Safe to show: no password, no URLs.
   lastError     String?
+  /// How the agent should treat jobs from this inbox, in the owner's words. Set by the owner only.
+  instructions  String?
+  /// draft | send | null (follow the Alert emails platform setting, then general).
+  sendPolicy    String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
+  jobs          JobPost[]
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.
@@ -236,4 +269,60 @@ model AuthState {
   id        String   @id
   value     String
   updatedAt DateTime @updatedAt
+}
+
+/// A browser paired with this gateway to use the hosted dashboard. Only a SHA-256 hash of its secret is kept;
+/// deleting the row stops that browser at once. A paired browser has the owner's permissions.
+model DashboardDevice {
+  id         String   @id @default(cuid())
+  /// What the browser called itself when pairing, for example "Chrome on Windows".
+  name       String
+  secretHash String   @unique
+  /// The website it paired from, for example https://app.example.com.
+  origin     String
+  createdAt  DateTime @default(now())
+}
+
+/// This gateway's own id, made once (one row, id "self"). The hosted dashboard uses it to tell a user's gateways
+/// apart; it is not a secret. Deleting all data makes a new one, as it is then a new gateway.
+model GatewayIdentity {
+  id        String   @id @default("self")
+  gatewayId String   @unique
+  createdAt DateTime @default(now())
+}
+
+/// Gateway-wide settings the owner changes on the dashboard. One row, id "self".
+/// The migration adds the row only to gateways that already had chats, so a missing row means a new install.
+model GatewaySetting {
+  id                String    @id @default("self")
+  /// Days to keep messages; 0 keeps them for ever; null follows RETENTION_DAYS in the env file.
+  retentionDays     Int?
+  lastSweepAt       DateTime?
+  lastSweepMessages Int?
+  lastSweepFiles    Int?
+  updatedAt         DateTime  @updatedAt
+}
+
+/// What an agent entered in a website application form, attached to the job's current draft: the fields, the
+/// page and optionally a screenshot (in data/applications, named by a random id). One per stage; saving a new
+/// draft deletes them, so the owner never approves an old form.
+model ApplicationCapture {
+  id           String   @id @default(cuid())
+  jobId        String
+  job          JobPost  @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  /// before_submit (filled in, not sent) | after_submit (the page saying it went through)
+  stage        String
+  /// The draft version it was attached to.
+  draftVersion Int
+  pageUrl      String
+  /// [{ label, value }] in the order on the page.
+  fields       Json
+  /// The screenshot's file name in the applications folder, or null when there is none.
+  fileName     String?
+  mimetype     String?
+  bytes        Int?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@unique([jobId, stage])
 }

@@ -1,0 +1,38 @@
+import { z } from 'zod';
+
+/** Field names match the User and SavedGateway models (prisma/schema.prisma). */
+
+/** Why a Google sign-in came back to /login (`?error=`), and what the page says about it. */
+export const SIGN_IN_ERRORS = {
+  cancelled: 'Sign-in was cancelled. Try again when you are ready.',
+  expired: 'That sign-in took too long or was started in another tab. Try again.',
+  google: 'Google could not confirm who you are. Try again, with an account whose email Google has verified.',
+  email_in_use: 'Another account here already uses this email.',
+  setup: 'Google sign-in is not set up on this dashboard yet.',
+  failed: 'Something went wrong on our side. Try again in a minute.',
+} as const;
+
+export type SignInError = keyof typeof SIGN_IN_ERRORS;
+
+export const signInErrorSchema = z.enum(Object.keys(SIGN_IN_ERRORS) as [SignInError, ...SignInError[]]);
+
+/** POST /api/gateways: what a browser reports after pairing with (or reaching) a gateway. */
+export const recordGatewaySchema = z.strictObject({
+  gatewayId: z.string().regex(/^gw_[0-9a-f-]{36}$/, { error: 'Not a gateway id.' }),
+  name: z.string().trim().min(1).max(100),
+});
+
+export type RecordGatewayInput = z.infer<typeof recordGatewaySchema>;
+
+export const gatewayIdParamSchema = z.object({ id: z.uuid({ error: 'Not a saved gateway.' }) });
+
+/** One of the user's gateways, as the API returns it. */
+export const savedGatewaySchema = z.object({
+  id: z.string(),
+  gatewayId: z.string(),
+  name: z.string(),
+  pairedAt: z.iso.datetime(),
+  lastSeenAt: z.iso.datetime(),
+});
+
+export type SavedGatewayDto = z.infer<typeof savedGatewaySchema>;

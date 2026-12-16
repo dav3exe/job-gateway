@@ -34,6 +34,7 @@ const draft = z.object({
   updatedAt: z.string().nullable(),
   approvedAt: z.string().nullable(),
   sentAt: z.string().nullable(),
+  checks: z.array(z.object({ rule: z.string(), level: z.enum(['must_fix', 'worth_a_look']), quote: z.string(), hint: z.string() })),
 });
 const jobItem = z.object({
   id: z.string(),
@@ -298,5 +299,59 @@ describe('drafts and approval', () => {
     expect(jobBody.parse(record.body).data.draft).toMatchObject({ status: 'sent' });
     expect(jobBody.parse(record.body).data.draft?.sentAt).not.toBeNull();
     expect([badChannel.status, missingJob.status, noDraft.status]).toEqual([400, 404, 409]);
+  });
+});
+
+describe('writing checks on drafts', () => {
+  it('returns what the checks found, and a clean draft has none', async () => {
+    const lead = await digestLead(await post(LAUNCH_GROUP, 'DIGEST7', DIGEST));
+    expect((await saveDraft(lead.id)).draft?.checks).toEqual([]);
+    const flagged = await saveDraft(lead.id, 'I hope this message finds you well. I am a highly motivated builder \u2014 keen to help.');
+    expect(flagged.draft?.checks.map((check) => check.rule)).toEqual(['stock_phrase', 'hype', 'dash']);
+    expect(flagged.draft?.checks.every((check) => check.level === 'worth_a_look')).toBe(true);
+    // Worth a look never blocks.
+    await request(app).post(`/api/jobs/${lead.id}/draft/approve`).set(OWNER).send({ version: 2 }).expect(200);
+  });
+
+  it('refuses to approve a draft with a must-fix finding until the agent fixes it, or the owner edits it out', async () => {
+    const lead = await digestLead(await post(LAUNCH_GROUP, 'DIGEST8', DIGEST));
+    const saved = await saveDraft(lead.id, "Here's a draft message: Hi [Founder name], I build TypeScript backends.");
+    expect(saved.draft?.checks.filter((check) => check.level === 'must_fix').map((check) => check.rule)).toEqual(['chat_leftover', 'placeholder']);
+
+    const refused = await request(app).post(`/api/jobs/${lead.id}/draft/approve`).set(OWNER).send({ version: 1 });
+    expect(refused.status).toBe(409);
+    expect(errorBody.parse(refused.body).message).toContain('placeholder');
+    expect((await db.prisma.jobPost.findUniqueOrThrow({ where: { id: lead.id } })).draftStatus).toBe('pending');
+
+    // The owner's own edit removes them: approved, and the stored checks follow the new text.
+    const edited = await request(app)
+      .post(`/api/jobs/${lead.id}/draft/approve`)
+      .set(OWNER)
+      .send({ version: 1, text: 'Hi Ada, I build TypeScript backends and would like to help with ZetaSwap.' });
+    expect(edited.status).toBe(200);
+    expect(jobBody.parse(edited.body).data.draft).toMatchObject({ status: 'approved', checks: [] });
+  });
+
+  it('keeps a message the agent already sent, with its findings, instead of refusing it', async () => {
+    const lead = await digestLead(await post(LAUNCH_GROUP, 'DIGEST9', DIGEST));
+    const res = await request(app).put(`/api/jobs/${lead.id}/draft`).set(AGENT).send({ channel: 'x', to: '@zetaswap', text: 'Hi {name}, keen to help.', status: 'sent' });
+    expect(res.status).toBe(200);
+    expect(jobBody.parse(res.body).data.draft).toMatchObject({ status: 'sent' });
+    expect(jobBody.parse(res.body).data.draft?.checks[0]).toMatchObject({ rule: 'placeholder', level: 'must_fix', quote: '{name}' });
+  });
+
+  it('checks a message before sending without saving anything, for either key', async () => {
+    const body = { channel: 'email', subject: 'Backend role', text: 'Please find my CV attached.' };
+    const checks = z.object({ data: z.object({ checks: z.array(z.object({ rule: z.string(), level: z.string() })) }) });
+    const res = await request(app).post('/api/writing/check').set(AGENT).send(body).expect(200);
+    expect(checks.parse(res.body).data.checks.map((check) => check.rule)).toEqual(['too_short']);
+    await request(app).post('/api/writing/check').set(OWNER).send(body).expect(200);
+    await request(app).post('/api/writing/check').set(AGENT).send({ channel: 'pigeon', text: 'Hi' }).expect(400);
+  });
+
+  it('gives every agent the writing standard with the instructions', async () => {
+    const res = await request(app).get('/api/instructions').set(AGENT).expect(200);
+    const writing = z.object({ data: z.object({ writing: z.object({ version: z.number(), text: z.string().min(100) }) }) });
+    expect(writing.parse(res.body).data.writing.text).toContain('Never invent');
   });
 });

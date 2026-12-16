@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import type { Logger } from 'pino';
 import { safeReason } from '../lib/errors.js';
 import { createWorker, type Worker } from 'tesseract.js';
@@ -13,6 +14,12 @@ export interface OcrEngine {
 const MIN_CONFIDENCE = 30;
 
 /**
+ * Where the English model is, found through its package so it does not depend on the working folder: the desktop
+ * app runs the gateway in its data folder, where there is no node_modules.
+ */
+const ENGLISH_MODEL_DIR = join(dirname(createRequire(import.meta.url).resolve('@tesseract.js-data/eng/package.json')), '4.0.0_best_int');
+
+/**
  * Local Tesseract OCR. The English model is read from the @tesseract.js-data/eng package,
  * so nothing is downloaded at runtime and no image leaves this machine.
  */
@@ -20,10 +27,17 @@ export function createTesseractEngine(projectRoot: string): OcrEngine {
   let worker: Promise<Worker> | undefined;
   const getWorker = () => {
     worker ??= createWorker('eng', 1, {
-      langPath: join(projectRoot, 'node_modules/@tesseract.js-data/eng/4.0.0_best_int'),
+      langPath: ENGLISH_MODEL_DIR,
       cachePath: join(projectRoot, 'data/tesseract-cache'),
       gzip: true,
       logger: () => undefined,
+      // Without a handler tesseract.js throws a failed job outside any promise, which stops the whole gateway.
+      // The job's own promise still rejects, so the image is counted as failed.
+      errorHandler: () => undefined,
+    }).catch((error: unknown) => {
+      // Try again next time instead of keeping a worker that never started.
+      worker = undefined;
+      throw error;
     });
     return worker;
   };

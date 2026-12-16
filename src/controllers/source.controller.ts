@@ -9,10 +9,18 @@ import {
   sourceCheckBodySchema,
   updateSourceBodySchema,
 } from '../schemas/api.schema.js';
+import type { PictureService } from '../services/picture.service.js';
 import type { SourceService } from '../services/source.service.js';
+import { sendPicture } from './picture-response.js';
 
-export function createSourceController(sources: SourceService, logger: Logger) {
+export function createSourceController(sources: SourceService, logger: Logger, pictures?: Pick<PictureService, 'siteLogo'>) {
   return {
+    /** Owner only. 404 when the site has no saved logo. */
+    logo: async (req: Request, res: Response): Promise<void> => {
+      const parsed = idParamSchema.safeParse(req.params);
+      await sendPicture(res, parsed.success && pictures ? () => pictures.siteLogo(parsed.data.id) : undefined, logger);
+    },
+
     list: async (req: Request, res: Response): Promise<void> => {
       try {
         const query = listSourcesQuerySchema.parse(req.query);

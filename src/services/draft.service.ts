@@ -1,8 +1,10 @@
 import { AppError, notFound } from '../lib/errors.js';
+import { checkWriting, hasMustFix, mustFixMessage } from '../lib/writing-checks.js';
 import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findJobById, updateDraftIfCurrent, updateJob } from '../models/job.model.js';
 import type { ApproveDraftBody, SaveDraftBody } from '../schemas/api.schema.js';
+import type { CaptureService } from './capture.service.js';
 import type { JobDto } from './job-dto.js';
 import type { JobQueryService } from './job-query.service.js';
 
@@ -18,12 +20,19 @@ export class DraftService {
     private readonly prisma: PrismaClient,
     private readonly jobs: JobQueryService,
     private readonly events?: GatewayEvents,
+    /** The filled application forms attached to drafts; a new draft clears them. */
+    private readonly captures?: Pick<CaptureService, 'clear'>,
   ) {}
 
-  /** Saves (or replaces) the draft. A new draft is never approved, whatever was approved before. */
+  /**
+   * Saves (or replaces) the draft, with what the writing checks find in it. A new draft is never approved,
+   * whatever was approved before, and the filled form attached to the old draft goes with it. A draft recorded
+   * as already sent is kept with its findings, never refused.
+   */
   async save(id: string, body: SaveDraftBody): Promise<JobDto> {
     if (!(await findJobById(this.prisma, id))) throw notFound('Job');
     const now = new Date();
+    const checks = checkWriting({ text: body.text, subject: body.subject ?? null, channel: body.channel });
     const job = await updateJob(this.prisma, id, {
       draftChannel: body.channel,
       draftTo: body.to,
@@ -31,16 +40,34 @@ export class DraftService {
       draftText: body.text,
       draftStatus: body.status,
       draftNote: null,
+      draftChecks: checks,
       draftVersion: { increment: 1 },
       draftUpdatedAt: now,
       draftApprovedAt: null,
       draftSentAt: body.status === 'sent' ? now : null,
     });
+    if (job.captures.length > 0 && this.captures) {
+      await this.captures.clear(id);
+      return this.jobs.get(id);
+    }
     return this.jobs.toDto(job);
   }
 
-  /** Owner only. Approves the version the owner saw; edited text or subject replaces the agent's. */
+  /**
+   * Owner only. Approves the version the owner saw; edited text or subject replaces the agent's. Refused while
+   * the text that would be sent still has a must-fix finding (a blank placeholder, chat leftovers), and for a
+   * website form until the agent attached the filled form, so the owner never approves a form they have not seen.
+   */
   async approve(id: string, body: ApproveDraftBody): Promise<JobDto> {
+    const current = await findJobById(this.prisma, id);
+    if (!current) throw notFound('Job');
+    const text = body.text ?? current.draftText ?? '';
+    const subject = body.subject !== undefined ? body.subject : current.draftSubject;
+    const checks = checkWriting({ text, subject, channel: current.draftChannel });
+    if (current.draftVersion === body.version && hasMustFix(checks)) throw new AppError(409, 'CONFLICT', mustFixMessage(checks));
+    if (current.draftVersion === body.version && current.draftChannel === 'form' && !current.captures.some((capture) => capture.stage === 'before_submit')) {
+      throw new AppError(409, 'CONFLICT', 'Your agent has not attached the filled form yet. Approve it once you can see what it entered.');
+    }
     const now = new Date();
     const ok = await updateDraftIfCurrent(
       this.prisma,
@@ -51,6 +78,7 @@ export class DraftService {
         draftApprovedAt: now,
         draftUpdatedAt: now,
         draftNote: null,
+        draftChecks: checks,
         draftVersion: { increment: 1 },
         ...(body.text !== undefined ? { draftText: body.text } : {}),
         ...(body.subject !== undefined ? { draftSubject: body.subject } : {}),
@@ -76,8 +104,14 @@ export class DraftService {
     return job;
   }
 
-  /** The agent sent the approved text: marks that version sent. */
+  /** The agent sent the approved text: marks that version sent. Refused for text with a must-fix finding. */
   async markSent(id: string, version: number): Promise<JobDto> {
+    const current = await findJobById(this.prisma, id);
+    if (!current) throw notFound('Job');
+    const checks = checkWriting({ text: current.draftText ?? '', subject: current.draftSubject, channel: current.draftChannel });
+    if (current.draftVersion === version && current.draftStatus === 'approved' && hasMustFix(checks)) {
+      throw new AppError(409, 'CONFLICT', mustFixMessage(checks));
+    }
     const now = new Date();
     const ok = await updateDraftIfCurrent(
       this.prisma,

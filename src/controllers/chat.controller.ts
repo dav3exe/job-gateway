@@ -10,9 +10,22 @@ import {
 } from '../schemas/api.schema.js';
 import type { ChatService } from '../services/chat.service.js';
 import type { MessageService } from '../services/message.service.js';
+import type { PictureService } from '../services/picture.service.js';
+import { sendPicture } from './picture-response.js';
 
-export function createChatController(chats: ChatService, messages: MessageService, logger: Logger) {
+export function createChatController(
+  chats: ChatService,
+  messages: MessageService,
+  logger: Logger,
+  pictures?: Pick<PictureService, 'chatPicture'>,
+) {
   return {
+    /** Owner only. 404 when the chat has no saved picture or is not watched. */
+    picture: async (req: Request, res: Response): Promise<void> => {
+      const parsed = idParamSchema.safeParse(req.params);
+      await sendPicture(res, parsed.success && pictures ? () => pictures.chatPicture(parsed.data.id) : undefined, logger);
+    },
+
     list: async (req: Request, res: Response): Promise<void> => {
       try {
         const query = listChatsQuerySchema.parse(req.query);

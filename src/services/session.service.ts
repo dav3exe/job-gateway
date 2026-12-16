@@ -1,12 +1,15 @@
+import { qrSvg } from '../lib/qr-svg.js';
 import type { AgentPresence } from '../lib/agent-presence.js';
 import { AppError } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { existingGatewayId } from '../models/gateway-identity.model.js';
 import { findLatestReceived } from '../models/message.model.js';
 import type { WhatsappAdapter } from '../whatsapp/whatsapp-adapter.js';
+import type { ChatAppService } from './chat-app.service.js';
 
 export type CapabilityStatus = 'supported' | 'unverified' | 'unsupported';
 
-/** What has been proven against a real account (spike/FINDINGS.md). Update it when that changes. */
+/** What has been proven against a real account (docs/spike-findings.md). Update it when that changes. */
 export const CAPABILITIES: Record<string, { status: CapabilityStatus; note: string }> = {
   individual: {
     status: 'supported',
@@ -41,7 +44,7 @@ export const CAPABILITIES: Record<string, { status: CapabilityStatus; note: stri
 
 /** Status of the optional sources, as the health check reports them. */
 export interface OptionalSources {
-  telegram?: { status(): 'off' | 'open' };
+  telegram?: { status(): 'off' | 'open' | 'paused' };
   emailAlerts?: { status(): Promise<EmailAlertStatus> };
 }
 
@@ -68,23 +71,29 @@ export interface EmailAlertStatus {
 export class SessionService {
   constructor(
     private readonly prisma: PrismaClient,
-    private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'logout'>,
+    private readonly whatsapp: Pick<WhatsappAdapter, 'status' | 'logout' | 'pendingLinkCode'>,
     private readonly optional: OptionalSources = {},
     private readonly presence?: AgentPresence,
+    private readonly chatApps?: Pick<ChatAppService, 'pausedSince'>,
   ) {}
 
   async health() {
     const latest = await findLatestReceived(this.prisma);
     return {
       status: 'ok' as const,
+      // This gateway's own id (not a secret), so a paired browser can tell which of its owner's gateways it reached.
+      // Made at start-up; null only before the first start of a gateway with this change.
+      gatewayId: await existingGatewayId(this.prisma),
       whatsapp: this.whatsapp.status(),
       telegram: this.optional.telegram?.status() ?? ('off' as const),
+      // When the owner paused each chat app on the dashboard (whatsapp or telegram is then "paused"), else null.
+      pausedAt: (await this.chatApps?.pausedSince()) ?? { whatsapp: null, telegram: null },
       // How many chats are being watched on each app, for the dashboard's top bar.
       watching: await countWatchedChats(this.prisma),
       emailAlerts: await this.emailAlertHealth(),
       lastMessageReceivedAt: latest?.receivedAt.toISOString() ?? null,
       // Open event streams (an agent's watcher holds one), so the dashboard can say whether an agent is listening.
-      agents: this.presence?.snapshot() ?? { listening: 0, agentKey: 0, since: null, lastLeftAt: null },
+      agents: this.presence?.snapshot() ?? { listening: 0, agentKey: 0, since: null, lastLeftAt: null, working: false, lastActivityAt: null },
     };
   }
 
@@ -94,6 +103,12 @@ export class SessionService {
     return status && status.inboxes > 0
       ? { enabled: true, ...status }
       : { enabled: false, lastCheckedAt: null, lastError: null, inboxes: 0, failing: 0 };
+  }
+
+  /** The WhatsApp QR code to scan, drawn as SVG, while one is waiting. Owner only; never stored or logged. */
+  linkCode(): { status: string; svg: string | null; issuedAt: string | null } {
+    const pending = this.whatsapp.status() === 'open' ? null : (this.whatsapp.pendingLinkCode?.() ?? null);
+    return { status: this.whatsapp.status(), svg: pending ? qrSvg(pending.code) : null, issuedAt: pending?.issuedAt.toISOString() ?? null };
   }
 
   capabilities() {

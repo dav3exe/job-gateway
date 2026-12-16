@@ -10,8 +10,6 @@ node_modules/
 data/
 *.db
 *.db-journal
-spike/data/
-spike/fixtures/
 
 # build output
 dist/
@@ -24,3 +22,5 @@ src/generated/
 
 # Personal guide for Tolu's job-application session; stays on this computer only.
 HANDOFF-for-job-session.md
+# The owner's working handoff (latest state, decisions, what is next); stays on this computer only.
+HANDOFF.md

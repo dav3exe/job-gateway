@@ -85,7 +85,8 @@ const fakeDownloader = {
 let realOcr: OcrEngine;
 
 beforeAll(() => {
-  realOcr = createTesseractEngine(process.cwd());
+  // A folder with no node_modules, like the desktop app's data folder the gateway runs in.
+  realOcr = createTesseractEngine(mkdtempSync(join(tmpdir(), 'wag-ocr-root-')));
 });
 
 afterAll(async () => {
@@ -210,6 +211,17 @@ describe('media download, local OCR and job detection', () => {
     expect(firstPass).toMatchObject({ created: 0, notJobs: 1 });
     expect(secondPass).toMatchObject({ created: 1 });
   }, 30_000);
+
+  it('leaves WhatsApp files queued while WhatsApp is off, and downloads them once it is back', async () => {
+    await ingest.ingest([imagePost('FLYER5')], 'live');
+    const refuse = { downloadMedia: () => Promise.reject(new Error('WhatsApp is off')) };
+    const off = await new MediaService(db.prisma, refuse, { encryptionKey: key, mediaDir, maxBytes: 1_048_576, canDownload: () => ({ whatsapp: false, telegram: true }) }, silentLogger).processPending();
+    expect(off).toEqual({ downloaded: 0, failed: 0 });
+    expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'FLYER5' } })).mediaStatus).toBe('pending');
+
+    await new MediaService(db.prisma, fakeDownloader, { encryptionKey: key, mediaDir, maxBytes: 1_048_576 }, silentLogger).processPending();
+    expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'FLYER5' } })).mediaStatus).toBe('downloaded');
+  });
 
   it('waits for OCR before deciding whether an image post is a job', async () => {
     await ingest.ingest([imagePost('FLYER4')], 'live');

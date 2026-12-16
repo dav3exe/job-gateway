@@ -1,0 +1,39 @@
+/**
+ * React Query keys for gateway data, general to specific, so a mutation can invalidate a whole family.
+ * Every value a request depends on is in its key. Pages add their keys here as they move to the browser.
+ */
+export const gatewayKeys = {
+  all: ['gateway'] as const,
+  health: () => [...gatewayKeys.all, 'health'] as const,
+  /** Everything built from jobs: lists, decisions, drafts, counts. Job mutations invalidate this. */
+  jobs: () => [...gatewayKeys.all, 'jobs'] as const,
+  job: (id: string) => [...gatewayKeys.jobs(), 'detail', id] as const,
+  jobList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.jobs(), 'list', params] as const,
+  /** One page of the Agent page's decisions (see decisionPage there). */
+  decisions: (status: string | undefined, cursor: string | undefined) => [...gatewayKeys.jobs(), 'decisions', { status, cursor }] as const,
+  /** Home's latest few decisions and every waiting draft (each read page by page). */
+  latestDecisions: () => [...gatewayKeys.jobs(), 'latest-decisions'] as const,
+  pendingDrafts: () => [...gatewayKeys.jobs(), 'pending-drafts'] as const,
+  /** Counts per status; `since` is a named window ("last-24h") worked out when it is read. */
+  summary: (kind: string | undefined, since: string | undefined) => [...gatewayKeys.jobs(), 'summary', { kind, since }] as const,
+  capabilities: () => [...gatewayKeys.all, 'capabilities'] as const,
+  sweepSummary: () => [...gatewayKeys.all, 'sweep-summary'] as const,
+  instructions: () => [...gatewayKeys.all, 'instructions'] as const,
+  onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
+  jobSites: () => [...gatewayKeys.all, 'job-sites'] as const,
+  emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
+  /** How long messages are kept; the preview for a window the owner is choosing sits under it. */
+  retention: () => [...gatewayKeys.all, 'retention'] as const,
+  retentionPreview: (days: number) => [...gatewayKeys.retention(), 'preview', days] as const,
+  /** Chats and their messages. Chat settings changes invalidate this. */
+  chats: () => [...gatewayKeys.all, 'chats'] as const,
+  suggestedChats: (platform?: string) => [...gatewayKeys.chats(), 'suggested', { platform }] as const,
+  watchedChats: () => [...gatewayKeys.chats(), 'watched'] as const,
+  chatList: (params: Record<string, string | number | boolean | undefined>) => [...gatewayKeys.chats(), 'list', params] as const,
+  /** One chat's page of messages as the conversation shows it (a linked message is looked for first). */
+  conversation: (chatId: string, at: Record<string, string | undefined>) => [...gatewayKeys.chats(), 'conversation', chatId, at] as const,
+  /** A search by meaning, and the chat and messages around a chosen message result. */
+  search: (params: Record<string, string | undefined>) => [...gatewayKeys.all, 'search', params] as const,
+  searchContext: (messageId: string) => [...gatewayKeys.all, 'search', 'context', messageId] as const,
+  messageList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.all, 'messages', params] as const,
+};

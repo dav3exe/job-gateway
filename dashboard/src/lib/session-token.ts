@@ -4,25 +4,42 @@ import { jwtVerify, SignJWT } from 'jose';
 export const SESSION_COOKIE = 'gw_session';
 export const SESSION_DAYS = 7;
 
+/**
+ * Who a session belongs to: `owner` when the dashboard runs with one password (AUTH_MODE=password), or
+ * `user:<id>` for an account (AUTH_MODE=accounts).
+ */
+export type SessionSubject = 'owner' | `user:${string}`;
+
+const SUBJECT = /^(owner|user:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})$/;
+
+export const isSessionSubject = (value: unknown): value is SessionSubject => typeof value === 'string' && SUBJECT.test(value);
+
+/** The account's id in a `user:<id>` subject, else null. */
+export const userIdOf = (subject: SessionSubject): string | null => (subject.startsWith('user:') ? subject.slice(5) : null);
+
 function key(secret: string): Uint8Array {
   return new TextEncoder().encode(secret);
 }
 
-export async function signSession(secret: string): Promise<string> {
-  return new SignJWT({ sub: 'owner' })
+export async function signSession(secret: string, subject: SessionSubject): Promise<string> {
+  return new SignJWT({ sub: subject })
     .setProtectedHeader({ alg: 'HS256' })
     .setIssuedAt()
     .setExpirationTime(`${String(SESSION_DAYS)}d`)
     .sign(key(secret));
 }
 
-/** True only for a token this dashboard signed, with HS256, not expired. */
-export async function isValidSession(token: string | undefined, secret: string | undefined): Promise<boolean> {
-  if (!token || !secret) return false;
+/** The subject of a token this dashboard signed, with HS256, not expired; else null. */
+export async function sessionSubject(token: string | undefined, secret: string | undefined): Promise<SessionSubject | null> {
+  if (!token || !secret) return null;
   try {
     const { payload } = await jwtVerify(token, key(secret), { algorithms: ['HS256'] });
-    return payload.sub === 'owner';
+    return isSessionSubject(payload.sub) ? payload.sub : null;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function isValidSession(token: string | undefined, secret: string | undefined): Promise<boolean> {
+  return (await sessionSubject(token, secret)) !== null;
 }

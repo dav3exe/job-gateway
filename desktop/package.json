@@ -1,0 +1,90 @@
+{
+  "name": "job-gateway-desktop",
+  "productName": "Job Gateway",
+  "version": "0.2.1",
+  "private": true,
+  "description": "The Job Gateway desktop app: runs the gateway on this computer and shows what it reads, with one-click stop.",
+  "author": "dav3exe",
+  "license": "UNLICENSED",
+  "main": "build/main/main.js",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "prepare-app": "node scripts/prepare-app.mjs",
+    "build": "tsc -p tsconfig.json && node scripts/copy-renderer.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "node ../node_modules/eslint/bin/eslint.js .",
+    "start": "npm run build && electron .",
+    "screenshots": "npm run build && electron . --screenshots",
+    "dist": "npm run prepare-app && npm run build && electron-builder"
+  },
+  "dependencies": {
+    "@huggingface/transformers": "4.3.2",
+    "@modelcontextprotocol/sdk": "1.32.2",
+    "@mtcute/node": "0.32.9",
+    "@prisma/adapter-better-sqlite3": "7.10.1",
+    "@prisma/client": "7.10.1",
+    "@tesseract.js-data/eng": "1.0.0",
+    "@whiskeysockets/baileys": "7.0.0",
+    "better-sqlite3": "13.2.0",
+    "electron-updater": "6.8.11",
+    "express": "5.3.0",
+    "imapflow": "2.12.2",
+    "mailparser": "3.15.2",
+    "ogg-opus-decoder": "1.7.5",
+    "pino": "10.4.0",
+    "qrcode-terminal": "0.12.0",
+    "sherpa-onnx-node": "2.0.4",
+    "tesseract.js": "7.0.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@electron/rebuild": "4.2.1",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "typescript": "5.9.3"
+  },
+  "build": {
+    "appId": "dev.jobgateway.desktop",
+    "productName": "Job Gateway",
+    "asar": false,
+    "directories": {
+      "app": ".",
+      "output": "release",
+      "buildResources": "build-resources"
+    },
+    "files": [
+      "build/**",
+      "assets/**",
+      "app/**",
+      "package.json"
+    ],
+    "win": {
+      "target": "nsis",
+      "artifactName": "Job-Gateway-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.productivity",
+      "artifactName": "Job-Gateway-mac-${arch}.${ext}",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "dav3exe",
+        "repo": "job-gateway",
+        "releaseType": "draft"
+      }
+    ]
+  },
+  "overrides": {
+    "better-sqlite3": "13.2.0"
+  }
+}

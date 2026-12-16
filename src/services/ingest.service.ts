@@ -2,7 +2,7 @@ import type { Logger } from 'pino';
 import type { Chat } from '../generated/prisma/client.js';
 import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
-import { createChat, findChatsByJids, mergeChats, updateChat } from '../models/chat.model.js';
+import { createChat, findChatsByJids, mergeChats, noteMessageTime, updateChat } from '../models/chat.model.js';
 import { applyEdit, applyRevoke, insertMessageOnce } from '../models/message.model.js';
 import type {
   ChatRef,
@@ -100,6 +100,7 @@ export class IngestService {
         });
         if (outcome === 'created') {
           stats.stored += 1;
+          await noteMessageTime(this.prisma, chat.id, event.sentAt);
           if (id) {
             this.options.events?.emit('message.stored', {
               messageId: id,

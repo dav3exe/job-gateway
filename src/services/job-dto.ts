@@ -2,7 +2,10 @@ import { extractEmails, extractLinks } from '../lib/extract.js';
 import { resolveSendPolicy, type PolicyPlatform, type SendPolicy, type SendPolicyTable } from '../lib/send-policy.js';
 import type { JobWithMessage } from '../models/job.model.js';
 import { isTelegramJid } from '../telegram/normalize.js';
+import { z } from 'zod';
+import { captureStageSchema } from '../schemas/api.schema.js';
 import { combinedText } from './job.service.js';
+import { checkWriting, storedWritingChecksSchema, type WritingCheck } from '../lib/writing-checks.js';
 
 export interface DraftDto {
   /** email | x | linkedin | telegram | whatsapp | form | other */
@@ -19,6 +22,27 @@ export interface DraftDto {
   updatedAt: string | null;
   approvedAt: string | null;
   sentAt: string | null;
+  /**
+   * What the writing checks found when this text was saved: must_fix findings stop approval and marking sent;
+   * worth_a_look ones are for the agent to fix and the owner to see. Empty when the text is clean.
+   */
+  checks: WritingCheck[];
+  /**
+   * What the agent entered in a website application form for this draft: before_submit (the filled form)
+   * and after_submit (the page after sending), each at most once. The screenshot is served to the owner only.
+   */
+  captures: CaptureDto[];
+}
+
+export interface CaptureDto {
+  /** For the owner's file link (kind application-capture) when hasScreenshot. */
+  id: string;
+  stage: 'before_submit' | 'after_submit';
+  pageUrl: string;
+  fields: { label: string; value: string }[];
+  hasScreenshot: boolean;
+  draftVersion: number;
+  updatedAt: string;
 }
 
 export interface JobDto {
@@ -70,6 +94,8 @@ export interface JobDto {
     mediaUrl: string | null;
     /** The listing's own page, for jobs from a website, or the lead's site or profile. */
     url: string | null;
+    /** The alert inbox an email job was read from (join with GET /api/instructions inboxes); null otherwise. */
+    inboxId: string | null;
   };
 }
 
@@ -92,7 +118,34 @@ function toDraftDto(job: JobWithMessage): DraftDto | null {
     updatedAt: job.draftUpdatedAt?.toISOString() ?? null,
     approvedAt: job.draftApprovedAt?.toISOString() ?? null,
     sentAt: job.draftSentAt?.toISOString() ?? null,
+    checks: storedChecks(job),
+    captures: job.captures.flatMap((capture) => {
+      const stage = captureStageSchema.safeParse(capture.stage);
+      const fields = storedFieldsSchema.safeParse(capture.fields);
+      if (!stage.success) return [];
+      return [
+        {
+          id: capture.id,
+          stage: stage.data,
+          pageUrl: capture.pageUrl,
+          fields: fields.success ? fields.data : [],
+          hasScreenshot: capture.fileName !== null,
+          draftVersion: capture.draftVersion,
+          updatedAt: capture.updatedAt.toISOString(),
+        },
+      ];
+    }),
   };
+}
+
+/** Fields read back from the database; anything malformed shows as no fields rather than breaking the job. */
+const storedFieldsSchema = z.array(z.object({ label: z.string(), value: z.string() }));
+
+/** The findings saved with the draft; drafts saved before the checks existed are checked when read. */
+function storedChecks(job: JobWithMessage): WritingCheck[] {
+  const stored = storedWritingChecksSchema.safeParse(job.draftChecks);
+  if (stored.success) return stored.data as WritingCheck[];
+  return job.draftText ? checkWriting({ text: job.draftText, subject: job.draftSubject, channel: job.draftChannel }) : [];
 }
 
 /** The job as the API returns it; `table` holds the general and platform send settings. */
@@ -120,6 +173,7 @@ export function toJobDto(job: JobWithMessage, table: SendPolicyTable): JobDto {
       deletedAt: message.deletedAt?.toISOString() ?? null,
       mediaUrl: message.mediaStatus === 'downloaded' ? `/api/messages/${message.id}/media` : null,
       url: null,
+      inboxId: null,
     };
     effectiveSendPolicy = resolveSendPolicy(table, chatPlatform(message.chat.jid), message.chat.sendPolicy);
   } else {
@@ -142,9 +196,12 @@ export function toJobDto(job: JobWithMessage, table: SendPolicyTable): JobDto {
       deletedAt: null,
       mediaUrl: null,
       url: job.url,
+      inboxId: fromChat ? null : job.emailAccountId,
     };
-    // A digest lead follows its chat (so C4's setting covers C4's leads); a website job follows its source.
-    effectiveSendPolicy = resolveSendPolicy(table, platform, fromChat ? fromChat.sendPolicy : job.source?.sendPolicy);
+    // A digest lead follows its chat (so C4's setting covers C4's leads); a website job follows its source, and
+    // an email job its inbox.
+    const own = fromChat ? fromChat.sendPolicy : platform === 'email' ? job.emailAccount?.sendPolicy : job.source?.sendPolicy;
+    effectiveSendPolicy = resolveSendPolicy(table, platform, own);
   }
 
   return {

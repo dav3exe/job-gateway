@@ -1,0 +1,170 @@
+# M1: Mobile version (plan, 16 Dec 2026)
+
+Status: plan only. Nothing is built. Rewritten the same day after Tolu explained what the mobile version is for (below); the first draft put the relay first.
+
+## Goal
+
+The owner uses Job Gateway on their phone, **with or without a gateway running**:
+
+| The owner's situation | What they get, on the phone or any browser |
+| --- | --- |
+| Never connected a gateway | Website jobs only, with a lasting note: "Connect your gateway to get jobs from WhatsApp, Telegram and email" and the download link |
+| Connected a gateway before, and it is off now | Website jobs only; the WhatsApp, Telegram and email parts say the gateway is off and when it was last seen |
+| Gateway connected now | Everything. On the computer running it, as today; on a phone, once the relay exists (M1-6, later) |
+
+Website jobs means: the job sites the owner added, the jobs their agent finds on them, the drafts and form applications for those jobs (P1), and the instructions for websites.
+
+Tolu's choices (16 Dec 2026):
+
+- **Website data is stored on our server.** That is the only way it works with no gateway.
+- **The owner's own agent connects to our server** when there is no gateway; our server does not run an agent itself (that is K1, later) and pays for no AI.
+- **Website-only mode first; the relay later** (M1-6), with its design kept in this plan.
+- **Agents work only for an owner signed in with Google on our site,** with or without a gateway (section "Signed in before agents work").
+- **No paid services.** Everything runs on free plans (Vercel Hobby, Neon free, Cloudflare free for the relay later). Vercel Hobby is for non-commercial use only, so this changes if the site ever charges money.
+
+## What changes for privacy
+
+The promise becomes: **your chats and emails never leave your computer; website job data is kept on our server.**
+
+- Kept on our server: the owner's job sites, the listings found there (public anyway), their status, the owner's instructions for websites and the general instructions, and drafts, form applications and screenshots for website jobs. Drafts and form captures hold the owner's name, email and CV details, so they are personal data, and the privacy policy says so.
+- Never on our server: WhatsApp and Telegram messages, chat jobs and leads, alert emails and email jobs, inbox passwords, sessions, media, voice notes, search vectors. Unchanged from today.
+- A gateway run from the code with no account (its own local dashboard and `set-password`) keeps everything local as today, websites included. The desktop app needs a signed-in account before agents work (below).
+
+## Signed in before agents work
+
+Tolu, 16 Dec 2026: an owner signs in with Google on our site before their agents can start working.
+
+Today this is not so: the desktop app makes the agent key on the computer (`desktop/src/main/keys.ts`) and Copy agent instructions hands it out with no account involved; Google sign-in only guards the hosted dashboard. The change:
+
+- **No gateway:** already covered. The agent key is made on the Agent page, which needs Google sign-in, and stops working when the key or the account is removed.
+- **The desktop app:** the gateway is linked to a signed-in account before Copy agent instructions works and before the gateway accepts its agent key. Until then the window says "Sign in on the website to start your agent" with a button that opens the dashboard's connect page.
+- **How the link is made:** pairing a browser already happens while signed in. On pairing, our server gives the page a signed account token (the account id, the gateway id, an expiry) that the page passes to the gateway with the pairing confirmation; the gateway checks it against our server's public key, which ships with the app, and keeps the account id. No password or Google token reaches the gateway.
+- **Staying linked:** the gateway renews the token with our server every day. If the account is deleted or the gateway removed from it, renewal fails and agents stop at the next renewal (within a day), with a note in the window. If our server cannot be reached (no internet), agents keep working for 7 days on the last good token, so a network drop does not stop local chat work.
+- **Running from the code** (`npm run dev` with your own `.env`, for development or self-hosting) stays as today: no account needed.
+- **The owner key and paired browsers are unchanged**; only the agent key waits for sign-in.
+
+## Where website data lives once there is a gateway
+
+**Always on our server, one copy.** A gateway paired with an account does not keep its own website data; it passes website calls through:
+
+- **Agents** keep one connection, to the local gateway, as today. The gateway forwards website routes (`/api/sources/*`, and `/api/jobs/*` for website jobs) to our server with the account's agent key and returns the answer unchanged. Chat and email routes stay local.
+- **The dashboard** calls our server for website data and the gateway for the rest.
+- **Moving existing data:** when an existing gateway (Tolu's) is paired with an account, the desktop window asks once to move its website sources, website jobs and their drafts and captures up. Until the owner says yes, the gateway keeps working locally as today.
+- **Cost:** website features on the computer need internet, which agents need anyway to search sites. If our server is unreachable, the gateway says so to the agent and the dashboard instead of failing quietly.
+
+A job counts as a website job when it came from no chat message, no lead line in a chat message and no alert inbox: today that is `messageId`, `originMessageId` and `emailAccountId` all empty.
+
+## Agents with no gateway
+
+The owner's agent (Claude Code or any other) connects to our server instead of a local gateway:
+
+- **An agent key per account**, made on the dashboard's Agent page, shown once, stored hashed, removable, rate limited. It can do what the gateway's agent key does for websites, and nothing the owner alone does (approving drafts, removing sites).
+- **The same tools and routes**, so the guide and the agent's habits carry over: a remote MCP server over HTTP on our site with the website tools (`get_instructions`, `list_sources`, `report_job`, `report_source_check`, `list_jobs`, `get_job`, `update_job`, `save_draft`, `mark_draft_sent`, `attach_application`, `check_writing`, `get_guide`), and the same REST routes under `/api/v1`. Shapes and errors match the gateway's (`{ data }`, `{ message, code }`).
+- **No watcher.** The local watcher (`npm run agent:wait`) waits on the gateway's event stream, which a hosted-only owner does not have. Their agent runs on a schedule instead (for example a scheduled task every few hours) and checks approved drafts and due sites at the start of each run. The guide says so.
+- **Copy agent instructions** on the hosted Agent page gives the remote MCP config with the key; installing a gateway later switches the agent to the local config, which reaches the same website data through the gateway.
+
+## On the phone
+
+- **An installable web app:** the same hosted dashboard added to the home screen (a manifest and a service worker), not a native app. Every page is already responsive from 390 px; the phone gets a bottom bar with Home, Approvals, Jobs and Status.
+- **Notifications for website drafts** come straight from our server (Web Push), since the data is there: "Draft for Backend engineer at Kora is waiting". Android Chrome shows them once allowed; on an iPhone only after the app is added to the Home Screen, iOS 16.4 or later, and only after the owner taps to allow ([WebKit](https://webkit.org/blog/13878/web-push-for-web-apps-on-ios-and-ipados/)).
+- A native app (React Native) stays possible later; the hosted API and the relay would carry over.
+
+## Changes, by place
+
+**Hosted site (`dashboard/`, Neon through Prisma)**
+- New tables, all with `userId`: `WebsiteSource`, `WebsiteJob` (with the draft fields and version, as `JobPost`), `ApplicationCapture` for website jobs, `Instructions` (general, web, per site), `AgentKey` (hash, name, last used), `PushSubscription`. Every query is scoped by the signed-in user or the agent key's user; another user's record is `404`.
+- `/api/v1` routes and the remote MCP endpoint, validated with the gateway's Zod schemas (moved to a shared folder both import, so the two never drift).
+- Screenshots in private blob storage (Vercel Blob, free plan), served to the owner only through short-lived links, as the gateway does.
+- Writing checks (`src/lib/writing-checks.ts`) and the form-approval rule from P1 run here too, from the shared code.
+- Dashboard: the three states above, banners, website pages reading our server; the Jobs page merges website jobs (our server) and chat and email jobs (gateway) by date, each side with its own cursor.
+
+**Gateway (`src/`)**
+- Account link: verify and store the signed account token from pairing, renew it daily, refuse the agent key (`401`, saying the owner must sign in) when the desktop app's gateway has no valid link, with the 7-day offline allowance.
+- When paired with an account: forward website routes to our server; keep the last general instructions so agents can read them offline; the one-time move of website data.
+- Unpaired: unchanged.
+
+**Desktop app (`desktop/`)**
+- The sign-in state ("Sign in on the website to start your agent"), Copy agent instructions locked until linked.
+- The "move your website data" prompt and the connection to our server in the status list.
+
+## Milestones
+
+| | What | Done when |
+| --- | --- | --- |
+| M1-0 | **Checks, 1 to 2 days.** Free-plan limits for Neon (storage), Vercel Hobby (functions, Blob, bandwidth) and Web Push; Claude Code connecting to a remote MCP server over HTTP with a key; any MCP package vetted before use; installing the web app on Android and iPhone | Numbers and results written here; any limit that would cost money flagged to Tolu before building |
+| M1-A | Sign-in before agents work: account token at pairing, daily renewal, desktop window state, agent key refused until linked | A fresh desktop install refuses the agent until the owner signs in and pairs; removing the gateway from the account stops the agent at the next renewal |
+| M1-1 | Hosted website store and `/api/v1`, shared schemas, writing checks and P1 rules on our server | Integration tests for every route, including another user's records giving `404` |
+| M1-2 | Agent keys and the remote MCP endpoint; guide for agents with no gateway | An agent with no gateway sweeps a site, reports a job, saves a draft; the owner approves it on the dashboard |
+| M1-3 | Dashboard website-only mode: the three states, banners, Jobs merging | A new account with no gateway uses website jobs end to end; with a gateway off, the chat parts say so |
+| M1-4 | Gateway forwarding and the one-time move | Tolu's gateway moves its website data up; agents through the gateway see the same jobs as the dashboard |
+| M1-5 | Phone: installable web app, phone bar, website draft notifications | Approve a website draft on a phone from a notification |
+| M1-6 | **Later:** the relay, for chat and email data on the phone while the gateway runs (next section) | Its own go-ahead from Tolu |
+
+Each milestone gets its own PR into `dev`, with tests, the usual checks, and the widths check (390 to 1920 px), plus a real phone from M1-5.
+
+## Later (M1-6): the relay for the full experience on a phone
+
+How we currently intend to do it when it is time. Nothing here is built in M1-0 to M1-5.
+
+**Why it is needed.** Chat and email data stays on the owner's computer. The hosted dashboard reaches it only from the same computer (`http://127.0.0.1:4100`, with the browser's paired secret); a phone cannot, and the gateway is behind the owner's router with no open port.
+
+**The shape.**
+
+```
+phone (web app)  <-- wss, encrypted frames -->  relay (our server)  <-- wss, encrypted frames -->  gateway (desktop app)
+```
+
+- **The gateway connects out.** When the owner turns on "Reach from my phone" in the desktop window, the gateway opens one WebSocket out to the relay and keeps it open, reconnecting with backoff. No port is opened on the computer. Off by default; turning it off cuts the phone off.
+- **The relay only forwards.** It joins the phone's and the gateway's sockets for the same account and gateway id and passes frames it cannot read. It logs sizes and times, never contents.
+- **Every frame is encrypted** with a key only the gateway and that phone hold. Inside a frame is an ordinary API call (method, path, headers, body; back the status and body), run through the existing Express app, so every route, check and Zod schema still applies.
+- **Large answers** (screenshots up to 5 MB, voice notes, pictures) go in chunks under the relay's frame limit, fetched only when opened. The event stream (`/api/events`) runs over the same socket.
+- **In the dashboard,** `dashboard/src/lib/gateway-browser.ts` gets a second transport for the same calls; file links become chunked downloads shown as blob URLs; the CSP's `connect-src` (`dashboard/src/lib/csp.ts`) adds the relay.
+
+**Pairing a phone: a QR code, keys the server never sees.**
+
+1. Signed in on the phone, the owner opens "Connect your phone".
+2. The desktop window shows a QR code with the gateway id, the gateway's public key for this pairing and a one-time code. It never passes through our server, so the server cannot swap in its own key.
+3. The phone scans it, makes its own key pair, and sends its public key and the code to the gateway through the relay.
+4. The desktop window asks "Connect Tolu's phone (Android, Chrome)?" and the owner confirms there.
+5. Both sides derive the same key (ECDH P-256, then HKDF) and use AES-256-GCM with a counter per frame. All built-in Web Crypto, in the browser and in Node: no new package.
+6. The phone keeps its key in IndexedDB as non-exportable. The gateway stores the phone as a `DashboardDevice` of kind `phone`, removable at once from the window or the dashboard.
+
+**What a phone may do over the relay.** A phone is easier to lose than a laptop, so the gateway enforces a route list for `phone` callers.
+
+| Allowed | Not from a phone |
+| --- | --- |
+| Home summary, gateway status, connection states | Delete all data, unlink WhatsApp or Telegram |
+| Chat and email jobs and leads: list, open, change status | Add or change alert inboxes (they hold passwords) |
+| Their drafts: read, approve, edit, send back | Pair or remove browsers and phones |
+| Messages and search (read) | Change retention, the Sending setting, or which chats are watched |
+| Instructions for chats and inboxes: read and edit | |
+
+**When the computer is off.** The phone shows the last chat and email data it saw (encrypted with its own key on the phone, read-only, "As of 14:05, your computer is off"). Approvals and status changes made then are encrypted on the phone and held by the relay (at most 7 days and 100 items per gateway) until the gateway reconnects and applies them in order; a draft that changed since is refused (`409`) and the phone is told. Website data needs none of this: it is on our server already.
+
+**Notifications for chat and email drafts.** First with no content ("2 drafts are waiting"); later the gateway encrypts the text with the phone's key and the service worker decrypts it, so our server never reads it.
+
+**Where the relay runs.** Vercel Functions can hold WebSockets, but each closes at the function's time limit, and the phone and gateway may land on different instances, which would need a separate message broker ([Vercel docs](https://vercel.com/docs/functions/websockets)). Cloudflare Durable Objects fit better: one object per gateway holds both sockets and the queue. They are on Cloudflare's free Workers plan, where going over a limit makes requests fail instead of billing ([pricing](https://developers.cloudflare.com/durable-objects/platform/pricing)); the hibernation API keeps idle sockets from counting as running time. To confirm in a short spike when M1-6 starts, with a new free Cloudflare account.
+
+**Relay steps when it is time:** spike (host, Web Crypto on Android Chrome and iPhone Safari, how long an iPhone keeps a web app's storage, round-trip time); relay and the gateway's client; QR pairing and encryption; the phone route list; computer-off queue; chat notifications.
+
+## Risks
+
+| Risk | What we do |
+| --- | --- |
+| Our server now holds personal data (drafts, form captures, screenshots) | Scoped by user everywhere with `404` for others; screenshots private with short links; deleting the account deletes it all; the privacy policy says what is kept |
+| Free-plan limits run out as users grow | M1-0 measures them; Tolu decides before anything is paid. Over a free limit, Neon and Cloudflare refuse rather than bill |
+| The account token's signing key leaks, letting anyone link a gateway to any account | The private key lives only in Vercel's encrypted env; tokens are short-lived and bound to one gateway id; the app can carry a second public key so the key can be replaced |
+| Our server is down and agents stop | 7 days of offline allowance on the last good token; the window says what is happening |
+| An agent key leaks | Hashed, shown once, removable on the Agent page, rate limited, website routes only, never approves |
+| Two copies of the API (gateway and hosted) drift apart | Shared Zod schemas and shared writing-check code; one contract test suite run against both |
+| A hosted-only agent has no watcher, so approved drafts wait until its next run | The guide tells owners to schedule it; web push tells the owner, not the agent. A hosted wait route can come later |
+| Our hosted code is the trust anchor (from the hosted-dashboard plan), now also for website data | Protected `main` and deploys, no third-party scripts on the app, published build hashes |
+| Relay later: iPhone clears a web app's storage after a time unused, losing the phone's key | Measured in the M1-6 spike; the phone pairs again by QR and says why |
+
+## Decisions for Tolu
+
+1. **General instructions move to our server too,** since an agent with no gateway needs them; the gateway keeps a copy for offline use. Recommended: yes.
+2. **Moving an existing gateway's website data** happens only after the owner says yes in the desktop window. Recommended: yes, asked once.
+3. **A desktop gateway with no account:** agents do not start until the owner signs in (above). A gateway run from the code with its own `.env` keeps everything local, websites included, with no account. Recommended: yes.
+4. **Agents with no gateway run on a schedule** (no watcher) for now. Recommended: yes; a hosted wait route later if owners need faster replies.
+5. **Test phones:** which Android phone and which iPhone (iOS 16.4 or later) we test on from M1-5, and who holds them.

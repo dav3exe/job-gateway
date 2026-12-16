@@ -36,6 +36,10 @@ export interface SourceDto {
   sweep: SweepInfo;
   /** Jobs reported from this source. */
   jobCount: number;
+  /** Whether GET /api/sources/:id/logo has the site's logo; else show the globe icon. */
+  hasLogo: boolean;
+  /** When that logo last changed, to avoid a stale cached copy. */
+  logoUpdatedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -55,6 +59,8 @@ function toSourceDto(source: SourceWithCount): SourceDto {
     lastCheckNote: source.lastCheckNote,
     sweep: sweepInfo(source),
     jobCount: source._count.jobs,
+    hasLogo: source.logoPath !== null,
+    logoUpdatedAt: source.logoUpdatedAt?.toISOString() ?? null,
     createdAt: source.createdAt.toISOString(),
     updatedAt: source.updatedAt.toISOString(),
   };

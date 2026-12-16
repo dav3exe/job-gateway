@@ -3,8 +3,8 @@ import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { notFound } from '../lib/errors.js';
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import type { PrismaClient } from '../lib/prisma.js';
-import { findChatById } from '../models/chat.model.js';
-import { deleteChatMessages, findMessagesPage, type MessageFilters } from '../models/message.model.js';
+import { findChatById, refreshMessageTimes } from '../models/chat.model.js';
+import { deleteChatMessages, findMessagesPage, messageInclude, type MessageFilters } from '../models/message.model.js';
 import { mediaInfoSchema } from '../schemas/normalized-event.schema.js';
 import { combinedText } from './job.service.js';
 import { isTelegramJid } from '../telegram/normalize.js';
@@ -25,8 +25,10 @@ export interface MessageDto {
   text: string | null;
   /** Text read from the image by local OCR, when the message is an image. */
   ocrText: string | null;
-  /** Voice note text from local Whisper, when the message is a voice note. */
+  /** Voice note text from local Parakeet, when the message is an English voice note. */
   transcript: string | null;
+  /** The language a voice note was spoken in when it was not transcribed because it is not English (fr, yo, ...). */
+  transcriptLanguage: string | null;
   /** none | pending | downloaded | failed | skipped */
   mediaStatus: string;
   /** Path to fetch the file from this API (same API key), once downloaded. */
@@ -41,7 +43,24 @@ export interface MessageDto {
   origin: string;
   editedAt: string | null;
   deletedAt: string | null;
+  /** { mimetype, fileSize, fileName }, and for voice notes and audio `seconds` (null when not recorded). */
   media: unknown;
+  /** The job or lead this message became, for "Became a job: …". title is the job's role, when known. */
+  job: { id: string; title: string | null; status: string } | null;
+}
+
+/** The role the job session or the gateway recorded, used as the job's title. */
+function jobTitle(extracted: unknown): string | null {
+  if (extracted === null || typeof extracted !== 'object' || Array.isArray(extracted)) return null;
+  const role: unknown = (extracted as Record<string, unknown>).role;
+  return typeof role === 'string' && role.trim() ? role.trim() : null;
+}
+
+/** Audio gets an explicit seconds (null for notes stored before lengths were recorded). */
+function mediaOf(row: MessageRow): unknown {
+  if (row.type !== 'audio' || row.media === null) return row.media;
+  const info = mediaInfoSchema.safeParse(row.media);
+  return info.success ? { ...info.data, seconds: info.data.seconds ?? null } : row.media;
 }
 
 /** Sender JIDs are not exposed; the post text carries whatever contact details the poster chose to share. */
@@ -57,6 +76,7 @@ function toMessageDto(row: MessageRow): MessageDto {
     text: row.text,
     ocrText: row.ocrText,
     transcript: row.transcript,
+    transcriptLanguage: row.transcriptLanguage,
     mediaStatus: row.mediaStatus,
     mediaUrl: row.mediaStatus === 'downloaded' ? `/api/messages/${row.id}/media` : null,
     links: extractLinks(combinedText(row.text, row.ocrText, row.transcript)),
@@ -69,7 +89,8 @@ function toMessageDto(row: MessageRow): MessageDto {
     origin: row.origin,
     editedAt: row.editedAt?.toISOString() ?? null,
     deletedAt: row.deletedAt?.toISOString() ?? null,
-    media: row.media,
+    media: mediaOf(row),
+    job: row.job ? { id: row.job.id, title: jobTitle(row.job.extracted), status: row.job.status } : null,
   };
 }
 
@@ -80,7 +101,7 @@ export class MessageService {
   ) {}
 
   /** Absolute path and type of a downloaded file, only for messages in monitored chats. */
-  async mediaFile(id: string): Promise<{ path: string; mimetype: string }> {
+  async mediaFile(id: string): Promise<{ path: string; mimetype: string; fileName: string | null }> {
     const message = await this.prisma.message.findFirst({
       where: { id, mediaStatus: 'downloaded', chat: { monitored: true } },
       select: { mediaPath: true, media: true },
@@ -91,7 +112,7 @@ export class MessageService {
     // mediaPath is always "<id>.<ext>" written by the gateway; this guards against anything else.
     if (!path.startsWith(root + sep)) throw notFound('Media');
     const info = mediaInfoSchema.safeParse(message.media);
-    return { path, mimetype: (info.success ? info.data.mimetype : undefined) ?? 'application/octet-stream' };
+    return { path, mimetype: (info.success ? info.data.mimetype : undefined) ?? 'application/octet-stream', fileName: (info.success ? info.data.fileName : undefined) ?? null };
   }
 
   async list(
@@ -119,7 +140,7 @@ export class MessageService {
   async byIds(ids: string[]): Promise<MessageDto[]> {
     const rows = await this.prisma.message.findMany({
       where: { id: { in: ids }, chat: { monitored: true } },
-      include: { chat: { select: { role: true, name: true, jid: true } } },
+      include: messageInclude,
     });
     const byId = new Map(rows.map((row) => [row.id, row]));
     return ids.flatMap((id) => {
@@ -130,6 +151,8 @@ export class MessageService {
 
   async purgeChat(chatId: string): Promise<{ deleted: number }> {
     if (!(await findChatById(this.prisma, chatId))) throw notFound('Chat');
-    return { deleted: await deleteChatMessages(this.prisma, chatId) };
+    const deleted = await deleteChatMessages(this.prisma, chatId);
+    await refreshMessageTimes(this.prisma, [chatId]);
+    return { deleted };
   }
 }

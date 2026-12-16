@@ -1,31 +1,54 @@
 'use client';
 
-import { FileText } from 'lucide-react';
-import { useState } from 'react';
+import { FileText, Image as ImageIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
+import { useFileLink } from '@/hooks/use-file-link';
 import { MediaDialog } from './media-dialog';
 
-/** Image thumbnail beside the message; clicking it opens the full image over the page. */
-export function ImagePreview({ src, alt }: { src: string; alt: string }) {
+/**
+ * Image thumbnail beside the message; clicking it opens the full image over the page.
+ * With buttonLabel it is a plain button instead of a thumbnail (a job's "Open the original flyer").
+ */
+export function ImagePreview({ mediaId, alt, buttonLabel }: { mediaId: string; alt: string; buttonLabel?: string }) {
   const [open, setOpen] = useState(false);
+  // A thumbnail needs its link at once; a button only once the image is opened.
+  const link = useFileLink('message-media', buttonLabel && !open ? null : mediaId);
+  const src = link.url;
+  const onError = () => {
+    link.renew();
+  };
   return (
     <>
-      <button type="button" className="block shrink-0 border border-line bg-paper hover:border-ink" aria-label="Open the full image" onClick={() => { setOpen(true); }}>
-        {/* Media comes from the gateway through an authenticated route, so next/image optimisation is not used. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} loading="lazy" className="size-28 object-cover sm:size-32" />
-      </button>
-      <MediaDialog open={open} onClose={() => { setOpen(false); }} label="Image">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={src} alt={alt} className="mx-auto block max-h-[calc(92dvh-3rem)] w-auto object-contain" />
+      {buttonLabel ? (
+        <Button type="button" className="self-start" onClick={() => { setOpen(true); }}>
+          <ImageIcon aria-hidden className="size-4" strokeWidth={1.5} />
+          {buttonLabel}
+        </Button>
+      ) : (
+        <button type="button" className="block shrink-0 border border-line bg-paper hover:border-ink" aria-label="Open the full image" onClick={() => { setOpen(true); }}>
+          {/* Media comes from the owner's gateway through a short-lived link, so next/image optimisation is not used. */}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {src ? <img src={src} alt={alt} loading="lazy" onError={onError} className="size-28 object-cover sm:size-32" /> : <span aria-busy="true" className="block size-28 sm:size-32" />}
+        </button>
+      )}
+      <MediaDialog open={open} onClose={() => { setOpen(false); }} label={buttonLabel ? 'Original flyer' : 'Image'}>
+        {src ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img src={src} alt={alt} onError={onError} className="mx-auto block max-h-[calc(92dvh-3rem)] w-auto object-contain" />
+        ) : (
+          <p className="p-4 text-[0.8125rem] text-muted">{link.failed ? 'This image could not be loaded.' : 'Loading…'}</p>
+        )}
       </MediaDialog>
     </>
   );
 }
 
 /** Browsers can show these inside the page; anything else (Word, Excel, ...) is offered as a download. */
+/** Files shown in the viewer. Only formats that cannot run scripts: a sender chooses a document's type, so HTML, SVG and the like are downloaded instead. */
 function viewable(mimetype: string): boolean {
-  return mimetype === 'application/pdf' || mimetype.startsWith('text/');
+  const type = mimetype.split(';')[0]?.trim().toLowerCase() ?? '';
+  return type === 'application/pdf' || type === 'text/plain';
 }
 
 function sizeLabel(bytes: number | undefined): string | null {
@@ -39,8 +62,15 @@ function sizeLabel(bytes: number | undefined): string | null {
  * A document as a tile beside the message (type, name, size), the same size as an image thumbnail.
  * Clicking it shows the document over the page; files a browser cannot show get a Download button.
  */
-export function DocumentTile({ src, fileName, mimetype, fileSize }: { src: string; fileName: string; mimetype: string; fileSize?: number | undefined }) {
+export function DocumentTile({ mediaId, fileName, mimetype, fileSize }: { mediaId: string; fileName: string; mimetype: string; fileSize?: number | undefined }) {
   const [open, setOpen] = useState(false);
+  // Asked for when the document is opened, and kept valid while it is, for the Download button.
+  const link = useFileLink('message-media', open ? mediaId : null, { keepFresh: true });
+  const src = link.url;
+  // The viewer keeps the first link it got: renewing its address would load the document again from the start.
+  const [frameSrc, setFrameSrc] = useState<string | null>(null);
+  const wantedFrame = open ? (frameSrc ?? src) : null;
+  if (wantedFrame !== frameSrc) setFrameSrc(wantedFrame);
   const extension = (/\.([a-z0-9]{1,5})$/i.exec(fileName)?.[1] ?? mimetype.split('/')[1] ?? 'file').toUpperCase().slice(0, 5);
   const size = sizeLabel(fileSize);
   return (
@@ -57,13 +87,16 @@ export function DocumentTile({ src, fileName, mimetype, fileSize }: { src: strin
         {size ? <span className="num text-[0.6875rem] text-muted">{size}</span> : null}
       </button>
       <MediaDialog open={open} onClose={() => { setOpen(false); }} label={fileName}>
-        {open && viewable(mimetype) ? (
-          <iframe src={src} title={fileName} className="block h-[calc(92dvh-3rem)] w-full border-0" />
+        {open && !src ? (
+          <p className="p-4 text-[0.8125rem] text-muted">{link.failed ? 'This document could not be loaded.' : 'Loading…'}</p>
+        ) : open && frameSrc && viewable(mimetype) ? (
+          <iframe src={frameSrc} title={fileName} className="block h-[calc(92dvh-3rem)] w-full border-0" />
         ) : (
           <div className="flex flex-col items-start gap-3 p-4 text-[0.8125rem]">
             <p>This kind of file ({extension}) cannot be shown inside the browser.</p>
             <Button asChild>
-              <a href={src} download={fileName}>
+              {/* From another site the browser ignores `download`: `download=1` makes the gateway send it as a named download. */}
+              <a href={src ? `${src}&download=1` : undefined} download={fileName}>
                 Download {fileName}
               </a>
             </Button>
@@ -71,5 +104,27 @@ export function DocumentTile({ src, fileName, mimetype, fileSize }: { src: strin
         )}
       </MediaDialog>
     </>
+  );
+}
+
+/**
+ * A plain link to a message's file (a job's original document), opened in a new tab. Its gateway link lasts
+ * 60 seconds, so it is renewed while shown; until the first one arrives the button waits.
+ */
+export function MediaLink({ mediaId, children }: { mediaId: string; children: ReactNode }) {
+  const link = useFileLink('message-media', mediaId, { keepFresh: true });
+  if (!link.url) {
+    return (
+      <Button type="button" className="self-start" disabled>
+        {children}
+      </Button>
+    );
+  }
+  return (
+    <Button asChild className="self-start">
+      <a href={link.url} target="_blank" rel="noreferrer">
+        {children}
+      </a>
+    </Button>
   );
 }

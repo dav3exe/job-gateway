@@ -1,4 +1,4 @@
-# WhatsApp AI Gateway: revised plan
+# Job Gateway (formerly WhatsApp AI Gateway): revised plan
 
 Reviewed 2 Dec 2026 against the original handoff (`whatsapp_ai_gateway_handoff.md`). Versions below were checked with `npm view` on that date. Nothing has been built or run yet.
 
@@ -75,7 +75,7 @@ Rule for the code: a source is reported as `supported` only after the spike has 
 Your layered convention (routes, controllers, services, models), with the WhatsApp client as its own adapter folder.
 
 ```text
-whatsapp-ai-gateway/
+job-gateway/
   spike/                      # Milestone 0 only. Throwaway. Not imported by src/.
     connect.ts
     FINDINGS.md
@@ -224,6 +224,8 @@ List response: `{ data: { items: [...], nextCursor: string | null } }`. Error co
 ## 8. Security and privacy model
 
 - **Binding:** `HOST=127.0.0.1` by default. Startup refuses `0.0.0.0` unless `ALLOW_REMOTE=true` is set.
+- **Host and website checks (H1, 12 Dec 2026):** requests must be addressed to a loopback name (421 otherwise, against DNS rebinding); a request with an `Origin` header is refused (403) unless that exact origin is in `DASHBOARD_ORIGINS`, whose preflights also allow Chrome's private network access. GET routes never write; `tests/integration/get-read-only.test.ts` calls every GET route and checks no table changed. With `ALLOW_REMOTE=true` the host check is off.
+- **Paired browsers (H2, 12 Dec 2026):** `POST /api/pair/start` and `/confirm` give a browser on an allowed origin its own secret after the owner types a code shown only on this computer (terminal now, the desktop window in H3). Secrets are stored hashed in `DashboardDevice`, act as the owner, and are looked up on every request so removal is immediate; last use is kept in memory so a GET never writes. `GET /api/devices` and `DELETE /api/devices/:id` are owner only.
 - **API auth:** one long random key in `.env`, compared with `crypto.timingSafeEqual`. No key, no start.
 - **Session secrets:** Baileys auth state encrypted with AES-256-GCM, key in `.env`. Never logged. `.gitignore` covers `.env`, `*.db`, `data/`, `spike/auth/`.
 - **At rest:** the SQLite file is not encrypted. Rely on Windows BitLocker/device encryption for the disk; note this in the README.
@@ -250,7 +252,7 @@ Do this on a spare number first if you have one, then link the real business num
 - [ ] Drop the network for 2 minutes, confirm reconnect without relinking.
 - [ ] Leave it running 24 hours.
 
-**Done when:** `spike/FINDINGS.md` answers each item above with yes, no or partial plus evidence, and the capability matrix is updated from it. If 1:1 or groups fail, stop and decide on the fallback before M1.
+**Done when:** `spike/FINDINGS.md` (now `docs/spike-findings.md`; the spike code was removed on 13 Dec 2026) answers each item above with yes, no or partial plus evidence, and the capability matrix is updated from it. If 1:1 or groups fail, stop and decide on the fallback before M1.
 
 ### M1: Connection service (built together with M2 on 2 Dec 2026)
 - [x] Project setup, strict TS, ESLint, env schema, logger with redaction.
@@ -366,7 +368,7 @@ Why: the job session, started without hints, did not find the new MCP tools or t
 - Served three ways: MCP server `instructions` on connect (a short version that works without the guide), MCP tool `get_guide` (reads the file, so it works with the gateway stopped), and `GET /api/guide` (`{ data: { format: "markdown", guide } }`). Root `AGENTS.md` routes agents that open this folder (using vs developing).
 - `gateway_status` now includes live job counts per status, so no counts need to be written into docs, and the project folder (`project.folder`), which the server instructions also name, so an agent working elsewhere can run the watcher.
 - Cold tests by the job session (HTTP, then MCP, fresh Sonnet sessions, neutral prompt): both found the guide and duties unprompted. Fixes from them: `GET /api/guide` open without a key; package description; the project folder above; the guide explains leads inside digest posts (one `report_job` per lead with `url`, since a `messageId` carries one record).
-- `scripts/watch-gateway.ts`: `agent:watch` (dictations and new jobs), `dictation:watch`, `jobs:watch`. New jobs are grouped into one line per 30 seconds; on start and reconnect it reports what is already waiting.
+- `src/agent-watcher.ts`: `agent:watch` (dictations and new jobs), `dictation:watch`, `jobs:watch`. New jobs are grouped into one line per 30 seconds; on start and reconnect it reports what is already waiting.
 - MCP tool texts say "the owner" instead of Tolu's name; Tolu-specific notes (accent, C4, paths) live in the local `HANDOFF-for-job-session.md`.
 - Tests: `tests/integration/agent-guide.test.ts`: the route, the MCP handshake carries instructions and `get_guide` works without the gateway, and the guide names every MCP tool and every API route (fails when one is added without docs).
 - Next (milestone B, agreed order): a General instructions box returned first by `get_instructions`, and an explicit setting for whether the agent may send or must draft for approval. Later: a documents store (CV versions, pitch) the agent can fetch by name.
@@ -425,6 +427,116 @@ As built (6 Dec 2026, each step done by a Sonnet subagent and reviewed here, the
 - Step 3: the old `.btn` and `.field` CSS removed (the last two `.field` users, the live dictation box and the "From" trigger, moved to the shared field classes); no dead code found; `.icon-btn` kept for the instructions toggle. The radio's focus ring is drawn inside it for the same reason as the fields; the checkbox needed no change (its popover does not clip).
 - Packages, all pinned and vetted: `@radix-ui/react-tooltip` 1.4.1, `-popover` 1.3.1, `-dialog` 1.3.1, `-checkbox` 1.4.1, `-slot` 1.5.0, `-radio-group` 1.5.1, `-select` 2.4.1, `class-variance-authority` 0.7.1, `clsx` 2.1.1, `tailwind-merge` 3.7.1. `npm audit --omit=dev`: 0 before and after each step.
 
+### Onboarding (planned 8 Dec 2026; steps 1 and 2 built 9 Dec, step 3 next)
+
+Agreed in the team meetings of 7 Dec 2026: a new user must never land on a blank dashboard, and their sources should be set up straight after they first sign in. Today a first run means seven terminal steps from the README, the WhatsApp QR code only appears in the gateway's terminal, and the dashboard then shows empty modules with no hint of what to do.
+
+**First value (the moment onboarding works towards):** within about ten minutes of signing in, a real job from the user's own chat or inbox is on the Jobs page, with their agent's first decision on it.
+
+**Who:** developers first (Tolu's friends testing it), later people with less technical background. Steps say what they do and why in one line each; nothing is hidden behind a tutorial mode, and every step can be skipped.
+
+**Step 1: setup in one command, and linking from the browser (gateway)**
+- `npm run setup` (new script): copies `.env.example` to `.env` if there is none, generates `AUTH_ENCRYPTION_KEY`, `API_KEY` and `AGENT_API_KEY` with the system's secure random source (never printed), runs the database migrations, then runs the dashboard's `setup-env` and asks for the dashboard password. The README quick start becomes three commands: install, setup, start.
+- WhatsApp QR in the browser: the adapter keeps the latest QR code in memory only; `GET /api/session/qr` (owner key only, `Cache-Control: no-store`, never logged) returns the link state and the QR as an SVG image, which changes every 20 seconds or so. Needs one new package to draw the QR as SVG (`qrcode`, to be vetted and pinned like every dependency).
+- `GET /api/onboarding` (owner only at first; open to the agent key since 11 Dec 2026, so an agent can guide the owner through setup): one status per step, worked out from data that already exists, so nothing new is stored except "checklist hidden": WhatsApp linked, chats watched (and which watched groups have no message yet), alert inboxes, job sites, general instructions written, an agent listening, and the first job stored.
+- Telegram stays a terminal step for now (its login needs the gateway stopped); the checklist shows the exact command. Moving it into the browser is a later milestone.
+
+**Step 2: the checklist and the empty states (dashboard)**
+- A "Set up your gateway" module at the top of the Jobs page while setup is not finished, in the existing module style: six rows, each with its state in words (Done, Waiting, Needs you, Optional), one line on why it matters, and one action.
+  1. Link WhatsApp: opens a dialog with the QR code, the steps on the phone (WhatsApp, Linked devices, Link a device), the advice to use a second number, and live states (waiting for scan, linking, linked, code expired: new one shown).
+  2. Choose chats to watch: goes to Sources. A watched group with no stored message yet says "Waiting for its first message": WhatsApp only lets the gateway fetch older posts once a group has a new one, so a quiet group would otherwise look broken.
+  3. Add an alert email inbox (optional): the legal way to get LinkedIn, Indeed and The HR Hub jobs flowing on day one, without the gateway reading their sites.
+  4. Add a job site (optional): Sources, with the add form.
+  5. Tell your agent what you want: the General instructions box (roles, location, remote or onsite, seniority, pay, what to skip). Without it the agent has nothing to judge jobs against.
+  6. Start your agent: the wait command with a copy button; the row turns Done when the dashboard sees an agent listening.
+- "3 of 6 done" progress; Hide checklist (it can be shown again from the Gateway page); it disappears by itself once the required steps are done and the first job has arrived.
+- Every empty module gets a first-use message instead of blank space: what will appear there, why it matters, and the step that fills it (Jobs, Agent decisions, Messages, Search, Sources).
+
+**Step 3: docs and tests**
+- README quick start, CONTRIBUTING setup section, DESIGN.md (the checklist module and the QR dialog).
+- Tests: the onboarding status for each step, the QR route refused for the agent key and never cached, and the setup script on an empty folder (keys generated, nothing printed, an existing `.env` left alone).
+
+**Out of scope:** Telegram login in the browser, accounts for more than one person, and adding LinkedIn or Indeed as sites the gateway reads (the team still has to check the legal side; alert emails cover them meanwhile). Suggested job sites wait for that check too.
+
+**Design:** built in the current design system. If Chloe's mockup arrives, the checklist and dialog take its look in a later pass; the flow and the data behind it stay.
+
+**Risks:** the QR code links a WhatsApp account, so it is served only to the owner key on this computer, never stored or logged, and gone once linked. A user who skips everything still gets a dashboard that says what each empty area is for.
+
+**Cost:** about one milestone in three reviewable steps; roughly 15 to 20 files and one new package.
+
+As built (steps 1 and 2, 9 Dec 2026), with what differs from the plan above:
+- `npm run setup` (`scripts/setup.ts`, keys from `src/lib/env-setup.ts`, never printed); `GET /api/onboarding` and the QR route, named `GET /api/session/link-code` (owner only, `no-store`). **No new package:** the QR is drawn as SVG by `src/lib/qr-svg.ts` with the encoder that already ships inside `qrcode-terminal`.
+- **The checklist lives on the Gateway page**, not the Jobs page; the Gateway tab carries a count of required steps left, and an empty Jobs list links to it. Four required steps (WhatsApp, chats, instructions, agent) and two optional (inboxes, sites). A Telegram line with the login command shows while Telegram is not connected.
+- **Hide checklist** is remembered in a dashboard cookie (`setup_hidden`, this browser only) instead of in the gateway, so no migration was needed. Hidden, it shrinks to its progress line with Show checklist and the tab count goes away; it still disappears by itself once setup is complete.
+- First-use messages on Jobs, Agent decisions, Messages and Search; Sources already had them. A watched group with no message says "Waiting for its first message".
+- Wording: Claude Code is named only as an example of an agent, everywhere (dashboard, README, agent guide, MCP instructions, watcher).
+- Tests: `tests/integration/onboarding.test.ts` (9), `tests/unit/env-setup.test.ts` (3).
+- Step 3 still to do: README quick start and CONTRIBUTING setup, DESIGN.md (checklist and QR dialog), and a test of the setup script on an empty folder.
+
+### Renamed to Job Gateway (9 Dec 2026)
+
+The gateway no longer centres on WhatsApp, so the project, the folder, the GitHub repository (`dav3exe/job-gateway`) and the MCP server (`job-gateway`; tools are `mcp__job-gateway__*`) were renamed. MCP clients must register it again under the new name and path. The Windows scheduled task keeps its old name "WhatsApp AI Gateway" (it is switched off).
+
+### UI redesign (planned 9 Dec 2026, not started)
+
+The dashboard moves to the simpler layout of the "Job gateway · Mockup 1" artifact, page by page, split between teammates; the full plan is `docs/ui-redesign-plan.md`. Teammates change the dashboard only.
+
+**Tolu's milestone, first:** the gateway work the new pages need: (1) source pictures (WhatsApp and Telegram chat pictures, job website logos), stored locally and served owner-only; (2) instructions and a Sending choice per alert inbox; (3) each chat's last message, its time and jobs this week in the chat list; (4) job counts since a given time for Home's summary; (5) the setup-script test from onboarding step 3. Full list in the plan. Then Tolu builds the Gateway page. Onboarding step 3 is done by whoever builds Home (its First visit state is the onboarding).
+
+### Security audit (planned 12 Dec 2026, not started)
+
+A full security audit of the whole codebase with the `security-audit` skill (Cloudflare's, installed in `~/.claude/skills/security-audit`), in its **full audit mode**: all six phases and the report files it defines. Asked for by Tolu on 12 Dec 2026, now that the gateway is public on GitHub and heading for other users.
+
+- **Why now:** the repository is public, CodeRabbit's trial ran out (it falls back to a rate-limited free plan around 23 Dec), and GitHub's own scanning (CodeQL, secret scanning, Dependabot security updates) is off. Nothing reviews the code for vulnerabilities at the moment.
+- **Scope:** the gateway (`src/`, `prisma/`, `scripts/`), the dashboard (`dashboard/`), the MCP server, and the GitHub Actions workflows. Areas to cover at least: owner and agent API keys and what each may reach; the dashboard login, session cookie and `requireSession()` on every page, action and route; Zod validation of every body, query and param; the owner-only media, picture and logo routes (path handling, no other user's or chat's files); `guarded-fetch` and site-logo fetching (SSRF, redirects, sizes); job site sweeps and reported URLs; alert inbox app passwords (encryption at rest, never in logs or responses); WhatsApp (Baileys) and Telegram session files; secrets in logs, errors and the agent guide; the event stream; dependencies (`npm audit` for gateway and dashboard).
+- **Rules:** look only. Read the code and run it only inside the skill's sandbox rules; never probe or attack a live site, the owner's accounts, WhatsApp or Telegram. Its two validator scripts (`validate-findings.cjs`, `validate-coverage-ledger.cjs`) refuse native Windows: run them under WSL, or say plainly that they could not run.
+- **After the report:** Tolu reads the findings first. Fixes go in small PRs into `dev`, one per finding or close group, each with a test that fails without the fix. Nothing in the report that names a real secret, address or chat is committed or published.
+- **Done when:** the report and its coverage ledger exist, every finding is triaged (fix, accept with a reason, or false positive), and the fixes Tolu chose are merged.
+
+### Hosted dashboard and desktop app (planned 12 Dec 2026, in progress)
+
+The dashboard moves to our own hosted site with accounts, while the gateway becomes an Electron desktop app for Windows and macOS that keeps all data on the user's computer and shows what it is doing. The browser reads the local gateway directly after pairing. The same plan replaces the local speech model: Parakeet Unified EN replaces Whisper tiny.en for dictation and voice notes (20% of words wrong on Tolu's test clips, against 66%), with a language check so voice notes in other languages are marked instead of turned into nonsense (milestone S1, done 12 Dec 2026; other languages later in S2). H1 (host and website checks) and H2 (pairing) are done too, and H4 (13 Dec 2026): every dashboard page reads and changes the gateway from the browser with its paired secret, so the dashboard server holds no gateway key. Full plan, test results and milestones H0 to H7 and S1: [`docs/plans/hosted-dashboard.md`](docs/plans/hosted-dashboard.md).
+
+### Search by meaning on Intel Macs (saved for later, 14 Dec 2026, not scheduled)
+
+**Why it is off:** search by meaning runs the MiniLM model through onnxruntime-node (via `@huggingface/transformers`). onnxruntime-node 1.30.0 has builds for darwin-arm64, linux-arm64/x64 and win32-arm64/x64 only, so on an Intel Mac `isSemanticSearchSupported()` (`src/lib/models.ts`) is false and search answers 501 FEATURE_UNSUPPORTED (#94, #97). Text search and voice notes (sherpa-onnx) work there.
+
+**Route to try (Tolu):** the WebAssembly build of ONNX Runtime (onnxruntime-web) on computers with no native build.
+
+1. **Spike first** on an Intel Mac (Chloe): load MiniLM with transformers.js on its WASM backend in Node, embed real posts, and compare the vectors with the native build's on Windows. Time embedding a post and a search. Check memory use, and which onnxruntime-web version it needs (vet it before adding).
+2. If good enough: in `src/lib/models.ts`, use the WASM backend where there is no native build and make `isSemanticSearchSupported()` true there; keep the native build everywhere else.
+3. Pack the WASM files into the desktop app so it works offline.
+4. Keep embeddings comparable across backends, or re-embed on switch.
+5. Remove the Intel Mac notes from the download dialog, release notes and setup guide; update the 501 test.
+
+Not chosen: an older onnxruntime-node with Intel Mac builds (held back from security fixes), or building onnxruntime ourselves (too much upkeep).
+
+### Tolu's notes for later (16 Dec 2026, not scheduled)
+
+Ideas Tolu has been keeping for the hosted site (https://job-gateway-one.vercel.app). None is planned yet; each needs its own plan before work starts.
+
+**Agents**
+
+- **Better agent output, no "AI slop".** How the gateway can raise the quality of what connected agents write (applications, outreach). Starting points: a writing standard served with `get_instructions` or `get_guide` (plain words, no stock phrases, facts only from the owner's profile and the job post), the owner's approve or send back flow that already exists for drafts, and a check that flags common AI tells in a draft before it reaches the owner.
+- **Skills on the Agents page (decided 16 Dec 2026, research first).** The Agents page on the dashboard lists skills, and owners add the ones they want. Tolu researches where skills come from; Tolu and the team vet every skill before it is listed. When an owner clicks Install, the dashboard tells their connected agents (through the gateway), and each agent asks its owner first: it explains what the skill does, talks it through with them, and sets it up on its own side only once they agree. The aim is that people who do not know much about AI understand what is being added. Open: the skill format and how the gateway hands a skill to an agent (a tool or event the watcher prints).
+- **Admin panel and notices to all connected agents (decided 16 Dec 2026, future milestone).** An admin role on the hosted site, with Tolu as the admin, and an admin page. Admin emails go in an env var (for example `ADMIN_EMAILS`), not in the code, since the repository is public. The first admin tool: send one message to every connected agent (a changed rule, a new tool), passed on by the gateway as an event the watcher prints.
+- **Owners with only an LLM provider API key (to discuss with Tolu, after the others).** Some people have no agent of their own, only a key from Anthropic, OpenAI or another provider. The gateway (or the desktop app) would have to run the agent loop itself, store the key safely on the owner's computer, show the cost, and give that built-in agent the same tools and rules as a connected one. Tolu marks this as big and important; not planned until discussed.
+
+**Data handling**
+
+- **Old messages are deleted, not kept forever (decided 16 Dec 2026, built as D1).** Today: `RETENTION_DAYS` in the gateway's env file (off by default) runs a daily sweep, and a chat's messages can be purged through the API, so owners cannot see or change it. Wanted: a visible setting on the dashboard where owners see how long messages are kept, choose the window (or keep forever), and see what will be deleted and when. The gateway stores the setting instead of reading only the env file. Built as milestone D1 (R1 is the release milestone), 16 Dec 2026: [`docs/plans/message-retention.md`](docs/plans/message-retention.md).
+- **Clearing all data: no change (16 Dec 2026).** "Delete all data" already exists and is enough for now.
+
+**Who builds what (16 Dec 2026):** Chloe takes the admin panel with notices and the skills on the Agent page (including skills users suggest); Tolu takes the rest. Milestones A1, A2, S1, S2, S3 (Chloe) and Q1, P1, K1, M1 (Tolu): [`docs/plans/skills-and-admin.md`](docs/plans/skills-and-admin.md).
+
+**Applications**
+
+- **See the final application.** A screenshot of the filled form (or the exact text) just before the agent submits it, shown with the job on the dashboard, so the owner can see what was sent.
+
+**Mobile**
+
+- **Mobile version.** Shows what the gateway relays when it is installed and running; without it, every feature that does not need the gateway still works. That means storing the owner's data on our side for those features, which changes the privacy model in section 8 and needs its own plan. Planned in [`docs/plans/mobile.md`](docs/plans/mobile.md) (16 Dec 2026): website job data is stored on our side so it works with no gateway; chats and emails stay on the owner's computer, reached from a phone later through an end-to-end encrypted relay.
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |
@@ -438,7 +550,7 @@ As built (6 Dec 2026, each step done by a Sonnet subagent and reviewed here, the
 
 ## 11. Next action
 
-See `HANDOFF.md` (5 Dec 2026): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
+**12 Dec 2026:** run the full security audit above (`security-audit` skill, full audit mode). Earlier note: see the owner's local `HANDOFF.md` (5 Dec 2026, not in the repository): write the C4 instructions on the Sources page, restart the job session so it sees `get_instructions`, and try real alert emails with Tolu present.
 
 ## Sources
 

@@ -1,0 +1,42 @@
+// The hosted dashboard's own data (AUTH_MODE=accounts), on Neon Postgres: Google accounts and which gateways
+// each one paired with. The user's jobs and chats never come here; they stay on their gateway.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  runtime      = "nodejs"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id        String         @id @default(uuid()) @db.Uuid
+  /// Google's id for the person (the ID token's `sub`): the account is found by it, never by email.
+  googleSub String         @unique @db.VarChar(255)
+  /// The Google account's verified email, lowercased, kept up to date at each sign-in.
+  email     String         @unique @db.VarChar(254)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
+  gateways  SavedGateway[]
+
+  @@map("users")
+}
+
+/// A gateway one of the user's browsers paired with: its id (gw_..., from the gateway), the name the browser gave
+/// itself, and when it was paired and last reached, as the browser reports it. No secret is stored here.
+model SavedGateway {
+  id         String   @id @default(uuid()) @db.Uuid
+  userId     String   @db.Uuid
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gatewayId  String   @db.VarChar(64)
+  name       String   @db.VarChar(100)
+  pairedAt   DateTime @db.Timestamptz(3)
+  lastSeenAt DateTime @db.Timestamptz(3)
+
+  @@unique([userId, gatewayId])
+  @@index([userId, lastSeenAt(sort: Desc)])
+  @@map("saved_gateways")
+}

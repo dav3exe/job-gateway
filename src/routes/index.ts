@@ -3,9 +3,12 @@ import type { createChatController } from '../controllers/chat.controller.js';
 import type { createDictationController } from '../controllers/dictation.controller.js';
 import type { createEmailAccountController } from '../controllers/email-account.controller.js';
 import type { createEventsController } from '../controllers/events.controller.js';
+import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
+import type { createPairingController } from '../controllers/pairing.controller.js';
+import type { createRetentionController } from '../controllers/retention.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
 import type { createSourceController } from '../controllers/source.controller.js';
 import { ownerOnly } from '../middleware/api-key.js';
@@ -15,9 +18,12 @@ export interface Controllers {
   dictation: ReturnType<typeof createDictationController>;
   emailAccounts: ReturnType<typeof createEmailAccountController>;
   events: ReturnType<typeof createEventsController>;
+  fileLinks: ReturnType<typeof createFileLinkController>;
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
+  pairing: ReturnType<typeof createPairingController>;
+  retention: ReturnType<typeof createRetentionController>;
   session: ReturnType<typeof createSessionController>;
   sources: ReturnType<typeof createSourceController>;
 }
@@ -26,23 +32,37 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, dictation, emailAccounts, events, instructions, jobs, messages, session, sources }: Controllers): Router {
+export function createRouter({ chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
   router.get('/capabilities', session.capabilities);
   router.get('/events', events.stream);
   router.post('/session/logout', ownerOnly, session.logout);
+  router.get('/session/link-code', ownerOnly, session.linkCode);
+  router.post('/session/:app/pause', ownerOnly, session.pause);
+  router.post('/session/:app/resume', ownerOnly, session.resume);
+  router.get('/onboarding', session.onboarding);
 
   router.get('/chats', chats.list);
   router.get('/chats/:id', chats.get);
   router.patch('/chats/:id', ownerOnly, chats.update);
   router.get('/chats/:id/messages', chats.listMessages);
+  // Pictures are the owner's: the dashboard shows them through its own signed-in route.
+  router.get('/chats/:id/picture', ownerOnly, chats.picture);
   router.delete('/chats/:id/messages', ownerOnly, chats.purgeMessages);
+
+  // How long messages are kept, and the daily clean-up: the owner's choice, never an agent's.
+  router.get('/settings/retention', ownerOnly, retention.get);
+  router.get('/settings/retention/preview', ownerOnly, retention.preview);
+  router.put('/settings/retention', ownerOnly, retention.set);
+  router.post('/settings/retention/run', ownerOnly, retention.runNow);
 
   router.get('/messages', messages.list);
   router.get('/search', messages.search);
   router.get('/messages/:id/media', messages.media);
+  // Short-lived links for the hosted dashboard's <img> and <audio> (served at /api/files/..., see app.ts).
+  router.post('/file-links', ownerOnly, fileLinks.create);
 
   router.get('/jobs', jobs.list);
   router.post('/jobs', jobs.create);
@@ -55,11 +75,22 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.post('/jobs/:id/draft/approve', ownerOnly, jobs.approveDraft);
   router.post('/jobs/:id/draft/changes', ownerOnly, jobs.requestDraftChanges);
   router.post('/jobs/:id/draft/sent', jobs.markDraftSent);
+  // What the agent entered in a website application form: the fields (JSON), then optionally a screenshot of the
+  // page (the raw image, up to 5 MB; only this route reads more than 64 KB).
+  router.put('/jobs/:id/draft/capture', jobs.attachCapture);
+  router.put(
+    '/jobs/:id/draft/capture/:stage/screenshot',
+    express.raw({ type: ['image/png', 'image/jpeg', 'image/webp'], limit: '5mb' }),
+    jobs.captureScreenshot,
+  );
+  // The writing checks on text an agent is about to send (send setting "send"), without saving a draft.
+  router.post('/writing/check', jobs.checkWriting);
 
   router.get('/sources', sources.list);
   router.get('/sources/sweeps', sources.sweepSummary);
   router.post('/sources', sources.create);
   router.get('/sources/:id', sources.get);
+  router.get('/sources/:id/logo', ownerOnly, sources.logo);
   router.patch('/sources/:id', sources.update);
   router.post('/sources/:id/checks', sources.recordCheck);
   router.post('/sources/:id/sweep', ownerOnly, sources.sweepNow);
@@ -71,6 +102,10 @@ export function createRouter({ chats, dictation, emailAccounts, events, instruct
   router.get('/email-accounts/:id', ownerOnly, emailAccounts.get);
   router.patch('/email-accounts/:id', ownerOnly, emailAccounts.update);
   router.delete('/email-accounts/:id', ownerOnly, emailAccounts.remove);
+
+  // Browsers paired for the hosted dashboard (pairing itself is in app.ts, before the key check).
+  router.get('/devices', ownerOnly, pairing.list);
+  router.delete('/devices/:id', ownerOnly, pairing.remove);
 
   // Agents read the owner's instructions; only the owner writes them.
   router.get('/instructions', instructions.get);

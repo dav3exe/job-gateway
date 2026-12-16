@@ -1,5 +1,5 @@
 @echo off
-rem Supervisor for the WhatsApp AI gateway, started by the "WhatsApp AI Gateway" scheduled task.
+rem Supervisor for the job gateway, started by the "WhatsApp AI Gateway" scheduled task.
 rem Restarts the gateway after a crash. Stops for good on exit code 3 (device unlinked, or another
 rem instance took over), because restarting cannot fix that: a person has to act first.
 

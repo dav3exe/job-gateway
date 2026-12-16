@@ -1,12 +1,15 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { z } from 'zod';
 import { createApp } from './app.js';
+import { LOOPBACK_HOSTNAMES } from './middleware/local-access.js';
 import { loadEnv } from './config/env.js';
 import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
+import { PairingService } from './services/pairing.service.js';
+import { desktopPort, type DesktopMessage } from './lib/desktop-port.js';
 import { BackfillService } from './services/backfill.service.js';
 import { mediaRouter } from './lib/media-router.js';
 import { TelegramAdapter } from './telegram/telegram-adapter.js';
@@ -17,15 +20,24 @@ import { IngestService } from './services/ingest.service.js';
 import { JobService } from './services/job.service.js';
 import { MediaService } from './services/media.service.js';
 import { createTesseractEngine, OcrService } from './services/ocr.service.js';
-import { configureModels, isModelDownloaded, MODELS } from './lib/models.js';
+import { configureModels, isModelDownloaded, isSemanticSearchSupported, isSpeechModelDownloaded, MODELS, SPEECH_MODELS } from './lib/models.js';
+import { loadSherpaSpeech } from './lib/sherpa-speech.js';
 import type { MediaKind } from './schemas/normalized-event.schema.js';
 import { createMiniLmEmbedder, EmbeddingService } from './services/embedding.service.js';
 import { ProcessingService } from './services/processing.service.js';
-import { createWhisperTranscriber, TranscriptionService } from './services/transcription.service.js';
+import { createSpeechTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
+import { RetentionSettingsService } from './services/retention-settings.service.js';
+import { removeOrphanScreenshots } from './services/capture.service.js';
 import { SourceService } from './services/source.service.js';
+import { PictureService } from './services/picture.service.js';
+import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
+import { isTelegramJid } from './telegram/normalize.js';
 import { wantsSweep } from './lib/sweep.js';
 import { BaileysAdapter } from './whatsapp/baileys-adapter.js';
+import { DisabledWhatsappAdapter } from './whatsapp/disabled-adapter.js';
+import { ChatAppService } from './services/chat-app.service.js';
+import { gatewayId } from './models/gateway-identity.model.js';
 
 const seedFileSchema = z.object({ selfJids: z.array(z.string().min(1)).min(1) });
 
@@ -41,10 +53,15 @@ async function main(): Promise<void> {
   // Local models: only used if enabled and already downloaded (npm run models:download). Never fetched at runtime.
   const root = process.cwd();
   configureModels(root, false);
-  const transcriptionOn = env.TRANSCRIPTION_ENABLED && isModelDownloaded(root, MODELS.transcription);
-  const searchOn = env.SEMANTIC_SEARCH_ENABLED && isModelDownloaded(root, MODELS.embeddings);
-  if (env.TRANSCRIPTION_ENABLED && !transcriptionOn) logger.warn('Transcription is on but the model is missing; run npm run models:download');
-  if (env.SEMANTIC_SEARCH_ENABLED && !searchOn) logger.warn('Semantic search is on but the model is missing; run npm run models:download');
+  const transcriptionOn = env.TRANSCRIPTION_ENABLED && isSpeechModelDownloaded(root, SPEECH_MODELS.parakeet) && isSpeechModelDownloaded(root, SPEECH_MODELS.language);
+  const searchSupported = isSemanticSearchSupported();
+  const searchOn = env.SEMANTIC_SEARCH_ENABLED && searchSupported && isModelDownloaded(root, MODELS.embeddings);
+  if (env.TRANSCRIPTION_ENABLED && !transcriptionOn) logger.warn('Transcription is on but the speech models (Parakeet and the language check) are missing; run npm run models:download');
+  if (env.SEMANTIC_SEARCH_ENABLED && !searchSupported) {
+    logger.warn({ platform: process.platform, arch: process.arch }, 'Semantic search is off: its model runtime (onnxruntime-node) has no build for this computer');
+  } else if (env.SEMANTIC_SEARCH_ENABLED && !searchOn) {
+    logger.warn('Semantic search is on but the model is missing; run npm run models:download');
+  }
 
   const ingest = new IngestService(
     prisma,
@@ -120,27 +137,41 @@ async function main(): Promise<void> {
       ? new TelegramAdapter({ prisma, encryptionKey, credentials: { apiId: env.TELEGRAM_API_ID, apiHash: env.TELEGRAM_API_HASH }, sink, logger })
       : undefined;
 
-  const adapter = new BaileysAdapter({
-    prisma,
-    encryptionKey,
-    logger,
-    baileysLogLevel: env.BAILEYS_LOG_LEVEL,
-    syncFullHistory: env.SYNC_FULL_HISTORY,
-    sink: { ...sink, onConnected: afterFirstConnect },
-    onFatal: (reason, needsUser) => {
-      logger.error(reason);
-      // Exit code 3 tells scripts/run-gateway.cmd not to restart: a person has to act first.
-      void shutdown(needsUser ? EXIT_NEEDS_USER : 1);
-    },
-  });
+  // WhatsApp is optional: with WHATSAPP_ENABLED=false nothing connects and no QR code is asked for.
+  const adapter = env.WHATSAPP_ENABLED
+    ? new BaileysAdapter({
+        prisma,
+        encryptionKey,
+        logger,
+        baileysLogLevel: env.BAILEYS_LOG_LEVEL,
+        syncFullHistory: env.SYNC_FULL_HISTORY,
+        sink: { ...sink, onConnected: afterFirstConnect },
+        onFatal: (reason, needsUser) => {
+          logger.error(reason);
+          // Exit code 3 tells scripts/run-gateway.cmd not to restart: a person has to act first.
+          void shutdown(needsUser ? EXIT_NEEDS_USER : 1);
+        },
+      })
+    : new DisabledWhatsappAdapter();
 
   const ocrEngine = env.OCR_ENABLED ? createTesseractEngine(root) : undefined;
-  const transcriber = transcriptionOn ? createWhisperTranscriber() : undefined;
+  const transcriber = transcriptionOn ? createSpeechTranscriber(() => loadSherpaSpeech(root), logger) : undefined;
   const embedder = searchOn ? createMiniLmEmbedder() : undefined;
   const embeddings = embedder ? new EmbeddingService(prisma, embedder, logger) : undefined;
   const processing = new ProcessingService(
     {
-      media: new MediaService(prisma, mediaRouter(adapter, telegram), { encryptionKey, mediaDir, maxBytes: env.MEDIA_MAX_MB * 1_048_576 }, logger),
+      media: new MediaService(
+        prisma,
+        mediaRouter(adapter, telegram),
+        {
+          encryptionKey,
+          mediaDir,
+          maxBytes: env.MEDIA_MAX_MB * 1_048_576,
+          // Files of a turned-off or paused app wait for it, instead of failing.
+          canDownload: () => ({ whatsapp: env.WHATSAPP_ENABLED && adapter.status() !== 'paused', telegram: telegram?.status() !== 'paused' }),
+        },
+        logger,
+      ),
       ...(ocrEngine ? { ocr: new OcrService(prisma, ocrEngine, mediaDir, logger) } : {}),
       ...(transcriber ? { transcription: new TranscriptionService(prisma, transcriber, mediaDir, logger) } : {}),
       ...(embeddings ? { embeddings } : {}),
@@ -170,8 +201,51 @@ async function main(): Promise<void> {
     );
   }
 
-  const app = createApp({
+  // Chat pictures and site logos live next to the media folder (data/pictures by default), git-ignored with data/.
+  const pictures = new PictureService(
     prisma,
+    {
+      chatPicture: async (chat) => {
+        if (!isTelegramJid(chat.jid)) return adapter.fetchChatPicture(chat, PICTURE_MAX_BYTES);
+        if (!telegram) throw new Error('Telegram is not enabled.');
+        const picture = await telegram.fetchChatPicture(chat.jid);
+        return picture && picture.length <= PICTURE_MAX_BYTES ? picture : null;
+      },
+      siteLogo: (url) => fetchSiteLogo(url),
+    },
+    { dir: join(dirname(mediaDir), 'pictures'), logger },
+  );
+
+  // The owner can pause reading WhatsApp or Telegram on the dashboard; a pause survives a restart.
+  // Pairing codes go to the desktop app's window when it runs the gateway, else to this terminal; never to the log or the API.
+  const desktop = desktopPort();
+  const toDesktop = (message: DesktopMessage) => desktop?.postMessage(message);
+  // Made once and kept, so GET /api/health can report it without writing.
+  await gatewayId(prisma);
+  const pairing = new PairingService(prisma, logger, {
+    showCode: ({ code, origin, name, expiresAt }) => {
+      if (desktop) {
+        toDesktop({ type: 'pairing-code', code, origin, name, expiresAt: expiresAt.toISOString() });
+        return;
+      }
+      console.log(`\n  Pairing code for ${name} on ${origin}: ${code.slice(0, 3)} ${code.slice(3)}  (until ${expiresAt.toLocaleTimeString()})\n  Type it only into a page you opened yourself.\n`);
+    },
+    clearCode: () => {
+      toDesktop({ type: 'pairing-ended' });
+    },
+  });
+
+  const chatApps = new ChatAppService(prisma, { ...(env.WHATSAPP_ENABLED ? { whatsapp: adapter } : {}), telegram }, logger);
+
+  // How long messages are kept: chosen on the dashboard; RETENTION_DAYS only until the owner chooses.
+  const retention = new RetentionSettingsService(prisma, new RetentionService(prisma, mediaDir, logger), env.RETENTION_DAYS, logger);
+  await retention.init();
+
+  const app = createApp({
+    retention,
+    prisma,
+    pictures,
+    chatApps,
     whatsapp: adapter,
     optionalSources: { ...(telegram ? { telegram } : {}), emailAlerts: alerts },
     emailAccounts,
@@ -179,9 +253,14 @@ async function main(): Promise<void> {
     agentApiKey: env.AGENT_API_KEY,
     logger,
     mediaDir,
+    applicationsDir: join(dirname(mediaDir), 'applications'),
     events,
     ...(embeddings ? { search: embeddings } : {}),
     ...(transcriber ? { speech: transcriber } : {}),
+    dashboardOrigins: env.DASHBOARD_ORIGINS,
+    pairing,
+    // With ALLOW_REMOTE other devices use this machine's network name, which cannot be known here.
+    allowedHostnames: env.ALLOW_REMOTE ? null : LOOPBACK_HOSTNAMES,
   });
   const server = app.listen(env.PORT, env.HOST, () => {
     logger.info({ host: env.HOST, port: env.PORT }, 'API listening');
@@ -196,7 +275,10 @@ async function main(): Promise<void> {
     shuttingDown = true;
     logger.info('Shutting down');
     processing.stop();
-    await new Promise<void>((done) => server.close(() => { done(); }));
+    const closed = new Promise<void>((done) => server.close(() => { done(); }));
+    // Open event streams (SSE) never end on their own, so close them or the server waits for ever.
+    server.closeAllConnections();
+    await closed;
     await adapter.stop();
     await telegram?.stop();
     await ocrEngine?.close();
@@ -208,11 +290,17 @@ async function main(): Promise<void> {
 
   process.on('SIGINT', () => void shutdown(0));
   process.on('SIGTERM', () => void shutdown(0));
-  await adapter.start();
-  // A Telegram failure must not take WhatsApp down with it.
-  await telegram?.start().catch((error: unknown) => {
-    logger.error({ err: error }, 'Telegram could not start');
-  });
+  const paused = await chatApps.pausedSince();
+  if (paused.whatsapp && env.WHATSAPP_ENABLED) await adapter.pause();
+  else await adapter.start();
+  if (paused.telegram && telegram) {
+    await telegram.pause();
+  } else {
+    // A Telegram failure must not take WhatsApp down with it.
+    await telegram?.start().catch((error: unknown) => {
+      logger.error({ err: error }, 'Telegram could not start');
+    });
+  }
   processing.start(60_000);
 
   // One line saying what this run is watching, so the terminal answers "is it reading my chats?" at a glance.
@@ -223,6 +311,7 @@ async function main(): Promise<void> {
   ]);
   logger.info(
     {
+      whatsapp: env.WHATSAPP_ENABLED ? adapter.status() : 'off',
       whatsappChats: watchedTotal - watchedTelegram,
       telegramChats: watchedTelegram,
       telegram: telegram ? telegram.status() : 'off',
@@ -265,16 +354,29 @@ async function main(): Promise<void> {
   setTimeout(checkSweeps, 10_000).unref();
   setInterval(checkSweeps, 60_000).unref();
 
-  if (env.RETENTION_DAYS > 0) {
-    const retention = new RetentionService(prisma, mediaDir, logger);
-    const sweep = () => {
-      retention.sweep(env.RETENTION_DAYS).catch((error: unknown) => {
-        logger.error({ err: error }, 'Retention sweep failed');
-      });
-    };
-    setTimeout(sweep, 60_000).unref();
-    setInterval(sweep, 24 * 60 * 60_000).unref();
-  }
+  // Pictures: only what is due (new watched chats and sites, then about daily or weekly), so this is cheap.
+  const refreshPictures = () => {
+    pictures.refreshDue().catch((error: unknown) => {
+      logger.error({ err: error }, 'Picture refresh failed');
+    });
+  };
+  setTimeout(refreshPictures, 2 * 60_000).unref();
+  setInterval(refreshPictures, 15 * 60_000).unref();
+
+  // Old messages: an hourly check runs the clean-up when it is due (about daily), with the owner's current setting.
+  // Screenshots of application forms whose job has gone (with its chat or message): checked with the messages.
+  const applicationsDir = join(dirname(mediaDir), 'applications');
+  const tidyApplications = () => {
+    removeOrphanScreenshots(prisma, applicationsDir, logger).catch((error: unknown) => {
+      logger.error({ err: error }, 'Application screenshot clean-up failed');
+    });
+  };
+  tidyApplications();
+  setInterval(tidyApplications, 60 * 60_000).unref();
+
+  const sweepMessages = () => void retention.sweepIfDue();
+  setTimeout(sweepMessages, 60_000).unref();
+  setInterval(sweepMessages, 60 * 60_000).unref();
 }
 
 const EXIT_NEEDS_USER = 3;

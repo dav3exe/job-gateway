@@ -12,3 +12,13 @@ export const instructionsFormSchema = z.object({
 export type InstructionsFormInput = z.infer<typeof instructionsFormSchema>;
 
 export const toSendPolicy = (value: InstructionsFormInput['sendPolicy']) => (value === 'inherit' ? null : value);
+
+/**
+ * What a save sends: sendPolicy only when the owner changed it in this form. Left out, the gateway keeps
+ * the stored setting, so an older tab saving its text cannot undo a newer Sending choice.
+ */
+export const instructionsSaveSchema = instructionsFormSchema.extend({ sendPolicy: instructionsFormSchema.shape.sendPolicy.optional() });
+export type InstructionsSaveInput = z.infer<typeof instructionsSaveSchema>;
+
+/** The sendPolicy part of a gateway update: absent when the form did not change it, null for "follow". */
+export const sendPolicyPatch = (input: InstructionsSaveInput) => (input.sendPolicy === undefined ? {} : { sendPolicy: toSendPolicy(input.sendPolicy) });

@@ -1,6 +1,10 @@
 import type { ChatRef, MediaRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
 
-export type ConnectionStatus = 'starting' | 'connecting' | 'open' | 'closed' | 'logged_out';
+/**
+ * off: WhatsApp is turned off in .env (WHATSAPP_ENABLED=false).
+ * paused: the owner paused reading it on the dashboard; the device stays linked and catches up on resume.
+ */
+export type ConnectionStatus = 'starting' | 'connecting' | 'open' | 'closed' | 'logged_out' | 'off' | 'paused';
 
 /** Where the adapter delivers normalized data. Calls are made one at a time, in arrival order. */
 export interface GatewaySink {
@@ -23,7 +27,16 @@ export interface WhatsappAdapter {
   start(): Promise<void>;
   /** Closes the connection. The device stays linked. */
   stop(): Promise<void>;
+  /** Stops reading until resume(); the device stays linked. Status becomes "paused". */
+  pause(): Promise<void>;
+  /** Connects again after pause(); WhatsApp then hands over what arrived meanwhile. */
+  resume(): Promise<void>;
   status(): ConnectionStatus;
+  /**
+   * The QR code WhatsApp wants scanned to link this device, while one is waiting (it changes every
+   * 20 s or so), else null. Kept in memory only and gone once linked. Optional for test doubles.
+   */
+  pendingLinkCode?(): { code: string; issuedAt: Date } | null;
   /** Unlinks this device on WhatsApp's side and wipes the stored session. */
   logout(): Promise<void>;
   /**

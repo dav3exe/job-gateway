@@ -1,14 +1,47 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { contentSecurityPolicy } from './lib/csp';
 import { isValidSession, SESSION_COOKIE } from './lib/session-token';
 
-/** Optimistic check: send signed-out visitors to /login early. Pages and actions still verify the session. */
+/**
+ * Sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it to its
+ * own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API routes
+ * still verify the session.
+ */
 export async function proxy(request: NextRequest) {
-  const valid = await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET);
-  if (!valid) return NextResponse.redirect(new URL('/login', request.url));
-  return NextResponse.next();
+  const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
+  const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
+  const path = request.nextUrl.pathname;
+  // The sign-in page, and Google sign-in's two steps (they check their own signed cookie).
+  const open = path === '/login' || path === '/api/auth/google/start' || path === '/api/auth/google/callback';
+
+  let response: NextResponse;
+  if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
+    // API callers get the error shape, not a sign-in page.
+    response = path.startsWith('/api/')
+      ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
+      : NextResponse.redirect(new URL('/login', request.url));
+  } else {
+    const headers = new Headers(request.headers);
+    headers.set('x-nonce', nonce);
+    headers.set('Content-Security-Policy', policy);
+    response = NextResponse.next({ request: { headers } });
+  }
+  response.headers.set('Content-Security-Policy', policy);
+  return response;
 }
 
 export const config = {
-  // Everything except the sign-in page and Next.js assets.
-  matcher: ['/((?!login|_next/static|_next/image|favicon.ico).*)'],
+  // Every page, the sign-in page included; not Next.js assets, the logo and icons (the sign-in page shows them
+  // before anyone is signed in), the link preview images (sites that show a shared link fetch them signed out),
+  // Vercel's own /_vercel/ paths (the Web Analytics script and its counts), or link prefetches (they carry no
+  // page scripts).
+  matcher: [
+    {
+      source: '/((?!_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|opengraph-image|twitter-image).*)',
+      missing: [
+        { type: 'header', key: 'next-router-prefetch' },
+        { type: 'header', key: 'purpose', value: 'prefetch' },
+      ],
+    },
+  ],
 };

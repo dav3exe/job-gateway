@@ -40,7 +40,7 @@ Everything runs on Tolu's machine: WhatsApp messages, images, voice notes, OCR, 
 
 ## Brand Commitments
 
-Working name "WhatsApp AI Gateway". No logo, no brand assets. It must not imitate WhatsApp's or Meta's branding (logo, green, chat-bubble look), because it is not their product. Small monochrome WhatsApp and Telegram marks may appear only as labels naming where a post came from (decided 5 Dec 2026); never as the dashboard's own identity, never in brand colours.
+Name "Job Gateway" (first called "WhatsApp AI Gateway"). No logo, no brand assets. It must not imitate WhatsApp's or Meta's branding (logo, green, chat-bubble look), because it is not their product. Small monochrome WhatsApp and Telegram marks may appear only as labels naming where a post came from (decided 5 Dec 2026); never as the dashboard's own identity, never in brand colours.
 
 ## Evidence on Hand
 

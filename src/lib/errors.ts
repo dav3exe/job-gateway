@@ -10,8 +10,12 @@ export type ErrorCode =
   | 'NOT_FOUND'
   | 'CONFIRMATION_REQUIRED'
   | 'WHATSAPP_UNAVAILABLE'
+  | 'TELEGRAM_UNAVAILABLE'
   | 'BUSY'
+  | 'RATE_LIMITED'
+  | 'PAIRING_FAILED'
   | 'FEATURE_UNAVAILABLE'
+  | 'FEATURE_UNSUPPORTED'
   | 'INTERNAL_ERROR';
 
 /** An error that is safe to show to the API caller. */

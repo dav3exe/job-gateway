@@ -37,6 +37,8 @@ export const mediaInfoSchema = z.object({
   mimetype: z.string().optional(),
   fileSize: z.number().nonnegative().optional(),
   fileName: z.string().optional(),
+  /** A voice note's or audio file's length in whole seconds, as the app reports it. */
+  seconds: z.number().nonnegative().optional(),
 });
 export type MediaInfo = z.infer<typeof mediaInfoSchema>;
 

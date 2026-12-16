@@ -32,7 +32,14 @@ export interface TelegramMessageLike {
   replyToId?: number | undefined;
   media?:
     | { kind: 'photo' }
-    | { kind: 'document'; mimeType?: string | undefined; size?: number | undefined; fileName?: string | undefined }
+    | {
+        kind: 'document';
+        mimeType?: string | undefined;
+        size?: number | undefined;
+        fileName?: string | undefined;
+        /** Length of a voice note or audio file, in seconds. */
+        seconds?: number | undefined;
+      }
     | { kind: 'other' }
     | undefined;
 }
@@ -79,6 +86,7 @@ export function normalizeTelegramMessage(message: TelegramMessageLike): Normaliz
       ...(message.media.mimeType ? { mimetype: message.media.mimeType } : {}),
       ...(message.media.size !== undefined ? { fileSize: message.media.size } : {}),
       ...(message.media.fileName ? { fileName: message.media.fileName } : {}),
+      ...(message.media.seconds !== undefined ? { seconds: message.media.seconds } : {}),
     };
     if (type === 'image' || type === 'audio' || type === 'document') mediaRef = ref(type);
   } else if (message.media?.kind === 'other') {

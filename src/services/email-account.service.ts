@@ -3,8 +3,10 @@ import { decrypt, encrypt } from '../lib/crypto.js';
 import { AppError, notFound } from '../lib/errors.js';
 import { mailServerFor } from '../lib/mail-servers.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
+import { asPolicy, resolveSendPolicy, sendPolicyTable, type SendPolicy, type SendPolicyTable } from '../lib/send-policy.js';
 import {
   countEmailAccounts,
+  countInboxJobs,
   createEmailAccount,
   deleteEmailAccount,
   findEmailAccountByAddress,
@@ -13,6 +15,7 @@ import {
   updateEmailAccount,
   type EmailAccount,
 } from '../models/email-account.model.js';
+import { findPlatformSettings } from '../models/platform-setting.model.js';
 import type { CreateEmailAccountBody, UpdateEmailAccountBody } from '../schemas/api.schema.js';
 
 /** Enough for every inbox a person has; keeps each check short. */
@@ -32,6 +35,14 @@ export interface EmailAccountDto {
   passwordSet: true;
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** How the agent should treat jobs from this inbox, in the owner's words. */
+  instructions: string | null;
+  /** draft | send, or null to follow the Alert emails setting and then the general one. */
+  sendPolicy: SendPolicy | null;
+  /** This inbox's sendPolicy, else Alert emails', else general, else draft. */
+  effectiveSendPolicy: SendPolicy;
+  /** Jobs read from this inbox, duplicates left out. Counts only jobs found since inboxes were recorded on jobs. */
+  jobCount: number;
   createdAt: string;
   updatedAt: string;
 }
@@ -40,7 +51,7 @@ export interface EmailAccountDto {
 export const sendersToText = (senders: readonly string[]): string => senders.join(',');
 export const sendersFromText = (text: string): string[] => text.split(',').map((sender) => sender.trim()).filter(Boolean);
 
-function toEmailAccountDto(account: EmailAccount): EmailAccountDto {
+function toEmailAccountDto(account: EmailAccount, table: SendPolicyTable, jobCount: number): EmailAccountDto {
   return {
     id: account.id,
     address: account.address,
@@ -51,6 +62,10 @@ function toEmailAccountDto(account: EmailAccount): EmailAccountDto {
     passwordSet: true,
     lastCheckedAt: account.lastCheckedAt?.toISOString() ?? null,
     lastError: account.lastError,
+    instructions: account.instructions,
+    sendPolicy: asPolicy(account.sendPolicy),
+    effectiveSendPolicy: resolveSendPolicy(table, 'email', account.sendPolicy),
+    jobCount,
     createdAt: account.createdAt.toISOString(),
     updatedAt: account.updatedAt.toISOString(),
   };
@@ -75,15 +90,31 @@ export class EmailAccountService {
   ) {}
 
   /** Every inbox, and the senders a new inbox gets when none are given (for the add form to show). */
+  /** The send settings and job counts the DTOs need, in two queries for any number of inboxes. */
+  private async toDtos(accounts: EmailAccount[]): Promise<EmailAccountDto[]> {
+    const [settings, counts] = await Promise.all([
+      findPlatformSettings(this.prisma),
+      countInboxJobs(this.prisma, accounts.map((account) => account.id)),
+    ]);
+    const table = sendPolicyTable(settings);
+    return accounts.map((account) => toEmailAccountDto(account, table, counts.get(account.id) ?? 0));
+  }
+
+  private async toDto(account: EmailAccount): Promise<EmailAccountDto> {
+    const [dto] = await this.toDtos([account]);
+    if (!dto) throw notFound('Inbox');
+    return dto;
+  }
+
   async list(): Promise<{ items: EmailAccountDto[]; defaultSenders: string[] }> {
-    const items = (await findEmailAccounts(this.prisma)).map(toEmailAccountDto);
+    const items = await this.toDtos(await findEmailAccounts(this.prisma));
     return { items, defaultSenders: [...this.options.defaultSenders] };
   }
 
   async get(id: string): Promise<EmailAccountDto> {
     const account = await findEmailAccountById(this.prisma, id);
     if (!account) throw notFound('Inbox');
-    return toEmailAccountDto(account);
+    return this.toDto(account);
   }
 
   async create(body: CreateEmailAccountBody): Promise<EmailAccountDto> {
@@ -109,7 +140,7 @@ export class EmailAccountService {
         ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       });
       if (account.enabled) this.options.onChange?.(account.id);
-      return toEmailAccountDto(account);
+      return await this.toDto(account);
     } catch (error) {
       if (isUniqueViolation(error)) throw new AppError(409, 'CONFLICT', 'That inbox is already on the list.');
       throw error;
@@ -129,11 +160,13 @@ export class EmailAccountService {
       ...(body.port !== undefined ? { port: body.port } : {}),
       ...(body.senders !== undefined ? { senders: sendersToText(body.senders) } : {}),
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
+      ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
+      ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
       ...(reconnects ? { lastError: null } : {}),
     });
     const switchedOn = body.enabled === true && !current.enabled;
     if (account.enabled && (reconnects || switchedOn)) this.options.onChange?.(account.id);
-    return toEmailAccountDto(account);
+    return this.toDto(account);
   }
 
   /** Jobs already found through this inbox stay on the Jobs page. */

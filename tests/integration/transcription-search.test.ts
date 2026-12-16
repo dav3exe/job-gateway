@@ -11,7 +11,7 @@ import { createJobBodySchema } from '../../src/schemas/api.schema.js';
 import { JobQueryService } from '../../src/services/job-query.service.js';
 import { GatewayEvents } from '../../src/lib/events.js';
 import { sealMediaRef } from '../../src/lib/media-ref.js';
-import { configureModels, isModelDownloaded, MODELS } from '../../src/lib/models.js';
+import { configureModels, isModelDownloaded, isSemanticSearchSupported, MODELS } from '../../src/lib/models.js';
 import { createMiniLmEmbedder, EmbeddingService, type Embedder } from '../../src/services/embedding.service.js';
 import { IngestService } from '../../src/services/ingest.service.js';
 import { JobService } from '../../src/services/job.service.js';
@@ -26,7 +26,7 @@ const API_KEY = 'test-key-0123456789-0123456789-0123456789';
 const AUTH = { Authorization: `Bearer ${API_KEY}` };
 const key = randomBytes(32);
 const root = process.cwd();
-const embeddingsModelHere = isModelDownloaded(root, MODELS.embeddings);
+const embeddingsModelHere = isSemanticSearchSupported() && isModelDownloaded(root, MODELS.embeddings);
 
 let db: TestDb;
 let ingest: IngestService;
@@ -60,9 +60,9 @@ afterEach(async () => {
 });
 
 describe('voice note transcription', () => {
-  /** Stand-in for Whisper: no voice recording can be committed, the live run covers the real model. */
-  const fakeWhisper: Transcriber = {
-    transcribe: () => Promise.resolve('Forwarded from a friend: we are hiring a backend developer, send your CV to hr@acme.example'),
+  /** Stand-in for Parakeet: no voice recording can be committed, the live run covers the real model. */
+  const fakeSpeech: Transcriber = {
+    transcribe: () => Promise.resolve({ text: 'Forwarded from a friend: we are hiring a backend developer, send your CV to hr@acme.example' }),
     close: () => Promise.resolve(),
   };
 
@@ -107,11 +107,11 @@ describe('voice note transcription', () => {
     const jobs = new JobService(db.prisma, silentLogger);
 
     const beforeTranscript = await jobs.detectNew();
-    const transcribed = await new TranscriptionService(db.prisma, fakeWhisper, mediaDir, silentLogger).processPending();
+    const transcribed = await new TranscriptionService(db.prisma, fakeSpeech, mediaDir, silentLogger).processPending();
     const afterTranscript = await jobs.detectNew();
 
     expect(beforeTranscript).toEqual({ created: 0, duplicates: 0, notJobs: 0 });
-    expect(transcribed).toEqual({ done: 1, failed: 0 });
+    expect(transcribed).toEqual({ done: 1, otherLanguage: 0, failed: 0 });
     expect(afterTranscript.created).toBe(1);
     const row = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN1' } });
     expect(row.transcript).toContain('backend developer');
@@ -124,8 +124,25 @@ describe('voice note transcription', () => {
 
     const result = await new TranscriptionService(db.prisma, broken, mediaDir, silentLogger).processPending();
 
-    expect(result).toEqual({ done: 0, failed: 1 });
+    expect(result).toEqual({ done: 0, otherLanguage: 0, failed: 1 });
     expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN2' } })).transcriptStatus).toBe('failed');
+  });
+
+  it('does not transcribe a voice note in another language, and records the language', async () => {
+    await storeDownloadedVoiceNote('VN3', true);
+    const french: Transcriber = { transcribe: () => Promise.resolve({ language: 'fr' }), close: () => Promise.resolve() };
+    const jobs = new JobService(db.prisma, silentLogger);
+
+    const result = await new TranscriptionService(db.prisma, french, mediaDir, silentLogger).processPending();
+    const detected = await jobs.detectNew();
+
+    expect(result).toEqual({ done: 0, otherLanguage: 1, failed: 0 });
+    const row = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN3' } });
+    expect(row.transcriptStatus).toBe('other_language');
+    expect(row.transcriptLanguage).toBe('fr');
+    expect(row.transcript).toBeNull();
+    // No longer pending, so the rest of the pipeline moves past it instead of waiting.
+    expect(detected.created).toBe(0);
   });
 });
 
@@ -248,7 +265,8 @@ describe.skipIf(!embeddingsModelHere)('meaning-based search with the real MiniLM
 });
 
 describe('search without the model', () => {
-  it('answers 503 FEATURE_UNAVAILABLE instead of failing', async () => {
+  // A computer that cannot run it answers 501 instead: the next test.
+  it.skipIf(!isSemanticSearchSupported())('answers 503 FEATURE_UNAVAILABLE instead of failing', async () => {
     const app = createApp({
       prisma: db.prisma,
       whatsapp: { status: () => 'open', logout: () => Promise.resolve() },
@@ -262,5 +280,30 @@ describe('search without the model', () => {
 
     expect(res.status).toBe(503);
     expect(z.object({ code: z.string() }).parse(res.body).code).toBe('FEATURE_UNAVAILABLE');
+  });
+
+  it('answers 501 FEATURE_UNSUPPORTED on a computer that cannot run it (an Intel Mac)', async () => {
+    const platform = Object.getOwnPropertyDescriptor(process, 'platform');
+    const arch = Object.getOwnPropertyDescriptor(process, 'arch');
+    Object.defineProperty(process, 'platform', { value: 'darwin' });
+    Object.defineProperty(process, 'arch', { value: 'x64' });
+    try {
+      const app = createApp({
+        prisma: db.prisma,
+        whatsapp: { status: () => 'open', logout: () => Promise.resolve() },
+        apiKey: API_KEY,
+        logger: silentLogger,
+        mediaDir,
+        events: new GatewayEvents(),
+      });
+
+      const res = await request(app).get('/api/search?q=backend').set(AUTH);
+
+      expect(res.status).toBe(501);
+      expect(z.object({ code: z.string() }).parse(res.body).code).toBe('FEATURE_UNSUPPORTED');
+    } finally {
+      if (platform) Object.defineProperty(process, 'platform', platform);
+      if (arch) Object.defineProperty(process, 'arch', arch);
+    }
   });
 });

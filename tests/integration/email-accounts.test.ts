@@ -34,6 +34,10 @@ const inbox = z.strictObject({
   passwordSet: z.literal(true),
   lastCheckedAt: z.string().nullable(),
   lastError: z.string().nullable(),
+  instructions: z.string().nullable(),
+  sendPolicy: z.enum(['draft', 'send']).nullable(),
+  effectiveSendPolicy: z.enum(['draft', 'send']),
+  jobCount: z.number(),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

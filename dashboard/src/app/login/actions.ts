@@ -2,7 +2,7 @@
 
 import bcrypt from 'bcryptjs';
 import { redirect } from 'next/navigation';
-import { passwordHash } from '@/lib/env';
+import { authMode, passwordHash } from '@/lib/env';
 import { createSession } from '@/lib/session';
 import { loginSchema, type LoginInput, type LoginResult } from '@/schemas/login.schema';
 
@@ -11,7 +11,9 @@ const MAX_ATTEMPTS = 5;
 /** One user on one machine, so an in-process counter is enough to slow down guessing. */
 const failures: number[] = [];
 
+/** Password mode: the one owner password from set-password. */
 export async function login(input: LoginInput): Promise<LoginResult> {
+  if (authMode() !== 'password') return { ok: false, message: 'Sign in with Google.' };
   const parsed = loginSchema.safeParse(input);
   if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Check the password.' };
 
@@ -28,6 +30,6 @@ export async function login(input: LoginInput): Promise<LoginResult> {
   }
 
   failures.length = 0;
-  await createSession();
+  await createSession('owner');
   redirect('/');
 }

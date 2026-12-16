@@ -8,6 +8,8 @@ import makeWASocket, {
 } from '@whiskeysockets/baileys';
 import pino, { type Logger } from 'pino';
 import qrcode from 'qrcode-terminal';
+import { desktopPort } from '../lib/desktop-port.js';
+import { guardedFetch } from '../lib/guarded-fetch.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { ChatRef, MediaRef, MessageOrigin, NormalizedEvent } from '../schemas/normalized-event.schema.js';
 import { useDatabaseAuthState } from './baileys-auth-store.js';
@@ -29,12 +31,27 @@ export interface BaileysAdapterOptions {
 }
 
 const MAX_BACKOFF_MS = 30_000;
+/** How long to wait for WhatsApp to answer a picture request. */
+const PICTURE_TIMEOUT_MS = 10_000;
+
+/**
+ * WhatsApp's answer when there is no picture to give: none set (404), or hidden from this account (401,
+ * 403). Baileys puts the code in `data`.
+ */
+function isNoPictureError(error: unknown): boolean {
+  if (typeof error !== 'object' || error === null || !('data' in error)) return false;
+  const code = error.data;
+  return code === 404 || code === 401 || code === 403;
+}
 
 /** Read-only WhatsApp connection through Baileys. Never sends messages. */
 export class BaileysAdapter implements WhatsappAdapter {
   private socket: WASocket | undefined;
   private currentStatus: ConnectionStatus = 'starting';
+  /** The QR code waiting to be scanned, in memory only (never stored or logged). */
+  private linkCode: { code: string; issuedAt: Date } | null = null;
   private reconnectAttempt = 0;
+  private reconnectTimer: NodeJS.Timeout | undefined;
   private stopping = false;
   /** Serialises all sink calls so history chats are stored before their messages. */
   private queue: Promise<void> = Promise.resolve();
@@ -43,6 +60,10 @@ export class BaileysAdapter implements WhatsappAdapter {
   constructor(private readonly options: BaileysAdapterOptions) {
     // Baileys' own logs can contain raw JIDs, so they default to silent.
     this.baileysLogger = pino({ level: options.baileysLogLevel });
+  }
+
+  pendingLinkCode(): { code: string; issuedAt: Date } | null {
+    return this.linkCode;
   }
 
   status(): ConnectionStatus {
@@ -82,6 +103,34 @@ export class BaileysAdapter implements WhatsappAdapter {
     );
   }
 
+  /**
+   * The chat's small picture (group, channel or contact photo), or null when it has none or hides it. A
+   * 1:1 chat is tried under its other identity too. Rejects when WhatsApp is not connected or does not
+   * answer, so the caller tries again later. The signed picture link is never logged.
+   */
+  async fetchChatPicture(chat: { jid: string; altJid: string | null; type: string }, maxBytes: number): Promise<Buffer | null> {
+    const socket = this.socket;
+    if (!socket || this.currentStatus !== 'open') throw new Error('WhatsApp is not connected.');
+    let link: string | undefined;
+    for (const jid of [chat.jid, chat.altJid].filter((value): value is string => Boolean(value))) {
+      try {
+        link = await socket.profilePictureUrl(jid, 'preview', PICTURE_TIMEOUT_MS);
+      } catch (error) {
+        if (!isNoPictureError(error)) throw error;
+      }
+      if (link) break;
+    }
+    if (!link && chat.type === 'channel') {
+      const metadata = await socket.newsletterMetadata('jid', chat.jid);
+      link = metadata?.picture?.url ?? undefined;
+    }
+    if (!link) return null;
+    const response = await guardedFetch(link, { maxBytes, accept: 'image/*', timeoutMs: PICTURE_TIMEOUT_MS });
+    if (response.status === 404 || response.status === 410) return null;
+    if (response.status < 200 || response.status >= 300) throw new Error(`WhatsApp's picture server answered ${String(response.status)}.`);
+    return response.body;
+  }
+
   async downloadMedia(ref: MediaRef, maxBytes: number): Promise<Buffer> {
     const stream = await downloadContentFromMessage(
       {
@@ -113,9 +162,26 @@ export class BaileysAdapter implements WhatsappAdapter {
 
   async stop(): Promise<void> {
     this.stopping = true;
+    clearTimeout(this.reconnectTimer);
     await this.queue;
     await this.socket?.end(undefined);
     this.currentStatus = 'closed';
+  }
+
+  /** Closes the connection without unlinking, and keeps it closed (no reconnect) until resume(). */
+  async pause(): Promise<void> {
+    await this.stop();
+    this.socket = undefined;
+    this.linkCode = null;
+    this.currentStatus = 'paused';
+  }
+
+  /** Connects again with the saved link; WhatsApp then delivers what arrived while paused (as offline messages). */
+  async resume(): Promise<void> {
+    if (this.currentStatus !== 'paused') return;
+    this.stopping = false;
+    this.reconnectAttempt = 0;
+    await this.start();
   }
 
   private enqueue(task: () => Promise<void>): void {
@@ -163,12 +229,22 @@ export class BaileysAdapter implements WhatsappAdapter {
     clearAuth: () => Promise<void>,
   ): Promise<void> {
     const { logger } = this.options;
+    // A closed socket's last events can arrive after pause() or a reconnect replaced it: only the current one counts.
+    if (socket !== this.socket) return;
     if (update.qr) {
-      logger.info('Scan this QR code: WhatsApp > Linked devices > Link a device');
-      qrcode.generate(update.qr, { small: true });
+      this.linkCode = { code: update.qr, issuedAt: new Date() };
+      // In the desktop app the output goes to a log file, and a live link code must not be written to disk:
+      // the app shows it in its window (GET /api/session/link-code) instead.
+      if (desktopPort()) {
+        logger.info('WhatsApp is waiting to be linked: open Link WhatsApp in the window');
+      } else {
+        logger.info('Scan this QR code (or link from the dashboard): WhatsApp > Linked devices > Link a device');
+        qrcode.generate(update.qr, { small: true });
+      }
     }
 
     if (update.connection === 'open') {
+      this.linkCode = null;
       this.currentStatus = 'open';
       this.reconnectAttempt = 0;
       logger.info({ newLogin: update.isNewLogin === true }, 'WhatsApp connected');
@@ -182,6 +258,7 @@ export class BaileysAdapter implements WhatsappAdapter {
     const statusCode = statusCodeOf(update.lastDisconnect?.error);
     if (statusCode === DisconnectReason.loggedOut) {
       this.currentStatus = 'logged_out';
+      this.linkCode = null;
       // The linked device was removed on the phone. The stored keys are now useless.
       await clearAuth();
       this.options.onFatal('Logged out: the linked device was removed. Restart to link again.', true);
@@ -197,7 +274,8 @@ export class BaileysAdapter implements WhatsappAdapter {
       statusCode === DisconnectReason.restartRequired ? 0 : Math.min(MAX_BACKOFF_MS, 1_000 * 2 ** this.reconnectAttempt);
     this.reconnectAttempt += 1;
     logger.warn({ statusCode, delayMs: delay }, 'WhatsApp connection closed, reconnecting');
-    setTimeout(() => {
+    this.reconnectTimer = setTimeout(() => {
+      if (this.stopping) return;
       this.start().catch((error: unknown) => {
         this.options.onFatal(`Reconnect failed: ${error instanceof Error ? error.message : 'unknown error'}`, false);
       });

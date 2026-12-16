@@ -19,6 +19,26 @@ export function findEmailAccountByAddress(prisma: PrismaClient, address: string)
   return prisma.emailAccount.findUnique({ where: { address } });
 }
 
+/** Jobs read from each of these inboxes (duplicates left out), by inbox id; inboxes with none are missing. */
+export async function countInboxJobs(prisma: PrismaClient, ids: string[]): Promise<Map<string, number>> {
+  if (ids.length === 0) return new Map();
+  const rows = await prisma.jobPost.groupBy({
+    by: ['emailAccountId'],
+    where: { emailAccountId: { in: ids }, status: { not: 'duplicate' } },
+    _count: { _all: true },
+  });
+  return new Map(rows.flatMap((row) => (row.emailAccountId ? [[row.emailAccountId, row._count._all] as const] : [])));
+}
+
+/** Inboxes with instructions or their own send setting. Ids only, never addresses: agents read this. */
+export function findInboxesWithInstructions(prisma: PrismaClient) {
+  return prisma.emailAccount.findMany({
+    where: { OR: [{ instructions: { not: null } }, { sendPolicy: { not: null } }] },
+    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    select: { id: true, instructions: true, sendPolicy: true },
+  });
+}
+
 export function countEmailAccounts(prisma: PrismaClient): Promise<number> {
   return prisma.emailAccount.count();
 }

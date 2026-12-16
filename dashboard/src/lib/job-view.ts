@@ -1,3 +1,4 @@
+import { charCount, firstChars } from '@/lib/text';
 import type { Job } from '@/schemas/gateway.schema';
 
 /** A one-line title for a post: the agent's extracted role when it gave one, else the first meaningful line. */
@@ -10,12 +11,18 @@ export function jobTitle(job: Job): string {
     .map((part) => part.replace(/[*_~]/g, '').trim())
     .find((part) => part.length > 3);
   if (!line) return job.post.type === 'image' ? 'Image post without readable text' : 'Post without text';
-  return line.length > 90 ? `${line.slice(0, 88)}…` : line;
+  return charCount(line) > 90 ? `${firstChars(line, 88)}…` : line;
 }
 
 export function jobCompany(job: Job): string | null {
   const company = job.extracted?.company;
   return typeof company === 'string' && company.trim() ? company.trim() : null;
+}
+
+/** Where the job is (a city, "Remote"), when the agent or the listing gave one. */
+export function jobLocation(job: Job): string | null {
+  const location = job.extracted?.location;
+  return typeof location === 'string' && location.trim() ? location.trim() : null;
 }
 
 /** How to apply, in the order a person would try it: the listing page first for website jobs. */
@@ -35,10 +42,15 @@ export function originLabel(origin: { role: string | null; chatName?: string | n
   return origin.chatName?.trim() || 'Group';
 }
 
+/** Where a post was found: the chat or site, and whether the agent found it or it was a flyer. */
+export function foundIn(job: Job): string {
+  const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
+  return job.createdBy === 'agent' ? `${where} · found by agent` : job.post.type === 'image' ? `${where} · flyer` : where;
+}
+
 /** Where a post came from, led by "Opportunity" for a lead to reach out to rather than apply to. */
 export function sourceLabel(job: Job): string {
-  const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
-  const label = job.createdBy === 'agent' ? `${where} · found by agent` : job.post.type === 'image' ? `${where} · flyer` : where;
+  const label = foundIn(job);
   return job.kind === 'opportunity' ? `Opportunity · ${label}` : label;
 }
 

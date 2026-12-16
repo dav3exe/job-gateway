@@ -1,0 +1,202 @@
+import { appendFileSync, mkdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { utilityProcess, type UtilityProcess } from 'electron';
+import type { ActivityEntry, GatewayRun, PairingCode } from '../shared/types.js';
+import { toActivity } from './activity.js';
+import type { GatewayKeys, TelegramApp } from './keys.js';
+import { migrate } from './migrate.js';
+
+const MAX_ACTIVITY = 200;
+const HEALTH_TIMEOUT_MS = 90_000;
+
+export interface GatewayOptions {
+  /** The compiled gateway (server.js, docs, migrations). */
+  appDir: string;
+  /** Where its database, media and log live. */
+  dataDir: string;
+  port: number;
+  dashboardOrigins: readonly string[];
+  /** Called whenever anything the window shows changes. */
+  onChange: () => void;
+}
+
+function isPairingMessage(value: unknown): value is { type: 'pairing-code'; code: string; origin: string; name: string; expiresAt: string } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'type' in value &&
+    value.type === 'pairing-code' &&
+    'code' in value &&
+    typeof value.code === 'string' &&
+    'origin' in value &&
+    typeof value.origin === 'string' &&
+    'name' in value &&
+    typeof value.name === 'string' &&
+    'expiresAt' in value &&
+    typeof value.expiresAt === 'string'
+  );
+}
+
+/**
+ * Runs the gateway in an Electron utility process (its own Node, so a crash never takes the window with it),
+ * turns its log into the activity list, and receives pairing codes over the process channel, so a code never
+ * touches the log file.
+ */
+export class GatewayProcess {
+  run: GatewayRun = 'stopped';
+  runNote: string | null = null;
+  startedAt: Date | null = null;
+  pairing: PairingCode | null = null;
+  readonly activity: ActivityEntry[] = [];
+  private child: UtilityProcess | null = null;
+  private stopping = false;
+
+  constructor(private readonly options: GatewayOptions) {}
+
+  get url(): string {
+    return `http://127.0.0.1:${String(this.options.port)}`;
+  }
+
+  note(level: ActivityEntry['level'], text: string): void {
+    this.activity.unshift({ at: new Date().toISOString(), level, text });
+    this.activity.length = Math.min(this.activity.length, MAX_ACTIVITY);
+    this.options.onChange();
+  }
+
+  /** The gateway's settings, also used by the Telegram login worker (same database and encryption key). */
+  env(keys: GatewayKeys, telegram: TelegramApp | null): NodeJS.ProcessEnv {
+    return {
+      ...process.env,
+      NODE_ENV: 'production',
+      HOST: '127.0.0.1',
+      PORT: String(this.options.port),
+      DATABASE_URL: 'file:./data/gateway.db',
+      MEDIA_DIR: 'data/media',
+      API_KEY: keys.apiKey,
+      AGENT_API_KEY: keys.agentApiKey,
+      AUTH_ENCRYPTION_KEY: keys.encryptionKey,
+      DASHBOARD_ORIGINS: this.options.dashboardOrigins.join(','),
+      LOG_FORMAT: 'json',
+      // Telegram is on once the owner has given its API ID and hash; it reads nothing until linked.
+      TELEGRAM_ENABLED: telegram ? 'true' : 'false',
+      ...(telegram ? { TELEGRAM_API_ID: String(telegram.apiId), TELEGRAM_API_HASH: telegram.apiHash } : {}),
+    };
+  }
+
+  async start(keys: GatewayKeys, telegram: TelegramApp | null = null): Promise<void> {
+    if (this.child) return;
+    const { appDir, dataDir } = this.options;
+    this.run = 'starting';
+    this.runNote = null;
+    this.stopping = false;
+    this.options.onChange();
+    try {
+      mkdirSync(join(dataDir, 'data'), { recursive: true });
+      const migrated = migrate(join(dataDir, 'data', 'gateway.db'), join(appDir, 'migrations'));
+      if (migrated.appliedNow > 0) this.note('info', `Database updated (${String(migrated.appliedNow)} changes)`);
+    } catch (error) {
+      this.fail(`The database could not be prepared: ${error instanceof Error ? error.message : String(error)}`);
+      return;
+    }
+
+    const log = join(dataDir, 'gateway.log');
+    const child = utilityProcess.fork(join(appDir, 'dist', 'server.js'), [], {
+      cwd: dataDir,
+      serviceName: 'Job Gateway',
+      stdio: 'pipe',
+      env: this.env(keys, telegram),
+    });
+    this.child = child;
+    let partial = '';
+    const read = (chunk: Buffer) => {
+      const text = chunk.toString('utf8');
+      appendFileSync(log, text);
+      const lines = (partial + text).split('\n');
+      partial = lines.pop() ?? '';
+      for (const line of lines) {
+        const entry = toActivity(line);
+        if (entry) {
+          this.activity.unshift(entry);
+          if (this.activity.length > MAX_ACTIVITY) this.activity.length = MAX_ACTIVITY;
+        }
+      }
+      this.options.onChange();
+    };
+    child.stdout?.on('data', read);
+    child.stderr?.on('data', read);
+    child.on('message', (message: unknown) => {
+      if (isPairingMessage(message)) {
+        const { code, origin, name, expiresAt } = message;
+        this.pairing = { code, origin, name, expiresAt };
+      } else if (typeof message === 'object' && message !== null && 'type' in message && message.type === 'pairing-ended') {
+        this.pairing = null;
+      }
+      this.options.onChange();
+    });
+    child.on('exit', (code) => {
+      this.child = null;
+      this.pairing = null;
+      this.startedAt = null;
+      if (this.stopping) {
+        this.run = 'stopped';
+        this.note('info', 'Gateway stopped');
+      } else {
+        this.fail(
+          code === 3
+            ? 'The gateway stopped because it needs you (for example WhatsApp was unlinked). See the activity below.'
+            : `The gateway stopped unexpectedly (exit code ${String(code)}). See the activity below, then start it again.`,
+        );
+      }
+    });
+
+    if (await this.waitUntilHealthy(keys)) {
+      this.run = 'running';
+      this.startedAt = new Date();
+      this.options.onChange();
+    }
+  }
+
+  async stop(): Promise<void> {
+    const child = this.child;
+    if (!child) return;
+    this.stopping = true;
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 10_000);
+      child.once('exit', () => {
+        clearTimeout(timer);
+        resolve();
+      });
+      child.kill();
+    });
+  }
+
+  /** The gateway answers /api/health, or it failed. */
+  private async waitUntilHealthy(keys: GatewayKeys): Promise<boolean> {
+    const started = Date.now();
+    while (Date.now() - started < HEALTH_TIMEOUT_MS) {
+      if (!this.child) return false;
+      try {
+        const response = await fetch(`${this.url}/api/health`, {
+          headers: { Authorization: `Bearer ${keys.apiKey}` },
+          signal: AbortSignal.timeout(3_000),
+        });
+        if (response.ok) return true;
+      } catch {
+        // Not listening yet.
+      }
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    if (this.child) {
+      this.fail(`The gateway did not answer within ${String(HEALTH_TIMEOUT_MS / 1000)} s. Another program may be using port ${String(this.options.port)}.`);
+      await this.stop();
+      this.run = 'failed';
+    }
+    return false;
+  }
+
+  private fail(note: string): void {
+    this.run = 'failed';
+    this.runNote = note;
+    this.note('error', note);
+  }
+}

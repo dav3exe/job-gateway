@@ -12,6 +12,11 @@ export interface MediaOptions {
   /** Folder for downloaded files. Files are named by message id only. */
   mediaDir: string;
   maxBytes: number;
+  /**
+   * Which chat apps can download right now. A turned-off (WHATSAPP_ENABLED=false) or paused app's queued
+   * files stay pending, so they download once it is back, instead of failing for good. Default: both.
+   */
+  canDownload?: () => { whatsapp: boolean; telegram: boolean };
 }
 
 const EXTENSIONS: Record<string, string> = {
@@ -40,8 +45,20 @@ export class MediaService {
   ) {}
 
   async processPending(limit = 10): Promise<{ downloaded: number; failed: number }> {
+    const apps = this.options.canDownload?.() ?? { whatsapp: true, telegram: true };
+    if (!apps.whatsapp && !apps.telegram) return { downloaded: 0, failed: 0 };
+    const telegramChats = { startsWith: 'tg:' };
     const rows = await this.prisma.message.findMany({
-      where: { mediaStatus: 'pending', deletedAt: null, chat: { monitored: true } },
+      where: {
+        mediaStatus: 'pending',
+        deletedAt: null,
+        chat:
+          apps.whatsapp && apps.telegram
+            ? { monitored: true }
+            : apps.telegram
+              ? { monitored: true, jid: telegramChats }
+              : { monitored: true, NOT: { jid: telegramChats } },
+      },
       orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       take: limit,
       select: { id: true, mediaHandle: true, media: true },

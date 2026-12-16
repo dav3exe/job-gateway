@@ -1,12 +1,14 @@
 import { SWEEP_HOURS } from '../lib/sweep.js';
+import { FILE_KINDS } from '../lib/file-links.js';
 import { z } from 'zod';
 import { normalizeWebUrl } from '../lib/url.js';
-import { chatTypeSchema, messageTypeSchema } from './normalized-event.schema.js';
+import { messageTypeSchema } from './normalized-event.schema.js';
+import { RETENTION_CHOICES } from '../lib/retention-choices.js';
 
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 export const chatRoleSchema = z.enum(['job_source', 'self']);
 
-/** One or more apps, as `platform=whatsapp` or `platform=whatsapp,telegram`. */
+/** One or more values, as `platform=whatsapp` or `platform=whatsapp,telegram` (also used for chat types). */
 function platformList<T extends string>(values: readonly [T, ...T[]]) {
   return z
     .string()
@@ -26,7 +28,12 @@ const paginationSchema = {
 };
 
 export const listChatsQuerySchema = z.object({
-  type: chatTypeSchema.optional(),
+  /** One or more kinds, as `type=group` or `type=group,channel`. */
+  type: platformList(['individual', 'group', 'channel']).optional(),
+  /** Unwatched chats whose name suggests jobs (monitored is then ignored). */
+  suggested: booleanString.optional(),
+  /** created (newest chat first, the default) or recent (newest message first, chats with none last). */
+  sort: z.enum(['created', 'recent']).default('created'),
   role: z.enum(['job_source', 'self', 'none']).optional(),
   monitored: booleanString.optional(),
   platform: chatPlatformSchema.optional(),
@@ -291,12 +298,19 @@ export const sourceCheckBodySchema = z.strictObject({
 export const purgeQuerySchema = z.object({
   confirm: z.literal('true', { error: 'Add ?confirm=true to delete stored messages.' }),
 });
+/** WhatsApp or Telegram, for pausing and resuming. */
+export const chatAppParamSchema = z.object({ app: z.enum(['whatsapp', 'telegram']) });
+
 export const logoutBodySchema = z.strictObject({
   confirm: z.literal('LOGOUT', { error: 'Send { "confirm": "LOGOUT" } to unlink the device.' }),
 });
 
 /** GET /api/jobs/summary: counts for one kind, or all jobs. */
-export const summaryQuerySchema = z.object({ kind: jobKindSchema.optional() });
+export const summaryQuerySchema = z.object({
+  kind: jobKindSchema.optional(),
+  /** Also count what changed after this time (ISO 8601): jobs found, and jobs decided by their current status. */
+  since: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+});
 
 /** email | x | linkedin | telegram | whatsapp | form (an application form) | other */
 export const draftChannelSchema = z.enum(['email', 'x', 'linkedin', 'telegram', 'whatsapp', 'form', 'other']);
@@ -317,6 +331,13 @@ export const saveDraftBodySchema = z.strictObject({
 });
 export type SaveDraftBody = z.infer<typeof saveDraftBodySchema>;
 
+/** Text to check before sending it (agents whose send setting is "send" check here first; nothing is saved). */
+export const checkWritingBodySchema = z.strictObject({
+  channel: draftChannelSchema,
+  subject: z.string().trim().min(1).max(300).optional(),
+  text: draftText,
+});
+
 /** The owner approves the version they saw, optionally with their own edits, which become the text to send. */
 export const approveDraftBodySchema = z.strictObject({
   version: z.number().int().min(1),
@@ -333,6 +354,33 @@ export const requestDraftChangesBodySchema = z.strictObject({
 
 /** The agent marks the approved version as sent, once it has sent exactly that text. */
 export const markDraftSentBodySchema = z.strictObject({ version: z.number().int().min(1) });
+
+/** before_submit: the form filled in, not sent yet. after_submit: the page saying it went through. */
+export const captureStageSchema = z.enum(['before_submit', 'after_submit']);
+export type CaptureStage = z.infer<typeof captureStageSchema>;
+
+/** One field the agent filled in a website application form, as labelled on the page; a file upload's value is the file's name. */
+export const captureFieldSchema = z.strictObject({
+  label: z.string().trim().min(1, { error: 'Give each field its label.' }).max(200),
+  value: z.string().trim().max(5000, { error: 'Keep each value under 5,000 characters.' }),
+});
+export type CaptureField = z.infer<typeof captureFieldSchema>;
+
+/** What the agent entered in a website application form, for the draft version it read. */
+export const captureBodySchema = z.strictObject({
+  version: z.number().int().min(1),
+  stage: captureStageSchema,
+  pageUrl: webUrlSchema,
+  fields: z.array(captureFieldSchema).max(100, { error: 'Send at most 100 fields.' }),
+});
+export type CaptureBody = z.infer<typeof captureBodySchema>;
+
+export const captureStageParamSchema = z.object({ id: z.string().min(1).max(64), stage: captureStageSchema });
+
+/** The draft version the screenshot is for, in the query (the body is the image). Digits only, so "" is refused. */
+export const captureScreenshotQuerySchema = z.object({
+  version: z.string().regex(/^\d{1,9}$/, { error: 'Send ?version= with the draft version.' }).transform(Number).pipe(z.number().int().min(1)),
+});
 
 /** An email address, trimmed and lower-cased, so the same inbox or sender is never stored twice. */
 const emailAddressSchema = z.string().trim().toLowerCase().pipe(z.email({ error: 'Enter an email address.' }).max(254));
@@ -386,9 +434,46 @@ export const updateEmailAccountBodySchema = z
     port: z.number().int().min(1).max(65_535).optional(),
     senders: sendersSchema.optional(),
     enabled: z.boolean().optional(),
+    instructions: instructionsSchema.optional(),
+    sendPolicy: sendPolicySchema.nullable().optional(),
   })
   .refine(
-    (body) => body.password !== undefined || body.host !== undefined || body.port !== undefined || body.senders !== undefined || body.enabled !== undefined,
+    (body) =>
+      [body.password, body.host, body.port, body.senders, body.enabled, body.instructions, body.sendPolicy].some((value) => value !== undefined),
     { error: 'Nothing to change.' },
   );
 export type UpdateEmailAccountBody = z.infer<typeof updateEmailAccountBodySchema>;
+
+/** A browser asking to pair with this gateway (hosted dashboard). */
+export const startPairingBodySchema = z.strictObject({
+  /** How the browser describes itself, for example "Chrome on Windows". */
+  name: z.string().trim().min(1).max(60),
+});
+
+export const confirmPairingBodySchema = z.strictObject({
+  pairingId: z.uuid(),
+  code: z.string().regex(/^\d{6}$/, { error: 'The code is 6 digits.' }),
+});
+
+/** POST /api/file-links: short-lived links for files a browser shows in <img> or <audio>. */
+export const createFileLinksBodySchema = z.strictObject({
+  files: z
+    .array(z.strictObject({ kind: z.enum(FILE_KINDS), id: z.string().min(1).max(64) }))
+    .min(1)
+    .max(200),
+});
+
+/** How long messages are kept: one of the windows the dashboard offers (0 never deletes). */
+const retentionDaysSchema = z
+  .number()
+  .int()
+  .refine((days) => (RETENTION_CHOICES as readonly number[]).includes(days), {
+    error: `days must be one of ${RETENTION_CHOICES.join(', ')} (0 never deletes messages).`,
+  });
+
+/** Digits only, so an empty ?days= is refused instead of read as 0 (never delete). */
+export const retentionPreviewQuerySchema = z.strictObject({
+  days: z.string().regex(/^\d{1,4}$/, { error: 'days must be a whole number.' }).transform(Number).pipe(retentionDaysSchema),
+});
+
+export const retentionBodySchema = z.strictObject({ days: retentionDaysSchema });
