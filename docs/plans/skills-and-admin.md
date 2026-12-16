@@ -15,7 +15,7 @@ Tolu and Chloe agreed on a call on 16 Dec 2026 that Chloe builds two parts of th
 | Q1 | Better agent writing (no "AI slop") | Tolu | Nothing |
 | P1 | See the final application before and after it is sent | Tolu | Nothing |
 | K1 | Owners who only have an LLM provider key | Tolu | A talk between Tolu and the team first |
-| M1 | Mobile version | Tolu | Its own plan first |
+| M1 | Mobile version | Tolu | Planned in [`mobile.md`](mobile.md), waiting for Tolu's decisions |
 
 Suggested order. Chloe: A1, then S1, then S2 and S3, then A2 (or A2 straight after A1 if notices are needed sooner). Tolu: Q1, then P1, then the K1 talk, then M1's plan. Chloe's and Tolu's work can run at the same time; the files they both touch are listed under "Working together" at the end.
 
@@ -136,6 +136,8 @@ Some people have no agent of their own, only a key from Anthropic, OpenAI or ano
 ### M1: Mobile version
 
 Shows what the gateway relays when it is installed and running; without it, every feature that does not need the gateway still works. That means storing some of the owner's data on the hosted site, which changes the privacy model, so it gets its own plan before any work.
+
+Planned in [`mobile.md`](mobile.md) (16 Dec 2026): website jobs stored on our server so they work on any phone with no gateway, an installable web app, and later an end-to-end encrypted relay for chat and email data. Chats and emails never leave the owner's computer.
 
 ### Saved for later
 

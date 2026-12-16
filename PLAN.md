@@ -535,7 +535,7 @@ Ideas Tolu has been keeping for the hosted site (https://job-gateway-one.vercel.
 
 **Mobile**
 
-- **Mobile version.** Shows what the gateway relays when it is installed and running; without it, every feature that does not need the gateway still works. That means storing the owner's data on our side for those features, which changes the privacy model in section 8 and needs its own plan.
+- **Mobile version.** Shows what the gateway relays when it is installed and running; without it, every feature that does not need the gateway still works. That means storing the owner's data on our side for those features, which changes the privacy model in section 8 and needs its own plan. Planned in [`docs/plans/mobile.md`](docs/plans/mobile.md) (16 Dec 2026): website job data is stored on our side so it works with no gateway; chats and emails stay on the owner's computer, reached from a phone later through an end-to-end encrypted relay.
 
 ## 10. Risks and fallbacks
 
