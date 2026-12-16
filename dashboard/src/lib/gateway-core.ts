@@ -24,6 +24,7 @@ import {
   type SendPolicy,
   type SettableStatus,
 } from '@/schemas/gateway.schema';
+import { retentionPreviewSchema, retentionStatusSchema } from '@/schemas/retention.schema';
 
 /**
  * The gateway's API, shared by the server client (`gateway.ts`, the owner key) and the browser client
@@ -164,6 +165,10 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
       body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
     ) => call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
     removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
+    /** How long messages are kept, and the last and next clean-up (owner key only). */
+    retention: () => call('/api/settings/retention', retentionStatusSchema),
+    /** What saving this window would delete now. */
+    retentionPreview: (days: number) => call(`/api/settings/retention/preview${query({ days })}`, retentionPreviewSchema),
   };
 }
 

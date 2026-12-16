@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { createGatewayApi, dataFrom, errorFrom, GatewayError } from './gateway-core';
 import { clearPairing, readPairing } from './gateway-pairing';
+import { retentionStatusSchema } from '@/schemas/retention.schema';
 
 /**
  * The gateway called from the browser with this browser's paired secret, for pages whose data is fetched
@@ -30,8 +31,8 @@ async function send(path: string, init: RequestInit, timeoutMs = 10_000): Promis
   return response;
 }
 
-async function call<T extends z.ZodType>(path: string, schema: T, init: RequestInit = {}): Promise<z.infer<T>> {
-  const response = await send(path, init);
+async function call<T extends z.ZodType>(path: string, schema: T, init: RequestInit = {}, timeoutMs?: number): Promise<z.infer<T>> {
+  const response = await send(path, init, timeoutMs);
   const body: unknown = await response.json().catch(() => null);
   if (!response.ok) throw errorFrom(response.status, body);
   return dataFrom(body, schema);
@@ -74,8 +75,17 @@ function flushFileLinks(): void {
   }
 }
 
+/** A first clean-up of a large history can take a while; the page waits for it rather than report a false failure. */
+const CLEAN_UP_TIMEOUT_MS = 120_000;
+
 export const browserGateway = {
   ...createGatewayApi(call, remove),
+
+  /** Saves how long messages are kept (0 never deletes); the gateway applies a shorter window at once. */
+  setRetention: (days: number) =>
+    call('/api/settings/retention', retentionStatusSchema, { method: 'PUT', body: JSON.stringify({ days }) }, CLEAN_UP_TIMEOUT_MS),
+  /** Runs the clean-up now; 409 while one is running or when messages are never deleted. */
+  cleanMessagesNow: () => call('/api/settings/retention/run', retentionStatusSchema, { method: 'POST' }, CLEAN_UP_TIMEOUT_MS),
 
   /**
    * Whether the gateway answers this site at all, without a secret: any HTTP answer means it runs and lets

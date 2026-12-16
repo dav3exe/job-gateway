@@ -27,6 +27,7 @@ import { createMiniLmEmbedder, EmbeddingService } from './services/embedding.ser
 import { ProcessingService } from './services/processing.service.js';
 import { createSpeechTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
+import { RetentionSettingsService } from './services/retention-settings.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
 import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
@@ -235,7 +236,12 @@ async function main(): Promise<void> {
 
   const chatApps = new ChatAppService(prisma, { ...(env.WHATSAPP_ENABLED ? { whatsapp: adapter } : {}), telegram }, logger);
 
+  // How long messages are kept: chosen on the dashboard; RETENTION_DAYS only until the owner chooses.
+  const retention = new RetentionSettingsService(prisma, new RetentionService(prisma, mediaDir, logger), env.RETENTION_DAYS, logger);
+  await retention.init();
+
   const app = createApp({
+    retention,
     prisma,
     pictures,
     chatApps,
@@ -355,16 +361,10 @@ async function main(): Promise<void> {
   setTimeout(refreshPictures, 2 * 60_000).unref();
   setInterval(refreshPictures, 15 * 60_000).unref();
 
-  if (env.RETENTION_DAYS > 0) {
-    const retention = new RetentionService(prisma, mediaDir, logger);
-    const sweep = () => {
-      retention.sweep(env.RETENTION_DAYS).catch((error: unknown) => {
-        logger.error({ err: error }, 'Retention sweep failed');
-      });
-    };
-    setTimeout(sweep, 60_000).unref();
-    setInterval(sweep, 24 * 60 * 60_000).unref();
-  }
+  // Old messages: an hourly check runs the clean-up when it is due (about daily), with the owner's current setting.
+  const sweepMessages = () => void retention.sweepIfDue();
+  setTimeout(sweepMessages, 60_000).unref();
+  setInterval(sweepMessages, 60 * 60_000).unref();
 }
 
 const EXIT_NEEDS_USER = 3;

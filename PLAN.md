@@ -497,6 +497,44 @@ A full security audit of the whole codebase with the `security-audit` skill (Clo
 
 The dashboard moves to our own hosted site with accounts, while the gateway becomes an Electron desktop app for Windows and macOS that keeps all data on the user's computer and shows what it is doing. The browser reads the local gateway directly after pairing. The same plan replaces the local speech model: Parakeet Unified EN replaces Whisper tiny.en for dictation and voice notes (20% of words wrong on Tolu's test clips, against 66%), with a language check so voice notes in other languages are marked instead of turned into nonsense (milestone S1, done 12 Dec 2026; other languages later in S2). H1 (host and website checks) and H2 (pairing) are done too, and H4 (13 Dec 2026): every dashboard page reads and changes the gateway from the browser with its paired secret, so the dashboard server holds no gateway key. Full plan, test results and milestones H0 to H7 and S1: [`docs/plans/hosted-dashboard.md`](docs/plans/hosted-dashboard.md).
 
+### Search by meaning on Intel Macs (saved for later, 14 Dec 2026, not scheduled)
+
+**Why it is off:** search by meaning runs the MiniLM model through onnxruntime-node (via `@huggingface/transformers`). onnxruntime-node 1.30.0 has builds for darwin-arm64, linux-arm64/x64 and win32-arm64/x64 only, so on an Intel Mac `isSemanticSearchSupported()` (`src/lib/models.ts`) is false and search answers 501 FEATURE_UNSUPPORTED (#94, #97). Text search and voice notes (sherpa-onnx) work there.
+
+**Route to try (Tolu):** the WebAssembly build of ONNX Runtime (onnxruntime-web) on computers with no native build.
+
+1. **Spike first** on an Intel Mac (Chloe): load MiniLM with transformers.js on its WASM backend in Node, embed real posts, and compare the vectors with the native build's on Windows. Time embedding a post and a search. Check memory use, and which onnxruntime-web version it needs (vet it before adding).
+2. If good enough: in `src/lib/models.ts`, use the WASM backend where there is no native build and make `isSemanticSearchSupported()` true there; keep the native build everywhere else.
+3. Pack the WASM files into the desktop app so it works offline.
+4. Keep embeddings comparable across backends, or re-embed on switch.
+5. Remove the Intel Mac notes from the download dialog, release notes and setup guide; update the 501 test.
+
+Not chosen: an older onnxruntime-node with Intel Mac builds (held back from security fixes), or building onnxruntime ourselves (too much upkeep).
+
+### Tolu's notes for later (16 Dec 2026, not scheduled)
+
+Ideas Tolu has been keeping for the hosted site (https://job-gateway-one.vercel.app). None is planned yet; each needs its own plan before work starts.
+
+**Agents**
+
+- **Better agent output, no "AI slop".** How the gateway can raise the quality of what connected agents write (applications, outreach). Starting points: a writing standard served with `get_instructions` or `get_guide` (plain words, no stock phrases, facts only from the owner's profile and the job post), the owner's approve or send back flow that already exists for drafts, and a check that flags common AI tells in a draft before it reaches the owner.
+- **Skills on the Agents page (decided 16 Dec 2026, research first).** The Agents page on the dashboard lists skills, and owners add the ones they want. Tolu researches where skills come from; Tolu and the team vet every skill before it is listed. When an owner clicks Install, the dashboard tells their connected agents (through the gateway), and each agent asks its owner first: it explains what the skill does, talks it through with them, and sets it up on its own side only once they agree. The aim is that people who do not know much about AI understand what is being added. Open: the skill format and how the gateway hands a skill to an agent (a tool or event the watcher prints).
+- **Admin panel and notices to all connected agents (decided 16 Dec 2026, future milestone).** An admin role on the hosted site, with Tolu as the admin, and an admin page. Admin emails go in an env var (for example `ADMIN_EMAILS`), not in the code, since the repository is public. The first admin tool: send one message to every connected agent (a changed rule, a new tool), passed on by the gateway as an event the watcher prints.
+- **Owners with only an LLM provider API key (to discuss with Tolu, after the others).** Some people have no agent of their own, only a key from Anthropic, OpenAI or another provider. The gateway (or the desktop app) would have to run the agent loop itself, store the key safely on the owner's computer, show the cost, and give that built-in agent the same tools and rules as a connected one. Tolu marks this as big and important; not planned until discussed.
+
+**Data handling**
+
+- **Old messages are deleted, not kept forever (decided 16 Dec 2026, built as D1).** Today: `RETENTION_DAYS` in the gateway's env file (off by default) runs a daily sweep, and a chat's messages can be purged through the API, so owners cannot see or change it. Wanted: a visible setting on the dashboard where owners see how long messages are kept, choose the window (or keep forever), and see what will be deleted and when. The gateway stores the setting instead of reading only the env file. Built as milestone D1 (R1 is the release milestone), 16 Dec 2026: [`docs/plans/message-retention.md`](docs/plans/message-retention.md).
+- **Clearing all data: no change (16 Dec 2026).** "Delete all data" already exists and is enough for now.
+
+**Applications**
+
+- **See the final application.** A screenshot of the filled form (or the exact text) just before the agent submits it, shown with the job on the dashboard, so the owner can see what was sent.
+
+**Mobile**
+
+- **Mobile version.** Shows what the gateway relays when it is installed and running; without it, every feature that does not need the gateway still works. That means storing the owner's data on our side for those features, which changes the privacy model in section 8 and needs its own plan.
+
 ## 10. Risks and fallbacks
 
 | Risk | Likelihood | Fallback |

@@ -13,6 +13,9 @@ import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
 import { createPairingController } from './controllers/pairing.controller.js';
+import { createRetentionController } from './controllers/retention.controller.js';
+import { RetentionService } from './services/retention.service.js';
+import { RetentionSettingsService } from './services/retention-settings.service.js';
 import { createFileLinkController } from './controllers/file-link.controller.js';
 import { FileLinks } from './lib/file-links.js';
 import type { PairingService } from './services/pairing.service.js';
@@ -69,10 +72,12 @@ export interface AppDeps {
   pairing?: PairingService;
   /** Signs the short-lived file links; tests pass one with their own clock. */
   fileLinks?: FileLinks;
+  /** How long messages are kept; the server passes the one its scheduler uses. Made here when absent (tests). */
+  retention?: RetentionSettingsService;
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, fileLinks = new FileLinks() }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, fileLinks = new FileLinks(), retention }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
@@ -97,6 +102,10 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     fileLinks: fileLinkController,
     messages: messageController,
     pairing: pairingController,
+    retention: createRetentionController(
+      retention ?? new RetentionSettingsService(prisma, new RetentionService(prisma, mediaDir, logger), 0, logger),
+      logger,
+    ),
     session: createSessionController(
       new SessionService(prisma, whatsapp, optionalSources, presence, chatApps),
       logger,
