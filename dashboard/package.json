@@ -12,6 +12,7 @@
     "setup-env": "node scripts/setup-env.mjs",
     "set-password": "node scripts/set-password.mjs",
     "make-link-key": "node scripts/make-link-key.mjs",
+    "copy-shared": "node scripts/copy-shared.mjs",
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy"
   },

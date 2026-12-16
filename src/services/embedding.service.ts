@@ -4,7 +4,7 @@ import type { FeatureExtractionPipeline } from '@huggingface/transformers';
 import type { Logger } from 'pino';
 import { loadTransformers, MODEL_DTYPE, MODELS } from '../lib/models.js';
 import type { PrismaClient } from '../lib/prisma.js';
-import { combinedText } from './job.service.js';
+import { combinedText } from '../lib/job-text.js';
 
 export interface Embedder {
   /** One normalised vector per text, in order. */
