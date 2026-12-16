@@ -1,4 +1,5 @@
 import express, { Router } from 'express';
+import type { createAccountLinkController } from '../controllers/account-link.controller.js';
 import type { createChatController } from '../controllers/chat.controller.js';
 import type { createDictationController } from '../controllers/dictation.controller.js';
 import type { createEmailAccountController } from '../controllers/email-account.controller.js';
@@ -14,6 +15,7 @@ import type { createSourceController } from '../controllers/source.controller.js
 import { ownerOnly } from '../middleware/api-key.js';
 
 export interface Controllers {
+  accountLink: ReturnType<typeof createAccountLinkController>;
   chats: ReturnType<typeof createChatController>;
   dictation: ReturnType<typeof createDictationController>;
   emailAccounts: ReturnType<typeof createEmailAccountController>;
@@ -32,7 +34,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, sources }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -106,6 +108,10 @@ export function createRouter({ chats, dictation, emailAccounts, events, fileLink
   // Browsers paired for the hosted dashboard (pairing itself is in app.ts, before the key check).
   router.get('/devices', ownerOnly, pairing.list);
   router.delete('/devices/:id', ownerOnly, pairing.remove);
+
+  // The website account this gateway's agent works for (docs/plans/mobile.md, M1-A).
+  router.get('/account-link', ownerOnly, accountLink.get);
+  router.put('/account-link', ownerOnly, accountLink.set);
 
   // Agents read the owner's instructions; only the owner writes them.
   router.get('/instructions', instructions.get);

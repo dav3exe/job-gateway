@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { browserGateway } from '@/lib/gateway-browser';
 import { announcePairingChange, clearAllPairings, readPairing, setPairingScope, usePairedDevice } from '@/lib/gateway-pairing';
 import { gatewayKeys } from '@/lib/query-keys';
+import { recordedGatewaySchema } from '@/schemas/account.schema';
 
 /**
  * Makes this tab use the signed-in person's own pairing (lib/gateway-pairing.ts). The scope is set while
@@ -18,6 +19,27 @@ export function PairingScope({ scope, children }: { scope: string; children: Rea
     announcePairingChange();
   }, [scope]);
   return children;
+}
+
+/**
+ * Saves the gateway in the account and, when the gateway still needs one, brings back the signed note that lets
+ * its agent work and hands it over (M1-A). This is its own step, not part of pairing: a browser can pair on the
+ * sign-in page before anyone is signed in. A gateway older than this has no such route and is only saved.
+ */
+async function recordGateway(gatewayId: string, name: string, signal: AbortSignal): Promise<void> {
+  const link = await browserGateway.accountLink().then(
+    (state) => state.required && !state.linked,
+    () => false,
+  );
+  const response = await fetch('/api/gateways', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ gatewayId, name, link }),
+    signal,
+  });
+  if (!link || !response.ok) return;
+  const { accountLink } = recordedGatewaySchema.parse(await response.json()).data;
+  if (accountLink) await browserGateway.setAccountLink(accountLink);
 }
 
 /**
@@ -34,12 +56,7 @@ export function RecordGateway() {
     if (!pairing || !gatewayId) return;
     const controller = new AbortController();
     // Best effort: the dashboard works without it, and the next page load tries again.
-    void fetch('/api/gateways', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ gatewayId, name: pairing.name }),
-      signal: controller.signal,
-    }).catch(() => undefined);
+    recordGateway(gatewayId, pairing.name, controller.signal).catch(() => undefined);
     return () => {
       controller.abort();
     };

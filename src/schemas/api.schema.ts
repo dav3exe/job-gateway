@@ -455,6 +455,11 @@ export const confirmPairingBodySchema = z.strictObject({
   code: z.string().regex(/^\d{6}$/, { error: 'The code is 6 digits.' }),
 });
 
+/** PUT /api/account-link: the website's signed note (three base64url parts). */
+export const accountLinkBodySchema = z.strictObject({
+  token: z.string().max(2_000).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/, { error: 'Not an account link.' }),
+});
+
 /** POST /api/file-links: short-lived links for files a browser shows in <img> or <audio>. */
 export const createFileLinksBodySchema = z.strictObject({
   files: z

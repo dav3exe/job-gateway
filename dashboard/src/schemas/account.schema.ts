@@ -20,6 +20,8 @@ export const signInErrorSchema = z.enum(Object.keys(SIGN_IN_ERRORS) as [SignInEr
 export const recordGatewaySchema = z.strictObject({
   gatewayId: z.string().regex(/^gw_[0-9a-f-]{36}$/, { error: 'Not a gateway id.' }),
   name: z.string().trim().min(1).max(100),
+  /** The gateway is not linked to an account yet: answer with a token for it as well (`accountLink`). */
+  link: z.boolean().default(false),
 });
 
 export type RecordGatewayInput = z.infer<typeof recordGatewaySchema>;
@@ -36,3 +38,6 @@ export const savedGatewaySchema = z.object({
 });
 
 export type SavedGatewayDto = z.infer<typeof savedGatewaySchema>;
+
+/** What POST /api/gateways answers, as the browser reads it: the signed note to hand to the gateway, or null. */
+export const recordedGatewaySchema = z.object({ data: z.object({ accountLink: z.string().nullable() }) });

@@ -72,13 +72,13 @@ function button(
   label: string,
   key: string,
   onClick: () => Promise<void>,
-  options: { primary?: boolean; small?: boolean; icon?: LineIcon; iconOnly?: boolean } = {},
+  options: { primary?: boolean; small?: boolean; icon?: LineIcon; iconOnly?: boolean; disabled?: boolean } = {},
 ): HTMLElement {
   const classes = ['button', options.primary ? 'primary' : '', options.small ? 'sm' : '', options.iconOnly ? 'icon-only' : ''].filter(Boolean).join(' ');
   // An icon-only button keeps its label for screen readers and as a tooltip.
   const element = h(
     'button',
-    { class: classes, type: 'button', 'data-key': key, disabled: ui.busy.has(key), ...(options.iconOnly ? { 'aria-label': label, title: label } : {}) },
+    { class: classes, type: 'button', 'data-key': key, disabled: options.disabled === true || ui.busy.has(key), ...(options.iconOnly ? { 'aria-label': label, title: label } : {}) },
     options.icon ? icon(options.icon) : null,
     options.iconOnly ? null : label,
   );
@@ -602,13 +602,27 @@ function browsersModule(state: PanelState): HTMLElement {
   );
 }
 
-function agentModule(): HTMLElement {
+/** Why the agent is waiting, in the owner's words; null once it may work (or while the gateway is stopped). */
+function signInNote(state: PanelState): string | null {
+  const account = state.live?.account;
+  if (!account || account.agentAllowed) return null;
+  if (account.reason === 'removed') return 'This gateway was removed from your account, so your agent is waiting. Sign in again to start it.';
+  if (account.reason === 'expired') return 'The website could not be reached for a week, so your agent is waiting. Open it and sign in to start it again.';
+  return 'Sign in with Google on the website to start your agent. Use Chrome or Edge on this computer, and pair that browser if it asks. Your chats and emails stay here.';
+}
+
+function agentModule(state: PanelState): HTMLElement {
+  const waiting = signInNote(state);
   return module(
     'Connect your agent',
-    { id: 'agent' },
+    { id: 'agent', ...(waiting ? { className: 'is-active' } : {}) },
     h(
       'div',
       { class: 'module-body' },
+      waiting ? h('p', { role: 'status' }, waiting) : null,
+      waiting
+        ? h('div', { class: 'actions' }, button('Sign in on the website', 'open-website', () => panel.openWebsite(), { primary: true }))
+        : null,
       h(
         'p',
         {},
@@ -622,10 +636,10 @@ function agentModule(): HTMLElement {
           'Copy agent instructions',
           'copy-instructions',
           async () => {
-            await panel.copyAgentInstructions();
-            ui.results.set('copy-instructions', { text: 'Copied. Paste them into your AI and send.', error: false });
+            const result = await panel.copyAgentInstructions();
+            ui.results.set('copy-instructions', { text: result.message, error: !result.ok });
           },
-          { icon: 'copy' },
+          { icon: 'copy', disabled: waiting !== null },
         ),
       ),
       resultLine('copy-instructions'),
@@ -790,7 +804,7 @@ function draw(): void {
     h(
       'div',
       { class: 'mosaic' },
-      h('div', { class: 'stack span-5' }, statusModule(state), modelsModule(state), browsersModule(state), agentModule()),
+      h('div', { class: 'stack span-5' }, statusModule(state), modelsModule(state), browsersModule(state), agentModule(state)),
       h('div', { class: 'stack span-7' }, connectionsModule(state), readsModule(state), activityModule(state), settingsModule(state)),
     ),
   );

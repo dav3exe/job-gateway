@@ -8,7 +8,7 @@ import { copyGatewayData, portInUse, readImportSource } from './import-gateway.j
 import { forgetTelegramApp, loadKeys, loadTelegramApp, saveKeys, saveTelegramApp, type GatewayKeys, type TelegramApp } from './keys.js';
 import { TelegramLogin } from './telegram-login.js';
 import { Models } from './models.js';
-import { dashboardOrigins } from './origins.js';
+import { accountUrl, dashboardOrigins } from './origins.js';
 import { agentInstructions } from './agent-instructions.js';
 import { installWarning } from './install-location.js';
 import { Updater } from './updater.js';
@@ -49,6 +49,7 @@ const gateway = new GatewayProcess({
   dataDir: dataDir(),
   port: PORT,
   dashboardOrigins: dashboardOrigins(dataDir(), !app.isPackaged),
+  accountUrl: accountUrl(!app.isPackaged),
   onChange: () => {
     if (gateway.pairing) showWindow();
     changed();
@@ -358,10 +359,15 @@ ipcMain.handle('panel:open-data-folder', async () => {
   await shell.openPath(dataDir());
 });
 ipcMain.handle('panel:copy-agent-instructions', async () => {
-  if (!keys) return;
+  await refreshLive();
+  if (!keys || !live) return { ok: false, message: 'Start the gateway first.' };
+  // The gateway refuses the key until then anyway; handing it out would only confuse the agent.
+  if (!live.account.agentAllowed) return { ok: false, message: 'Sign in on the website first.' };
   const text = await agentInstructions({ key: keys.agentApiKey, port: PORT, exe: process.execPath, appDir: join(ROOT, 'app'), platform: process.platform });
   await clipboard.writeText(text);
+  return { ok: true, message: 'Copied. Paste them into your AI and send.' };
 });
+ipcMain.handle('panel:open-website', () => shell.openExternal(accountUrl(!app.isPackaged)));
 // Only the code on screen now; nothing once it has ended.
 ipcMain.handle('panel:copy-pairing-code', async () => {
   if (gateway.pairing) await clipboard.writeText(gateway.pairing.code);

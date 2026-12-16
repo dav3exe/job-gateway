@@ -39,6 +39,16 @@ const envSchema = z.object({
     .default('')
     .transform((value) => value.split(',').map((item) => item.trim()).filter((item) => item.length > 0))
     .pipe(z.array(z.string().refine(isDashboardOrigin, { error: 'DASHBOARD_ORIGINS takes exact origins such as https://app.example.com: https, or http only for 127.0.0.1 or localhost, with no path.' }))),
+  /**
+   * The website whose signed-in accounts this gateway's agent works for, for example https://app.example.com. Set by
+   * the desktop app: the agent key is then refused until the owner signs in there. Empty (running from the code): no
+   * account is needed.
+   */
+  ACCOUNT_LINK_URL: z
+    .string()
+    .trim()
+    .default('')
+    .refine((value) => value === '' || isDashboardOrigin(value), { error: 'ACCOUNT_LINK_URL takes an exact origin such as https://app.example.com, with no path.' }),
   /** Pages of 50 older messages to request per job-source chat after connecting. 0 = off. */
   BACKFILL_PAGES: z.coerce.number().int().min(0).max(100).default(0),
   /** Where downloaded images and documents from monitored chats are kept. */

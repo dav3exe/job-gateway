@@ -291,6 +291,16 @@ model GatewayIdentity {
   createdAt DateTime @default(now())
 }
 
+/// The account this gateway is linked to, for its agent (milestone M1-A). One row, id "self"; none until the owner
+/// signs in on the website. Goes with everything else when all data is deleted.
+model AccountLink {
+  id        String   @id @default("self")
+  /// The website's signed note for this gateway (src/lib/account-link-token.ts); null once the website said the
+  /// gateway was removed from the account.
+  token     String?
+  updatedAt DateTime @updatedAt
+}
+
 /// Gateway-wide settings the owner changes on the dashboard. One row, id "self".
 /// The migration adds the row only to gateways that already had chats, so a missing row means a new install.
 model GatewaySetting {

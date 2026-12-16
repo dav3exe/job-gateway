@@ -8,6 +8,16 @@ import { join } from 'node:path';
  */
 export const HOSTED_DASHBOARD_ORIGINS: readonly string[] = ['https://job-gateway-one.vercel.app'];
 
+/**
+ * The website whose signed-in accounts the gateway's agent works for (M1-A): the agent key is refused until the
+ * owner signs in there. Only a copy run from source may point elsewhere (JOB_GATEWAY_ACCOUNT_URL), to test against
+ * a dashboard on this computer.
+ */
+export function accountUrl(runFromSource: boolean): string {
+  const other = runFromSource ? process.env.JOB_GATEWAY_ACCOUNT_URL : undefined;
+  return other && isDashboardOrigin(other) ? other : (HOSTED_DASHBOARD_ORIGINS[0] ?? '');
+}
+
 /** The dashboard's dev server (`npm run dev` in dashboard/). Allowed only when the app runs from source, never in an installer. */
 export const LOCAL_DEV_DASHBOARD_ORIGIN = 'http://127.0.0.1:4200';
 
