@@ -1,5 +1,7 @@
 import 'server-only';
+import type { KeyObject } from 'node:crypto';
 import { z } from 'zod';
+import { readLinkKey } from './account-link-token';
 
 /**
  * Each part is checked only where it is used. The dashboard holds no gateway key: the browser reads the
@@ -57,6 +59,12 @@ export function adminEmails(): ReadonlySet<string> {
 
 /** One spelling for comparing emails: no spaces around it, lower case. */
 export const normalEmail = (email: string): string => email.trim().toLowerCase();
+
+/** Signs the notes that let a linked gateway's agent work (lib/account-link-token.ts); null until it is set. */
+export function accountLinkKey(): KeyObject | null {
+  const value = process.env.ACCOUNT_LINK_PRIVATE_KEY?.trim();
+  return value ? readLinkKey(value) : null;
+}
 
 const googleSchema = z.object({
   clientId: z

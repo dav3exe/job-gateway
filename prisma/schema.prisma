@@ -126,6 +126,9 @@ model JobPost {
   /// inbox keeps its jobs.
   emailAccountId  String?
   emailAccount    EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: SetNull)
+  /// chat | email | website | unknown: where it came from, set once when it is created and never changed, also
+  /// when its message, inbox or website is deleted. Only "website" jobs may ever be copied to our server.
+  origin          String    @default("unknown")
   /// gateway (from a chat) | agent | owner
   createdBy       String    @default("gateway")
   /// job (a post to apply to) | opportunity (a lead to reach out to directly, e.g. a newly launched project)
@@ -289,6 +292,16 @@ model GatewayIdentity {
   id        String   @id @default("self")
   gatewayId String   @unique
   createdAt DateTime @default(now())
+}
+
+/// The account this gateway is linked to, for its agent (milestone M1-A). One row, id "self"; none until the owner
+/// signs in on the website. Goes with everything else when all data is deleted.
+model AccountLink {
+  id        String   @id @default("self")
+  /// The website's signed note for this gateway (src/lib/account-link-token.ts); null once the website said the
+  /// gateway was removed from the account.
+  token     String?
+  updatedAt DateTime @updatedAt
 }
 
 /// Gateway-wide settings the owner changes on the dashboard. One row, id "self".

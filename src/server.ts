@@ -8,6 +8,7 @@ import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
+import { AccountLinkService } from './services/account-link.service.js';
 import { PairingService } from './services/pairing.service.js';
 import { desktopPort, type DesktopMessage } from './lib/desktop-port.js';
 import { BackfillService } from './services/backfill.service.js';
@@ -235,6 +236,10 @@ async function main(): Promise<void> {
     },
   });
 
+  // The agent waits for the owner to sign in on the website, where the desktop app asks for that (ACCOUNT_LINK_URL).
+  const accountLink = env.ACCOUNT_LINK_URL ? new AccountLinkService(prisma, logger, { websiteUrl: env.ACCOUNT_LINK_URL }) : undefined;
+  await accountLink?.init();
+
   const chatApps = new ChatAppService(prisma, { ...(env.WHATSAPP_ENABLED ? { whatsapp: adapter } : {}), telegram }, logger);
 
   // How long messages are kept: chosen on the dashboard; RETENTION_DAYS only until the owner chooses.
@@ -259,6 +264,7 @@ async function main(): Promise<void> {
     ...(transcriber ? { speech: transcriber } : {}),
     dashboardOrigins: env.DASHBOARD_ORIGINS,
     pairing,
+    ...(accountLink ? { accountLink } : {}),
     // With ALLOW_REMOTE other devices use this machine's network name, which cannot be known here.
     allowedHostnames: env.ALLOW_REMOTE ? null : LOOPBACK_HOSTNAMES,
   });
@@ -362,6 +368,11 @@ async function main(): Promise<void> {
   };
   setTimeout(refreshPictures, 2 * 60_000).unref();
   setInterval(refreshPictures, 15 * 60_000).unref();
+
+  // The account link is renewed about once a day; the hourly check only asks the website when that is due.
+  const renewLink = () => void accountLink?.renewIfDue();
+  setTimeout(renewLink, 60_000).unref();
+  setInterval(renewLink, 60 * 60_000).unref();
 
   // Old messages: an hourly check runs the clean-up when it is due (about daily), with the owner's current setting.
   // Screenshots of application forms whose job has gone (with its chat or message): checked with the messages.
