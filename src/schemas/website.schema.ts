@@ -97,6 +97,25 @@ export type UpdateJobBody = z.infer<typeof updateJobBodySchema>;
 
 export const contactSchema = z.string().trim().min(1).max(500);
 
+/** What a report of a job says about it, besides where it was found. */
+export const listingFields = {
+  title: z.string().trim().min(2).max(200),
+  company: z.string().trim().min(1).max(200).optional(),
+  location: z.string().trim().min(1).max(200).optional(),
+  /** The listing text as shown on the site (requirements, how to apply, salary, ...). Required with url. */
+  description: z.string().trim().min(20).max(20_000).optional(),
+  postedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
+  sourceId: z.string().min(1).max(64).optional(),
+  // No default here: re-reporting a stored message without a kind must not turn an opportunity back into a job.
+  kind: jobKindSchema.optional(),
+  /** For an opportunity: who to reach (X handle, email, site). */
+  contact: contactSchema.optional(),
+  // An agent may report a job it already acted on. "duplicate" is set by the gateway only.
+  status: jobStatusSchema.exclude(['duplicate']).default('new'),
+  note: z.string().trim().max(2000).optional(),
+  extracted: updateJobBodySchema.shape.extracted.unwrap().unwrap().optional(),
+};
+
 export const listSourcesQuerySchema = z.object({
   enabled: booleanString.optional(),
   ...paginationSchema,
