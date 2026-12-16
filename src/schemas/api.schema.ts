@@ -3,6 +3,7 @@ import { FILE_KINDS } from '../lib/file-links.js';
 import { z } from 'zod';
 import { normalizeWebUrl } from '../lib/url.js';
 import { messageTypeSchema } from './normalized-event.schema.js';
+import { RETENTION_CHOICES } from '../lib/retention-choices.js';
 
 const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
 export const chatRoleSchema = z.enum(['job_source', 'self']);
@@ -427,3 +428,18 @@ export const createFileLinksBodySchema = z.strictObject({
     .min(1)
     .max(200),
 });
+
+/** How long messages are kept: one of the windows the dashboard offers (0 never deletes). */
+const retentionDaysSchema = z
+  .number()
+  .int()
+  .refine((days) => (RETENTION_CHOICES as readonly number[]).includes(days), {
+    error: `days must be one of ${RETENTION_CHOICES.join(', ')} (0 never deletes messages).`,
+  });
+
+/** Digits only, so an empty ?days= is refused instead of read as 0 (never delete). */
+export const retentionPreviewQuerySchema = z.strictObject({
+  days: z.string().regex(/^\d{1,4}$/, { error: 'days must be a whole number.' }).transform(Number).pipe(retentionDaysSchema),
+});
+
+export const retentionBodySchema = z.strictObject({ days: retentionDaysSchema });

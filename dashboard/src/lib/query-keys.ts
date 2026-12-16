@@ -22,6 +22,9 @@ export const gatewayKeys = {
   onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
   jobSites: () => [...gatewayKeys.all, 'job-sites'] as const,
   emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
+  /** How long messages are kept; the preview for a window the owner is choosing sits under it. */
+  retention: () => [...gatewayKeys.all, 'retention'] as const,
+  retentionPreview: (days: number) => [...gatewayKeys.retention(), 'preview', days] as const,
   /** Chats and their messages. Chat settings changes invalidate this. */
   chats: () => [...gatewayKeys.all, 'chats'] as const,
   suggestedChats: (platform?: string) => [...gatewayKeys.chats(), 'suggested', { platform }] as const,

@@ -7,6 +7,7 @@ import Link from 'next/link';
 import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
 import { CopyCommand } from '@/components/copy-command';
 import { LoadFailed } from '@/components/load-failed';
+import { MessageHistoryModule } from '@/components/message-history-module';
 import { DownloadAppBody } from '@/components/download-app';
 import { FoldingModule } from '@/components/folding-module';
 import { Module } from '@/components/module';
@@ -249,6 +250,8 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
       </Module>
 
       <AgentInstructionsPanel choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
+
+      <MessageHistoryModule className="scroll-mt-2 lg:col-span-12" />
 
       <FoldingModule id="capture" title="What it can capture" className="lg:col-span-12">
         {/*

@@ -21,6 +21,10 @@ WhatsApp is read through an unofficial library, linked like WhatsApp Web. WhatsA
 
 Download the app from the dashboard (after you sign in) or from the latest release. The app is not signed yet, so the first open shows a warning. The steps for Windows and Mac are on the download page.
 
+## How long messages are kept
+
+On the dashboard's **Gateway** page, **Message history** sets how long the app keeps messages before deleting them: never, 30 days, 90 days, 6 months or 1 year (a new install starts at 90 days). It tells you how many messages it will delete before you save. Chats are kept, and so are posts of jobs you shortlisted, applied to or contacted.
+
 ## Removing it
 
 1. In the app, **Delete all data** removes everything it saved (chats, jobs, links and keys). Then unlink it in WhatsApp (Settings, Linked devices) and Telegram (Settings, Devices).

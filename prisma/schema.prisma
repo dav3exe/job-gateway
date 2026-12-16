@@ -286,3 +286,15 @@ model GatewayIdentity {
   gatewayId String   @unique
   createdAt DateTime @default(now())
 }
+
+/// Gateway-wide settings the owner changes on the dashboard. One row, id "self".
+/// The migration adds the row only to gateways that already had chats, so a missing row means a new install.
+model GatewaySetting {
+  id                String    @id @default("self")
+  /// Days to keep messages; 0 keeps them for ever; null follows RETENTION_DAYS in the env file.
+  retentionDays     Int?
+  lastSweepAt       DateTime?
+  lastSweepMessages Int?
+  lastSweepFiles    Int?
+  updatedAt         DateTime  @updatedAt
+}

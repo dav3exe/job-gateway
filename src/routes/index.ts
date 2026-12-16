@@ -8,6 +8,7 @@ import type { createInstructionsController } from '../controllers/instructions.c
 import type { createJobController } from '../controllers/job.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createPairingController } from '../controllers/pairing.controller.js';
+import type { createRetentionController } from '../controllers/retention.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
 import type { createSourceController } from '../controllers/source.controller.js';
 import { ownerOnly } from '../middleware/api-key.js';
@@ -22,6 +23,7 @@ export interface Controllers {
   jobs: ReturnType<typeof createJobController>;
   messages: ReturnType<typeof createMessageController>;
   pairing: ReturnType<typeof createPairingController>;
+  retention: ReturnType<typeof createRetentionController>;
   session: ReturnType<typeof createSessionController>;
   sources: ReturnType<typeof createSourceController>;
 }
@@ -30,7 +32,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, session, sources }: Controllers): Router {
+export function createRouter({ chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, sources }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -49,6 +51,12 @@ export function createRouter({ chats, dictation, emailAccounts, events, fileLink
   // Pictures are the owner's: the dashboard shows them through its own signed-in route.
   router.get('/chats/:id/picture', ownerOnly, chats.picture);
   router.delete('/chats/:id/messages', ownerOnly, chats.purgeMessages);
+
+  // How long messages are kept, and the daily clean-up: the owner's choice, never an agent's.
+  router.get('/settings/retention', ownerOnly, retention.get);
+  router.get('/settings/retention/preview', ownerOnly, retention.preview);
+  router.put('/settings/retention', ownerOnly, retention.set);
+  router.post('/settings/retention/run', ownerOnly, retention.runNow);
 
   router.get('/messages', messages.list);
   router.get('/search', messages.search);

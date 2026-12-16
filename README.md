@@ -79,6 +79,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null, "sendPolicy": "draft" \| "send" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
+| GET, PUT | `/settings/retention` | *Owner.* How long messages are kept (see Retention) |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
 | GET | `/jobs` | Job posts. Query: `status` (`new`, `shortlisted`, `skipped`, `applied`, `duplicate`, and for opportunities `contacted`, `replied`; default: all except duplicates), `source` (`job_source`, `self`, `website`), `sourceId`, `kind` (`job`, `opportunity`; default both), `draft` (`pending`, `approved`, `changes_requested`, `sent`), `sort` (`created`, `decided`), `cursor`, `limit`. Each job has `effectiveSendPolicy` and `draft` |
@@ -345,7 +346,16 @@ A site's logo comes from the site itself (the icon its home page names, else `/f
 
 ## Retention
 
-`RETENTION_DAYS` (default 0, off) deletes stored messages and their media older than that many days, once a day. Posts of jobs marked `shortlisted` or `applied` are kept as a record. Media files that no message points to are removed in the same sweep.
+The owner chooses how long messages are kept on the dashboard's Gateway page (**Message history**): never delete, 30 days, 90 days, 6 months or 1 year. Before a shorter window is saved, the card says how many messages and files it will delete; saving applies it at once. About once a day (an hourly check) the gateway deletes messages and their media older than the window. Chats are kept, and so are the posts of jobs marked `shortlisted`, `applied`, `contacted` or `replied`. Media files that no message points to are removed in the same clean-up. The last clean-up and the next are shown on the card, with **Clean now**.
+
+Where the window starts: a new install starts at 90 days. A gateway that already had chats when it was updated keeps following `RETENTION_DAYS` from its `.env` (default 0, never delete) until the owner chooses on the dashboard, so an update never deletes anything by itself. The setting is stored in the database (`GatewaySetting`).
+
+| Method | Path | Notes |
+| --- | --- | --- |
+| GET | `/settings/retention` | *Owner.* Days kept (0 never deletes), where it comes from (`dashboard` or `env`), the choices, the kept job states, the last and next clean-up |
+| GET | `/settings/retention/preview?days=30` | *Owner.* How many messages and files that window would delete now |
+| PUT | `/settings/retention` | *Owner.* `{ "days": 30 }`, one of 0, 30, 90, 182, 365. A shorter window is applied at once |
+| POST | `/settings/retention/run` | *Owner.* Clean up now. 409 while one runs, or when messages are never deleted |
 
 ## Desktop app (`desktop/`)
 
