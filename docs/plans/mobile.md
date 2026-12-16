@@ -200,7 +200,7 @@ phone (web app)  <-- wss, encrypted frames -->  relay (our server)  <-- wss, enc
 | --- | --- |
 | Our server now holds personal data (drafts, form captures, screenshots) | Scoped by user everywhere with `404` for others; screenshots private with short links; deleting the account deletes it all; the privacy policy says what is kept |
 | Free-plan limits run out as users grow | Measured in "M1-0 results"; Tolu decides before anything is paid. No free plan bills, but each can stop: Neon suspends the database until the next month, Blob refuses access for 30 days, and Vercel can pause the whole team, which does not resume on its own. Neon or Vercel stopping would take the existing dashboard and sign-in down too |
-| Something calls the hosted database every few minutes and uses up Neon's monthly compute | Nothing polls the database: the notices route (A2) is answered from the CDN cache, gateways renew once a day at a random time, any later wait route must not query in a loop |
+| Something calls the hosted database every few minutes and uses up Neon's monthly compute | Nothing polls the database: the notices route (A2) is answered from the CDN cache, gateways renew once a day at a random time, any later wait route must not query in a loop. The dashboard's one-minute refresh (`auto-refresh.tsx`) stays for the gateway only: website data loads when a page opens, when the owner comes back to the tab, and after a change |
 | A chat or email job is uploaded as a website job | The recorded `origin` above; anything unclear stays on the computer |
 | The account token's signing key leaks, letting anyone link a gateway to any account | The private key lives only in Vercel's encrypted env; tokens are short-lived and bound to one gateway id; the app can carry a second public key so the key can be replaced |
 | Our server is down and agents stop | 7 days of offline allowance on the last good token; the window says what is happening |
@@ -216,4 +216,4 @@ phone (web app)  <-- wss, encrypted frames -->  relay (our server)  <-- wss, enc
 2. **Moving an existing gateway's website data** happens only after the owner says yes in the desktop window. Recommended: yes, asked once.
 3. **A desktop gateway with no account:** agents do not start until the owner signs in (above). A gateway run from the code with its own `.env` keeps everything local, websites included, with no account. Recommended: yes.
 4. **Agents with no gateway run on a schedule** (no watcher) for now. Recommended: yes; a hosted wait route later if owners need faster replies.
-5. **Test phones:** which Android phone and which iPhone (iOS 16.4 or later) we test on from M1-5, and who holds them.
+5. **Test phones:** iPhone first, on Tolu's iPhone 13 (decided 16 Dec 2026; check it shows iOS 16.4 or later). Android is tested afterwards, before it is called supported; the phone is not chosen yet.
