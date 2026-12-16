@@ -15,9 +15,10 @@ Tolu and Chloe agreed on a call on 16 Dec 2026 that Chloe builds two parts of th
 | Q1 | Better agent writing (no "AI slop") | Tolu | Nothing |
 | P1 | See the final application before and after it is sent | Tolu | Nothing |
 | K1 | Owners who only have an LLM provider key | Tolu | A talk between Tolu and the team first |
-| M1 | Mobile version | Tolu | Planned in [`mobile.md`](mobile.md), waiting for Tolu's decisions |
+| M1 | Mobile version | Tolu | Planned in [`mobile.md`](mobile.md) |
+| I1 | Search by meaning on Intel Macs | Tolu | Chloe's Intel Mac for the spike |
 
-Suggested order. Chloe: A1, then S1, then S2 and S3, then A2 (or A2 straight after A1 if notices are needed sooner). Tolu: Q1, then P1, then the K1 talk, then M1's plan. Chloe's and Tolu's work can run at the same time; the files they both touch are listed under "Working together" at the end.
+Suggested order. Chloe: A1, then S1, then S2 and S3, then A2 (or A2 straight after A1 if notices are needed sooner). Tolu: Q1, then P1, then the K1 talk, then M1's plan, then I1 (whenever Chloe's Intel Mac is free for its spike). Chloe's and Tolu's work can run at the same time; the files they both touch are listed under "Working together" at the end.
 
 ## How the pieces fit (read this before any milestone)
 
@@ -139,9 +140,11 @@ Shows what the gateway relays when it is installed and running; without it, ever
 
 Planned in [`mobile.md`](mobile.md) (16 Dec 2026): website jobs stored on our server so they work on any phone with no gateway, an installable web app, and later an end-to-end encrypted relay for chat and email data. Chats and emails never leave the owner's computer.
 
-### Saved for later
+### I1: Search by meaning on Intel Macs
 
-- Search by meaning on Intel Macs (PLAN.md, "Search by meaning on Intel Macs"); needs Chloe's Intel Mac test.
+Added by Tolu, 16 Dec 2026. Search by meaning is off on Intel Macs because onnxruntime-node has no Intel Mac build; the gateway answers search with `501 FEATURE_UNSUPPORTED` there, while text search and voice notes work. The route, steps and what was ruled out are in `PLAN.md`, "Search by meaning on Intel Macs": a spike on Chloe's Intel Mac with ONNX Runtime's WebAssembly build first, then use it only where there is no native build, pack its files into the desktop app, keep embeddings comparable (or re-embed), and remove the Intel Mac notes.
+
+Done when: search by meaning works on Chloe's Intel Mac in the installed desktop app, with results matching Windows on the same posts, and the 501 path is gone.
 
 ## Working together
 
