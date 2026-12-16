@@ -145,6 +145,14 @@ describe('GET /api/onboarding', () => {
     expect(status.byId.inboxes?.state).toBe('optional');
   });
 
+  it('does not require WhatsApp or chats once a website is watched', async () => {
+    await db.prisma.source.create({ data: { url: 'https://jobs.example/', name: 'jobs.example', createdBy: 'owner' } });
+    const status = await onboarding();
+    expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false });
+    expect(status.byId.chats).toMatchObject({ state: 'optional', required: false });
+    expect(status).toMatchObject({ done: 0, required: 2 });
+  });
+
   it('says inboxes, not inboxs, for more than one', async () => {
     for (const address of ['a@example.com', 'b@example.com']) {
       await db.prisma.emailAccount.create({ data: { address, password: 'encrypted-placeholder', senders: '[]' } });

@@ -4,6 +4,7 @@ import type { UpdateState } from '../shared/types.js';
 
 /** Newer versions come from the repository's published GitHub Releases (drafts are never seen). */
 const RELEASES_API = 'https://api.github.com/repos/dav3exe/job-gateway/releases/latest';
+const RELEASES_PAGE = 'https://github.com/dav3exe/job-gateway/releases/latest';
 const RELEASES_DOWNLOAD = 'https://github.com/dav3exe/job-gateway/releases/latest/download';
 const FIRST_CHECK_MS = 60_000;
 const EVERY_MS = 6 * 60 * 60_000;
@@ -137,19 +138,24 @@ export class Updater {
     await this.checkMac();
   }
 
-  /** Mac: asks GitHub for the newest published release and compares its version with this one. */
+  /**
+   * Mac: finds the newest published release and compares its version with this one. GitHub's API allows only
+   * 60 unsigned requests an hour per internet address, which a shared network can use up, so when it refuses
+   * the releases page's own redirect (no such limit) names the newest tag instead.
+   */
   private async checkMac(): Promise<void> {
     this.set({ stage: 'checking', message: null });
     try {
-      const response = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Job-Gateway-desktop' }, signal: AbortSignal.timeout(20_000) });
-      if (response.status === 404) {
-        this.set({ stage: 'up-to-date', checkedAt: new Date().toISOString() });
-        return;
+      let tag: unknown;
+      try {
+        tag = await latestTagFromApi();
+      } catch (apiError) {
+        tag = await latestTagFromPage().catch(() => {
+          throw apiError;
+        });
       }
-      if (!response.ok) throw new Error(`GitHub answered ${String(response.status)}`);
-      const release = (await response.json()) as { tag_name?: unknown };
-      const version = versionOfTag(release.tag_name);
       const checkedAt = new Date().toISOString();
+      const version = tag === null ? null : versionOfTag(tag);
       if (version && isNewer(version, this.current.version)) {
         this.set({ stage: 'available', newVersion: version, checkedAt });
         this.notify(version, `Version ${version} is available. Open Job Gateway to download it.`);
@@ -200,6 +206,24 @@ export class Updater {
   }
 }
 
+/** The newest release's tag from GitHub's API; null when nothing is published yet (a 404). */
+async function latestTagFromApi(): Promise<unknown> {
+  const response = await fetch(RELEASES_API, { headers: { Accept: 'application/vnd.github+json', 'User-Agent': 'Job-Gateway-desktop' }, signal: AbortSignal.timeout(20_000) });
+  if (response.status === 404) return null;
+  if (!response.ok) throw new Error(`GitHub answered ${String(response.status)}`);
+  return ((await response.json()) as { tag_name?: unknown }).tag_name;
+}
+
+/** The same from the releases page: /releases/latest redirects to /releases/tag/<tag>. */
+async function latestTagFromPage(): Promise<unknown> {
+  const response = await fetch(RELEASES_PAGE, { redirect: 'manual', headers: { 'User-Agent': 'Job-Gateway-desktop' }, signal: AbortSignal.timeout(20_000) });
+  if (response.status === 404) return null;
+  const location = response.headers.get('location') ?? '';
+  const match = /\/releases\/tag\/([^/?#]+)$/.exec(location);
+  if (!match?.[1]) throw new Error(`GitHub answered ${String(response.status)}`);
+  return decodeURIComponent(match[1]);
+}
+
 /** The updater's errors carry stacks and URLs; the window gets one plain sentence. */
 const NOTHING_PUBLISHED = /No published versions|ERR_UPDATER_NO_PUBLISHED_VERSIONS/;
 
@@ -208,5 +232,8 @@ function plainError(error: unknown): string {
   if (/ENOTFOUND|ENETUNREACH|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|net::ERR_|timed out|aborted/i.test(text)) return 'Could not reach GitHub. Check the internet connection; it tries again later.';
   if (/sha512|checksum/i.test(text)) return 'The download did not match its checksum, so it was not used. It tries again later.';
   if (/ERR_UPDATER_LATEST_VERSION_NOT_FOUND|ERR_UPDATER_CHANNEL_FILE_NOT_FOUND/.test(text)) return 'The newest release on GitHub has no Windows update file. It tries again later.';
+  const status = /GitHub answered (\d{3})/.exec(text)?.[1];
+  if (status === '403' || status === '429') return 'GitHub is limiting update checks from this network. It tries again later.';
+  if (status) return `GitHub answered ${status} to the update check. It tries again later.`;
   return 'The update check failed. It tries again later.';
 }

@@ -161,6 +161,7 @@ function statusModule(state: PanelState): HTMLElement {
         state.run === 'running' && state.startedAt ? h('span', { class: 'muted num' }, `since ${time(state.startedAt)}`) : null,
       ),
       state.runNote ? h('p', { class: 'alarm-text' }, state.runNote) : null,
+      state.installWarning ? h('p', { class: 'alarm-text' }, state.installWarning) : null,
       h(
         'p',
         { class: 'muted' },

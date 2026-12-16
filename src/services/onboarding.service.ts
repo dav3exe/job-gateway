@@ -57,11 +57,16 @@ export class OnboardingService {
     const whatsappState = this.whatsapp.status();
     const linkWaiting = this.whatsapp.pendingLinkCode?.() ?? null;
     const whatsappOff = whatsappState === 'off';
+    // An owner who reads jobs from websites or alert inboxes does not need a chat app, so linking WhatsApp and
+    // choosing chats are only required while nothing else gives the gateway jobs to read (Chloe's Mac test, 16 Dec 2026).
+    const otherSources = inboxes > 0 || sites > 0;
     const whatsapp: OnboardingStep =
       whatsappOff
         ? { id: 'whatsapp', state: 'optional', required: false, detail: 'Off (WHATSAPP_ENABLED=false in .env)' }
         : whatsappState === 'open' || whatsappState === 'paused'
-        ? { id: 'whatsapp', state: 'done', required: true, detail: whatsappState === 'paused' ? 'Linked, paused' : 'Linked' }
+        ? { id: 'whatsapp', state: 'done', required: !otherSources, detail: whatsappState === 'paused' ? 'Linked, paused' : 'Linked' }
+        : otherSources
+          ? { id: 'whatsapp', state: 'optional', required: false, detail: 'Not linked. Only needed to read WhatsApp groups' }
         : linkWaiting
           ? { id: 'whatsapp', state: 'needs_you', required: true, detail: 'Scan the code with your phone' }
           : { id: 'whatsapp', state: 'waiting', required: true, detail: whatsappState === 'logged_out' ? 'Unlinked: restart the gateway to get a new code' : 'Starting the link' };
@@ -73,12 +78,12 @@ export class OnboardingService {
       // Never the raw WhatsApp or Telegram id: agents read this list too, and ids are not returned anywhere else.
       .map((chat) => ({ id: chat.id, name: chat.name ?? 'Unnamed chat' }));
     // Choosing chats is only required while a chat app is on (Telegram counts once it is turned on, connected or not).
-    const chatAppOn = !whatsappOff || this.telegram !== undefined;
+    const chatAppOn = (!whatsappOff || this.telegram !== undefined) && (!otherSources || sources.length > 0);
     const chats: OnboardingStep =
       sources.length === 0
         ? chatAppOn
           ? { id: 'chats', state: 'needs_you', required: true, detail: 'No job groups or channels watched yet' }
-          : { id: 'chats', state: 'optional', required: false, detail: 'No chat app on' }
+          : { id: 'chats', state: 'optional', required: false, detail: otherSources ? 'Only needed to read chat groups' : 'No chat app on' }
         : quietChats.length === sources.length
           ? { id: 'chats', state: 'waiting', required: chatAppOn, detail: `${plural(sources.length, 'chat')} watched, waiting for a first message` }
           : { id: 'chats', state: 'done', required: chatAppOn, detail: `${plural(sources.length, 'chat')} watched` };
