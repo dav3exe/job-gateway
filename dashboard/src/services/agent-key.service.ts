@@ -1,15 +1,28 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
 import type { AgentKey } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import type { Db } from '@/lib/db';
+import { sessionSecret } from '@/lib/env';
 
 /**
  * The account's one agent key, and how often the agent may work with it (docs/plans/website-sweeps-and-storage.md):
  * a run lasts an hour from its first call, and an account has two runs a day. The free database sleeps between runs.
  */
 
+/**
+ * jgw_ and 48 bytes: 32 random, then 16 of our signature over them. The signature lets an invented key be refused
+ * without asking the database, which strangers could otherwise keep awake. Changing SESSION_SECRET ends every key.
+ */
 const PREFIX = 'jgw_';
-const KEY = /^jgw_[\w-]{43}$/;
+const KEY = /^jgw_[\w-]{64}$/;
+const RANDOM_BYTES = 32;
+const signatureOf = (random: Buffer) => createHmac('sha256', sessionSecret()).update('agent-key:').update(random).digest().subarray(0, 16);
+
+function isOurKey(key: string): boolean {
+  if (!KEY.test(key)) return false;
+  const bytes = Buffer.from(key.slice(PREFIX.length), 'base64url');
+  return timingSafeEqual(bytes.subarray(RANDOM_BYTES), signatureOf(bytes.subarray(0, RANDOM_BYTES)));
+}
 
 const HOUR_MS = 3_600_000;
 export const RUN_MS = HOUR_MS;
@@ -50,7 +63,8 @@ export async function getAgentKey(db: Db, userId: string, now = new Date()): Pro
 
 /** A new key, shown this once. It replaces the old one, which stops working at once. */
 export async function makeAgentKey(db: Db, userId: string): Promise<string> {
-  const key = PREFIX + randomBytes(32).toString('base64url');
+  const random = randomBytes(RANDOM_BYTES);
+  const key = PREFIX + Buffer.concat([random, signatureOf(random)]).toString('base64url');
   const data = { keyHash: hashOf(key), madeAt: new Date() };
   await db.agentKey.upsert({ where: { userId }, create: { userId, ...data }, update: data });
   return key;
@@ -77,10 +91,10 @@ function limitCalls(hash: string, now: Date): void {
 
 export type AgentKeyRow = AgentKey;
 
-/** The account a key belongs to; 401 for anything else. What is not shaped like a key never reaches the database. */
+/** The account a key belongs to; 401 for anything else. A key we did not sign never reaches the database. */
 export async function agentOfKey(db: Db, key: string, now = new Date()): Promise<AgentKeyRow> {
   let row: AgentKeyRow | null = null;
-  if (KEY.test(key)) {
+  if (isOurKey(key)) {
     const keyHash = hashOf(key);
     limitCalls(keyHash, now);
     row = await db.agentKey.findUnique({ where: { keyHash } });

@@ -1,10 +1,11 @@
+import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/lib/db';
 import { HOSTED_GUIDE } from '@/lib/hosted-agent-guide';
 import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
-import { nextRunAt, startRun } from '@/services/agent-key.service';
+import { agentOfKey, nextRunAt, startRun } from '@/services/agent-key.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
 const now = vi.hoisted(() => ({ userId: null as string | null, db: null as unknown }));
@@ -62,6 +63,7 @@ beforeAll(async () => {
   now.db = test.db;
   vi.stubEnv('AUTH_MODE', 'accounts');
   vi.stubEnv('DATABASE_URL', 'postgresql://unused');
+  vi.stubEnv('SESSION_SECRET', 'x'.repeat(40));
 });
 afterAll(async () => {
   vi.unstubAllEnvs();
@@ -97,7 +99,17 @@ describe('the key', () => {
 
   it('is judged alone: a wrong key is refused even with a good session', async () => {
     await makeKey();
-    for (const key of ['', 'nonsense', `jgw_${'a'.repeat(43)}`]) expect(await send('GET jobs', key)).toMatchObject({ status: 401, body: { code: 'UNAUTHORIZED' } });
+    for (const key of ['', 'nonsense', `jgw_${'a'.repeat(64)}`]) expect(await send('GET jobs', key)).toMatchObject({ status: 401, body: { code: 'UNAUTHORIZED' } });
+  });
+
+  it('a key we did not sign is refused without asking the database', async () => {
+    const key = await makeKey();
+    const findUnique = vi.fn(() => Promise.reject(new Error('asked')));
+    const changed = key.slice(0, -1) + (key.endsWith('A') ? 'B' : 'A');
+    for (const invented of [changed, `jgw_${randomBytes(48).toString('base64url')}`]) {
+      await expect(agentOfKey({ agentKey: { findUnique } } as unknown as Db, invented)).rejects.toMatchObject({ status: 401 });
+    }
+    expect(findUnique).not.toHaveBeenCalled();
   });
 
   it('reaches only its own account, and what it adds is the agent’s', async () => {
@@ -265,7 +277,6 @@ describe('the front door (proxy.ts)', () => {
   const through = async (path: string, headers: Record<string, string> = {}) => (await proxy(new NextRequest(`https://app.example.com${path}`, { headers }))).status;
 
   it('lets a key through to the agent’s two places only', async () => {
-    vi.stubEnv('SESSION_SECRET', 'x'.repeat(40));
     const key = { Authorization: 'Bearer anything' };
     expect(await through('/api/mcp', key)).toBe(200);
     expect(await through('/api/v1/jobs', key)).toBe(200);
