@@ -147,10 +147,40 @@ describe('GET /api/onboarding', () => {
 
   it('does not require WhatsApp or chats once a website is watched', async () => {
     await db.prisma.source.create({ data: { url: 'https://jobs.example/', name: 'jobs.example', createdBy: 'owner' } });
-    const status = await onboarding();
-    expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false });
+    // A waiting link code is still offered, just not required.
+    let status = await onboarding();
+    expect(status.byId.whatsapp).toMatchObject({ state: 'needs_you', required: false, detail: 'Scan the code with your phone' });
     expect(status.byId.chats).toMatchObject({ state: 'optional', required: false });
     expect(status).toMatchObject({ done: 0, required: 2 });
+
+    link = { status: 'connecting', code: null };
+    status = await onboarding();
+    expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false });
+    expect(status).toMatchObject({ done: 0, required: 2 });
+  });
+
+  it('keeps WhatsApp required with an inbox when WhatsApp groups are watched, so an unlinked WhatsApp is still flagged', async () => {
+    await db.prisma.emailAccount.create({ data: { address: 'alerts@example.com', password: 'encrypted-placeholder', senders: '[]' } });
+    const ingest = new IngestService(db.prisma, { targetGroupName: 'reerac', selfMarker: 'testing 1 2 3' }, silentLogger);
+    await ingest.upsertChats([{ jid: JOB_GROUP, type: 'group', name: 'Dev jobs' }]);
+    await db.prisma.chat.updateMany({ where: { jid: JOB_GROUP }, data: { monitored: true, role: 'job_source' } });
+
+    link = { status: 'logged_out', code: null };
+    let status = await onboarding();
+    expect(status.byId.whatsapp).toMatchObject({ state: 'waiting', required: true, detail: expect.stringMatching(/Unlinked/) as unknown });
+    expect(status.byId.chats).toMatchObject({ state: 'waiting', required: true });
+
+    link = { status: 'open', code: null };
+    status = await onboarding();
+    expect(status.byId.whatsapp).toMatchObject({ state: 'done', required: true });
+  });
+
+  it('leaves WhatsApp optional with an inbox when only Telegram channels are watched', async () => {
+    await db.prisma.emailAccount.create({ data: { address: 'alerts@example.com', password: 'encrypted-placeholder', senders: '[]' } });
+    await db.prisma.chat.create({ data: { jid: 'tg:-1001234567890', type: 'channel', name: 'Remote jobs', monitored: true, role: 'job_source' } });
+    link = { status: 'logged_out', code: null };
+    const status = await onboarding();
+    expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false });
   });
 
   it('says inboxes, not inboxs, for more than one', async () => {
