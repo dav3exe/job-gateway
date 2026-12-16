@@ -22,7 +22,8 @@ import {
 import { findPlatformSettings } from '../models/platform-setting.model.js';
 import { OUTREACH_STATUSES, type CreateJobBody, type JobStatus, type ListJobsQuery, type UpdateJobBody } from '../schemas/api.schema.js';
 import { toJobDto, type JobDto } from './job-dto.js';
-import { combinedText, findOriginalJob, fingerprint } from './job.service.js';
+import { combinedText, fingerprint } from '../lib/job-text.js';
+import { findOriginalJob } from './job.service.js';
 
 export type { JobDto } from './job-dto.js';
 

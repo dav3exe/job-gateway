@@ -6,7 +6,7 @@ import type { PrismaClient } from '../lib/prisma.js';
 import { findChatById, refreshMessageTimes } from '../models/chat.model.js';
 import { deleteChatMessages, findMessagesPage, messageInclude, type MessageFilters } from '../models/message.model.js';
 import { mediaInfoSchema } from '../schemas/normalized-event.schema.js';
-import { combinedText } from './job.service.js';
+import { combinedText } from '../lib/job-text.js';
 import { isTelegramJid } from '../telegram/normalize.js';
 
 type MessageRow = Awaited<ReturnType<typeof findMessagesPage>>[number];
