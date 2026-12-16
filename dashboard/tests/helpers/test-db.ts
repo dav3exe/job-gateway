@@ -10,7 +10,7 @@ const MIGRATIONS = join(import.meta.dirname, '..', '..', 'prisma', 'migrations')
 export interface TestDb {
   db: Db;
   /** Rows in a table, read straight from PGlite (see `reset`). */
-  rows: (table: 'users' | 'saved_gateways') => Promise<number>;
+  rows: (table: 'users' | 'saved_gateways' | 'website_sources' | 'website_jobs' | 'website_captures' | 'website_instructions') => Promise<number>;
   /** Empties every table between tests. */
   reset: () => Promise<void>;
   close: () => Promise<void>;
@@ -41,7 +41,7 @@ export async function createTestDb(): Promise<TestDb> {
       return result.rows[0]?.count ?? 0;
     },
     reset: async () => {
-      await pglite.exec('TRUNCATE "saved_gateways", "users" CASCADE');
+      await pglite.exec('TRUNCATE "users" CASCADE');
       // If the last test ended on an expected SQL error, the pool's connection is gone: this first query finds
       // that out (and fails), so the pool opens a fresh connection before the next test's first query.
       await db.$queryRaw`SELECT 1`.catch(() => undefined);

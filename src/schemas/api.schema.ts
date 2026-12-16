@@ -4,7 +4,7 @@ import { messageTypeSchema } from './normalized-event.schema.js';
 import { RETENTION_CHOICES } from '../lib/retention-choices.js';
 import {
   booleanString,
-  contactSchema,
+  listingFields,
   draftStatusSchema,
   instructionsSchema,
   jobKindSchema,
@@ -12,7 +12,6 @@ import {
   paginationSchema,
   platformList,
   sendPolicySchema,
-  updateJobBodySchema,
   webUrlSchema,
 } from './website.schema.js';
 
@@ -110,21 +109,7 @@ export const createJobBodySchema = z
      * Links the lead to its chat (name, platform, send setting) without using up the message.
      */
     fromMessageId: z.string().min(1).max(64).optional(),
-    title: z.string().trim().min(2).max(200),
-    company: z.string().trim().min(1).max(200).optional(),
-    location: z.string().trim().min(1).max(200).optional(),
-    /** The listing text as shown on the site (requirements, how to apply, salary, ...). Required with url. */
-    description: z.string().trim().min(20).max(20_000).optional(),
-    postedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
-    sourceId: z.string().min(1).max(64).optional(),
-    // No default here: re-reporting a stored message without a kind must not turn an opportunity back into a job.
-    kind: jobKindSchema.optional(),
-    /** For an opportunity: who to reach (X handle, email, site). */
-    contact: contactSchema.optional(),
-    // An agent may report a job it already acted on. "duplicate" is set by the gateway only.
-    status: jobStatusSchema.exclude(['duplicate']).default('new'),
-    note: z.string().trim().max(2000).optional(),
-    extracted: updateJobBodySchema.shape.extracted.unwrap().unwrap().optional(),
+    ...listingFields,
   })
   .superRefine((body, ctx) => {
     if ((body.url === undefined) === (body.messageId === undefined)) {
