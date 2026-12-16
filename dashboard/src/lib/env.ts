@@ -47,6 +47,17 @@ export function databaseUrl(): string {
   return databaseUrlSchema.parse(process.env.DATABASE_URL);
 }
 
+/**
+ * Who may open the admin page of the hosted dashboard (AUTH_MODE=accounts): ADMIN_EMAILS, separated by commas.
+ * Empty or not set means nobody. Read on every check, so removing an email takes effect at once.
+ */
+export function adminEmails(): ReadonlySet<string> {
+  return new Set((process.env.ADMIN_EMAILS ?? '').split(',').map(normalEmail).filter(Boolean));
+}
+
+/** One spelling for comparing emails: no spaces around it, lower case. */
+export const normalEmail = (email: string): string => email.trim().toLowerCase();
+
 const googleSchema = z.object({
   clientId: z
     .string({ error: 'GOOGLE_CLIENT_ID is not set. Accounts sign in with Google (Google Cloud console, OAuth client).' })

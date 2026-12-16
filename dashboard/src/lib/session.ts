@@ -1,7 +1,9 @@
 import 'server-only';
 import { cookies } from 'next/headers';
-import { redirect } from 'next/navigation';
-import { authMode, sessionSecret } from './env';
+import { notFound, redirect } from 'next/navigation';
+import { cache } from 'react';
+import { db } from './db';
+import { adminEmails, authMode, databaseUrl, normalEmail, sessionSecret } from './env';
 import { SESSION_COOKIE, SESSION_DAYS, sessionSubject, signSession, userIdOf, type SessionSubject } from './session-token';
 
 /** The session cookie: its name, signed token and options, for `cookies().set` or a response's cookies. */
@@ -49,4 +51,46 @@ export async function requireSession(): Promise<SessionSubject> {
 export async function currentUserId(): Promise<string | null> {
   const subject = await currentSubject();
   return subject ? userIdOf(subject) : null;
+}
+
+export interface Admin {
+  userId: string;
+  email: string;
+}
+
+/**
+ * The signed-in account when its email is in ADMIN_EMAILS, else null. The email comes from the accounts
+ * database, where each Google sign-in keeps it up to date, never from the browser. Looked up once per request.
+ */
+const currentAdmin = cache(async (): Promise<Admin | null> => {
+  const emails = adminEmails();
+  // Nobody can be an admin: no need to ask the database.
+  if (emails.size === 0) return null;
+  const userId = await currentUserId();
+  if (!userId) return null;
+  const user = await db(databaseUrl()).user.findUnique({ where: { id: userId }, select: { email: true } });
+  return user && emails.has(normalEmail(user.email)) ? { userId, email: user.email } : null;
+});
+
+/**
+ * The admin check. Every admin page, layout, Server Action and Route Handler calls this first. Signed out goes
+ * to sign-in; anyone else who is not an admin gets the same 404 as an address that does not exist, so the admin
+ * area does not show that it is there. With one password (AUTH_MODE=password) there is no admin area.
+ */
+export async function requireAdmin(): Promise<Admin> {
+  await requireSession();
+  const admin = await currentAdmin();
+  if (!admin) notFound();
+  return admin;
+}
+
+/** Whether to show the Admin link. Only for what is shown: access is always checked with requireAdmin. */
+export async function isAdmin(): Promise<boolean> {
+  try {
+    return (await currentAdmin()) !== null;
+  } catch (error) {
+    // The rest of the dashboard works without the accounts database, so a failed lookup only hides the link.
+    console.error('Checking for an admin failed:', error instanceof Error ? error.name : 'an unknown error');
+    return false;
+  }
 }
