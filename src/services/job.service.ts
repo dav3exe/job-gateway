@@ -112,6 +112,7 @@ export class JobService {
             select: { id: true },
             data: {
               messageId: message.id,
+              origin: 'chat',
               dedupeKey,
               ...(original ? { status: 'duplicate', duplicateOfId: original.id } : {}),
             },
