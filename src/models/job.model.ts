@@ -31,6 +31,9 @@ export const jobInclude = {
 
 export type JobWithMessage = Prisma.JobPostGetPayload<{ include: typeof jobInclude }>;
 
+/** Where a job came from (JobPost.origin). "unknown" counts as private: only "website" may leave this computer. */
+export type JobOrigin = 'chat' | 'email' | 'website' | 'unknown';
+
 export type JobSourceFilter = 'job_source' | 'self' | 'website';
 export type JobPlatformFilter = 'whatsapp' | 'telegram' | 'web' | 'email';
 
@@ -146,14 +149,14 @@ export function findJobByUrl(prisma: PrismaClient, url: string): Promise<JobWith
   return prisma.jobPost.findUnique({ where: { url }, include: jobInclude });
 }
 
-export function createJob(prisma: PrismaClient, data: Prisma.JobPostUncheckedCreateInput): Promise<JobWithMessage> {
+export function createJob(prisma: PrismaClient, data: Prisma.JobPostUncheckedCreateInput & { origin: JobOrigin }): Promise<JobWithMessage> {
   return prisma.jobPost.create({ data, include: jobInclude });
 }
 
 export function updateJob(
   prisma: PrismaClient,
   id: string,
-  data: Prisma.JobPostUpdateInput,
+  data: Omit<Prisma.JobPostUpdateInput, 'origin'>,
 ): Promise<JobWithMessage> {
   return prisma.jobPost.update({ where: { id }, data, include: jobInclude });
 }
