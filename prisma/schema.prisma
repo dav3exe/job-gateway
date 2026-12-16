@@ -163,6 +163,8 @@ model JobPost {
   draftStatus     String?
   /// The owner's reason when sending a draft back.
   draftNote       String?
+  /// What the writing checks found in this draft when it was saved (src/lib/writing-checks.ts): a JSON array.
+  draftChecks     Json?
   /// Goes up on every change, so an approval only applies to the version the owner saw.
   draftVersion    Int       @default(0)
   draftUpdatedAt  DateTime?

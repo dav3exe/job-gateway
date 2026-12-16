@@ -1,4 +1,5 @@
 import { AppError, notFound } from '../lib/errors.js';
+import { checkWriting, hasMustFix, mustFixMessage } from '../lib/writing-checks.js';
 import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findJobById, updateDraftIfCurrent, updateJob } from '../models/job.model.js';
@@ -20,10 +21,14 @@ export class DraftService {
     private readonly events?: GatewayEvents,
   ) {}
 
-  /** Saves (or replaces) the draft. A new draft is never approved, whatever was approved before. */
+  /**
+   * Saves (or replaces) the draft, with what the writing checks find in it. A new draft is never approved,
+   * whatever was approved before. A draft recorded as already sent is kept with its findings, never refused.
+   */
   async save(id: string, body: SaveDraftBody): Promise<JobDto> {
     if (!(await findJobById(this.prisma, id))) throw notFound('Job');
     const now = new Date();
+    const checks = checkWriting({ text: body.text, subject: body.subject ?? null, channel: body.channel });
     const job = await updateJob(this.prisma, id, {
       draftChannel: body.channel,
       draftTo: body.to,
@@ -31,6 +36,7 @@ export class DraftService {
       draftText: body.text,
       draftStatus: body.status,
       draftNote: null,
+      draftChecks: checks,
       draftVersion: { increment: 1 },
       draftUpdatedAt: now,
       draftApprovedAt: null,
@@ -39,8 +45,17 @@ export class DraftService {
     return this.jobs.toDto(job);
   }
 
-  /** Owner only. Approves the version the owner saw; edited text or subject replaces the agent's. */
+  /**
+   * Owner only. Approves the version the owner saw; edited text or subject replaces the agent's. Refused while
+   * the text that would be sent still has a must-fix finding (a blank placeholder, chat leftovers).
+   */
   async approve(id: string, body: ApproveDraftBody): Promise<JobDto> {
+    const current = await findJobById(this.prisma, id);
+    if (!current) throw notFound('Job');
+    const text = body.text ?? current.draftText ?? '';
+    const subject = body.subject !== undefined ? body.subject : current.draftSubject;
+    const checks = checkWriting({ text, subject, channel: current.draftChannel });
+    if (current.draftVersion === body.version && hasMustFix(checks)) throw new AppError(409, 'CONFLICT', mustFixMessage(checks));
     const now = new Date();
     const ok = await updateDraftIfCurrent(
       this.prisma,
@@ -51,6 +66,7 @@ export class DraftService {
         draftApprovedAt: now,
         draftUpdatedAt: now,
         draftNote: null,
+        draftChecks: checks,
         draftVersion: { increment: 1 },
         ...(body.text !== undefined ? { draftText: body.text } : {}),
         ...(body.subject !== undefined ? { draftSubject: body.subject } : {}),
@@ -76,8 +92,14 @@ export class DraftService {
     return job;
   }
 
-  /** The agent sent the approved text: marks that version sent. */
+  /** The agent sent the approved text: marks that version sent. Refused for text with a must-fix finding. */
   async markSent(id: string, version: number): Promise<JobDto> {
+    const current = await findJobById(this.prisma, id);
+    if (!current) throw notFound('Job');
+    const checks = checkWriting({ text: current.draftText ?? '', subject: current.draftSubject, channel: current.draftChannel });
+    if (current.draftVersion === version && current.draftStatus === 'approved' && hasMustFix(checks)) {
+      throw new AppError(409, 'CONFLICT', mustFixMessage(checks));
+    }
     const now = new Date();
     const ok = await updateDraftIfCurrent(
       this.prisma,

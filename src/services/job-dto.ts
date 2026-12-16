@@ -3,6 +3,7 @@ import { resolveSendPolicy, type PolicyPlatform, type SendPolicy, type SendPolic
 import type { JobWithMessage } from '../models/job.model.js';
 import { isTelegramJid } from '../telegram/normalize.js';
 import { combinedText } from './job.service.js';
+import { checkWriting, storedWritingChecksSchema, type WritingCheck } from '../lib/writing-checks.js';
 
 export interface DraftDto {
   /** email | x | linkedin | telegram | whatsapp | form | other */
@@ -19,6 +20,11 @@ export interface DraftDto {
   updatedAt: string | null;
   approvedAt: string | null;
   sentAt: string | null;
+  /**
+   * What the writing checks found when this text was saved: must_fix findings stop approval and marking sent;
+   * worth_a_look ones are for the agent to fix and the owner to see. Empty when the text is clean.
+   */
+  checks: WritingCheck[];
 }
 
 export interface JobDto {
@@ -94,7 +100,15 @@ function toDraftDto(job: JobWithMessage): DraftDto | null {
     updatedAt: job.draftUpdatedAt?.toISOString() ?? null,
     approvedAt: job.draftApprovedAt?.toISOString() ?? null,
     sentAt: job.draftSentAt?.toISOString() ?? null,
+    checks: storedChecks(job),
   };
+}
+
+/** The findings saved with the draft; drafts saved before the checks existed are checked when read. */
+function storedChecks(job: JobWithMessage): WritingCheck[] {
+  const stored = storedWritingChecksSchema.safeParse(job.draftChecks);
+  if (stored.success) return stored.data as WritingCheck[];
+  return job.draftText ? checkWriting({ text: job.draftText, subject: job.draftSubject, channel: job.draftChannel }) : [];
 }
 
 /** The job as the API returns it; `table` holds the general and platform send settings. */

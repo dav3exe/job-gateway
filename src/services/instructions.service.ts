@@ -1,4 +1,5 @@
 import type { PrismaClient } from '../lib/prisma.js';
+import { WRITING_STANDARD } from '../lib/writing-standard.js';
 import { findInboxesWithInstructions } from '../models/email-account.model.js';
 import { asPolicy, resolveSendPolicy, sendPolicyTable, type SendPolicy } from '../lib/send-policy.js';
 import {
@@ -38,6 +39,11 @@ export interface PlatformInstructionsDto {
  * More specific levels refine the general ones. effectiveSendPolicy is already worked out at each level.
  */
 export interface InstructionsDto {
+  /**
+   * How to write applications and outreach for the owner: the Job Gateway's standard, the same for every owner.
+   * The owner's own instructions win where they say something different.
+   */
+  writing: { version: number; text: string };
   general: GeneralInstructionsDto;
   /** Always all four platforms, with null where nothing was set. */
   platforms: PlatformInstructionsDto[];
@@ -89,6 +95,7 @@ export class InstructionsService {
     const generalRow = byTarget.get('general');
 
     return {
+      writing: { version: WRITING_STANDARD.version, text: WRITING_STANDARD.text },
       general: {
         instructions: generalRow?.instructions ?? null,
         sendPolicy: asPolicy(generalRow?.sendPolicy),

@@ -119,6 +119,7 @@ Agents write applications and outreach for owners, and that writing should read 
 - A short writing standard the gateway serves with `get_instructions` (and in the guide): plain words, facts only from the owner's profile and the job post, no stock phrases or invented claims, the owner's own tone.
 - A check on every draft saved with `save_draft` that flags common AI tells (stock phrases, empty openers and closers, inflated claims) and shows them to the owner next to the draft on the Agent page, so they can send it back with one click.
 - Later, the same standard can be the first skill in Chloe's catalogue (S1).
+- Full plan: [`agent-writing.md`](agent-writing.md).
 
 ### P1: See the final application
 

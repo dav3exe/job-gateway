@@ -208,7 +208,8 @@ server.registerTool(
     title: 'Read the owner\'s instructions',
     description:
       'Everything the owner told you, in their own words, from general to specific. Read it before working through jobs or messages, ' +
-      'and follow it. general: the owner\'s instructions for everything (roles they want, what to avoid, how to work); read it first. ' +
+      'and follow it. writing: how to write applications and outreach for the owner (the same for every owner; the owner\'s own ' +
+      'instructions win where they differ); follow it for every message. general: the owner\'s instructions for everything (roles they want, what to avoid, how to work); read it first. ' +
       'platforms: standing instructions per app (whatsapp, telegram, web = websites you search, email = job alert emails). ' +
       'chats: one group or channel; match on a job\'s post.chatId or a message\'s chatId. sources: one website; match on a job\'s ' +
       'sourceId or a source\'s id. inboxes: one job alert inbox (ids only); match on a job\'s post.inboxId. Each more specific level refines the ones above. Every level has effectiveSendPolicy: "send" (you may ' +
@@ -348,7 +349,9 @@ server.registerTool(
       'Saves the message for a job (an email, an X or LinkedIn DM, a cover note), replacing any earlier draft. Where the job\'s ' +
       'effectiveSendPolicy is draft, save it with status pending and do not send it: the owner approves it on the dashboard. Where it ' +
       'is send, send it yourself first and save it with status sent as the record. Saving again resets the draft to the status you ' +
-      'send, so an old approval never covers new text. Returns the job with draft.version.',
+      'send, so an old approval never covers new text. Returns the job with draft.version and draft.checks: what the writing checks ' +
+      'found. Fix every must_fix finding (the owner cannot approve it and mark_draft_sent refuses it until you do) and any ' +
+      'worth_a_look one that is really there, then save again, before the owner sees it.',
     inputSchema: {
       id: z.string().min(1).describe('the job id'),
       channel: z.enum(['email', 'x', 'linkedin', 'telegram', 'whatsapp', 'form', 'other']),
@@ -361,6 +364,27 @@ server.registerTool(
   },
   async ({ id, ...body }) => {
     const result = await callApi(`/api/jobs/${encodeURIComponent(id)}/draft`, { method: 'PUT', body: JSON.stringify(body) });
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
+server.registerTool(
+  'check_writing',
+  {
+    title: 'Check a message before sending it',
+    description:
+      'Runs the writing checks on a message without saving anything: placeholders left blank and chat leftovers (must_fix), and ' +
+      'stock phrases, overused AI words, hype, dashes, emojis and length (worth_a_look). Use it before you send a message yourself ' +
+      'where effectiveSendPolicy is send, then fix what it finds. Drafts saved with save_draft are checked for you.',
+    inputSchema: {
+      channel: z.enum(['email', 'x', 'linkedin', 'telegram', 'whatsapp', 'form', 'other']),
+      subject: z.string().min(1).max(300).optional().describe('for email'),
+      text: z.string().min(1).max(10_000).describe('the whole message'),
+    },
+    annotations: { readOnlyHint: true },
+  },
+  async (body) => {
+    const result = await callApi('/api/writing/check', { method: 'POST', body: JSON.stringify(body) });
     return result.ok ? textResult(result.data) : result.result;
   },
 );
