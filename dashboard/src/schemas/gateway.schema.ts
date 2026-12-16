@@ -123,6 +123,16 @@ export type Summary = z.infer<typeof summarySchema>;
 export const capabilitiesSchema = z.record(z.string(), z.object({ status: z.string(), note: z.string() }));
 export type Capabilities = z.infer<typeof capabilitiesSchema>;
 
+/** One finding of the gateway's writing checks on a draft. */
+export const draftCheckSchema = z.object({
+  rule: z.string(),
+  /** must_fix stops approval; worth_a_look is for you to judge. */
+  level: z.enum(['must_fix', 'worth_a_look']),
+  quote: z.string(),
+  hint: z.string(),
+});
+export type DraftCheck = z.infer<typeof draftCheckSchema>;
+
 /** The outreach or application message for a job; mirrors the gateway's DraftDto. */
 export const draftSchema = z.object({
   channel: z.string().nullable(),
@@ -136,6 +146,8 @@ export const draftSchema = z.object({
   updatedAt: z.string().nullable(),
   approvedAt: z.string().nullable(),
   sentAt: z.string().nullable(),
+  /** Empty from a gateway older than the writing checks. */
+  checks: z.array(draftCheckSchema).catch([]).default([]),
 });
 export type Draft = z.infer<typeof draftSchema>;
 

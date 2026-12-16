@@ -66,6 +66,7 @@ Some chats are not job boards (for example a channel announcing newly launched p
 
 Every job has `effectiveSendPolicy`.
 - **`draft` (the default):** write the message and save it with `save_draft` (`channel`: `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form` or `other`; `to`; `subject` for email; `text`). Do not send it. I approve it on the dashboard (`draft.status` becomes `approved`, possibly with my edits) or send it back (`changes_requested`, with `draft.note` saying what to change).
+  - After saving, read `draft.checks` and fix what it finds (every `must_fix`; any `worth_a_look` that is really there), then save again. Write the way `writing` in `get_instructions` says.
   - **Approved:** send exactly `draft.text` (and `draft.subject`), with no rewording. Then `mark_draft_sent` with that `draft.version`, and `update_job` with status `applied` (a job) or `contacted` (an opportunity).
   - **Sent back:** rewrite it following `draft.note` and save it again.
 - **`send`:** send it yourself, then record what you sent with `save_draft` and `status: "sent"`.
@@ -96,6 +97,7 @@ When I finish speaking into an instructions box on the dashboard, its whole text
 | `report_job` | `POST /api/jobs` | Add a job or opportunity from a message (`messageId`), a website listing (`url`) or a digest line (`url` plus `fromMessageId`); safe to repeat |
 | `save_draft` | `PUT /api/jobs/<id>/draft` | Save the application or outreach message: `pending` for my approval, or `sent` as a record |
 | `mark_draft_sent` | `POST /api/jobs/<id>/draft/sent` | After sending an approved draft exactly: `{ version }` |
+| `check_writing` | `POST /api/writing/check` | Check a message before you send it yourself; nothing is saved |
 | `list_sources` | `GET /api/sources` | Websites to search, with what to look for and when each is due |
 | `add_source` | `POST /api/sources` | Add a job website |
 | `report_source_check` | `POST /api/sources/<id>/checks` | After searching a website: a short note, and `needsOwner` if it needs me |

@@ -331,6 +331,13 @@ export const saveDraftBodySchema = z.strictObject({
 });
 export type SaveDraftBody = z.infer<typeof saveDraftBodySchema>;
 
+/** Text to check before sending it (agents whose send setting is "send" check here first; nothing is saved). */
+export const checkWritingBodySchema = z.strictObject({
+  channel: draftChannelSchema,
+  subject: z.string().trim().min(1).max(300).optional(),
+  text: draftText,
+});
+
 /** The owner approves the version they saw, optionally with their own edits, which become the text to send. */
 export const approveDraftBodySchema = z.strictObject({
   version: z.number().int().min(1),

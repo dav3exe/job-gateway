@@ -69,6 +69,10 @@ An opportunity moves through these statuses: `new` (to contact), `contacted` onc
 
 ### 3. Outreach and application messages: drafts and approval
 
+**How to write them.** `get_instructions` returns `writing`: the Job Gateway's writing standard, the same for every owner. Follow it for every message; the owner's own instructions win where they say something different (their tone, their sign-off). In short: write as the owner, plainly, using only true facts (ask the owner rather than invent), one or two concrete reasons they fit, no stock phrases, hype, dashes or emojis, every blank filled, and short.
+
+**Checks.** Every draft you save is checked by the gateway on this computer, and `draft.checks` lists what it found: each with `rule`, `level`, `quote` and `hint`. `must_fix` findings (a blank like "[Company]", or chat leftovers like "Here is a draft") stop the owner approving it, and `mark_draft_sent` refuses it with `409 CONFLICT`. `worth_a_look` findings (stock phrases, overused AI words, hype, "not only… but also", dashes, emojis, an email or form application of one line, too long) are shown to the owner next to the draft. After `save_draft`, fix every `must_fix` and any `worth_a_look` that is really there, then save again, so the owner sees a clean draft. Before sending a message yourself (send setting `send`), check it with `check_writing` (HTTP `POST /api/writing/check` with `{ channel, subject?, text }`; nothing is saved).
+
 Every job has `effectiveSendPolicy`, worked out from its chat, website or alert inbox, its platform and the general setting (a digest lead follows its chat).
 
 - **`draft` (the default):** write the message and save it with `save_draft` (HTTP `PUT /api/jobs/<id>/draft` with `{ channel, to, subject?, text }`; `channel` is `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form` or `other`). Do not send it. The owner reads it on the dashboard and either approves it (`draft.status` becomes `approved`, possibly with their own edits to `text` and `subject`) or sends it back (`changes_requested`, with `draft.note` saying what to change).
@@ -162,7 +166,8 @@ Every job has `post.platform` and `post.source`:
 | `get_job` | One job with its full text and image text |
 | `update_job` | Record `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, and `kind` / `contact` |
 | `report_job` | A job or opportunity from a stored message (`messageId`), a website listing (`url`), or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
-| `save_draft` | Save the outreach or application message for a job: `pending` for the owner to approve, or `sent` as a record |
+| `save_draft` | Save the outreach or application message for a job: `pending` for the owner to approve, or `sent` as a record. Returns `draft.checks` |
+| `check_writing` | Run the writing checks on a message before you send it yourself; nothing is saved |
 | `mark_draft_sent` | After sending an approved draft exactly, mark that `version` sent |
 | `list_sources` | Websites to search, with `searchFor`, `instructions` and `sweep` (interval, next due, state) |
 | `add_source` | Add a job website (CONFLICT if it exists) |
@@ -191,6 +196,7 @@ Every job has `post.platform` and `post.source`:
 | `PATCH /api/jobs/<id>` | `status`, `note`, `extracted`, `kind`, `contact` |
 | `PUT /api/jobs/<id>/draft` | Save the draft: `{ channel, to, subject?, text, status? }` (`pending` or `sent`) |
 | `POST /api/jobs/<id>/draft/sent` | `{ version }` after sending an approved draft exactly |
+| `POST /api/writing/check` | `{ channel, subject?, text }`: the writing checks on a message you are about to send yourself; nothing is saved |
 | `GET /api/sources`, `GET /api/sources/<id>` | Website sources |
 | `POST /api/sources` | Add a website (`url`, optional `name`, `searchFor`) |
 | `PATCH /api/sources/<id>` | `name`, `searchFor`, `enabled` (not `instructions`, `sendPolicy` or `sweepEveryHours`: owner only) |

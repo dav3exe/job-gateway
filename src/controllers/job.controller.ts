@@ -1,9 +1,11 @@
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { sendError } from '../lib/errors.js';
+import { checkWriting } from '../lib/writing-checks.js';
 import { callerOf } from '../middleware/api-key.js';
 import {
   approveDraftBodySchema,
+  checkWritingBodySchema,
   createJobBodySchema,
   idParamSchema,
   listJobsQuerySchema,
@@ -94,6 +96,16 @@ export function createJobController(jobs: JobQueryService, drafts: DraftService,
         const { id } = idParamSchema.parse(req.params);
         const { version, note } = requestDraftChangesBodySchema.parse(req.body);
         res.json({ data: await drafts.requestChanges(id, version, note) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    /** The writing checks on text the caller is about to send; nothing is stored. */
+    checkWriting: (req: Request, res: Response): void => {
+      try {
+        const body = checkWritingBodySchema.parse(req.body);
+        res.json({ data: { checks: checkWriting({ text: body.text, subject: body.subject ?? null, channel: body.channel }) } });
       } catch (error) {
         sendError(res, error, logger);
       }
