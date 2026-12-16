@@ -118,6 +118,14 @@ let pendingJobs = new Map<string, number>();
 let flushTimer: NodeJS.Timeout | undefined;
 /** True while the gateway is unreachable, so the outage is announced once. */
 let down = false;
+
+/** The gateway answers, but the owner has not signed in on the website, so it refuses the agent key. */
+class SignInNeeded extends Error {}
+const refusedBody = z.object({ code: z.literal('ACCOUNT_LINK_REQUIRED') });
+async function refusal(response: Response): Promise<Error> {
+  const signIn = response.status === 403 && refusedBody.safeParse(await response.json().catch(() => null)).success;
+  return signIn ? new SignInNeeded() : new Error(`HTTP ${String(response.status)}`);
+}
 /** Set once the event stream has connected (an object, so the check in the retry loop sees the change made inside watch()). */
 const stream = { connectedOnce: false };
 
@@ -139,7 +147,7 @@ function noteJob(source: string | null): void {
 async function getJson(path: string): Promise<unknown> {
   // A deadline for the whole request, body included: a stalled gateway must not hold up the wake-up.
   const response = await fetch(`${base}${path}`, { headers, signal: AbortSignal.timeout(REQUEST_MS) });
-  if (!response.ok) throw new Error(`HTTP ${String(response.status)}`);
+  if (!response.ok) throw await refusal(response);
   return response.json();
 }
 
@@ -196,7 +204,7 @@ function handleBlock(block: string): void {
 
 async function watch(): Promise<void> {
   const response = await fetch(`${base}/api/events`, { headers: { ...headers, Accept: 'text/event-stream' } });
-  if (!response.ok || !response.body) throw new Error(`HTTP ${String(response.status)}`);
+  if (!response.ok || !response.body) throw await refusal(response);
   const what = only === 'dictation' ? 'dictations' : only === 'jobs' ? 'new jobs' : 'dictations and new jobs';
   // Back after an outage (also one that was already there when the watcher started): that wakes the agent,
   // so it can tell the owner and catch up, since nothing was listening meanwhile.
@@ -243,7 +251,10 @@ for (;;) {
     // Every stdout line wakes the agent, so an outage is reported once, not on every retry.
     if (!down) {
       down = true;
-      const line = `gateway not reachable (${error instanceof Error ? error.message : 'error'}); retrying quietly every 5 s, nothing to do until it is back`;
+      const line =
+        error instanceof SignInNeeded
+          ? 'the gateway is running, but waits for the owner to sign in: ask them to open the Job Gateway app and press "Sign in on the website"; checking quietly every 5 s, nothing to do until then'
+          : `gateway not reachable (${error instanceof Error ? error.message : 'error'}); retrying quietly every 5 s, nothing to do until it is back`;
       // Waiting for work: an outage that was already there at start is not news; losing a gateway that was up is.
       if (untilWork && stream.connectedOnce) work(line);
       else status(line);

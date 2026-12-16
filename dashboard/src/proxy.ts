@@ -11,8 +11,9 @@ export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
   const path = request.nextUrl.pathname;
-  // The sign-in page, and Google sign-in's two steps (they check their own signed cookie).
-  const open = path === '/login' || path === '/api/auth/google/start' || path === '/api/auth/google/callback';
+  // The sign-in page, Google sign-in's two steps (they check their own signed cookie), and the daily renewal a
+  // gateway asks for itself (it has no session: its signed token is checked by the route).
+  const open = path === '/login' || path === '/api/auth/google/start' || path === '/api/auth/google/callback' || path === '/api/account-links/renew';
 
   let response: NextResponse;
   if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {

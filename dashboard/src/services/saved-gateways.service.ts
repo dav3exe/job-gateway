@@ -29,7 +29,7 @@ export async function listGateways(db: Db, userId: string): Promise<SavedGateway
 }
 
 /** Adds the gateway, or marks it seen now (one upsert, safe to repeat). */
-export async function recordGateway(db: Db, userId: string, { gatewayId, name }: RecordGatewayInput, now = new Date()): Promise<SavedGatewayDto> {
+export async function recordGateway(db: Db, userId: string, { gatewayId, name }: Pick<RecordGatewayInput, 'gatewayId' | 'name'>, now = new Date()): Promise<SavedGatewayDto> {
   const existing = await db.savedGateway.findUnique({ where: { userId_gatewayId: { userId, gatewayId } }, select: { id: true } });
   if (!existing && (await db.savedGateway.count({ where: { userId } })) >= MAX_GATEWAYS) {
     throw new ApiError(409, 'TOO_MANY_GATEWAYS', `An account keeps at most ${String(MAX_GATEWAYS)} gateways. Remove one first.`);

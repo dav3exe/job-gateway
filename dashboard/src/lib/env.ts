@@ -1,5 +1,7 @@
 import 'server-only';
+import type { KeyObject } from 'node:crypto';
 import { z } from 'zod';
+import { readLinkKey } from './account-link-token';
 
 /**
  * Each part is checked only where it is used. The dashboard holds no gateway key: the browser reads the
@@ -45,6 +47,12 @@ const databaseUrlSchema = z
 /** Neon's pooled connection string, for the app. Migrations use DATABASE_URL_UNPOOLED (prisma.config.ts). */
 export function databaseUrl(): string {
   return databaseUrlSchema.parse(process.env.DATABASE_URL);
+}
+
+/** Signs the notes that let a linked gateway's agent work (lib/account-link-token.ts); null until it is set. */
+export function accountLinkKey(): KeyObject | null {
+  const value = process.env.ACCOUNT_LINK_PRIVATE_KEY?.trim();
+  return value ? readLinkKey(value) : null;
 }
 
 const googleSchema = z.object({

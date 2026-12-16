@@ -1,4 +1,4 @@
-import type { AlertInbox, AppConnection, ChatApp, JobSite, LinkCode, PairedBrowser, PanelState, WatchedChat } from '../shared/types.js';
+import type { AccountState, AlertInbox, AppConnection, ChatApp, JobSite, LinkCode, PairedBrowser, PanelState, WatchedChat } from '../shared/types.js';
 
 type Live = NonNullable<PanelState['live']>;
 
@@ -10,6 +10,15 @@ const text = (value: unknown): string => (typeof value === 'string' ? value : ''
 const textOrNull = (value: unknown): string | null => (typeof value === 'string' ? value : null);
 const count = (value: unknown): number => (typeof value === 'number' ? value : 0);
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
+
+const REASONS = ['linked', 'never', 'expired', 'removed'] as const;
+/** An answer that cannot be read counts as not signed in: the gateway itself decides, this only shows it. */
+function accountFrom(value: unknown): AccountState {
+  return {
+    agentAllowed: field(value, 'required') === false || field(value, 'linked') === true,
+    reason: REASONS.find((reason) => reason === field(value, 'reason')) ?? 'never',
+  };
+}
 
 /** Calls this computer's gateway with the owner key. The key stays in the main process. */
 export class GatewayApi {
@@ -37,7 +46,7 @@ export class GatewayApi {
 
   /** Everything the window shows about what the gateway reads, in one go. */
   async live(): Promise<Live> {
-    const [health, chats, sites, inboxes, browsers, link] = await Promise.all([
+    const [health, chats, sites, inboxes, browsers, link, account] = await Promise.all([
       this.data('/api/health'),
       this.data('/api/chats?monitored=true&limit=100'),
       this.data('/api/sources?limit=100'),
@@ -45,6 +54,7 @@ export class GatewayApi {
       this.data('/api/email-accounts').catch(() => null),
       this.data('/api/devices'),
       this.data('/api/session/link-code').catch(() => null),
+      this.data('/api/account-link'),
     ]);
     const connection = (app: ChatApp): AppConnection => ({
       status: text(field(health, app)) || 'off',
@@ -57,6 +67,7 @@ export class GatewayApi {
       whatsapp: connection('whatsapp'),
       telegram: connection('telegram'),
       emailAlerts: { enabled: field(email, 'enabled') === true, inboxes: count(field(email, 'inboxes')), failing: count(field(email, 'failing')) },
+      account: accountFrom(account),
       lastMessageReceivedAt: textOrNull(field(health, 'lastMessageReceivedAt')),
       agentListening: count(field(field(health, 'agents'), 'listening')) > 0,
       chats: list(field(chats, 'items')).map(
