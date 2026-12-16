@@ -1,6 +1,6 @@
 # M1: Mobile version (plan, 16 Dec 2026)
 
-Status: plan only. Nothing is built. Rewritten the same day after Tolu explained what the mobile version is for (below); the first draft put the relay first.
+Status: M1-0 (checks) done 16 Dec 2026, results in "M1-0 results" below; two phone checks wait for a test phone. Nothing is built yet. Rewritten the same day after Tolu explained what the mobile version is for (below); the first draft put the relay first.
 
 ## Goal
 
@@ -52,7 +52,12 @@ Today this is not so: the desktop app makes the agent key on the computer (`desk
 - **Moving existing data:** when an existing gateway (Tolu's) is paired with an account, the desktop window asks once to move its website sources, website jobs and their drafts and captures up. Until the owner says yes, the gateway keeps working locally as today.
 - **Cost:** website features on the computer need internet, which agents need anyway to search sites. If our server is unreachable, the gateway says so to the agent and the dashboard instead of failing quietly.
 
-A job counts as a website job when it came from no chat message, no lead line in a chat message and no alert inbox: today that is `messageId`, `originMessageId` and `emailAccountId` all empty.
+**What counts as a website job: its origin must be recorded, never guessed.** The first version of this plan said "`messageId`, `originMessageId` and `emailAccountId` all empty". That is wrong and would break the privacy promise: on Tolu's gateway it matches 249 jobs, and 217 of them are old email alert jobs saved before inboxes were recorded (M1-0, below). The two links are also cleared when a message or an inbox is deleted, so a chat lead or an email job can turn into a "website job" later. The rule instead:
+
+- `JobPost` gets an `origin` column (`chat`, `email`, `website`), set once when the job is created and never changed by a deletion.
+- For jobs already there, the migration sets `website` only when the job has a `sourceId` and no message, origin message or inbox; `chat` or `email` where a link or `createdBy = gateway` shows it.
+- Anything left over (for example a job whose website was removed) counts as private and stays on the computer.
+- Only `origin = website` is ever moved or forwarded to our server, with a test for each case above.
 
 ## Agents with no gateway
 
@@ -74,7 +79,8 @@ The owner's agent (Claude Code or any other) connects to our server instead of a
 **Hosted site (`dashboard/`, Neon through Prisma)**
 - New tables, all with `userId`: `WebsiteSource`, `WebsiteJob` (with the draft fields and version, as `JobPost`), `ApplicationCapture` for website jobs, `Instructions` (general, web, per site), `AgentKey` (hash, name, last used), `PushSubscription`. Every query is scoped by the signed-in user or the agent key's user; another user's record is `404`.
 - `/api/v1` routes and the remote MCP endpoint, validated with the gateway's Zod schemas (moved to a shared folder both import, so the two never drift).
-- Screenshots in private blob storage (Vercel Blob, free plan), served to the owner only through short-lived links, as the gateway does.
+- Screenshots in a private Vercel Blob store (free plan), served to the owner only. At most 2 MB each on our server (the gateway keeps its 5 MB), and deleted 30 days after the application is sent; the fields stay.
+- `attach_application` works differently here: the gateway's tool takes `screenshotPath`, a file on the agent's computer, which a server cannot read. The hosted tool saves the fields and returns an upload link that works once and expires in minutes, and the agent sends the file to it with its shell. An agent with no shell attaches the fields only.
 - Writing checks (`src/lib/writing-checks.ts`) and the form-approval rule from P1 run here too, from the shared code.
 - Dashboard: the three states above, banners, website pages reading our server; the Jobs page merges website jobs (our server) and chat and email jobs (gateway) by date, each side with its own cursor.
 
@@ -87,13 +93,54 @@ The owner's agent (Claude Code or any other) connects to our server instead of a
 - The sign-in state ("Sign in on the website to start your agent"), Copy agent instructions locked until linked.
 - The "move your website data" prompt and the connection to our server in the status list.
 
+## M1-0 results (16 Dec 2026)
+
+**Remote MCP with a key: works.** Tested with Claude Code 2.1.349 against a throwaway local server written as a Next.js route would be (Request in, Response out, nothing kept between calls), with the MCP package we already pin (`@modelcontextprotocol/sdk` 1.32.2, its `WebStandardStreamableHTTPServerTransport`). No new package is needed.
+
+| Test | Result |
+| --- | --- |
+| Right key in an `Authorization` header | Connected; the tool call returned its text |
+| Wrong key | `401`, shown as a failed server that names the rejected header |
+| GET on the endpoint | `405`, and Claude Code carried on |
+| Protocol version | Claude Code first tries the 2026-07-28 revision, gets `400`, then connects with 2025-11-25, the newest our package speaks |
+
+Not tested: over HTTPS on Vercel (M1-2's preview does that), and agents other than Claude Code. The endpoint must refuse a wrong `Origin` with `403` ([MCP spec](https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/streamable-http)).
+
+**Free-plan limits** (read 16 Dec 2026)
+
+| Service | Free per month | When it runs out |
+| --- | --- | --- |
+| [Neon](https://neon.com/docs/introduction/plans) | 1 GB storage, 100 compute hours (400 hours awake at the smallest size), 5 GB out; sleeps after 5 idle minutes | Storage: writes fail. Compute: suspended until next month, connections fail with `53000`. Transfer: suspended, HTTP `402` |
+| [Vercel Hobby](https://vercel.com/docs/plans/hobby) | 1 million function calls, 4 CPU hours, 100 GB out; requests and answers up to 4.5 MB; cron jobs at most once a day | Usually a 30-day wait; Vercel can also [pause the team](https://vercel.com/docs/limits/fair-use-guidelines) |
+| [Vercel Blob](https://vercel.com/docs/vercel-blob/usage-and-pricing) | 1 GB, 2,000 uploads and lists, 10,000 reads, 10 GB out | No access to files for 30 days |
+| Web Push | No price or quota found in the pages read | |
+
+**What that allows** (estimates, not measurements, apart from the job sizes):
+
+- **Database storage is not a problem.** Website jobs on Tolu's gateway hold about 700 characters each. At 100 jobs a month and 3 KB each with indexes, an owner adds about 0.3 MB a month.
+- **Database hours are the tightest limit.** 400 hours is about 13 hours awake a day. An agent run every 3 hours that keeps the database awake 15 minutes costs 2 hours a day, so **about 6 owners with agents, if their runs never overlap**; overlapping runs allow more. One caller every 5 minutes or less would use up the whole month alone.
+- **Screenshots:** at most 2 MB and two per application, so 1 GB holds about 250 applications at the largest size. Deleting them after 30 days makes that about 250 applications a month for all owners together. The uploads allow 1,000.
+- The service must say "The free plan's monthly limit is used up" for `53000` and `402`, not a plain `500`.
+
+**The Hobby plan's terms** allow "personal or non-commercial use" only ([terms](https://vercel.com/legal/terms)). Charging for the site means moving to a paid plan first.
+
+**Packages** (nothing installed yet)
+
+| Package | Finding |
+| --- | --- |
+| `@vercel/blob` 2.9.0 | Vercel's own, Apache-2.0, no install scripts; private stores need 2.3 or later. Fine for M1-1 |
+| `web-push` 4.0.0 | One maintainer (a Mozilla address), MPL-2.0, no install scripts. Compared with 3.6.7: a move to ES modules and newer dependencies. Check again before M1-5 |
+| `mcp-handler` 2.6.0 | Published the day it was checked, and not needed. Not used |
+
+**Phones: not tested.** On paper, Android Chrome needs HTTPS, a manifest and 192 and 512 px icons ([web.dev](https://web.dev/articles/install-criteria)); an iPhone needs iOS 16.4, the Home Screen and a tap to allow. Apple's page is from 2023, so this is confirmed on a real iPhone before M1-5.
+
 ## Milestones
 
 | | What | Done when |
 | --- | --- | --- |
-| M1-0 | **Checks, 1 to 2 days.** Free-plan limits for Neon (storage), Vercel Hobby (functions, Blob, bandwidth) and Web Push; Claude Code connecting to a remote MCP server over HTTP with a key; any MCP package vetted before use; installing the web app on Android and iPhone | Numbers and results written here; any limit that would cost money flagged to Tolu before building |
+| M1-0 | **Done 16 Dec 2026, except installing on phones.** Free-plan limits for Neon (storage), Vercel Hobby (functions, Blob, bandwidth) and Web Push; Claude Code connecting to a remote MCP server over HTTP with a key; any MCP package vetted before use; installing the web app on Android and iPhone | Numbers and results written here; any limit that would cost money flagged to Tolu before building |
 | M1-A | Sign-in before agents work: account token at pairing, daily renewal, desktop window state, agent key refused until linked | A fresh desktop install refuses the agent until the owner signs in and pairs; removing the gateway from the account stops the agent at the next renewal |
-| M1-1 | Hosted website store and `/api/v1`, shared schemas, writing checks and P1 rules on our server | Integration tests for every route, including another user's records giving `404` |
+| M1-1 | Hosted website store and `/api/v1`, shared schemas, writing checks and P1 rules on our server; the `origin` column in the gateway | Integration tests for every route, including another user's records giving `404`; old email jobs and leads with deleted messages are never `website` |
 | M1-2 | Agent keys and the remote MCP endpoint; guide for agents with no gateway | An agent with no gateway sweeps a site, reports a job, saves a draft; the owner approves it on the dashboard |
 | M1-3 | Dashboard website-only mode: the three states, banners, Jobs merging | A new account with no gateway uses website jobs end to end; with a gateway off, the chat parts say so |
 | M1-4 | Gateway forwarding and the one-time move | Tolu's gateway moves its website data up; agents through the gateway see the same jobs as the dashboard |
@@ -152,7 +199,9 @@ phone (web app)  <-- wss, encrypted frames -->  relay (our server)  <-- wss, enc
 | Risk | What we do |
 | --- | --- |
 | Our server now holds personal data (drafts, form captures, screenshots) | Scoped by user everywhere with `404` for others; screenshots private with short links; deleting the account deletes it all; the privacy policy says what is kept |
-| Free-plan limits run out as users grow | M1-0 measures them; Tolu decides before anything is paid. Over a free limit, Neon and Cloudflare refuse rather than bill |
+| Free-plan limits run out as users grow | Measured in "M1-0 results"; Tolu decides before anything is paid. No free plan bills, but each can stop: Neon suspends the database until the next month, Blob refuses access for 30 days, and Vercel can pause the whole team, which does not resume on its own. Neon or Vercel stopping would take the existing dashboard and sign-in down too |
+| Something calls the hosted database every few minutes and uses up Neon's monthly compute | Nothing polls the database: the notices route (A2) is answered from the CDN cache, gateways renew once a day at a random time, any later wait route must not query in a loop |
+| A chat or email job is uploaded as a website job | The recorded `origin` above; anything unclear stays on the computer |
 | The account token's signing key leaks, letting anyone link a gateway to any account | The private key lives only in Vercel's encrypted env; tokens are short-lived and bound to one gateway id; the app can carry a second public key so the key can be replaced |
 | Our server is down and agents stop | 7 days of offline allowance on the last good token; the window says what is happening |
 | An agent key leaks | Hashed, shown once, removable on the Agent page, rate limited, website routes only, never approves |
