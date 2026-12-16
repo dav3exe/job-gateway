@@ -5,7 +5,6 @@ import { RETENTION_CHOICES } from '../lib/retention-choices.js';
 import {
   booleanString,
   listingFields,
-  contactSchema,
   draftStatusSchema,
   instructionsSchema,
   jobKindSchema,
@@ -13,7 +12,6 @@ import {
   paginationSchema,
   platformList,
   sendPolicySchema,
-  updateJobBodySchema,
   webUrlSchema,
 } from './website.schema.js';
 
