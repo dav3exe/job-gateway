@@ -5,6 +5,8 @@ import { ApiError } from './api-error';
 import { db, type Db } from './db';
 import { authMode, databaseUrl } from './env';
 import { currentUserId } from './session';
+import { agentOfKey, bearerToken, startRun, type AgentKeyRow } from '@/services/agent-key.service';
+import type { Caller } from '@/services/website-sources.service';
 
 /** Success: `{ data }`. Responses are per user, so never cached. */
 export const ok = <T>(data: T, status = 200) => NextResponse.json({ data }, { status, headers: { 'Cache-Control': 'no-store' } });
@@ -32,17 +34,23 @@ function isFreePlanUsedUp(error: unknown): boolean {
   return false;
 }
 
-/** The one place an error becomes `{ message, code }`: details stay in the server log. */
-export function fail(error: unknown, action: string): NextResponse {
-  if (error instanceof ApiError) return NextResponse.json({ message: error.message, code: error.code }, { status: error.status });
+/** The one place an error becomes a message and a code: details stay in the server log. */
+export function describeError(error: unknown, action: string): { status: number; code: string; message: string } {
+  if (error instanceof ApiError) return { status: error.status, code: error.code, message: error.message };
   if (error instanceof z.ZodError) {
-    return NextResponse.json({ message: error.issues[0]?.message ?? 'Check the request.', code: 'VALIDATION_ERROR' }, { status: 400 });
+    return { status: 400, code: 'VALIDATION_ERROR', message: error.issues[0]?.message ?? 'Check the request.' };
   }
   console.error(`${action} failed:`, error instanceof Error ? `${error.name}: ${error.message}` : 'an unknown error');
   if (isFreePlanUsedUp(error)) {
-    return NextResponse.json({ message: 'The free plan’s monthly limit is used up. This works again next month.', code: 'FREE_PLAN_LIMIT' }, { status: 503 });
+    return { status: 503, code: 'FREE_PLAN_LIMIT', message: 'The free plan’s monthly limit is used up. This works again next month.' };
   }
-  return NextResponse.json({ message: 'Something went wrong on our side. Try again in a minute.', code: 'INTERNAL_ERROR' }, { status: 500 });
+  return { status: 500, code: 'INTERNAL_ERROR', message: 'Something went wrong on our side. Try again in a minute.' };
+}
+
+/** An error as `{ message, code }`. */
+export function fail(error: unknown, action: string): NextResponse {
+  const { status, code, message } = describeError(error, action);
+  return NextResponse.json({ message, code }, { status });
 }
 
 /**
@@ -54,4 +62,33 @@ export async function requireAccount(): Promise<{ userId: string; db: Db }> {
   const userId = await currentUserId();
   if (!userId) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in first.');
   return { userId, db: db(databaseUrl()) };
+}
+
+/** The agent whose key a request carries, and the accounts database. */
+export async function requireAgent(header: string): Promise<{ agent: AgentKeyRow; db: Db }> {
+  if (authMode() !== 'accounts') throw new ApiError(404, 'NOT_FOUND', 'Not found.');
+  const accounts = db(databaseUrl());
+  return { agent: await agentOfKey(accounts, bearerToken(header)), db: accounts };
+}
+
+/**
+ * For /api/v1: the signed-in owner, or their agent with its key. A request that carries a key is judged by the key
+ * alone, so a wrong key is never rescued by a session cookie.
+ *
+ * An agent's `work` belongs to a run, so it starts one or needs one open. A `record` says what was already done with
+ * a job and is always accepted: refused, an application sent as the hour ended would be sent again the next day.
+ */
+export async function requireCaller(request: Request, use: 'work' | 'record' = 'work'): Promise<{ userId: string; db: Db; caller: Caller }> {
+  const header = request.headers.get('authorization');
+  if (header === null) return { ...(await requireAccount()), caller: 'owner' };
+  const { agent, db: accounts } = await requireAgent(header);
+  if (use === 'work') await startRun(accounts, agent);
+  return { userId: agent.userId, db: accounts, caller: 'agent' };
+}
+
+/** For what only the owner does: approving, removing, instructions. An agent's key is 403, whatever else it sends. */
+export async function requireOwner(request: Request): Promise<{ userId: string; db: Db }> {
+  const { userId, db: accounts, caller } = await requireCaller(request, 'record');
+  if (caller !== 'owner') throw new ApiError(403, 'FORBIDDEN', 'Only the owner can do this, on the dashboard.');
+  return { userId, db: accounts };
 }

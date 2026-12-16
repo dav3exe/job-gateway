@@ -76,7 +76,7 @@ Check `list_jobs` with `draft: "approved"` and `draft: "changes_requested"` ever
 
 ### 4. Search job websites
 
-`list_sources` lists the websites to search, each with `searchFor`, `instructions` and `sweep`. Search the enabled ones whose `sweep.state` is `due`, `overdue` or `never`: `report_job` each fitting listing (`url`, `title`, `description` with the listing text, `sourceId`, and optional `company`, `location`, `postedAt`, `note`, `extracted`), then finish with `report_source_check` and a short note. If a site needs my sign-in, stop, send `needsOwner: true` and tell me. `add_source` adds a website.
+`list_sources` lists the websites to search, each with `searchFor`, `instructions` and `sweep`. Search the enabled ones whose `sweep.state` is `due`, `overdue` or `never`: `report_job` each fitting listing (`url`, `title`, `description` with the listing text, `sourceId`, and optional `company`, `location`, `postedAt`, `note`, `extracted`), then finish with `report_source_check` and a short note. If a site needs my sign-in, stop, send `needsOwner: true` and tell me. `add_source` adds a website. Always send the `sourceId`: a listing without it is treated as private and never shows on my phone.
 
 ### 5. Tidy my dictated instructions, within 3 minutes
 

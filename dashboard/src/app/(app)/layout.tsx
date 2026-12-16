@@ -56,7 +56,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
             {/* Bottom padding leaves room for the docked voice note player. */}
             <main id="main" tabIndex={-1} className="p-2 pb-16 outline-none">
               <Suspense fallback={<Loading />}>
-                <GatewayGate>{children}</GatewayGate>
+                <GatewayGate accounts={accounts}>{children}</GatewayGate>
                 {accounts ? <RecordGateway /> : null}
               </Suspense>
             </main>
