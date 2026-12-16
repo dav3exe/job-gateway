@@ -497,7 +497,7 @@ A full security audit of the whole codebase with the `security-audit` skill (Clo
 
 The dashboard moves to our own hosted site with accounts, while the gateway becomes an Electron desktop app for Windows and macOS that keeps all data on the user's computer and shows what it is doing. The browser reads the local gateway directly after pairing. The same plan replaces the local speech model: Parakeet Unified EN replaces Whisper tiny.en for dictation and voice notes (20% of words wrong on Tolu's test clips, against 66%), with a language check so voice notes in other languages are marked instead of turned into nonsense (milestone S1, done 12 Dec 2026; other languages later in S2). H1 (host and website checks) and H2 (pairing) are done too, and H4 (13 Dec 2026): every dashboard page reads and changes the gateway from the browser with its paired secret, so the dashboard server holds no gateway key. Full plan, test results and milestones H0 to H7 and S1: [`docs/plans/hosted-dashboard.md`](docs/plans/hosted-dashboard.md).
 
-### Search by meaning on Intel Macs (saved for later, 14 Dec 2026, not scheduled)
+### Search by meaning on Intel Macs (14 Dec 2026; scheduled 16 Dec as Tolu's milestone I1 in `docs/plans/skills-and-admin.md`)
 
 **Why it is off:** search by meaning runs the MiniLM model through onnxruntime-node (via `@huggingface/transformers`). onnxruntime-node 1.30.0 has builds for darwin-arm64, linux-arm64/x64 and win32-arm64/x64 only, so on an Intel Mac `isSemanticSearchSupported()` (`src/lib/models.ts`) is false and search answers 501 FEATURE_UNSUPPORTED (#94, #97). Text search and voice notes (sherpa-onnx) work there.
 
