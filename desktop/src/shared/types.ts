@@ -116,6 +116,8 @@ export interface PanelState {
   telegram: { appSaved: boolean; login: TelegramLoginState | null };
   activity: ActivityEntry[];
   update: UpdateState;
+  /** Mac: the app runs from a place that will not last (not Applications); null otherwise. */
+  installWarning: string | null;
 }
 
 /** The QR code to link WhatsApp, as SVG made by this computer's gateway, or null when none is waiting. */

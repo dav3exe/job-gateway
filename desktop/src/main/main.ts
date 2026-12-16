@@ -10,6 +10,7 @@ import { TelegramLogin } from './telegram-login.js';
 import { Models } from './models.js';
 import { dashboardOrigins } from './origins.js';
 import { agentInstructions } from './agent-instructions.js';
+import { installWarning } from './install-location.js';
 import { Updater } from './updater.js';
 
 /** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
@@ -99,6 +100,7 @@ async function state(): Promise<PanelState> {
     models: models.state,
     telegram: { appSaved: telegramApp !== null, login: telegramLogin.state },
     update: updater.state,
+    installWarning: app.isPackaged ? installWarning(process.execPath, process.platform) : null,
   };
 }
 
