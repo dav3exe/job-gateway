@@ -527,6 +527,8 @@ Ideas Tolu has been keeping for the hosted site (https://job-gateway-one.vercel.
 - **Old messages are deleted, not kept forever (decided 16 Dec 2026, built as D1).** Today: `RETENTION_DAYS` in the gateway's env file (off by default) runs a daily sweep, and a chat's messages can be purged through the API, so owners cannot see or change it. Wanted: a visible setting on the dashboard where owners see how long messages are kept, choose the window (or keep forever), and see what will be deleted and when. The gateway stores the setting instead of reading only the env file. Built as milestone D1 (R1 is the release milestone), 16 Dec 2026: [`docs/plans/message-retention.md`](docs/plans/message-retention.md).
 - **Clearing all data: no change (16 Dec 2026).** "Delete all data" already exists and is enough for now.
 
+**Who builds what (16 Dec 2026):** Chloe takes the admin panel with notices and the skills on the Agent page (including skills users suggest); Tolu takes the rest. Milestones A1, A2, S1, S2, S3 (Chloe) and Q1, P1, K1, M1 (Tolu): [`docs/plans/skills-and-admin.md`](docs/plans/skills-and-admin.md).
+
 **Applications**
 
 - **See the final application.** A screenshot of the filled form (or the exact text) just before the agent submits it, shown with the job on the dashboard, so the owner can see what was sent.
