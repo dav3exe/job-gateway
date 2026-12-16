@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { mkdir, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import type { Logger } from 'pino';
+import { secretFieldMessage, stageMismatchMessage } from '../lib/capture-rules.js';
 import { AppError, notFound } from '../lib/errors.js';
 import { SCREENSHOT_MAX_BYTES, screenshotType } from '../lib/screenshot.js';
 import type { PrismaClient } from '../lib/prisma.js';
@@ -9,13 +10,6 @@ import { findJobById, type JobWithMessage } from '../models/job.model.js';
 import type { CaptureBody, CaptureStage } from '../schemas/api.schema.js';
 import type { JobDto } from './job-dto.js';
 import type { JobQueryService } from './job-query.service.js';
-
-
-/**
- * Labels of fields that must never be recorded. Agents are told never to fill them in; a capture holding one
- * is refused as a whole, so the agent sends it again without them.
- */
-const SECRET_LABEL = /\b(?:pass(?:word|code|phrase)?|pin|cvv|cvc|security code|card number|credit card|debit card|iban|routing|sort code|ssn|social security|national insurance|nin|bvn|passport (?:no|number)|tax id)\b/iu;
 
 /**
  * Removes screenshot files no capture points to: left when a job went with its chat or message, or when the
@@ -46,14 +40,6 @@ export async function removeOrphanScreenshots(prisma: PrismaClient, dir: string,
 
 const ORPHAN_GRACE_MS = 10 * 60_000;
 
-/** Which draft states each stage can be attached in. */
-const STAGE_STATUSES: Record<CaptureStage, readonly string[]> = {
-  // The filled form, for the owner to approve first (pending) or as the record of what the agent sent (sent).
-  before_submit: ['pending', 'sent'],
-  // The page after submitting: only once the owner approved, or the agent sent it itself.
-  after_submit: ['approved', 'sent'],
-};
-
 export interface CaptureFile {
   path: string;
   mimetype: string;
@@ -75,14 +61,8 @@ export class CaptureService {
   /** Attaches (or replaces) one stage's fields for the draft version the agent read. A replaced screenshot is deleted. */
   async attach(jobId: string, body: CaptureBody): Promise<JobDto> {
     const job = await this.currentDraft(jobId, body.version, body.stage);
-    const secret = body.fields.filter((field) => SECRET_LABEL.test(field.label)).map((field) => field.label);
-    if (secret.length > 0) {
-      throw new AppError(
-        400,
-        'VALIDATION_ERROR',
-        `Never record passwords, card or bank numbers or ID numbers: remove ${secret.map((label) => `"${label}"`).join(', ')} and send it again. If the form needs them, stop and ask the owner.`,
-      );
-    }
+    const refused = secretFieldMessage(body.fields);
+    if (refused) throw new AppError(400, 'VALIDATION_ERROR', refused);
     const old = job.captures.find((capture) => capture.stage === body.stage);
     await this.prisma.applicationCapture.upsert({
       where: { jobId_stage: { jobId, stage: body.stage } },
@@ -143,13 +123,8 @@ export class CaptureService {
     if (job.draftVersion !== version) {
       throw new AppError(409, 'CONFLICT', `The draft changed since you read it (now version ${String(job.draftVersion)}). Read it again.`);
     }
-    if (!STAGE_STATUSES[stage].includes(job.draftStatus)) {
-      const why =
-        stage === 'before_submit'
-          ? 'The filled form can be attached to a draft waiting for the owner or one already sent. If you changed the form after approval, do not submit it: save the draft again and attach the new form.'
-          : 'The page after submitting can be attached only once the owner approved the draft, or you sent it yourself.';
-      throw new AppError(409, 'CONFLICT', `A draft that is ${job.draftStatus.replace('_', ' ')} cannot take ${stage}. ${why}`);
-    }
+    const wrong = stageMismatchMessage(stage, job.draftStatus);
+    if (wrong) throw new AppError(409, 'CONFLICT', wrong);
     return job;
   }
 

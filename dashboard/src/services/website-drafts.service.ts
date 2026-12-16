@@ -1,0 +1,127 @@
+import type { Prisma } from '@/generated/prisma/client';
+import { ApiError } from '@/lib/api-error';
+import type { Db } from '@/lib/db';
+import { secretFieldMessage, stageMismatchMessage } from '@/shared/capture-rules';
+import type { ApproveDraftBody, CaptureBody, SaveDraftBody } from '@/shared/website.schema';
+import { checkWriting, hasMustFix, mustFixMessage } from '@/shared/writing-checks';
+import { findJob, getJob, type WebsiteJobDto, type WebsiteJobRow } from './website-jobs.service';
+
+/** One draft per job and the owner's approval of it: the same steps and refusals as the gateway's DraftService. */
+
+const conflict = (message: string) => new ApiError(409, 'CONFLICT', message);
+
+/** Saves or replaces the draft. It starts unapproved, and the form attached to the old one goes with it. */
+export async function saveDraft(db: Db, userId: string, id: string, body: SaveDraftBody): Promise<WebsiteJobDto> {
+  const now = new Date();
+  // The job first, as attachCapture does, so the two wait for each other instead of deadlocking.
+  const [updated] = await db.$transaction([
+    db.websiteJob.updateMany({
+      where: { id, userId },
+      data: {
+        draftChannel: body.channel,
+        draftTo: body.to,
+        draftSubject: body.subject ?? null,
+        draftText: body.text,
+        draftStatus: body.status,
+        draftNote: null,
+        draftChecks: checkWriting({ text: body.text, subject: body.subject ?? null, channel: body.channel }),
+        draftVersion: { increment: 1 },
+        draftUpdatedAt: now,
+        draftApprovedAt: null,
+        draftSentAt: body.status === 'sent' ? now : null,
+      },
+    }),
+    db.websiteCapture.deleteMany({ where: { job: { id, userId } } }),
+  ]);
+  if (updated.count === 0) throw new ApiError(404, 'NOT_FOUND', 'Job not found.');
+  return getJob(db, userId, id);
+}
+
+type Action = 'approve' | 'send back' | 'mark as sent';
+const DONE: Record<Action, string> = { approve: 'approved', 'send back': 'sent back', 'mark as sent': 'marked as sent' };
+
+/** Why this version cannot take this action: the draft is missing, moved on, or in the wrong state. */
+function mismatch(job: WebsiteJobRow, version: number, action: Action): ApiError {
+  if (!job.draftStatus) return conflict('This job has no draft yet.');
+  if (job.draftVersion !== version) {
+    return conflict(`The draft changed since you saw it (now version ${String(job.draftVersion)}). Read it again before you ${action} it.`);
+  }
+  return conflict(`A draft that is ${job.draftStatus.replace('_', ' ')} cannot be ${DONE[action]}.`);
+}
+
+/** Moves the draft on only if it is still this version and in one of these states, in one statement. */
+async function moveDraft(
+  db: Db,
+  userId: string,
+  id: string,
+  current: { version: number; statuses: string[]; action: Action },
+  data: Prisma.WebsiteJobUpdateManyMutationInput,
+): Promise<WebsiteJobDto> {
+  const { count } = await db.websiteJob.updateMany({
+    where: { id, userId, draftVersion: current.version, draftStatus: { in: current.statuses } },
+    data: { ...data, draftUpdatedAt: new Date(), draftVersion: { increment: 1 } },
+  });
+  if (count === 0) throw mismatch(await findJob(db, userId, id), current.version, current.action);
+  return getJob(db, userId, id);
+}
+
+/**
+ * Owner only. Approves the version the owner saw, with their edits if any. Refused while the text still has a
+ * must-fix finding, and for a website form until the agent attached the filled form.
+ */
+export async function approveDraft(db: Db, userId: string, id: string, body: ApproveDraftBody): Promise<WebsiteJobDto> {
+  const job = await findJob(db, userId, id);
+  const text = body.text ?? job.draftText ?? '';
+  const subject = body.subject !== undefined ? body.subject : job.draftSubject;
+  const checks = checkWriting({ text, subject, channel: job.draftChannel });
+  if (job.draftVersion === body.version) {
+    if (hasMustFix(checks)) throw conflict(mustFixMessage(checks));
+    if (job.draftChannel === 'form' && !job.captures.some((capture) => capture.stage === 'before_submit')) {
+      throw conflict('Your agent has not attached the filled form yet. Approve it once you can see what it entered.');
+    }
+  }
+  return moveDraft(db, userId, id, { version: body.version, statuses: ['pending', 'changes_requested'], action: 'approve' }, {
+    draftStatus: 'approved',
+    draftApprovedAt: new Date(),
+    draftNote: null,
+    draftChecks: checks,
+    draftText: body.text,
+    draftSubject: body.subject,
+  });
+}
+
+/** Owner only. Sends a waiting draft back to the agent with what to change. */
+export function requestDraftChanges(db: Db, userId: string, id: string, version: number, note: string): Promise<WebsiteJobDto> {
+  return moveDraft(db, userId, id, { version, statuses: ['pending'], action: 'send back' }, { draftStatus: 'changes_requested', draftNote: note });
+}
+
+/** The agent sent exactly the approved text. Refused for text with a must-fix finding. */
+export async function markDraftSent(db: Db, userId: string, id: string, version: number): Promise<WebsiteJobDto> {
+  const job = await findJob(db, userId, id);
+  const checks = checkWriting({ text: job.draftText ?? '', subject: job.draftSubject, channel: job.draftChannel });
+  if (job.draftVersion === version && job.draftStatus === 'approved' && hasMustFix(checks)) throw conflict(mustFixMessage(checks));
+  return moveDraft(db, userId, id, { version, statuses: ['approved'], action: 'mark as sent' }, { draftStatus: 'sent', draftSentAt: new Date() });
+}
+
+/** What the agent entered in a website's form, for the draft version it read. One per stage; sending it again replaces it. */
+export async function attachCapture(db: Db, userId: string, id: string, body: CaptureBody): Promise<WebsiteJobDto> {
+  const refused = secretFieldMessage(body.fields);
+  await db.$transaction(async (tx) => {
+    // Writing the version back locks the job, so a draft saved at the same moment cannot end up with the old form.
+    const { count } = await tx.websiteJob.updateMany({ where: { id, userId, draftVersion: body.version }, data: { draftVersion: body.version } });
+    const job = await tx.websiteJob.findFirst({ where: { id, userId }, select: { draftStatus: true, draftVersion: true } });
+    if (!job) throw new ApiError(404, 'NOT_FOUND', 'Job not found.');
+    if (!job.draftStatus) throw conflict('Save the draft with save_draft first, then attach the filled form to it.');
+    if (count === 0) throw conflict(`The draft changed since you read it (now version ${String(job.draftVersion)}). Read it again.`);
+    const wrong = stageMismatchMessage(body.stage, job.draftStatus);
+    if (wrong) throw conflict(wrong);
+    if (refused) throw new ApiError(400, 'VALIDATION_ERROR', refused);
+    const data = { draftVersion: body.version, pageUrl: body.pageUrl, fields: body.fields };
+    await tx.websiteCapture.upsert({
+      where: { jobId_stage: { jobId: id, stage: body.stage } },
+      create: { jobId: id, stage: body.stage, ...data },
+      update: data,
+    });
+  });
+  return getJob(db, userId, id);
+}

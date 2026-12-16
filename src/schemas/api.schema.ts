@@ -1,31 +1,26 @@
-import { SWEEP_HOURS } from '../lib/sweep.js';
 import { FILE_KINDS } from '../lib/file-links.js';
 import { z } from 'zod';
-import { normalizeWebUrl } from '../lib/url.js';
 import { messageTypeSchema } from './normalized-event.schema.js';
 import { RETENTION_CHOICES } from '../lib/retention-choices.js';
+import {
+  booleanString,
+  listingFields,
+  draftStatusSchema,
+  instructionsSchema,
+  jobKindSchema,
+  jobStatusSchema,
+  paginationSchema,
+  platformList,
+  sendPolicySchema,
+  webUrlSchema,
+} from './website.schema.js';
 
-const booleanString = z.enum(['true', 'false']).transform((value) => value === 'true');
+export * from './website.schema.js';
+
 export const chatRoleSchema = z.enum(['job_source', 'self']);
-
-/** One or more values, as `platform=whatsapp` or `platform=whatsapp,telegram` (also used for chat types). */
-function platformList<T extends string>(values: readonly [T, ...T[]]) {
-  return z
-    .string()
-    .max(100)
-    .transform((value) => [...new Set(value.split(',').map((part) => part.trim()).filter(Boolean))])
-    .pipe(z.array(z.enum(values)).min(1));
-}
 
 /** Which app a chat or message is from. */
 export const chatPlatformSchema = platformList(['whatsapp', 'telegram']);
-
-export const idParamSchema = z.object({ id: z.string().min(1).max(64) });
-
-const paginationSchema = {
-  cursor: z.string().min(1).max(300).optional(),
-  limit: z.coerce.number().int().min(1).max(200).default(50),
-};
 
 export const listChatsQuerySchema = z.object({
   /** One or more kinds, as `type=group` or `type=group,channel`. */
@@ -42,25 +37,6 @@ export const listChatsQuerySchema = z.object({
   ...paginationSchema,
 });
 export type ListChatsQuery = z.infer<typeof listChatsQuerySchema>;
-
-/**
- * Free-text instructions for the agent, in the owner's words. Trimmed; null or "" clears them.
- * Only the owner key may set them (chats are owner-only already; sources and platforms check it).
- */
-export const instructionsSchema = z
-  .string()
-  .trim()
-  .max(10_000, { error: 'Keep instructions under 10,000 characters.' })
-  .nullable()
-  .transform((value) => value || null);
-
-/**
- * Whether the agent may send applications and messages itself (send) or must draft them for the owner
- * to approve (draft). Null clears it, so the level above applies: chat or site, then platform, then
- * general, then draft. Owner key only.
- */
-export const sendPolicySchema = z.enum(['draft', 'send']);
-export type SendPolicy = z.infer<typeof sendPolicySchema>;
 
 export const updateChatBodySchema = z
   .strictObject({
@@ -97,17 +73,6 @@ export const searchQuerySchema = z.object({
 
 export const chatMessagesQuerySchema = listMessagesQuerySchema.omit({ chatId: true, role: true });
 
-/** contacted and replied are for opportunities (a lead the owner or agent reached out to). */
-export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate', 'contacted', 'replied']);
-export type JobStatus = z.infer<typeof jobStatusSchema>;
-export const OUTREACH_STATUSES: readonly JobStatus[] = ['contacted', 'replied'];
-
-/** Where an outreach or application draft stands. */
-export const draftStatusSchema = z.enum(['pending', 'approved', 'changes_requested', 'sent']);
-
-/** job: a post to apply to. opportunity: a lead to reach out to directly (a newly launched project, a team hiring quietly). */
-export const jobKindSchema = z.enum(['job', 'opportunity']);
-
 /** Where a job came from: the job group, the owner's other number, or a website an agent searched. */
 export const jobSourceSchema = z.enum(['job_source', 'self', 'website']);
 
@@ -129,49 +94,6 @@ export const listJobsQuerySchema = z.object({
 });
 export type ListJobsQuery = z.infer<typeof listJobsQuerySchema>;
 
-/** An http(s) URL, stored in one normalised spelling. Anything else (javascript:, data:, ...) is rejected. */
-const webUrlSchema = z
-  .string()
-  .trim()
-  .max(2000)
-  .transform((value, ctx) => {
-    const normalized = normalizeWebUrl(value);
-    if (!normalized) {
-      ctx.addIssue({ code: 'custom', message: 'Must be an http or https web address.' });
-      return z.NEVER;
-    }
-    return normalized;
-  });
-
-const extractedValue = z.union([
-  z.string().max(2000),
-  z.number(),
-  z.boolean(),
-  z.null(),
-  z.array(z.string().max(500)).max(50),
-]);
-
-export const updateJobBodySchema = z
-  .strictObject({
-    // "duplicate" is set by the gateway only.
-    status: jobStatusSchema.exclude(['duplicate']).optional(),
-    note: z.string().trim().max(2000).nullable().optional(),
-    extracted: z
-      .record(z.string().min(1).max(60), extractedValue)
-      .refine((value) => Object.keys(value).length <= 40, { error: 'extracted can have at most 40 fields.' })
-      .nullable()
-      .optional(),
-    kind: jobKindSchema.optional(),
-    contact: z.string().trim().min(1).max(500).nullable().optional(),
-  })
-  .refine(
-    (body) => [body.status, body.note, body.extracted, body.kind, body.contact].some((value) => value !== undefined),
-    { error: 'Send at least one of: status, note, extracted, kind, contact.' },
-  );
-export type UpdateJobBody = z.infer<typeof updateJobBodySchema>;
-
-const contactSchema = z.string().trim().min(1).max(500);
-
 /**
  * A job or opportunity an agent found: either on a website (url and description), or in a stored
  * chat message (messageId; the message is the post). Repeating the same url or messageId returns
@@ -187,21 +109,7 @@ export const createJobBodySchema = z
      * Links the lead to its chat (name, platform, send setting) without using up the message.
      */
     fromMessageId: z.string().min(1).max(64).optional(),
-    title: z.string().trim().min(2).max(200),
-    company: z.string().trim().min(1).max(200).optional(),
-    location: z.string().trim().min(1).max(200).optional(),
-    /** The listing text as shown on the site (requirements, how to apply, salary, ...). Required with url. */
-    description: z.string().trim().min(20).max(20_000).optional(),
-    postedAt: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
-    sourceId: z.string().min(1).max(64).optional(),
-    // No default here: re-reporting a stored message without a kind must not turn an opportunity back into a job.
-    kind: jobKindSchema.optional(),
-    /** For an opportunity: who to reach (X handle, email, site). */
-    contact: contactSchema.optional(),
-    // An agent may report a job it already acted on. "duplicate" is set by the gateway only.
-    status: jobStatusSchema.exclude(['duplicate']).default('new'),
-    note: z.string().trim().max(2000).optional(),
-    extracted: updateJobBodySchema.shape.extracted.unwrap().unwrap().optional(),
+    ...listingFields,
   })
   .superRefine((body, ctx) => {
     if ((body.url === undefined) === (body.messageId === undefined)) {
@@ -221,42 +129,6 @@ export const createJobBodySchema = z
     }
   });
 export type CreateJobBody = z.infer<typeof createJobBodySchema>;
-
-export const listSourcesQuerySchema = z.object({
-  enabled: booleanString.optional(),
-  ...paginationSchema,
-});
-export type ListSourcesQuery = z.infer<typeof listSourcesQuerySchema>;
-
-export const createSourceBodySchema = z.strictObject({
-  url: webUrlSchema,
-  /** Defaults to the site's host name. */
-  name: z.string().trim().min(1).max(100).optional(),
-  searchFor: z.string().trim().max(1000).optional(),
-});
-export type CreateSourceBody = z.infer<typeof createSourceBodySchema>;
-
-export const updateSourceBodySchema = z
-  .strictObject({
-    name: z.string().trim().min(1).max(100).optional(),
-    searchFor: z.string().trim().max(1000).nullable().optional(),
-    enabled: z.boolean().optional(),
-    /** Owner key only. */
-    instructions: instructionsSchema.optional(),
-    /** Owner key only. */
-    sendPolicy: sendPolicySchema.nullable().optional(),
-    /** Owner key only: hours between sweeps, one of SWEEP_HOURS. */
-    sweepEveryHours: z
-      .number()
-      .int()
-      .refine((hours) => (SWEEP_HOURS as readonly number[]).includes(hours), { error: `Pick one of ${SWEEP_HOURS.join(', ')} hours.` })
-      .optional(),
-  })
-  .refine(
-    (body) => [body.name, body.searchFor, body.enabled, body.instructions, body.sendPolicy, body.sweepEveryHours].some((value) => value !== undefined),
-    { error: 'Send at least one of: name, searchFor, enabled, instructions, sendPolicy, sweepEveryHours.' },
-  );
-export type UpdateSourceBody = z.infer<typeof updateSourceBodySchema>;
 
 /** Platforms that can carry standing instructions: the two chat apps, websites and job alert emails. */
 export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
@@ -287,13 +159,6 @@ export const completeDictationBodySchema = z.strictObject({ text: dictatedText }
 
 export const dictationParamSchema = z.object({ id: z.uuid({ error: 'Not a dictation id.' }) });
 
-/** An agent reports that it searched a source, with what it found or why it could not. */
-export const sourceCheckBodySchema = z.strictObject({
-  note: z.string().trim().min(1).max(1000),
-  /** True when the site could not be swept without the owner (needs a login, blocked); the dashboard asks them. */
-  needsOwner: z.boolean().optional(),
-});
-
 /** Destructive calls need an explicit confirmation so an agent cannot trigger them by accident. */
 export const purgeQuerySchema = z.object({
   confirm: z.literal('true', { error: 'Add ?confirm=true to delete stored messages.' }),
@@ -303,83 +168,6 @@ export const chatAppParamSchema = z.object({ app: z.enum(['whatsapp', 'telegram'
 
 export const logoutBodySchema = z.strictObject({
   confirm: z.literal('LOGOUT', { error: 'Send { "confirm": "LOGOUT" } to unlink the device.' }),
-});
-
-/** GET /api/jobs/summary: counts for one kind, or all jobs. */
-export const summaryQuerySchema = z.object({
-  kind: jobKindSchema.optional(),
-  /** Also count what changed after this time (ISO 8601): jobs found, and jobs decided by their current status. */
-  since: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
-});
-
-/** email | x | linkedin | telegram | whatsapp | form (an application form) | other */
-export const draftChannelSchema = z.enum(['email', 'x', 'linkedin', 'telegram', 'whatsapp', 'form', 'other']);
-
-const draftText = z.string().trim().min(1, { error: 'Send the message text.' }).max(10_000, { error: 'Keep the message under 10,000 characters.' });
-
-/**
- * The agent (or owner) saves the outreach or application message for a job. "pending" waits for the
- * owner's approval; "sent" records a message already sent (where the send setting is send). Saving
- * again replaces the draft and resets it to the status sent, so an old approval never covers new text.
- */
-export const saveDraftBodySchema = z.strictObject({
-  channel: draftChannelSchema,
-  to: z.string().trim().min(1).max(500),
-  subject: z.string().trim().min(1).max(300).optional(),
-  text: draftText,
-  status: z.enum(['pending', 'sent']).default('pending'),
-});
-export type SaveDraftBody = z.infer<typeof saveDraftBodySchema>;
-
-/** Text to check before sending it (agents whose send setting is "send" check here first; nothing is saved). */
-export const checkWritingBodySchema = z.strictObject({
-  channel: draftChannelSchema,
-  subject: z.string().trim().min(1).max(300).optional(),
-  text: draftText,
-});
-
-/** The owner approves the version they saw, optionally with their own edits, which become the text to send. */
-export const approveDraftBodySchema = z.strictObject({
-  version: z.number().int().min(1),
-  text: draftText.optional(),
-  subject: z.string().trim().min(1).max(300).nullable().optional(),
-});
-export type ApproveDraftBody = z.infer<typeof approveDraftBodySchema>;
-
-/** The owner sends a draft back with what to change. */
-export const requestDraftChangesBodySchema = z.strictObject({
-  version: z.number().int().min(1),
-  note: z.string().trim().min(1, { error: 'Say what to change.' }).max(2000),
-});
-
-/** The agent marks the approved version as sent, once it has sent exactly that text. */
-export const markDraftSentBodySchema = z.strictObject({ version: z.number().int().min(1) });
-
-/** before_submit: the form filled in, not sent yet. after_submit: the page saying it went through. */
-export const captureStageSchema = z.enum(['before_submit', 'after_submit']);
-export type CaptureStage = z.infer<typeof captureStageSchema>;
-
-/** One field the agent filled in a website application form, as labelled on the page; a file upload's value is the file's name. */
-export const captureFieldSchema = z.strictObject({
-  label: z.string().trim().min(1, { error: 'Give each field its label.' }).max(200),
-  value: z.string().trim().max(5000, { error: 'Keep each value under 5,000 characters.' }),
-});
-export type CaptureField = z.infer<typeof captureFieldSchema>;
-
-/** What the agent entered in a website application form, for the draft version it read. */
-export const captureBodySchema = z.strictObject({
-  version: z.number().int().min(1),
-  stage: captureStageSchema,
-  pageUrl: webUrlSchema,
-  fields: z.array(captureFieldSchema).max(100, { error: 'Send at most 100 fields.' }),
-});
-export type CaptureBody = z.infer<typeof captureBodySchema>;
-
-export const captureStageParamSchema = z.object({ id: z.string().min(1).max(64), stage: captureStageSchema });
-
-/** The draft version the screenshot is for, in the query (the body is the image). Digits only, so "" is refused. */
-export const captureScreenshotQuerySchema = z.object({
-  version: z.string().regex(/^\d{1,9}$/, { error: 'Send ?version= with the draft version.' }).transform(Number).pipe(z.number().int().min(1)),
 });
 
 /** An email address, trimmed and lower-cased, so the same inbox or sender is never stored twice. */

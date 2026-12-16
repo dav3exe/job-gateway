@@ -1,8 +1,10 @@
 'use client';
 
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
 import { ConnectGateway } from '@/components/connect-gateway';
+import { HostedAgent } from '@/components/hosted-agent';
 import { GatewayError } from '@/lib/gateway-core';
 import { usePairedDevice } from '@/lib/gateway-pairing';
 
@@ -32,9 +34,12 @@ export function GatewayQueryProvider({ children }: { children: ReactNode }) {
 
 /**
  * Shows the Connect screen instead of the page until this browser is paired with the gateway. While the
- * pairing is not known yet (server render, hydration), the page shows as rendered.
+ * pairing is not known yet (server render, hydration), the page shows as rendered. With accounts, the Agent page
+ * works without a gateway: its agent uses our server (M1-2).
  */
-export function GatewayGate({ children }: { children: ReactNode }) {
+export function GatewayGate({ accounts, children }: { accounts: boolean; children: ReactNode }) {
   const device = usePairedDevice();
-  return device === null ? <ConnectGateway /> : children;
+  const pathname = usePathname();
+  if (device !== null) return children;
+  return accounts && pathname === '/agent' ? <HostedAgent /> : <ConnectGateway />;
 }

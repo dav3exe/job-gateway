@@ -1,5 +1,6 @@
 // The hosted dashboard's own data (AUTH_MODE=accounts), on Neon Postgres: Google accounts and which gateways
-// each one paired with. The user's jobs and chats never come here; they stay on their gateway.
+// each one paired with, and website job data (docs/plans/mobile.md, M1). Chats, emails and the jobs found in them
+// never come here; they stay on the owner's gateway.
 
 generator client {
   provider     = "prisma-client"
@@ -21,6 +22,10 @@ model User {
   createdAt DateTime       @default(now()) @db.Timestamptz(3)
   updatedAt DateTime       @updatedAt @db.Timestamptz(3)
   gateways  SavedGateway[]
+  websiteSources      WebsiteSource[]
+  websiteJobs         WebsiteJob[]
+  websiteInstructions WebsiteInstruction[]
+  agentKey            AgentKey?
 
   @@map("users")
 }
@@ -39,4 +44,130 @@ model SavedGateway {
   @@unique([userId, gatewayId])
   @@index([userId, lastSeenAt(sort: Desc)])
   @@map("saved_gateways")
+}
+
+/// A website the owner's agent searches for jobs. Field names match the gateway's Source, and ids are the gateway's
+/// kind of text id, so a record keeps its id when the two sync (M1-4).
+model WebsiteSource {
+  id               String       @id @default(cuid()) @db.VarChar(64)
+  userId           String       @db.Uuid
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String       @db.VarChar(255)
+  /// Normalised site or search page address.
+  url              String       @db.VarChar(2000)
+  searchFor        String?      @db.VarChar(1000)
+  instructions     String?
+  /// draft | send | null (follow the websites setting, then general).
+  sendPolicy       String?      @db.VarChar(10)
+  enabled          Boolean      @default(true)
+  /// owner | agent
+  createdBy        String       @db.VarChar(10)
+  lastCheckedAt    DateTime?    @db.Timestamptz(3)
+  lastCheckNote    String?      @db.VarChar(1000)
+  /// 12 or 24: the limit for owners without a gateway (docs/plans/website-sweeps-and-storage.md).
+  sweepEveryHours  Int          @default(24)
+  sweepRequestedAt DateTime?    @db.Timestamptz(3)
+  needsOwner       Boolean      @default(false)
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+  jobs             WebsiteJob[]
+
+  @@unique([userId, url])
+  @@index([userId, createdAt, id])
+  @@map("website_sources")
+}
+
+/// A job or lead found on a website. Field names match the gateway's JobPost.
+model WebsiteJob {
+  id              String           @id @default(cuid()) @db.VarChar(64)
+  userId          String           @db.Uuid
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Removing the website keeps its jobs.
+  sourceId        String?          @db.VarChar(64)
+  source          WebsiteSource?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  /// owner | agent
+  createdBy       String           @db.VarChar(10)
+  /// job | opportunity
+  kind            String           @default("job") @db.VarChar(20)
+  contact         String?          @db.VarChar(500)
+  url             String           @db.VarChar(2000)
+  text            String
+  postedAt        DateTime?        @db.Timestamptz(3)
+  /// new | shortlisted | skipped | applied | duplicate | contacted | replied
+  status          String           @default("new") @db.VarChar(20)
+  dedupeKey       String           @db.VarChar(64)
+  duplicateOfId   String?          @db.VarChar(64)
+  note            String?          @db.VarChar(2000)
+  extracted       Json?
+  statusChangedAt DateTime?        @db.Timestamptz(3)
+  draftChannel    String?          @db.VarChar(20)
+  draftTo         String?          @db.VarChar(500)
+  draftSubject    String?          @db.VarChar(300)
+  draftText       String?
+  /// pending | approved | changes_requested | sent
+  draftStatus     String?          @db.VarChar(20)
+  draftNote       String?          @db.VarChar(2000)
+  draftChecks     Json?
+  /// Goes up on every change, so an approval only applies to the version the owner saw.
+  draftVersion    Int              @default(0)
+  draftUpdatedAt  DateTime?        @db.Timestamptz(3)
+  draftApprovedAt DateTime?        @db.Timestamptz(3)
+  draftSentAt     DateTime?        @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  captures        WebsiteCapture[]
+
+  @@unique([userId, url])
+  @@index([userId, createdAt, id])
+  @@index([userId, statusChangedAt, id])
+  @@index([userId, draftStatus])
+  @@index([userId, dedupeKey])
+  @@index([sourceId])
+  @@map("website_jobs")
+}
+
+/// What the agent entered in a website's application form, for the job's current draft. One per stage.
+model WebsiteCapture {
+  id           String     @id @default(cuid()) @db.VarChar(64)
+  jobId        String     @db.VarChar(64)
+  job          WebsiteJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  /// before_submit | after_submit
+  stage        String     @db.VarChar(20)
+  draftVersion Int
+  pageUrl      String
+  /// [{ label, value }] in the order on the page.
+  fields       Json
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt    DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@unique([jobId, stage])
+  @@map("website_captures")
+}
+
+/// The account's one agent key, for an agent with no gateway. The row stays when the key is removed, so making a new
+/// key does not give the day's runs back.
+model AgentKey {
+  userId               String    @id @db.Uuid
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the key, which is random and shown once. Null: removed.
+  keyHash              String?   @unique @db.VarChar(64)
+  madeAt               DateTime  @db.Timestamptz(3)
+  /// When the agent's last two runs began (services/agent-key.service.ts).
+  runStartedAt         DateTime? @db.Timestamptz(3)
+  previousRunStartedAt DateTime? @db.Timestamptz(3)
+
+  @@map("agent_keys")
+}
+
+/// The owner's standing instructions for the agent: "general" (everything) or "web" (all websites).
+model WebsiteInstruction {
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  target       String   @db.VarChar(20)
+  instructions String?
+  sendPolicy   String?  @db.VarChar(10)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([userId, target])
+  @@map("website_instructions")
 }

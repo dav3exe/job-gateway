@@ -9,11 +9,12 @@ import Loading from './loading';
 /** Nothing renders until the session is verified (proxy.ts only redirects early). */
 export default async function AppLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   const subject = await requireSession();
+  const accounts = authMode() === 'accounts';
   return (
     <AppFrame subject={subject}>
       <Suspense fallback={<Loading />}>
-        <GatewayGate>{children}</GatewayGate>
-        {authMode() === 'accounts' ? <RecordGateway /> : null}
+        <GatewayGate accounts={accounts}>{children}</GatewayGate>
+        {accounts ? <RecordGateway /> : null}
       </Suspense>
     </AppFrame>
   );
