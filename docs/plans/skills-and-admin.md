@@ -137,7 +137,7 @@ Some people have no agent of their own, only a key from Anthropic, OpenAI or ano
 
 Shows what the gateway relays when it is installed and running; without it, every feature that does not need the gateway still works. That means storing some of the owner's data on the hosted site, which changes the privacy model, so it gets its own plan before any work.
 
-Planned in [`mobile.md`](mobile.md) (16 Dec 2026): an installable web app reaching the gateway through an end-to-end encrypted relay, so our server carries only data it cannot read.
+Planned in [`mobile.md`](mobile.md) (16 Dec 2026): website jobs stored on our server so they work on any phone with no gateway, an installable web app, and later an end-to-end encrypted relay for chat and email data. Chats and emails never leave the owner's computer.
 
 ### Saved for later
 

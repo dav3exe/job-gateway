@@ -196,7 +196,7 @@ The `Host` check, CORS and the GET audit are worth doing now, even before hostin
    - Blocked: how to reset it in site settings. (Telling "blocked" apart from "not running" may be possible with the Permissions API; check in H0.)
    - Not paired: the pairing steps above.
    - Connected: the dashboard.
-5. **Phones:** the dashboard works only on the computer running the gateway. A phone version would need an end-to-end encrypted relay through our server, which is out of scope here; it is planned as M1 in [`mobile.md`](mobile.md).
+5. **Phones:** the dashboard works only on the computer running the gateway. A phone version would need an end-to-end encrypted relay through our server, which is out of scope here; it is planned as M1 in [`mobile.md`](mobile.md), after a website-only mode that needs no gateway.
 
 ## Milestones
 
