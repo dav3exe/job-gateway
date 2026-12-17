@@ -13,6 +13,10 @@ export interface GatewayEventMap {
   'draft.changes_requested': { jobId: string; draftVersion: number };
   /** A website source is due (or overdue) for a sweep, or the owner pressed Sweep now. */
   'source.due': { sourceId: string; name: string; state: string; everyHours: number; lastCheckedAt: string | null };
+  /** The owner offered a skill to the agent, or asked for one to be removed: explain it, ask them, then report_skill. */
+  'skill.offered': { offerId: string; slug: string; action: 'install' | 'remove' };
+  /** The agent reported what happened to an offer (the dashboard refreshes the skill's state). */
+  'skill.reported': { offerId: string; slug: string; status: string };
 }
 
 export type GatewayEventName = keyof GatewayEventMap;

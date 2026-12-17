@@ -1,11 +1,13 @@
 import { dirname, join } from 'node:path';
-import express, { type ErrorRequestHandler, type Express } from 'express';
+import express, { Router, type ErrorRequestHandler, type Express } from 'express';
 import type { Logger } from 'pino';
 import { createAccountLinkController } from './controllers/account-link.controller.js';
 import { createWebsiteSyncController } from './controllers/website-sync.controller.js';
 import { createChatController } from './controllers/chat.controller.js';
 import { createMessageController } from './controllers/message.controller.js';
 import { createSessionController } from './controllers/session.controller.js';
+import { createSkillController } from './controllers/skill.controller.js';
+import { SkillOfferService } from './services/skill-offer.service.js';
 import { AppError, sendError } from './lib/errors.js';
 import type { PrismaClient } from './lib/prisma.js';
 import { requireAccountLink } from './middleware/account-link.js';
@@ -128,6 +130,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
       new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram),
       chatApps,
     ),
+    skills: createSkillController(new SkillOfferService(prisma, events), logger),
     sources: sourceController,
     websiteSync: createWebsiteSyncController(websiteSync, logger),
   });
@@ -151,7 +154,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).
-  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }, pairing), requireAccountLink(accountLink), noteAgentWork(presence), express.json({ limit: '64kb' }), router);
+  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }, pairing), requireAccountLink(accountLink), noteAgentWork(presence), parseJson, router);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'Route not found.', code: 'NOT_FOUND' });
@@ -162,7 +165,9 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
     if (status === 400 || status === 413) {
       const message =
-        status === 413 ? 'Request body is too large (64 KB for JSON, 3 MB for dictation audio, 5 MB for a screenshot).' : 'Request body must be valid JSON.';
+        status === 413
+          ? 'Request body is too large (64 KB for JSON, 1 MB for a skill offer, 3 MB for dictation audio, 5 MB for a screenshot).'
+          : 'Request body must be valid JSON.';
       sendError(res, new AppError(status, 'VALIDATION_ERROR', message), logger);
       return;
     }
@@ -172,6 +177,14 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 
   return app;
 }
+
+const jsonBody = express.json({ limit: '64kb' });
+/** A skill can be 300,000 bytes of text, more once written as JSON: only the owner's offer route reads that much. */
+const skillOfferBody = express.json({ limit: '1mb' });
+/** The JSON body parser for each route: the skill offer route reads up to 1 MB, every other one 64 KB. */
+const parseJson = Router();
+parseJson.post('/skills/offers', skillOfferBody);
+parseJson.use(jsonBody);
 
 /**
  * The dashboard shows an agent as working while it makes calls with the agent key. The event stream (that is
