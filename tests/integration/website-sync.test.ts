@@ -30,11 +30,12 @@ let now: number;
 let events: GatewayEvents;
 let jobs: JobQueryService;
 let drafts: DraftService;
+let captures: CaptureService;
 let sources: SourceService;
 let sync: WebsiteSyncService;
 /** The website as the gateway sees it. */
 let site: {
-  changes: { id: string; at: string; action: unknown }[];
+  changes: { id: string; at: string; by: string; action: unknown }[];
   firstSyncDone: boolean;
   pages: SyncExport[];
   flag: number;
@@ -68,7 +69,7 @@ function answer(path: string, method: string, body: unknown): Response | Error {
 const sentJobs = (): SyncJob[] => site.pushes.flatMap((push) => push.jobs);
 const sentUrls = () => sentJobs().map((job) => job.url);
 const everythingSent = () => JSON.stringify(site.pushes);
-const owner = (action: SyncAction | Record<string, unknown>, at = new Date(now)) => site.changes.push({ id: `c${String(site.changes.length + 1)}`, at: at.toISOString(), action });
+const owner = (action: SyncAction | Record<string, unknown>, at = new Date(now), by = 'owner') => site.changes.push({ id: `c${String(site.changes.length + 1)}`, at: at.toISOString(), by, action });
 
 beforeEach(() => {
   db = createTestDb();
@@ -76,9 +77,10 @@ beforeEach(() => {
   site = { changes: [], firstSyncDone: true, pages: [], flag: 1, pushes: [], asked: [], fail: undefined, holds: undefined };
   events = new GatewayEvents();
   jobs = new JobQueryService(db.prisma, events);
-  drafts = new DraftService(db.prisma, jobs, events);
+  captures = new CaptureService(db.prisma, jobs, join(tmpdir(), 'job-gateway-sync-forms'), silentLogger);
+  drafts = new DraftService(db.prisma, jobs, events, captures);
   sources = new SourceService(db.prisma, events);
-  sync = new WebsiteSyncService(db.prisma, { jobs, drafts, sources, instructions: new InstructionsService(db.prisma) }, silentLogger, {
+  sync = new WebsiteSyncService(db.prisma, { jobs, drafts, captures, sources, instructions: new InstructionsService(db.prisma) }, silentLogger, {
     websiteUrl: 'https://app.example.com',
     encryptionKey: Buffer.alloc(32, 7),
     now: () => now,
@@ -125,6 +127,132 @@ async function addJob(sourceId: string, fields: Record<string, unknown> = {}) {
 const saveDraft = (id: string, fields: Record<string, unknown> = {}) => drafts.save(id, saveDraftBodySchema.parse({ channel: 'email', to: 'hr@example.com', text: TEXT, ...fields }));
 const rowOf = (url: string) => db.prisma.jobPost.findUniqueOrThrow({ where: { url } });
 const rowOfSite = (id: string) => db.prisma.source.findUniqueOrThrow({ where: { id } });
+
+describe('what the agent did on the website while this computer was off', () => {
+  const url = 'https://jobs.example.com/away';
+  const agent = (action: SyncAction | Record<string, unknown>, at = new Date(now)) => {
+    owner(action, at, 'agent');
+  };
+  const report = (more: Record<string, unknown> = {}) => ({ kind: 'job.report', url, siteUrl: 'https://jobs.example.com', body: { title: 'Engineer', description: 'A listing long enough to be kept.', ...more } });
+  const save = { kind: 'draft.save', url, body: { channel: 'email', to: 'hr@example.com', text: TEXT } };
+  const refusals = () => site.pushes.flatMap((push) => push.handled).map((item) => item.refused);
+  /** What the watcher would wake the agent here for. */
+  const woken = () => {
+    const heard: string[] = [];
+    events.on('draft.approved', () => heard.push('approved'));
+    return heard;
+  };
+
+  it('is taken in whole, as website jobs of this computer, and goes back to the copy', async () => {
+    const { id: sourceId } = await addSite();
+    await on();
+    agent(report({ postedAt: '2026-12-10T08:00:00.000Z' }));
+    agent(save);
+    agent({ kind: 'draft.form', url, body: { version: 1, stage: 'before_submit', pageUrl: url, fields: [{ label: 'Name', value: 'Ada' }] } });
+    agent({ kind: 'job.update', url, body: { status: 'shortlisted' } });
+    agent({ kind: 'site.add', url: 'https://new.example.com', body: { url: 'https://new.example.com' } });
+    agent({ kind: 'site.check', url: 'https://jobs.example.com', body: { note: 'One job' } }, new Date(now - HOUR));
+    agent({ kind: 'site.check', url: 'https://gone.example.com', body: { note: 'None' } });
+    await sync.sync();
+    expect(refusals()).toEqual(Array(7).fill(null));
+    expect(await rowOf(url)).toMatchObject({ origin: 'website', sourceId, createdBy: 'agent', status: 'shortlisted', draftStatus: 'pending', draftVersion: 1, postedAt: new Date('2026-12-10T08:00:00.000Z') });
+    expect(await rowOfSite(sourceId)).toMatchObject({ lastCheckNote: 'One job', lastCheckedAt: new Date(now - HOUR) });
+    expect(await db.prisma.source.findUniqueOrThrow({ where: { url: 'https://new.example.com' } })).toMatchObject({ createdBy: 'agent' });
+    expect(sentJobs()).toMatchObject([{ url, captures: [{ stage: 'before_submit' }] }]);
+  });
+
+  it('a job this computer knows already stays one, and one already applied to counts as that', async () => {
+    const { id: sourceId } = await addSite();
+    const job = await addJob(sourceId, { url });
+    await on();
+    agent(report({ status: 'applied', note: 'Applied on the site' }));
+    agent(report());
+    await sync.sync();
+    expect(await db.prisma.jobPost.count()).toBe(1);
+    expect(await rowOf(url)).toMatchObject({ id: job.id, status: 'applied', note: 'Applied on the site' });
+  });
+
+  it('a job known here from a chat stays private and as it is', async () => {
+    const { id: sourceId } = await addSite();
+    const job = await addJob(sourceId, { url, title: 'SECRET role' });
+    await db.prisma.jobPost.update({ where: { id: job.id }, data: { origin: 'chat' } });
+    await on();
+    agent(report({ status: 'applied' }));
+    await sync.sync();
+    expect(await rowOf(url)).toMatchObject({ origin: 'chat', status: 'new' });
+    expect(everythingSent()).not.toContain('SECRET');
+  });
+
+  it('a job with no website named still counts as one from a website', async () => {
+    await on();
+    agent({ ...report(), siteUrl: null });
+    await sync.sync();
+    expect(sentUrls()).toEqual([url]);
+  });
+
+  it('an approved application it sent already is not given to the agent here to send again', async () => {
+    const heard = woken();
+    await on();
+    agent(report());
+    agent(save);
+    owner({ kind: 'draft.approve', url, body: { version: 1 } });
+    agent({ kind: 'draft.sent', url, body: { version: 2 } });
+    await sync.sync();
+    expect(refusals()).toEqual([null, null, null, null]);
+    expect(await rowOf(url)).toMatchObject({ draftStatus: 'sent', draftVersion: 3 });
+    expect(heard).toEqual([]);
+  });
+
+  it('an approval it did not get to does wake the agent here', async () => {
+    const heard = woken();
+    await on();
+    agent(report());
+    agent(save);
+    owner({ kind: 'draft.approve', url, body: { version: 1 } });
+    await sync.sync();
+    expect(heard).toEqual(['approved']);
+  });
+
+  it('what it sent counts as sent, also when the draft here was approved anew since', async () => {
+    const { id: sourceId } = await addSite();
+    const job = await addJob(sourceId, { url });
+    await saveDraft(job.id);
+    await saveDraft(job.id);
+    await drafts.approve(job.id, { version: 2 });
+    await on();
+    agent({ kind: 'draft.sent', url, body: { version: 2 } });
+    agent({ kind: 'draft.sent', url, body: { version: 2 } });
+    await sync.sync();
+    expect(refusals()).toEqual([null, null]);
+    expect((await rowOf(url)).draftStatus).toBe('sent');
+  });
+
+  it('a draft written here later stands', async () => {
+    const { id: sourceId } = await addSite();
+    const job = await addJob(sourceId, { url });
+    await saveDraft(job.id, { text: `${TEXT} From here.` });
+    await on();
+    agent(save, new Date(now - HOUR));
+    await sync.sync();
+    expect(refusals()).toEqual(['The draft was changed on your computer after that, so the newer one stands.']);
+    expect((await rowOf(url)).draftText).toContain('From here.');
+  });
+
+  it('asks for the rest at once when there is more, and again in a few minutes for what was kept back', async () => {
+    await on();
+    const parts = [{ changes: [{ id: 'a', at: new Date(now).toISOString(), by: 'agent', action: report() }], firstSyncDone: true, more: true }, { changes: [], firstSyncDone: true, held: true }];
+    site.fail = (path, method) => (path === '' && method === 'GET' && parts.length > 0 ? json(200, { data: parts.shift() }) : undefined);
+    await sync.sync();
+    expect([parts.length, site.pushes.length]).toEqual([0, 2]);
+    now += 4 * MINUTE;
+    site.pushes = [];
+    await sync.tick();
+    expect(site.pushes).toHaveLength(1);
+    now += 4 * MINUTE;
+    await sync.tick();
+    expect(site.pushes).toHaveLength(1);
+  });
+});
 
 describe('what never leaves the computer', () => {
   async function message(id: string, text: string) {

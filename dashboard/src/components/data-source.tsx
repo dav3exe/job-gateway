@@ -60,6 +60,9 @@ export const usePaired = (): boolean => use(DataSourceContext).paired;
 /** When the copy of a gateway's website jobs on our server was last in step with it; null without one. */
 export const useCopySyncedAt = (): string | null => copySyncedAt(useSavedGateways(useAccounts()).data);
 
+/** The gateway has been silent for a day, so an agent may work on our server until it is back. */
+export const useGatewayAway = (): boolean => useSavedGateways(useAccounts()).data?.some((gateway) => gateway.copy?.away) ?? false;
+
 /** The API behind the pages that work with or without a gateway. */
 const APIS: Partial<Record<DataSource, GatewayApi>> = { hosted: hostedGateway, copy: copyGateway };
 export const useJobsApi = (): GatewayApi => APIS[useDataSource()] ?? browserGateway;

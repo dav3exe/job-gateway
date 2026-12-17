@@ -11,8 +11,8 @@ import { agentInstructions } from '@/lib/hosted-agent-guide';
 import { makeAgentKey, readAgentKey, removeAgentKey } from '@/lib/hosted-client';
 import { accountKeys, gatewayKeys } from '@/lib/query-keys';
 
-/** The key an agent works with on our server, for an account without a gateway (M1-2). */
-export function AgentKeyModule({ className }: { className?: string }) {
+/** The key an agent works with on our server: for an account without a gateway (M1-2), or while its gateway is away. */
+export function AgentKeyModule({ away = false, className }: { away?: boolean; className?: string }) {
   const client = useQueryClient();
   const current = useQuery({ queryKey: accountKeys.agentKey(), queryFn: readAgentKey });
   // The setup steps count the key too.
@@ -40,6 +40,13 @@ export function AgentKeyModule({ className }: { className?: string }) {
   return (
     <Module id="agent-key" title="Agent key" className={className}>
       <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+        {away ? (
+          <p className="max-w-[70ch]">
+            <strong>Your gateway has not synced for a day.</strong> Until it is back, an agent can search your websites with this key. What it finds and drafts then goes to your gateway, and this key
+            stops working while that is on.
+          </p>
+        ) : null}
+        <p className="max-w-[70ch] text-muted">The agent has to run somewhere: on a computer that is on, or as a scheduled task in an AI app that runs online.</p>
         {current.isPending ? (
           <p className="text-muted">Loading…</p>
         ) : current.isError ? (
@@ -51,8 +58,7 @@ export function AgentKeyModule({ className }: { className?: string }) {
           <>
             <p className="max-w-[70ch]">
               Make a key, then paste the instructions into your agent (Claude Code, for example). It can search your websites, record jobs and write drafts. It cannot
-              approve drafts or change your instructions.
-            </p>
+              approve drafts or change your instructions.            </p>
             <div>
               <Button type="button" variant="primary" disabled={busy} aria-busy={busy} onClick={() => make.mutate()}>
                 {make.isPending ? 'Making the key…' : 'Make an agent key'}

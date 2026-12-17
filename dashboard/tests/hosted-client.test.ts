@@ -44,13 +44,13 @@ describe('our server as the place to read from', () => {
 
 describe('where the pages read from', () => {
   const saved = (copy: SavedGatewayDto['copy']): SavedGatewayDto => ({ id: '1', gatewayId: 'gw_1', name: 'Chrome on Windows', pairedAt: '2026-12-01T00:00:00Z', lastSeenAt: '2026-12-01T00:00:00Z', copy });
-  const copied = saved({ syncedAt: '2026-12-17T09:00:00Z' });
+  const copied = saved({ syncedAt: '2026-12-17T09:00:00Z', away: false });
   const phone = { device: null, accounts: true, answering: undefined, gateways: [copied], failed: false };
 
   it('is the copy on a phone, once the first sync is done', () => {
     expect(settledSource(phone)).toBe('copy');
     expect(settledSource({ ...phone, gateways: [saved(null), copied] })).toBe('copy');
-    expect(settledSource({ ...phone, gateways: [saved({ syncedAt: null })] })).toBe('connect');
+    expect(settledSource({ ...phone, gateways: [saved({ syncedAt: null, away: false })] })).toBe('connect');
     expect(settledSource({ ...phone, gateways: [saved(null)] })).toBe('connect');
     expect(settledSource({ ...phone, gateways: [] })).toBe('hosted');
     expect(copySyncedAt([saved(null), copied])).toBe('2026-12-17T09:00:00Z');
@@ -66,7 +66,7 @@ describe('where the pages read from', () => {
   it('says the gateway is off when there is no copy, or it cannot be known', () => {
     const silent = { ...phone, device: 'd1', answering: false };
     expect(settledSource({ ...silent, gateways: [saved(null)] })).toBe('off');
-    expect(settledSource({ ...silent, gateways: [saved({ syncedAt: null })] })).toBe('off');
+    expect(settledSource({ ...silent, gateways: [saved({ syncedAt: null, away: false })] })).toBe('off');
     expect(settledSource({ ...silent, gateways: undefined })).toBe('unknown');
     expect(settledSource({ ...silent, gateways: undefined, failed: true })).toBe('off');
     expect(settledSource({ ...silent, accounts: false, gateways: undefined })).toBe('off');

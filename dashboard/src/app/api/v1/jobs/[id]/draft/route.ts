@@ -1,4 +1,5 @@
 import { fail, ok, readJson, requireCaller } from '@/lib/api-response';
+import { changeJob } from '@/lib/owner-change';
 import { refuseOnCopy } from '@/services/website-changes.service';
 import { saveDraft } from '@/services/website-drafts.service';
 import { idParamSchema, saveDraftBodySchema } from '@/shared/website.schema';
@@ -6,11 +7,11 @@ import { idParamSchema, saveDraftBodySchema } from '@/shared/website.schema';
 /** Saves or replaces the draft; it starts unapproved. */
 export async function PUT(request: Request, context: RouteContext<'/api/v1/jobs/[id]/draft'>) {
   try {
-    const { userId, db } = await requireCaller(request, 'record');
+    const { userId, db, caller } = await requireCaller(request, 'record');
     const { id } = idParamSchema.parse(await context.params);
     const body = saveDraftBodySchema.parse(await readJson(request));
-    await refuseOnCopy(db, userId);
-    return ok(await saveDraft(db, userId, id, body));
+    if (caller === 'owner') await refuseOnCopy(db, userId);
+    return ok(await changeJob(db, userId, id, { kind: 'draft.save', body }, (tx) => saveDraft(tx, userId, id, body), caller));
   } catch (error) {
     return fail(error, 'Saving a draft');
   }

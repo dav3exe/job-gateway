@@ -6,9 +6,9 @@ import { db, type Db } from './db';
 import { authMode, databaseUrl } from './env';
 import type { SavedGateway } from '@/generated/prisma/client';
 import { currentUserId } from './session';
-import { agentOfKey, bearerToken, startRun, type AgentKeyRow } from '@/services/agent-key.service';
+import { agentOfKey, bearerToken, ranLately, startRun, type AgentKeyRow } from '@/services/agent-key.service';
 import { gatewayOfKey } from '@/services/sync-key.service';
-import { refuseOnCopy } from '@/services/website-changes.service';
+import { copyState, goToGateway } from '@/services/website-changes.service';
 import type { Caller } from '@/services/website-sources.service';
 
 /** Success: `{ data }`. Responses are per user, so never cached. */
@@ -67,14 +67,27 @@ export async function requireAccount(): Promise<{ userId: string; db: Db }> {
   return { userId, db: db(databaseUrl()) };
 }
 
+/** An agent and what it may do now. */
+interface Agent {
+  agent: AgentKeyRow;
+  db: Db;
+  /** False once a gateway holds the jobs, unless that has been away for a day: only its last run may still be recorded. */
+  mayWork: boolean;
+  /** While a gateway is away: drafts approved before are its own agent's to send, so this one is not given them. */
+  approvedAfter?: Date;
+}
+
 /** The agent whose key a request carries, and the accounts database. */
-export async function requireAgent(header: string): Promise<{ agent: AgentKeyRow; db: Db }> {
+export async function requireAgent(header: string): Promise<Agent> {
   if (authMode() !== 'accounts') throw new ApiError(404, 'NOT_FOUND', 'Not found.');
   const accounts = db(databaseUrl());
   const agent = await agentOfKey(accounts, bearerToken(header));
-  // Two agents must never work the same list: once a gateway holds the jobs, the one there does.
-  await refuseOnCopy(accounts, agent.userId);
-  return { agent, db: accounts };
+  const copy = await copyState(accounts, agent.userId);
+  if (copy.state === 'own') return { agent, db: accounts, mayWork: true };
+  if (copy.state === 'copy' && copy.away) return { agent, db: accounts, mayWork: true, approvedAfter: copy.gateway.syncedAt ?? undefined };
+  // It was at work when the gateway came back: what it already did still has to be written down.
+  if (!ranLately(agent)) throw goToGateway();
+  return { agent, db: accounts, mayWork: false };
 }
 
 /** The gateway whose sync key a request carries (/api/sync). */
@@ -91,12 +104,15 @@ export async function requireGateway(request: Request): Promise<{ gateway: Saved
  * An agent's `work` belongs to a run, so it starts one or needs one open. A `record` says what was already done with
  * a job and is always accepted: refused, an application sent as the hour ended would be sent again the next day.
  */
-export async function requireCaller(request: Request, use: 'work' | 'record' = 'work'): Promise<{ userId: string; db: Db; caller: Caller }> {
+export async function requireCaller(request: Request, use: 'work' | 'record' = 'work'): Promise<{ userId: string; db: Db; caller: Caller; approvedAfter?: Date }> {
   const header = request.headers.get('authorization');
   if (header === null) return { ...(await requireAccount()), caller: 'owner' };
-  const { agent, db: accounts } = await requireAgent(header);
-  if (use === 'work') await startRun(accounts, agent);
-  return { userId: agent.userId, db: accounts, caller: 'agent' };
+  const { agent, db: accounts, mayWork, approvedAfter } = await requireAgent(header);
+  if (use === 'work') {
+    if (!mayWork) throw goToGateway();
+    await startRun(accounts, agent);
+  }
+  return { userId: agent.userId, db: accounts, caller: 'agent', approvedAfter };
 }
 
 /** For what only the owner does: approving, removing, instructions. An agent's key is 403, whatever else it sends. */

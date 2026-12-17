@@ -157,6 +157,8 @@ model WebsiteChange {
   userId  String   @db.Uuid
   user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   at      DateTime @default(now()) @db.Timestamptz(3)
+  /// owner | agent
+  by      String   @default("owner") @db.VarChar(10)
   /// syncActionSchema (src/schemas/sync.schema.ts in the gateway).
   action  Json
   /// Why the gateway refused it, for the owner to read; null while it waits.

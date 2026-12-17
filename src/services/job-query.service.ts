@@ -46,11 +46,19 @@ function checkStatusFitsKind(status: string, kind: string): void {
   }
 }
 
+/** What the caller knows about where a job came from. Not part of the API body. */
+interface KnownOrigin {
+  emailAccountId?: string;
+  /** Found by the owner's agent through their website account, so from a website even when no site is named. */
+  website?: boolean;
+}
+
 /**
  * Recorded once, when the job is created. A report with a web address but no website source may be a lead from a
  * chat the agent did not name, so it is "unknown" and stays on this computer.
  */
-function originOf(body: CreateJobBody, caller: Caller | 'gateway', emailAccountId: string | undefined): JobOrigin {
+function originOf(body: CreateJobBody, caller: Caller | 'gateway', { emailAccountId, website }: KnownOrigin): JobOrigin {
+  if (website) return 'website';
   if (body.fromMessageId) return 'chat';
   if (emailAccountId || caller === 'gateway') return 'email';
   return body.sourceId ? 'website' : 'unknown';
@@ -80,7 +88,7 @@ export class JobQueryService {
   async create(
     body: CreateJobBody,
     caller: Caller | 'gateway',
-    origin: { emailAccountId?: string } = {},
+    origin: KnownOrigin = {},
   ): Promise<{ job: JobDto; created: boolean }> {
     if (body.messageId !== undefined) return this.createFromMessage(body, body.messageId, caller);
     // The schema guarantees url and description when messageId is absent.
@@ -120,7 +128,7 @@ export class JobQueryService {
         // Only the gateway's own alert email reader passes this; it is not part of the API body.
         emailAccountId: origin.emailAccountId ?? null,
         createdBy: caller,
-        origin: originOf(body, caller, origin.emailAccountId),
+        origin: originOf(body, caller, origin),
         status,
         duplicateOfId: original?.id ?? null,
         // A job reported as already acted on counts as decided, so it shows in the decisions list.
