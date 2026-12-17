@@ -1,27 +1,12 @@
 'use client';
 
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
+import Loading from '@/app/(app)/loading';
 import { ConnectGateway } from '@/components/connect-gateway';
-import { HostedAgent } from '@/components/hosted-agent';
-import { GatewayError } from '@/lib/gateway-core';
-import { usePairedDevice } from '@/lib/gateway-pairing';
-
-/** Gateway data changes all the time, but not every second: a minute matches AutoRefresh. */
-const STALE_MS = 30_000;
-
-function makeQueryClient(): QueryClient {
-  return new QueryClient({
-    defaultOptions: {
-      queries: {
-        staleTime: STALE_MS,
-        // Retrying a refusal (400 to 499) gives the same answer; a gateway that is down is worth one more try.
-        retry: (failures, error) => !(error instanceof GatewayError && error.status >= 400 && error.status < 500) && failures < 1,
-      },
-    },
-  });
-}
+import { makeQueryClient, useDataSource, useSavedGateways } from '@/components/data-source';
+import { LoadFailed } from '@/components/load-failed';
 
 /**
  * The query cache for gateway data read in the browser (H4). It lives in the signed-in layout, so signing
@@ -32,14 +17,25 @@ export function GatewayQueryProvider({ children }: { children: ReactNode }) {
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>;
 }
 
+/** What an account without a gateway cannot use yet, and why, by page. */
+const NEEDS_GATEWAY: Record<string, { title: string; intro: string }> = {
+  '/messages': { title: 'Messages', intro: 'Your WhatsApp and Telegram messages are read by the Job Gateway app on your computer, and they stay there. Install it to see them here.' },
+  '/search': { title: 'Search', intro: 'Search looks through the chats, flyers and voice notes kept by the Job Gateway app on your computer. Install it to search them here.' },
+  '/gateway': { title: 'Gateway', intro: 'You are using job websites only. Install the Job Gateway app to also get jobs from WhatsApp, Telegram and job alert emails, and to search websites more often.' },
+};
+
 /**
- * Shows the Connect screen instead of the page until this browser is paired with the gateway. While the
- * pairing is not known yet (server render, hydration), the page shows as rendered. With accounts, the Agent page
- * works without a gateway: its agent uses our server (M1-2).
+ * Shows the page once it is known where to read from: from the gateway when this browser is paired, or from our
+ * server for an account without one (M1-3), except the pages about a gateway's own data. Otherwise the Connect
+ * screen.
  */
-export function GatewayGate({ accounts, children }: { accounts: boolean; children: ReactNode }) {
-  const device = usePairedDevice();
+export function GatewayGate({ children }: { children: ReactNode }) {
+  const source = useDataSource();
   const pathname = usePathname();
-  if (device !== null) return children;
-  return accounts && pathname === '/agent' ? <HostedAgent /> : <ConnectGateway />;
+  const saved = useSavedGateways(source === 'failed');
+  if (source === 'unknown') return <Loading />;
+  if (source === 'failed') return <LoadFailed error={saved.error} onRetry={() => saved.refetch()} />;
+  if (source === 'connect') return <ConnectGateway />;
+  const needs = source === 'hosted' ? NEEDS_GATEWAY[pathname] : undefined;
+  return needs ? <ConnectGateway {...needs} /> : children;
 }

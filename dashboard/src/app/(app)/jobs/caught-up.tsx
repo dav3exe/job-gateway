@@ -1,7 +1,11 @@
+'use client';
+
 import Link from 'next/link';
 import { Bot, ChevronRight, FilePen, Inbox, ListChecks, NotebookPen, Send, Star, Undo2, type LucideIcon } from 'lucide-react';
+import { useDataSource } from '@/components/data-source';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
+import { setupLinks } from '@/lib/setup-links';
 import type { Summary } from '@/schemas/gateway.schema';
 
 interface Step {
@@ -38,20 +42,23 @@ const plural = (count: number, one: string, many = `${one}s`) => `${String(count
  * drafts, applied jobs to follow up, skipped jobs to look over), then more places to look.
  */
 export function CaughtUp({ summary, draftsPending, noSources, noInstructions, agentOn, newestAt, filtered }: CaughtUpProps) {
+  const source = useDataSource();
+  const links = setupLinks(source);
+  const hosted = source === 'hosted';
   const steps: Step[] = [];
   // Setup is only mentioned when there is nowhere to read jobs from; a set-up gateway is never told to set up.
   if (noSources) {
     steps.push({
       key: 'setup',
-      href: '/gateway#setup',
+      href: links.setup,
       icon: ListChecks,
       title: 'Set up where jobs come from',
-      detail: 'No chats, job websites or alert emails are set up yet, so no jobs can arrive.',
+      detail: hosted ? 'No job websites are set up yet, so no jobs can arrive.' : 'No chats, job websites or alert emails are set up yet, so no jobs can arrive.',
     });
   } else if (noInstructions) {
     steps.push({
       key: 'instructions',
-      href: '/gateway#instructions',
+      href: links.instructions,
       icon: NotebookPen,
       title: 'Tell your agent what you want',
       detail: 'The roles, places and pay you want, and what to skip. It decides better in your own words.',
@@ -60,10 +67,10 @@ export function CaughtUp({ summary, draftsPending, noSources, noInstructions, ag
   if (agentOn === false) {
     steps.push({
       key: 'agent',
-      href: '/gateway#start-agent',
+      href: links.startAgent,
       icon: Bot,
       title: 'Start your agent',
-      detail: 'New jobs and due website sweeps wait until an agent is running.',
+      detail: hosted ? 'Your websites are searched only when your agent runs.' : 'New jobs and due website sweeps wait until an agent is running.',
     });
   }
   if (summary.shortlisted > 0) {
@@ -109,14 +116,14 @@ export function CaughtUp({ summary, draftsPending, noSources, noInstructions, ag
       href: '/sources',
       icon: Inbox,
       title: 'Add more places to look',
-      detail: 'More chats, job websites or alert emails mean more jobs.',
+      detail: hosted ? 'More job websites mean more jobs.' : 'More chats, job websites or alert emails mean more jobs.',
     });
   }
 
   return (
     <Module title="Nothing new right now" className="lg:col-span-12">
       <p className="border-b border-line-soft px-3 py-2.5 text-[0.8125rem]">
-        {filtered ? 'No new jobs from the sources you picked.' : 'Every job that came in has been decided.'}{' '}
+        {filtered ? 'No new jobs from the sources you picked.' : newestAt ? 'Every job that came in has been decided.' : 'No jobs have come in yet.'}{' '}
         {newestAt ? (
           <span className="text-muted">
             Last job found <TimeAgo iso={newestAt} />. New ones show here as they arrive.

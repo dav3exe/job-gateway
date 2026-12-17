@@ -1,12 +1,12 @@
 'use client';
 
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { browserGateway } from '@/lib/gateway-browser';
 import { announcePairingChange, clearAllPairings, readPairing, setPairingScope, usePairedDevice } from '@/lib/gateway-pairing';
-import { gatewayKeys } from '@/lib/query-keys';
+import { accountKeys, gatewayKeys } from '@/lib/query-keys';
 import { recordedGatewaySchema } from '@/schemas/account.schema';
 
 /**
@@ -44,23 +44,30 @@ async function recordGateway(gatewayId: string, name: string, signal: AbortSigna
 
 /**
  * Accounts only: tells the account which gateway this browser reached (saved, or marked seen now), once per
- * page load. Pairings made before gateways had ids take the id from the health check.
+ * page load and only once it answers, so a gateway that is off keeps the time it was really last seen. Pairings
+ * made before gateways had ids take the id from the health check.
  */
 export function RecordGateway() {
   const device = usePairedDevice();
   const health = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) });
+  const client = useQueryClient();
+  // Home and Jobs share this query and turn a failure into null, so only real data means it answered.
+  const answered = Boolean(health.data);
   const healthGatewayId = health.data?.gatewayId ?? null;
   useEffect(() => {
-    const pairing = device ? readPairing() : null;
+    const pairing = device && answered ? readPairing() : null;
     const gatewayId = pairing?.gatewayId ?? healthGatewayId;
     if (!pairing || !gatewayId) return;
     const controller = new AbortController();
     // Best effort: the dashboard works without it, and the next page load tries again.
-    recordGateway(gatewayId, pairing.name, controller.signal).catch(() => undefined);
+    recordGateway(gatewayId, pairing.name, controller.signal).then(
+      () => client.invalidateQueries({ queryKey: accountKeys.gateways() }),
+      () => undefined,
+    );
     return () => {
       controller.abort();
     };
-  }, [device, healthGatewayId]);
+  }, [answered, client, device, healthGatewayId]);
   return null;
 }
 

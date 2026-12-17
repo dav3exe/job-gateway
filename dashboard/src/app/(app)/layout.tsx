@@ -13,7 +13,7 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   return (
     <AppFrame subject={subject}>
       <Suspense fallback={<Loading />}>
-        <GatewayGate accounts={accounts}>{children}</GatewayGate>
+        <GatewayGate>{children}</GatewayGate>
         {accounts ? <RecordGateway /> : null}
       </Suspense>
     </AppFrame>

@@ -54,7 +54,7 @@ function StartSteps({ error }: { error: string | null }) {
         <p>
           {device
             ? 'This browser is connected to your gateway. Sign in so the dashboard knows it is you. Your chats and jobs stay on your computer.'
-            : 'Job Gateway reads the WhatsApp and Telegram chats, job websites and alert emails you choose, on your own computer, and gives your AI agent one list of jobs. Install the app, connect this browser to it, then sign in.'}
+            : 'Job Gateway reads the WhatsApp and Telegram chats, job websites and alert emails you choose, on your own computer, and gives your AI agent one list of jobs. Install the app, connect this browser to it, then sign in. Only want job websites? Just sign in.'}
         </p>
       </PageHeader>
 
@@ -75,9 +75,11 @@ function StartSteps({ error }: { error: string | null }) {
           {errorAlert}
           {/* Until the pairing is known (server render, hydration) the steps wait: they read this browser and its permissions. */}
           {device === null ? <ConnectGatewaySteps alwaysOfferApp /> : null}
-          <Module title="Already set up?" className="max-w-4xl">
+          <Module title="Already set up, or only want job websites?" className="max-w-4xl">
             <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
-              <p>If you have used the dashboard in this browser before, sign in. You can connect your gateway after.</p>
+              <p className="max-w-[70ch]">
+                Sign in now. Without the app your AI agent can still search job websites for you, from any browser or phone; chats and alert emails need the app, and you can connect it after.
+              </p>
               <div>
                 <Button asChild>
                   <a href={GOOGLE_START}>Sign in with Google</a>
