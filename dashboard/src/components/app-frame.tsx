@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import { AdminLink } from '@/components/admin-link';
 import { AudioPlayerProvider } from '@/components/audio-player';
 import { AutoRefresh } from '@/components/auto-refresh';
+import { DataSourceProvider } from '@/components/data-source';
 import { GatewayQueryProvider } from '@/components/gateway-provider';
 import { PairingScope, SignOutForm } from '@/components/pairing-scope';
 import { StickyHeader } from '@/components/sticky-header';
@@ -34,6 +35,7 @@ export function AppFrame({ subject, children }: { subject: SessionSubject; child
   return (
     <PairingScope scope={subject}>
       <GatewayQueryProvider>
+        <DataSourceProvider accounts={accounts}>
         <TooltipProvider>
           <AudioPlayerProvider>
             <AutoRefresh />
@@ -73,6 +75,7 @@ export function AppFrame({ subject, children }: { subject: SessionSubject; child
             </main>
           </AudioPlayerProvider>
         </TooltipProvider>
+        </DataSourceProvider>
       </GatewayQueryProvider>
     </PairingScope>
   );

@@ -4,8 +4,10 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { Eye, Globe, Lock, Mail, MessageSquare, MessageSquareOff, ShieldCheck, Smartphone } from 'lucide-react';
 import { BackToTop } from '@/components/back-to-top';
+import { useDataSource, useJobsApi } from '@/components/data-source';
 import { LoadFailed } from '@/components/load-failed';
 import { Module } from '@/components/module';
+import { MoreWithApp } from '@/components/more-with-app';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { ScrollToHash } from '@/components/scroll-to-hash';
@@ -132,8 +134,39 @@ export interface SourcesAddress {
   sites: 'attention' | 'paused' | undefined;
 }
 
-/** The Sources page, read from the gateway in the browser (H4). */
-export function SourcesView({ address: parsed }: { address: SourcesAddress }) {
+/** Those that need you first, then the next due. */
+const inSweepOrder = (sites: JobSite[]): JobSite[] =>
+  [...sites].sort(
+    (a, b) =>
+      (SWEEP_ORDER[a.sweep.state] ?? 9) - (SWEEP_ORDER[b.sweep.state] ?? 9) ||
+      (a.sweep.nextDueAt ?? '').localeCompare(b.sweep.nextDueAt ?? '') ||
+      byName(a.name, b.name),
+  );
+
+/** The Sources page: every kind of source with a gateway, job websites only without one. */
+export function SourcesView({ address }: { address: SourcesAddress }) {
+  return useDataSource() === 'hosted' ? <HostedSources filter={address.sites} /> : <GatewaySources address={address} />;
+}
+
+/** Job websites, kept on our server; chats and alert emails need the app. */
+function HostedSources({ filter }: { filter: SourcesAddress['sites'] }) {
+  const api = useJobsApi();
+  const sitesQuery = useQuery({ queryKey: gatewayKeys.jobSites(), queryFn: () => api.jobSites() });
+  if (sitesQuery.isError) return <LoadFailed error={sitesQuery.error} onRetry={() => sitesQuery.refetch()} />;
+  if (!sitesQuery.data) return <SourcesLoading />;
+  const sites = inSweepOrder(sitesQuery.data.items);
+  return (
+    <div className="page-shell flex flex-col">
+      <PageHeader title="Where your jobs come from">Add the job boards and search pages you use. Your agent searches them every day.</PageHeader>
+      <ScrollToHash />
+      <SitesTab allSites={sites} filter={sites.length >= SITE_FILTER_FROM ? filter : undefined} keep={{}} hosted />
+      <MoreWithApp />
+    </div>
+  );
+}
+
+/** Read from the gateway in the browser (H4). */
+function GatewaySources({ address: parsed }: { address: SourcesAddress }) {
   const tab: TabKey = parsed.tab ?? 'chats';
   const { q, apps } = parsed;
   const app = apps.length === 1 ? apps[0] : undefined;
@@ -150,12 +183,7 @@ export function SourcesView({ address: parsed }: { address: SourcesAddress }) {
   if (!sites || !watched || inboxesQuery.isPending) return <SourcesLoading />;
   const inboxes = inboxesQuery.data ?? null;
 
-  const allSites = [...sites.items].sort(
-    (a, b) =>
-      (SWEEP_ORDER[a.sweep.state] ?? 9) - (SWEEP_ORDER[b.sweep.state] ?? 9) ||
-      (a.sweep.nextDueAt ?? '').localeCompare(b.sweep.nextDueAt ?? '') ||
-      byName(a.name, b.name),
-  );
+  const allSites = inSweepOrder(sites.items);
   const sitesNeedingYou = allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length;
   const inboxesFailing = inboxes?.items.filter((inbox) => inbox.enabled && inbox.lastError !== null).length ?? 0;
 
@@ -621,11 +649,13 @@ function SitesTab({
   allSites,
   filter,
   keep,
+  hosted = false,
 }: {
   allSites: JobSite[];
   filter: 'attention' | 'paused' | undefined;
   /** The chat search and app filter, carried along so going back to Chats still finds them. */
   keep: { q?: string | undefined; app?: string | undefined };
+  hosted?: boolean;
 }) {
   const counts = {
     all: allSites.length,
@@ -687,7 +717,7 @@ function SitesTab({
                   site={site}
                   alert={
                     site.sweep.state === 'needs_you' ? (
-                      <RowAlert title="Needs you:">{site.lastCheckNote ?? 'Your agent could not search this site. It may need you to sign in to it in your browser; then press Sweep now.'}</RowAlert>
+                      <RowAlert title="Needs you:">{site.lastCheckNote ?? `Your agent could not search this site. It may need you to sign in to it in your browser; then press ${hosted ? 'Sweep next' : 'Sweep now'}.`}</RowAlert>
                     ) : null
                   }
                 />
@@ -697,7 +727,11 @@ function SitesTab({
         </div>
       )}
       <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">
-        Your agent sweeps each site that is on, as often as you set, and reports the jobs it finds here. When a sweep falls due the gateway wakes your agent; a site it has not swept within an hour turns red. It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, the site shows Needs you.
+        Your agent sweeps each site that is on, as often as you set, and reports the jobs it finds here.{' '}
+        {hosted
+          ? 'It runs once a day, or twice while a site is set to every 12 hours; a site its run missed turns red.'
+          : 'When a sweep falls due the gateway wakes your agent; a site it has not swept within an hour turns red.'}{' '}
+        It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, the site shows Needs you.
       </p>
     </Module>
   );

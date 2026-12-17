@@ -3,6 +3,7 @@
 import { Ellipsis, FileText, NotepadText, Pause, Trash } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
+import { useDataSource } from '@/components/data-source';
 import { SourcePicture } from '@/components/source-picture';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
@@ -10,10 +11,12 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { safeHref } from '@/lib/job-view';
+import { instructionsHref } from '@/lib/setup-links';
 import { cn } from '@/lib/utils';
 import { SWEEP_HOURS, type JobSite, type Sweep, type SweepState } from '@/schemas/gateway.schema';
+import { HOSTED_SWEEP_HOURS } from '@/schemas/website-store.schema';
 import { useSourceActions } from './use-source-actions';
-import { instructionsHref, instructionsSummary } from './instructions-link';
+import { instructionsSummary } from './instructions-link';
 
 const TICK_MS = 30_000;
 /** The progress ring's radius in its 24-unit box, leaving room for the stroke. */
@@ -99,6 +102,8 @@ function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: stri
 /** A job site's row, and under it, when the site asked for a sign-in, the note the page passes in. */
 export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
   const now = useNow();
+  const source = useDataSource();
+  const hosted = source === 'hosted';
   const { removeJobSite, setJobSiteEnabled, setSiteSweepHours, sweepSiteNow } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<Result | null>(null);
@@ -247,11 +252,16 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
               <SelectValue>{site.sweep.everyHours} h</SelectValue>
             </SelectTrigger>
             <SelectContent>
-              {SWEEP_HOURS.map((hours) => (
-                <SelectItem key={hours} value={String(hours)}>
-                  {hours} {hours === 1 ? 'hour' : 'hours'}
-                </SelectItem>
-              ))}
+              {/* Without a gateway the agent runs once or twice a day: shorter intervals show, but need the app. */}
+              {SWEEP_HOURS.filter((hours) => !hosted || hours <= 24).map((hours) => {
+                const needsApp = hosted && !HOSTED_SWEEP_HOURS.includes(hours);
+                return (
+                  <SelectItem key={hours} value={String(hours)} disabled={needsApp}>
+                    {hours} {hours === 1 ? 'hour' : 'hours'}
+                    {needsApp ? ' (needs the app)' : ''}
+                  </SelectItem>
+                );
+              })}
             </SelectContent>
           </Select>
         </td>
@@ -294,13 +304,13 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 type="button"
                 size="sm"
                 className="w-24"
-                aria-label={`Sweep ${site.name} now`}
+                aria-label={hosted ? `Sweep ${site.name} in the next run` : `Sweep ${site.name} now`}
                 disabled={pending || state === 'due'}
                 onClick={() => {
                   run(() => sweepSiteNow(site.id));
                 }}
               >
-                Sweep now
+                {hosted ? 'Sweep next' : 'Sweep now'}
               </Button>
             ) : (
               <Button
@@ -362,7 +372,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 ) : (
                   <>
                     <Button asChild variant="menu" size="menu">
-                      <Link href={instructionsHref(`site:${site.id}`)}>
+                      <Link href={instructionsHref(source, `site:${site.id}`)}>
                         <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
                         <span className="min-w-0">
                           Instructions for your agent

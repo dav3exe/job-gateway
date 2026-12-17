@@ -3,8 +3,10 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { CountTiles } from '@/components/count-tiles';
+import { useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
 import { JobRow } from '@/components/job-row';
 import { Module } from '@/components/module';
+import { MoreWithApp } from '@/components/more-with-app';
 import { NeedsYouBar, type NeedsYouItem } from '@/components/needs-you-bar';
 import { PageHeader } from '@/components/page-header';
 import { SetupChecklist } from '@/components/setup-checklist';
@@ -12,10 +14,11 @@ import { StatusBadge } from '@/components/status-badge';
 import { TimeAgo } from '@/components/time-ago';
 import { LoadFailed } from '@/components/load-failed';
 import { formatWhen } from '@/lib/format';
-import { browserGateway } from '@/lib/gateway-browser';
+import type { GatewayApi } from '@/lib/gateway-core';
 import { gatewayKeys } from '@/lib/query-keys';
 import { jobCompany, jobTitle } from '@/lib/job-view';
 import { hasNoSources, openStep } from '@/lib/setup';
+import { setupLinks } from '@/lib/setup-links';
 import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { TILES } from './home-tiles';
 import { UnwatchedChatRow } from './sources/chat-rows';
@@ -104,11 +107,11 @@ function shortHash(text: string): string {
  * them. `complete` is false when it stopped at the call limit with more left, so an empty result means
  * only that the latest changes held no decision.
  */
-async function latestDecisions(): Promise<{ items: Job[]; complete: boolean }> {
+async function latestDecisions(api: GatewayApi): Promise<{ items: Job[]; complete: boolean }> {
   const items: Job[] = [];
   let cursor: string | undefined;
   for (let call = 0; call < MAX_DECISION_CALLS; call += 1) {
-    const page = await browserGateway.jobs({ sort: 'decided', limit: DECISIONS_SHOWN * 3, ...(cursor ? { cursor } : {}) });
+    const page = await api.jobs({ sort: 'decided', limit: DECISIONS_SHOWN * 3, ...(cursor ? { cursor } : {}) });
     items.push(...page.items.filter((job) => DECIDED.has(job.status)));
     cursor = page.nextCursor ?? undefined;
     if (!cursor || items.length >= DECISIONS_SHOWN) break;
@@ -117,11 +120,11 @@ async function latestDecisions(): Promise<{ items: Job[]; complete: boolean }> {
 }
 
 /** Every draft waiting for approval, read page by page: the Needs you item is keyed by the whole set. */
-async function pendingDrafts(): Promise<Job[]> {
+async function pendingDrafts(api: GatewayApi): Promise<Job[]> {
   const items: Job[] = [];
   let cursor: string | undefined;
   do {
-    const page = await browserGateway.jobs({ draft: 'pending', limit: 50, ...(cursor ? { cursor } : {}) });
+    const page = await api.jobs({ draft: 'pending', limit: 50, ...(cursor ? { cursor } : {}) });
     items.push(...page.items);
     cursor = page.nextCursor ?? undefined;
   } while (cursor);
@@ -129,7 +132,8 @@ async function pendingDrafts(): Promise<Job[]> {
 }
 
 /** Everything waiting on the owner, most pressing first; the bar shows one at a time. */
-function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null): NeedsYouItem[] {
+function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null, source: DataSource): NeedsYouItem[] {
+  const links = setupLinks(source);
   const items: NeedsYouItem[] = [];
   const waiting = drafts.filter((job) => job.draft !== null);
   const newest = waiting[0];
@@ -187,7 +191,7 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
           Setup is not finished: <span className="num">{onboarding.done} of {onboarding.required}</span> required steps done.
         </>
       ),
-      action: { href: '/gateway#setup', label: 'Finish setup' },
+      action: { href: links.setup, label: 'Finish setup' },
     });
   } else {
     // Each key carries the step's state, so dismissing one never hides a different problem later.
@@ -204,15 +208,15 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
       items.push({
         key: `step:instructions.${instructions.state}`,
         message: <>Your agent has no general instructions yet: the roles, places and pay you want, and what to skip.</>,
-        action: { href: '/gateway#instructions', label: 'Write them' },
+        action: { href: links.instructions, label: 'Write them' },
       });
     }
     const agent = openStep(onboarding, 'agent');
     if (agent) {
       items.push({
         key: `step:agent.${agent.state}`,
-        message: <>No agent is running, so new jobs and due website sweeps wait.</>,
-        action: { href: '/gateway#start-agent', label: 'Start one' },
+        message: source === 'hosted' ? <>Your agent is not searching your websites. {agent.detail}</> : <>No agent is running, so new jobs and due website sweeps wait.</>,
+        action: { href: links.startAgent, label: source === 'hosted' ? 'See the agent key' : 'Start one' },
       });
     }
   }
@@ -226,7 +230,7 @@ const listTitle = (status: JobStatus) => (status === 'duplicate' ? 'Duplicate jo
  * The newest few jobs of the chosen count (New unless a tile was clicked), so a look at the shortlist
  * stays on Home (Tolu, 12 Dec 2026); "See all" and a single job open the Jobs page.
  */
-function JobsList({ status, jobs, total, noSources, fellBack }: { status: JobStatus; jobs: Job[]; total: number; noSources: boolean; fellBack: boolean }) {
+function JobsList({ status, jobs, total, noSources, fellBack, source }: { status: JobStatus; jobs: Job[]; total: number; noSources: boolean; fellBack: boolean; source: DataSource }) {
   const title = listTitle(status);
   return (
     <Module title={title} aside="Newest first" className="lg:col-span-8 lg:self-start">
@@ -235,8 +239,8 @@ function JobsList({ status, jobs, total, noSources, fellBack }: { status: JobSta
           <p className="px-4 py-3 text-[0.8125rem] text-muted">
             {noSources ? (
               <>
-                No new jobs: no chats, job websites or alert emails are set up yet.{' '}
-                <Link href="/gateway#setup" className="font-bold text-ink underline underline-offset-2">Set up where jobs come from</Link>
+                {source === 'hosted' ? 'No new jobs: no job websites are set up yet.' : 'No new jobs: no chats, job websites or alert emails are set up yet.'}{' '}
+                <Link href={setupLinks(source).setup} className="font-bold text-ink underline underline-offset-2">Set up where jobs come from</Link>
               </>
             ) : (
               'Nothing new right now. New jobs show here as they arrive.'
@@ -266,7 +270,7 @@ function JobsList({ status, jobs, total, noSources, fellBack }: { status: JobSta
   );
 }
 
-function AgentDid({ jobs, complete }: { jobs: Job[]; complete: boolean }) {
+function AgentDid({ jobs, complete, source }: { jobs: Job[]; complete: boolean; source: DataSource }) {
   return (
     <Module title="What your agent did" action={{ href: '/agent', label: 'All decisions' }}>
       {jobs.length === 0 && !complete ? (
@@ -277,7 +281,7 @@ function AgentDid({ jobs, complete }: { jobs: Job[]; complete: boolean }) {
       ) : jobs.length === 0 ? (
         <p className="px-4 py-3 text-[0.8125rem] text-muted">
           Nothing yet. Once your agent is running, each job it shortlists, applies to or skips shows here with its reason.{' '}
-          <Link href="/gateway#start-agent" className="font-bold text-ink underline underline-offset-2">How to start it</Link>
+          <Link href={setupLinks(source).startAgent} className="font-bold text-ink underline underline-offset-2">How to start it</Link>
         </p>
       ) : (
         <ul>
@@ -310,6 +314,7 @@ function GatewayBox({
   newest,
   lastDecided,
   decisionsComplete,
+  hosted,
 }: {
   health: Health | null;
   everything: Summary;
@@ -317,12 +322,14 @@ function GatewayBox({
   lastDecided: string | null;
   /** false when the latest changes held no decision but older ones were not read: then it is not "never". */
   decisionsComplete: boolean;
+  /** No gateway to describe: only the jobs are. */
+  hosted: boolean;
 }) {
   const stored = everything.new + everything.shortlisted + everything.applied + everything.skipped + everything.contacted + everything.replied;
   return (
-    <Module title="Gateway" action={{ href: '/gateway', label: 'Details' }}>
+    <Module title={hosted ? 'At a glance' : 'Gateway'} action={hosted ? { href: '/sources', label: 'Your websites' } : { href: '/gateway', label: 'Details' }}>
       <dl className="grid grid-cols-[minmax(0,9rem)_minmax(0,1fr)] gap-x-3 gap-y-1.5 px-4 py-3 text-xs">
-        {health?.whatsapp !== 'open' && health?.whatsapp !== 'off' ? (
+        {!hosted && health?.whatsapp !== 'open' && health?.whatsapp !== 'off' ? (
           <>
             <dt className="text-muted">WhatsApp</dt>
             {/* Paused on Sources is the owner's choice, not a fault: ink, not red. */}
@@ -352,11 +359,27 @@ function GatewayBox({
   );
 }
 
+/** Before the first job without a gateway: the three steps, and what the app would add. */
+function FirstWebsiteVisit({ onboarding }: { onboarding: Onboarding }) {
+  return (
+    <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
+      <div className="lg:col-span-12">
+        <PageHeader title="Welcome. Let's find your first jobs.">
+          Add the job websites you use. Your AI agent searches them every day, lists the jobs that fit you here, and writes applications that wait for your approval.
+        </PageHeader>
+      </div>
+      <SetupChecklist onboarding={onboarding} hidden={false} hideable={false} />
+      <MoreWithApp className="lg:col-span-12" />
+    </div>
+  );
+}
+
 /** Before the first job: the setup steps, the chats to start with, and what fills the page later. */
 function FirstVisit({ onboarding }: { onboarding: Onboarding }) {
+  const api = useJobsApi();
   const chatsLeft = onboarding.steps.some((step) => step.id === 'chats' && step.state === 'needs_you');
   // A gateway older than suggested chats: the list is simply not offered.
-  const suggested = useQuery({ queryKey: gatewayKeys.suggestedChats(), queryFn: () => browserGateway.suggestedChats(), enabled: chatsLeft });
+  const suggested = useQuery({ queryKey: gatewayKeys.suggestedChats(), queryFn: () => api.suggestedChats(), enabled: chatsLeft });
   // WhatsApp channels cannot be read, so only Telegram channels are offered (as on Sources).
   const chats = (suggested.data?.items ?? []).filter((chat) => !chat.monitored && (chat.type !== 'channel' || chat.platform === 'telegram')).slice(0, SUGGESTED_SHOWN);
 
@@ -411,25 +434,27 @@ const shortlistParams = { status: 'shortlisted', kind: 'job', limit: NEW_JOBS_SH
  * `dismissed` the Needs you items hidden in this browser (a dashboard cookie, read on the server).
  */
 export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismissed: string[] }) {
+  const api = useJobsApi();
+  const source = useDataSource();
   const listParams = { status: asked ?? 'new', kind: 'job', limit: NEW_JOBS_SHOWN } as const;
   // A gateway older than onboarding has no such route: Home shows the daily view then.
-  const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => browserGateway.onboarding().catch(() => null) });
+  const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => api.onboarding().catch(() => null) });
   // The 24-hour window is worked out when it is read, so the key stays the same while the time moves on.
   const summaryQuery = useQuery({
     queryKey: gatewayKeys.summary('job', 'last-24h'),
-    queryFn: () => browserGateway.summary('job', new Date(Date.now() - DAY_MS).toISOString()),
+    queryFn: () => api.summary('job', new Date(Date.now() - DAY_MS).toISOString()),
   });
-  const everythingQuery = useQuery({ queryKey: gatewayKeys.summary(undefined, undefined), queryFn: () => browserGateway.summary() });
-  const listQuery = useQuery({ queryKey: gatewayKeys.jobList(listParams), queryFn: () => browserGateway.jobs(listParams) });
-  const decidedQuery = useQuery({ queryKey: gatewayKeys.latestDecisions(), queryFn: latestDecisions });
-  const newestQuery = useQuery({ queryKey: gatewayKeys.jobList({ limit: 1 }), queryFn: () => browserGateway.jobs({ limit: 1 }) });
-  const draftsQuery = useQuery({ queryKey: gatewayKeys.pendingDrafts(), queryFn: () => pendingDrafts().catch(() => null) });
-  const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health().catch(() => null) });
+  const everythingQuery = useQuery({ queryKey: gatewayKeys.summary(undefined, undefined), queryFn: () => api.summary() });
+  const listQuery = useQuery({ queryKey: gatewayKeys.jobList(listParams), queryFn: () => api.jobs(listParams) });
+  const decidedQuery = useQuery({ queryKey: gatewayKeys.latestDecisions(), queryFn: () => latestDecisions(api) });
+  const newestQuery = useQuery({ queryKey: gatewayKeys.jobList({ limit: 1 }), queryFn: () => api.jobs({ limit: 1 }) });
+  const draftsQuery = useQuery({ queryKey: gatewayKeys.pendingDrafts(), queryFn: () => pendingDrafts(api).catch(() => null) });
+  const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => api.health().catch(() => null) });
   // Only for the Needs you bar: without the list, failing inboxes are simply not mentioned.
-  const inboxesQuery = useQuery({ queryKey: gatewayKeys.emailInboxes(), queryFn: () => browserGateway.emailInboxes().catch(() => null) });
+  const inboxesQuery = useQuery({ queryKey: gatewayKeys.emailInboxes(), queryFn: () => api.emailInboxes().catch(() => null) });
   // No tile chosen and nothing new: the shortlist instead, as on the Jobs page (Tolu, 12 Dec 2026).
   const fallBack = !asked && listQuery.data?.items.length === 0 && (summaryQuery.data?.shortlisted ?? 0) > 0;
-  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => browserGateway.jobs(shortlistParams), enabled: fallBack });
+  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: fallBack });
 
   const queries = [onboardingQuery, summaryQuery, everythingQuery, listQuery, decidedQuery, newestQuery, draftsQuery, healthQuery, inboxesQuery];
   const failed = queries.find((query) => query.isError);
@@ -449,7 +474,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
 
   // The first visit lasts until the first job arrives. Someone with jobs already sees the daily view,
   // with any setup step still left as an item in the Needs you bar, rather than "find your first jobs".
-  if (onboarding && !onboarding.firstJob) return <FirstVisit onboarding={onboarding} />;
+  if (onboarding && !onboarding.firstJob) return source === 'hosted' ? <FirstWebsiteVisit onboarding={onboarding} /> : <FirstVisit onboarding={onboarding} />;
 
   const show: JobStatus = fallBack ? 'shortlisted' : (asked ?? 'new');
   const shownJobs = fallBack && shortlistQuery.data ? shortlistQuery.data : firstJobs;
@@ -464,7 +489,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
         </PageHeader>
       </div>
       <div className="empty:hidden lg:col-span-12">
-        <NeedsYouBar items={needsYouItems(drafts ?? [], failingInboxes, onboarding)} dismissed={dismissed} />
+        <NeedsYouBar items={needsYouItems(drafts ?? [], failingInboxes, onboarding, source)} dismissed={dismissed} />
       </div>
       <CountTiles
         className="lg:col-span-12"
@@ -479,16 +504,18 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
           signal: tile.status === 'new',
         }))}
       />
-      <JobsList status={show} jobs={shownJobs.items} total={summary[show]} noSources={hasNoSources(onboarding)} fellBack={show !== (asked ?? 'new')} />
+      <JobsList status={show} jobs={shownJobs.items} total={summary[show]} noSources={hasNoSources(onboarding)} fellBack={show !== (asked ?? 'new')} source={source} />
       <div className="flex min-w-0 flex-col gap-4 sm:gap-6 lg:col-span-4">
-        <AgentDid jobs={decisions} complete={decided.complete} />
+        <AgentDid jobs={decisions} complete={decided.complete} source={source} />
         <GatewayBox
           health={health}
           everything={everything}
           newest={newest.items[0]?.createdAt ?? null}
           lastDecided={decisions[0]?.statusChangedAt ?? null}
           decisionsComplete={decided.complete}
+          hosted={source === 'hosted'}
         />
+        {source === 'hosted' ? <MoreWithApp /> : null}
       </div>
     </div>
   );
