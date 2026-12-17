@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { redirect } from 'next/navigation';
 import { PageHeader } from '@/components/page-header';
 import { toDraftInput } from '@/services/skill.service';
+import { BackToSkills } from '../../back-to-skills';
 import { loadVersion } from '../../load-version';
 import { SkillForm } from '../../skill-form';
 
@@ -19,13 +20,14 @@ export default async function EditSkillPage({ params }: Props) {
   // Only drafts change; a published version is replaced by a new one.
   if (version.status !== 'draft') redirect(`/admin/skills/${version.id}`);
   return (
-    <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
-      <div className="lg:col-span-12">
-        <PageHeader title={`Edit ${version.name}`} action={{ href: '/admin', label: 'All skills' }}>
-          Version {version.version}, a draft. Agents know this skill as <span className="font-mono">{version.slug}</span>, so that name stays.
+    <div className="page-shell is-narrow flex flex-col">
+      <div>
+        <BackToSkills />
+        <PageHeader title={`Edit ${version.name}`}>
+          Version {version.version}, a draft. Keep the name <span className="font-mono">{version.slug}</span> in SKILL.md: agents know the skill by it.
         </PageHeader>
       </div>
-      <SkillForm draft={{ id: version.id, revision: version.revision, slug: version.slug, values: toDraftInput(version) }} />
+      <SkillForm draft={{ id: version.id, revision: version.revision, values: toDraftInput(version) }} />
     </div>
   );
 }

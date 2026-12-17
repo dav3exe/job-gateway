@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import { PageHeader } from '@/components/page-header';
 import { requireAdmin } from '@/lib/session';
+import { BackToSkills } from '../back-to-skills';
 import { SkillForm } from '../skill-form';
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -11,10 +12,11 @@ export async function generateMetadata(): Promise<Metadata> {
 export default async function NewSkillPage() {
   await requireAdmin();
   return (
-    <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
-      <div className="lg:col-span-12">
-        <PageHeader title="Add a skill" action={{ href: '/admin', label: 'All skills' }}>
-          It is saved as a draft. You read it through and tick the checks before anyone else sees it.
+    <div className="page-shell is-narrow flex flex-col">
+      <div>
+        <BackToSkills />
+        <PageHeader title="Add a skill">
+          It is saved as a draft. Owners see it only after you publish it.
         </PageHeader>
       </div>
       <SkillForm />

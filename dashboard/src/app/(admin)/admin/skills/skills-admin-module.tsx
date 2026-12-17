@@ -1,32 +1,48 @@
 import Link from 'next/link';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
-import { Button } from '@/components/ui/button';
 import type { SkillListItem } from '@/services/skill.service';
 import { SkillStatusBadge } from './skill-status';
 
-/** The admin page's Skills tool: every skill with how it stands, newest version first. */
+const CELL = 'px-4 py-4 align-top @max-xl:block @max-xl:p-0';
+const HEAD = 'px-4 py-2.5 font-medium';
+
+/**
+ * The admin page's Skills tool: one row and one status each. Version numbers stay inside the skill; a published skill
+ * with unpublished changes says so under its status. In a narrow box each row stacks.
+ */
 export function SkillsAdminModule({ skills, className }: { skills: SkillListItem[]; className?: string }) {
-  const live = skills.filter((skill) => skill.versions.some((version) => version.status === 'published')).length;
+  if (skills.length === 0) {
+    return (
+      <Module id="skills" title="Skills" className={className}>
+        <p className="max-w-[65ch] p-4 text-[0.8125rem] text-pretty">No skills yet. Add the first one, read it through, then publish it to the Agent page.</p>
+      </Module>
+    );
+  }
   return (
-    <Module id="skills" title="Skills" aside={skills.length > 0 ? `${String(live)} of ${String(skills.length)} published` : undefined} className={className}>
-      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 p-4">
-        <p className="max-w-[58ch] min-w-0 flex-1 basis-64 text-[0.8125rem] text-pretty">
-          {skills.length === 0
-            ? 'No skills yet. Add the first one, read it through, then publish it to the Agent page.'
-            : 'Owners see the published version of each skill on their Agent page. Drafts and retired skills are only here.'}
-        </p>
-        <Button asChild variant="primary">
-          <Link href="/admin/skills/new">Add a skill</Link>
-        </Button>
+    <Module id="skills" title="Skills" className={className} aside={`${String(skills.length)} ${skills.length === 1 ? 'skill' : 'skills'}`}>
+      <div className="@container">
+        <table className="w-full border-collapse text-[0.8125rem] @max-xl:block">
+          <thead className="@max-xl:hidden">
+            <tr className="border-b border-line-soft text-left text-xs text-muted">
+              <th scope="col" className={HEAD}>
+                Name
+              </th>
+              <th scope="col" className={`${HEAD} w-52`}>
+                Status
+              </th>
+              <th scope="col" className={`${HEAD} w-36`}>
+                Last changed
+              </th>
+            </tr>
+          </thead>
+          <tbody className="@max-xl:block">
+            {skills.map((skill) => (
+              <SkillRow key={skill.slug} skill={skill} />
+            ))}
+          </tbody>
+        </table>
       </div>
-      {skills.length > 0 ? (
-        <ul>
-          {skills.map((skill) => (
-            <SkillRow key={skill.slug} skill={skill} />
-          ))}
-        </ul>
-      ) : null}
     </Module>
   );
 }
@@ -34,32 +50,29 @@ export function SkillsAdminModule({ skills, className }: { skills: SkillListItem
 function SkillRow({ skill }: { skill: SkillListItem }) {
   const newest = skill.versions[0];
   if (!newest) return null;
-  // A draft on top of a published version: both matter. Otherwise the newest version says it all.
-  const live = skill.versions.find((version) => version.status === 'published' && version.id !== newest.id);
-  const shown = live ? [newest, live] : [newest];
+  // What owners see decides the status; a draft on top of it is the next thing to do, so the name opens that.
+  const live = skill.versions.some((version) => version.status === 'published');
   return (
-    <li className="border-t border-line-soft">
-      <Link
-        href={`/admin/skills/${newest.id}`}
-        prefetch={false}
-        className="grid gap-x-4 gap-y-1.5 px-4 py-3 text-[0.8125rem] text-ink transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 sm:grid-cols-[minmax(0,1fr)_auto]"
-      >
-        <span className="min-w-0">
-          <span className="block font-bold break-words">{newest.name}</span>
-          <span className="block text-pretty break-words text-muted">{newest.summary}</span>
-        </span>
-        <span className="flex flex-col gap-1 max-sm:flex-row max-sm:flex-wrap max-sm:gap-x-4 sm:items-end">
-          {shown.map((version) => (
-            <span key={version.id} className="flex items-center gap-2">
-              <span className="num text-xs text-muted">Version {version.version}</span>
-              <SkillStatusBadge status={version.status} />
-            </span>
-          ))}
-          <span className="num text-xs text-muted">
-            <TimeAgo iso={newest.updatedAt} />
-          </span>
-        </span>
-      </Link>
-    </li>
+    <tr className="relative border-b border-line-soft transition-colors duration-200 ease-out last:border-b-0 hover:bg-paper @max-xl:flex @max-xl:flex-col @max-xl:gap-3 @max-xl:p-4">
+      <td className={CELL}>
+        {/* The link covers its whole row. */}
+        <Link
+          href={`/admin/skills/${newest.id}`}
+          prefetch={false}
+          className="font-bold break-words text-ink after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ink"
+        >
+          {newest.name}
+        </Link>
+        <p className="mt-0.5 max-w-[60ch] text-pretty break-words text-muted">{newest.summary}</p>
+      </td>
+      <td className={CELL}>
+        <SkillStatusBadge status={live ? 'published' : newest.status} />
+        {live && newest.status === 'draft' ? <p className="mt-1 text-xs text-muted">Changes not published yet</p> : null}
+      </td>
+      <td className={`${CELL} num text-muted @max-xl:text-xs`}>
+        <span className="@xl:hidden">Changed </span>
+        <TimeAgo iso={newest.updatedAt} />
+      </td>
+    </tr>
   );
 }

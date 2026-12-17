@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { hasHiddenCharacters, MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES, pathProblem, readHead, SKILL_CHECKS, SKILL_LICENCES, textProblem, type SkillCheckKey } from '@/lib/skill-rules';
 
 /** Windows line endings and a leading byte order mark are not content: without them a hash is the same everywhere. */
-const unixText = (text: string) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
+export const unixText = (text: string) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');
 
 const addProblem = (check: (value: string) => string | null) => (value: string, ctx: z.RefinementCtx) => {
   const message = check(value);

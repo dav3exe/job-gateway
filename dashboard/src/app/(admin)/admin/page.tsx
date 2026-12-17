@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
+import { Button } from '@/components/ui/button';
 import { db } from '@/lib/db';
 import { databaseUrl } from '@/lib/env';
 import { requireAdmin } from '@/lib/session';
@@ -51,10 +53,13 @@ export default async function AdminPage() {
   const skills = await listSkills(db(databaseUrl()));
   return (
     <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
-      <div className="lg:col-span-12">
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:col-span-12">
         <PageHeader title="Admin">
           Publish skills, answer suggestions and send notices to every agent. Suggestions and notices are still being built.
         </PageHeader>
+        <Button asChild variant="primary" className="mb-1">
+          <Link href="/admin/skills/new">Add a skill</Link>
+        </Button>
       </div>
       <SkillsAdminModule skills={skills} className="min-w-0 lg:col-span-8" />
       <div className="grid items-start gap-4 sm:gap-6 md:max-lg:grid-cols-2 lg:col-span-4">

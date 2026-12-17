@@ -50,10 +50,10 @@ export function PublishPanel({ id, revision, blockers, replaces }: { id: string;
           </ul>
         </div>
       ) : null}
-      <ul>
+      <ul className="py-2">
         {SKILL_CHECKS.map((check) => (
-          <li key={check.key} className="border-b border-line-soft">
-            <label htmlFor={`check-${check.key}`} className="flex cursor-pointer gap-3 px-4 py-3 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper">
+          <li key={check.key}>
+            <label htmlFor={`check-${check.key}`} className="flex cursor-pointer gap-3 px-4 py-2 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper">
               <Checkbox
                 id={`check-${check.key}`}
                 checked={ticked.has(check.key)}
@@ -68,15 +68,14 @@ export function PublishPanel({ id, revision, blockers, replaces }: { id: string;
                 }}
                 className="mt-1"
               />
-              <span className="min-w-0">
-                <span className="block font-bold">{check.term}</span>
-                <span className="block text-pretty text-muted">{check.text}</span>
+              <span className="min-w-0 text-pretty text-muted">
+                <span className="font-bold text-ink">{check.term}.</span> {check.text}
               </span>
             </label>
           </li>
         ))}
       </ul>
-      <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+      <div className="flex flex-col gap-3 border-t border-line-soft p-4 text-[0.8125rem]">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"

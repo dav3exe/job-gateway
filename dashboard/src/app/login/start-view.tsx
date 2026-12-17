@@ -49,7 +49,7 @@ function StartSteps({ error }: { error: string | null }) {
   ) : null;
 
   return (
-    <div className="page-shell flex flex-col">
+    <div className="page-shell is-narrow flex flex-col">
       <PageHeader title={device ? 'Sign in to see your jobs' : 'Get started'}>
         <p>
           {device
@@ -59,7 +59,7 @@ function StartSteps({ error }: { error: string | null }) {
       </PageHeader>
 
       {device ? (
-        <Module title="Sign in" className="max-w-4xl">
+        <Module title="Sign in">
           <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
             {errorAlert}
             <div>
@@ -75,7 +75,7 @@ function StartSteps({ error }: { error: string | null }) {
           {errorAlert}
           {/* Until the pairing is known (server render, hydration) the steps wait: they read this browser and its permissions. */}
           {device === null ? <ConnectGatewaySteps alwaysOfferApp /> : null}
-          <Module title="Already set up, or only want job websites?" className="max-w-4xl">
+          <Module title="Already set up, or only want job websites?">
             <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
               <p className="max-w-[70ch]">
                 Sign in now. Without the app your AI agent can still search job websites for you, from any browser or phone; chats and alert emails need the app, and you can connect it after.

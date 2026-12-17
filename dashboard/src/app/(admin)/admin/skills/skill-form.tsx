@@ -1,21 +1,20 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { Plus, Upload } from 'lucide-react';
+import { Check, Minus, Plus, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useRef, useState, useTransition } from 'react';
-import { Controller, useFieldArray, useForm, useWatch } from 'react-hook-form';
+import { useEffect, useRef, useState, useTransition } from 'react';
+import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
-import { Module } from '@/components/module';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES } from '@/lib/skill-rules';
-import { LICENCE_CHOICES, skillDraftSchema, type SkillDraftInput } from '@/schemas/skill.schema';
+import { MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES, readHead } from '@/lib/skill-rules';
+import { LICENCE_CHOICES, skillDraftSchema, unixText, type SkillDraftInput } from '@/schemas/skill.schema';
 import { addSkillAction, saveDraftAction } from './actions';
 
 const EMPTY: SkillDraftInput = {
@@ -42,25 +41,102 @@ Write the letter from the owner's own facts…`;
 
 const LICENCE_WORDS: Partial<Record<SkillDraftInput['licence'], string>> = { other: 'Another licence', none: 'No licence found' };
 
+/** One part at a time: the files first, because the rest is written from them. */
+const STEPS = [
+  { title: 'Add the files', fields: ['files'] },
+  { title: 'Describe it for owners', fields: ['name', 'summary', 'whatItDoes'] },
+  { title: 'Say where it came from', fields: ['origin', 'sourceUrl', 'sourceRef', 'author', 'licence', 'otherLicence', 'permissionNote', 'changes'] },
+] as const satisfies readonly { title: string; fields: readonly (keyof SkillDraftInput)[] }[];
+const LAST_STEP = STEPS.length - 1;
+
+const needsFixing = (step: number, errors: FieldErrors<SkillDraftInput>): boolean => STEPS[step]?.fields.some((field) => errors[field]) ?? false;
+
+/** "cover-letter" as a first guess at the name owners see: "Cover letter". */
+function nameFrom(slug: string): string {
+  const words = slug.replaceAll('-', ' ');
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
+const lineCount = (text: string): string => {
+  if (!text.trim()) return 'Empty';
+  const lines = text.trimEnd().split('\n').length;
+  return `${String(lines)} ${lines === 1 ? 'line' : 'lines'}`;
+};
+
+/** What was entered in each part, in one line, so a closed part still says what is in it. */
+function digest(step: number, values: SkillDraftInput): string {
+  if (step === 0) return values.files.map((file) => file.path).filter(Boolean).join(', ');
+  if (step === 1) return [values.name, values.summary].filter(Boolean).join(': ');
+  if (values.origin === 'team') return 'Written by our team';
+  const licence = values.licence === 'other' ? values.otherLicence : values.licence === 'none' ? 'no licence found' : values.licence;
+  return [values.author ? `Copied from ${values.author}` : 'Copied', licence].filter(Boolean).join(', ');
+}
+
+/** The part's place in the order; a tick once it is filled in. */
+function StepMark({ number, state }: { number: number; state: 'open' | 'done' | 'later' }) {
+  const look = state === 'open' ? 'border-ink bg-ink text-white' : state === 'done' ? 'border-ink text-ink' : 'border-line text-muted';
+  return (
+    <span aria-hidden className={`num grid size-7 shrink-0 place-items-center border text-[0.8125rem] font-bold ${look}`}>
+      {state === 'done' ? <Check className="size-4" strokeWidth={2} /> : number}
+    </span>
+  );
+}
+
 /**
- * Adds a skill, or changes a draft. The files are pasted or read from disk in the browser and shown as they will be
- * stored; nothing is fetched from the original. The server checks everything again.
+ * Adds a skill, or changes a draft, in three parts on one page that open in turn. The files are pasted or read from disk in the browser and
+ * shown as they will be stored; nothing is fetched from the original. The server checks everything again. Every part
+ * stays mounted, so moving between them loses nothing.
  */
-export function SkillForm({ draft }: { draft?: { id: string; revision: string; slug: string; values: SkillDraftInput } }) {
+export function SkillForm({ draft }: { draft?: { id: string; revision: string; values: SkillDraftInput } }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
+  const [step, setStep] = useState(0);
+  /** How far the form has been filled in: parts after it wait, closed. A draft has every part already. */
+  const [reached, setReached] = useState(draft ? LAST_STEP : 0);
+  /** Typing SKILL.md by hand instead of choosing files. */
+  const [pasting, setPasting] = useState(false);
+  const [dropping, setDropping] = useState(false);
+  /** The one file whose text is showing. */
+  const [openFile, setOpenFile] = useState<number | null>(!draft || draft.values.files.length === 1 ? 0 : null);
   const picker = useRef<HTMLInputElement>(null);
+  const panel = useRef<HTMLElement>(null);
   const {
     register,
     control,
     handleSubmit,
     getValues,
+    setValue,
+    trigger,
+    clearErrors,
     formState: { errors },
   } = useForm<SkillDraftInput>({ resolver: zodResolver(skillDraftSchema), defaultValues: draft?.values ?? EMPTY });
   const files = useFieldArray({ control, name: 'files' });
-  const origin = useWatch({ control, name: 'origin' });
-  const licence = useWatch({ control, name: 'licence' });
+  const values = useWatch({ control }) as SkillDraftInput;
+  const { files: typed, origin, licence } = values;
+
+  // The part that opens is brought into view and takes the focus.
+  const shownStep = useRef(step);
+  useEffect(() => {
+    if (shownStep.current === step) return;
+    shownStep.current = step;
+    panel.current?.focus({ preventScroll: true });
+    panel.current?.scrollIntoView({ block: 'nearest' });
+  }, [step]);
+
+  const goTo = (next: number) => {
+    setProblem(null);
+    if (!getValues('name')) {
+      const head = readHead(getValues('files').find((file) => file.path === MAIN_FILE)?.text ?? '');
+      if ('slug' in head) setValue('name', nameFrom(head.slug), { shouldValidate: errors.name !== undefined });
+    }
+    setReached((furthest) => Math.max(furthest, next));
+    setStep(next);
+  };
+
+  const goOn = async () => {
+    if (await trigger(STEPS[step]?.fields, { shouldFocus: true })) goTo(step + 1);
+  };
 
   const onSubmit = handleSubmit((values) => {
     setProblem(null);
@@ -72,6 +148,9 @@ export function SkillForm({ draft }: { draft?: { id: string; revision: string; s
       }
       router.push(`/admin/skills/${result.id ?? draft?.id ?? ''}`);
     });
+  }, (found) => {
+    const first = STEPS.findIndex((_, index) => needsFixing(index, found));
+    if (first !== -1) setStep(first);
   });
 
   /** Reads the chosen files as text: one with a name that is already here replaces it. */
@@ -81,57 +160,19 @@ export function SkillForm({ draft }: { draft?: { id: string; revision: string; s
       setProblem(`Those files are too big together: ${String(MAX_SKILL_BYTES / 1000)} KB at most.`);
       return;
     }
-    const read = await Promise.all(chosen.map(async (file) => ({ path: file.name, text: await file.text() })));
+    const read = await Promise.all(chosen.map(async (file) => ({ path: file.name, text: unixText(await file.text()) })));
     const merged = getValues('files').filter((file) => file.text.trim() !== '' && !read.some((next) => next.path === file.path));
+    clearErrors('files');
     files.replace([...merged, ...read].sort((a, b) => Number(b.path === MAIN_FILE) - Number(a.path === MAIN_FILE)));
+    setOpenFile(null);
   };
 
-  return (
-    <form onSubmit={(event) => void onSubmit(event)} noValidate className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:col-span-12 lg:grid-cols-12">
-      <Module title="Files" aside={`${String(files.fields.length)} of ${String(MAX_SKILL_FILES)} at most`} className="min-w-0 lg:col-span-7">
-        <p className="max-w-[65ch] p-4 pb-0 text-[0.8125rem] text-pretty">
-          Paste or upload the cleaned copy: no promotion, no extra instructions, nothing that runs code. This is exactly what owners&apos; agents will get.
-        </p>
-        {files.fields.map((field, index) => {
-          const error = errors.files?.[index];
-          return (
-            <fieldset key={field.id} className="flex flex-col gap-3 border-b border-line-soft p-4">
-              <legend className="sr-only">File {index + 1}</legend>
-              <div className="flex items-end gap-2">
-                <FormField id={`file-${String(index)}-path`} label="File name" error={error?.path?.message} className="min-w-0 flex-1">
-                  {(props) => <Input {...props} autoComplete="off" spellCheck={false} className="font-mono" {...register(`files.${index}.path`)} />}
-                </FormField>
-                {files.fields.length > 1 ? (
-                  <Button type="button" onClick={() => files.remove(index)} className={error?.path ? 'mb-6' : undefined}>
-                    Remove
-                    <span className="sr-only"> file {index + 1}</span>
-                  </Button>
-                ) : null}
-              </div>
-              <FormField id={`file-${String(index)}-text`} label="Text" error={error?.text?.message}>
-                {(props) => (
-                  <Textarea
-                    {...props}
-                    rows={index === 0 ? 18 : 8}
-                    spellCheck={false}
-                    placeholder={index === 0 ? EXAMPLE : undefined}
-                    className="resize-y font-mono text-[0.8125rem] leading-relaxed"
-                    {...register(`files.${index}.text`)}
-                  />
-                )}
-              </FormField>
-            </fieldset>
-          );
-        })}
-        <div className="flex flex-wrap items-center gap-2 p-4">
-          <Button type="button" onClick={() => picker.current?.click()}>
-            <Upload aria-hidden className="size-4" strokeWidth={1.5} />
-            Upload files
-          </Button>
-          <Button type="button" disabled={files.fields.length >= MAX_SKILL_FILES} onClick={() => files.append({ path: '', text: '' })}>
-            <Plus aria-hidden className="size-4" strokeWidth={1.5} />
-            Add an empty file
-          </Button>
+  const noFiles = !pasting && typed.length === 1 && !typed[0]?.text.trim() && !errors.files?.[0]?.text;
+  /** A draft can be saved from any part; a new skill is saved from the last one. */
+  const saves = draft !== undefined || step === LAST_STEP;
+
+  const fileFields = (
+    <>
           <input
             ref={picker}
             type="file"
@@ -143,27 +184,139 @@ export function SkillForm({ draft }: { draft?: { id: string; revision: string; s
               if (chosen.length > 0) void readFiles(chosen);
             }}
           />
-          <p className="w-full text-xs text-red empty:hidden">{errors.files?.message ?? errors.files?.root?.message}</p>
-        </div>
-      </Module>
+          {noFiles ? (
+            <div
+              onDragOver={(event) => {
+                event.preventDefault();
+                setDropping(true);
+              }}
+              onDragLeave={() => setDropping(false)}
+              onDrop={(event) => {
+                event.preventDefault();
+                setDropping(false);
+                const chosen = Array.from(event.dataTransfer.files);
+                if (chosen.length > 0) void readFiles(chosen);
+              }}
+              className={`flex flex-col items-center gap-3 border border-dashed px-4 py-8 text-center text-[0.8125rem] transition-colors duration-200 ease-out ${dropping ? 'border-ink bg-paper' : 'border-faint'}`}
+            >
+              <p className="max-w-[60ch] text-pretty">
+                <b className="block">Drop the skill&apos;s files here</b>
+                <span className="text-muted">SKILL.md is needed. Agents get these files exactly as they are.</span>
+              </p>
+              <div className="flex flex-wrap justify-center gap-2">
+                <Button type="button" onClick={() => picker.current?.click()}>
+                  <Upload aria-hidden className="size-4" strokeWidth={1.5} />
+                  Choose files
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={() => {
+                    setPasting(true);
+                    setOpenFile(0);
+                  }}
+                >
+                  Paste the text instead
+                </Button>
+              </div>
+            </div>
+          ) : null}
+          <div className={noFiles ? 'hidden' : 'border border-line-soft'}>
+          {files.fields.map((field, index) => {
+            const error = errors.files?.[index];
+            const open = openFile === index || error !== undefined;
+            const id = `file-${String(index)}`;
+            const path = typed[index]?.path ?? '';
+            return (
+              <fieldset key={field.id} className="min-w-0 border-b border-line-soft">
+                <legend className="sr-only">{path || `File ${String(index + 1)}`}</legend>
+                <button
+                  type="button"
+                  aria-expanded={open}
+                  aria-controls={`${id}-body`}
+                  onClick={() => setOpenFile(open ? null : index)}
+                  className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2"
+                >
+                  <span className="min-w-0 flex-1 font-mono font-bold break-all">{path || 'New file'}</span>
+                  <span className="num shrink-0 text-xs text-muted">{lineCount(typed[index]?.text ?? '')}</span>
+                  {open ? <Minus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} /> : <Plus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />}
+                </button>
+                <div id={`${id}-body`} className={open ? 'flex flex-col items-start gap-3 px-4 pt-1 pb-5' : 'hidden'}>
+                  {/* SKILL.md keeps its name: every skill needs that file. */}
+                  {field.path === MAIN_FILE ? null : (
+                    <FormField id={`${id}-path`} label="File name" error={error?.path?.message} className="w-full sm:max-w-sm">
+                      {(props) => <Input {...props} autoComplete="off" spellCheck={false} placeholder="examples.md" className="font-mono" {...register(`files.${index}.path`)} />}
+                    </FormField>
+                  )}
+                  <FormField id={`${id}-text`} label={`Text of ${path || 'this file'}`} labelHidden error={error?.text?.message} className="w-full">
+                    {(props) => (
+                      <Textarea
+                        {...props}
+                        rows={14}
+                        spellCheck={false}
+                        placeholder={field.path === MAIN_FILE ? EXAMPLE : undefined}
+                        className="resize-y font-mono text-[0.8125rem] leading-relaxed"
+                        {...register(`files.${index}.text`)}
+                      />
+                    )}
+                  </FormField>
+                  {files.fields.length > 1 ? (
+                    <Button
+                      type="button"
+                      size="sm"
+                      onClick={() => {
+                        files.remove(index);
+                        setOpenFile(null);
+                      }}
+                    >
+                      Remove this file
+                    </Button>
+                  ) : null}
+                </div>
+              </fieldset>
+            );
+          })}
+            {files.fields.length < MAX_SKILL_FILES ? (
+              <div className="flex flex-wrap gap-1 px-1.5 py-1.5">
+                <Button type="button" variant="ghost" size="sm" onClick={() => picker.current?.click()}>
+                  <Upload aria-hidden className="size-4" strokeWidth={1.5} />
+                  Choose more files
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => {
+                    files.append({ path: '', text: '' });
+                    setOpenFile(files.fields.length);
+                  }}
+                >
+                  <Plus aria-hidden className="size-4" strokeWidth={1.5} />
+                  Paste another file
+                </Button>
+              </div>
+            ) : null}
+          </div>
+          <p className="mt-2 text-xs text-red empty:hidden">{errors.files?.message ?? errors.files?.root?.message}</p>
+    </>
+  );
 
-      <div className="grid min-w-0 items-start gap-4 sm:gap-6 lg:col-span-5">
-        <Module title="What owners see">
-          <div className="flex flex-col gap-4 p-4">
+  const ownerFields = (
+          <div className="flex flex-col gap-5">
             <FormField id="skill-name" label="Name" error={errors.name?.message}>
               {(props) => <Input {...props} autoComplete="off" {...register('name')} />}
             </FormField>
-            <FormField id="skill-summary" label="In one line" hint="Shown in the list, under the name." error={errors.summary?.message}>
+            <FormField id="skill-summary" label="In one line" hint="Shown under the name on their Agent page." error={errors.summary?.message}>
               {(props) => <Input {...props} autoComplete="off" {...register('summary')} />}
             </FormField>
-            <FormField id="skill-what" label="What it does" hint="Plain words, for someone who does not know much about AI. Their agent reads this to them." error={errors.whatItDoes?.message}>
+            <FormField id="skill-what" label="What it does" hint="In plain words. Their agent reads this to them." error={errors.whatItDoes?.message}>
               {(props) => <Textarea {...props} rows={5} className="resize-y" {...register('whatItDoes')} />}
             </FormField>
           </div>
-        </Module>
+  );
 
-        <Module title="Where it came from">
-          <div className="flex flex-col gap-4 p-4">
+  const sourceFields = (
+          <div className="flex flex-col gap-5">
             <Controller
               control={control}
               name="origin"
@@ -185,11 +338,11 @@ export function SkillForm({ draft }: { draft?: { id: string; revision: string; s
                 <FormField id="skill-source" label="Address of the original" error={errors.sourceUrl?.message}>
                   {(props) => <Input {...props} type="url" inputMode="url" autoComplete="off" spellCheck={false} placeholder="https://" {...register('sourceUrl')} />}
                 </FormField>
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <FormField id="skill-ref" label="Version copied" hint="For GitHub, the commit." error={errors.sourceRef?.message} className="justify-end">
+                <div className="grid gap-5 sm:grid-cols-2">
+                  <FormField id="skill-ref" label="Version copied" hint="On GitHub, the commit." error={errors.sourceRef?.message}>
                     {(props) => <Input {...props} autoComplete="off" spellCheck={false} {...register('sourceRef')} />}
                   </FormField>
-                  <FormField id="skill-author" label="Author" hint="Owners see this credit." error={errors.author?.message} className="justify-end">
+                  <FormField id="skill-author" label="Author" hint="Owners see this credit." error={errors.author?.message}>
                     {(props) => <Input {...props} autoComplete="off" {...register('author')} />}
                   </FormField>
                 </div>
@@ -224,32 +377,89 @@ export function SkillForm({ draft }: { draft?: { id: string; revision: string; s
                   <FormField
                     id="skill-permission"
                     label="The author’s written permission"
-                    hint="Needed before this can be published. Who said yes, when, and where it is written down. Only admins see it."
+                    hint="Needed to publish. Who said yes, when, and where it is written. Only admins see it."
                     error={errors.permissionNote?.message}
                   >
                     {(props) => <Textarea {...props} rows={3} className="resize-y" {...register('permissionNote')} />}
                   </FormField>
                 ) : null}
-                <FormField id="skill-changes" label="What we changed" hint="For example, removed an advert for a paid course." error={errors.changes?.message}>
+                <FormField id="skill-changes" label="What we changed" hint="For example, removed an advert." error={errors.changes?.message}>
                   {(props) => <Textarea {...props} rows={2} className="resize-y" {...register('changes')} />}
                 </FormField>
               </>
             ) : null}
           </div>
-        </Module>
+  );
 
-        <div className="flex flex-wrap items-center gap-2">
-          <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
-            {pending ? 'Saving…' : 'Save draft'}
-          </Button>
+  const actions = (
+      <div className="mt-6 flex flex-wrap items-center gap-2">
+        <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
+          {!saves ? 'Continue' : pending ? 'Saving…' : 'Save draft'}
+        </Button>
+        {draft ? (
           <Button asChild variant="ghost">
-            <Link href={draft ? `/admin/skills/${draft.id}` : '/admin'}>Cancel</Link>
+            <Link href={`/admin/skills/${draft.id}`}>Cancel</Link>
           </Button>
-          <p role="alert" className="w-full text-[0.8125rem] text-red empty:hidden">
-            {problem ?? (Object.keys(errors).length > 0 ? 'Some fields need fixing. They are marked in red.' : null)}
-          </p>
-        </div>
+        ) : step > 0 ? (
+          <Button type="button" variant="ghost" disabled={pending} onClick={() => goTo(step - 1)}>
+            Back
+          </Button>
+        ) : null}
+        <p role="alert" className="w-full text-[0.8125rem] text-red empty:hidden">
+          {problem ?? (needsFixing(step, errors) ? 'Check the parts marked in red.' : null)}
+        </p>
       </div>
+  );
+
+  return (
+    <form
+      noValidate
+      onSubmit={(event) => {
+        if (saves) {
+          void onSubmit(event);
+          return;
+        }
+        event.preventDefault();
+        void goOn();
+      }}
+    >
+      <ol className="module">
+        {STEPS.map((item, index) => {
+          const open = index === step;
+          const later = index > reached;
+          const wrong = !open && needsFixing(index, errors);
+          return (
+            <li key={item.title} className="border-b border-line-soft last:border-b-0">
+              <section ref={open ? panel : undefined} tabIndex={-1} aria-labelledby={`step-${String(index)}`} aria-current={open ? 'step' : undefined} className="scroll-mt-4 outline-none">
+                <div className="relative flex items-start gap-3 p-4 sm:px-5">
+                  <StepMark number={index + 1} state={open ? 'open' : later ? 'later' : 'done'} />
+                  <div className="min-w-0 flex-1 pt-0.5">
+                    <h2 id={`step-${String(index)}`} className={`text-base font-bold ${later ? 'text-muted' : ''}`}>
+                      {item.title}
+                    </h2>
+                    {open || later ? null : <p className="mt-0.5 text-[0.8125rem] break-words text-muted">{digest(index, values)}</p>}
+                    {wrong ? <p className="mt-0.5 text-[0.8125rem] font-bold text-red">Something here is missing</p> : null}
+                  </div>
+                  {open || later ? null : (
+                    <button
+                      type="button"
+                      aria-describedby={`step-${String(index)}`}
+                      onClick={() => goTo(index)}
+                      className="cursor-pointer pt-1 text-[0.8125rem] font-bold underline underline-offset-2 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ink"
+                    >
+                      Change
+                    </button>
+                  )}
+                </div>
+                <div className={open ? 'px-4 pb-5 sm:pr-5 sm:pl-15' : 'hidden'}>
+                  {index === 0 ? fileFields : index === 1 ? ownerFields : sourceFields}
+                  {open ? actions : null}
+                </div>
+              </section>
+            </li>
+          );
+        })}
+      </ol>
     </form>
   );
 }
