@@ -429,6 +429,29 @@ function telegramPanel(state: PanelState): HTMLElement {
   }
 }
 
+/** Turned on and off on the website, where the owner is signed in; here it only says how it is doing. */
+function websiteCopyRow(live: PanelState['live']): HTMLElement | null {
+  const copy = live?.websiteCopy;
+  if (!copy) return null;
+  const note =
+    copy.state === 'on'
+      ? `Updated ${ago(copy.syncedAt)}`
+      : copy.state === 'starting'
+        ? 'Copying for the first time'
+        : 'Off. To turn it on, open the Gateway page on the website';
+  return h(
+    'li',
+    { class: 'row' },
+    icon('globe'),
+    h(
+      'div',
+      { class: 'row-main' },
+      h('p', { class: 'row-title' }, 'Website jobs on your phone'),
+      h('p', { class: 'row-note' }, copy.problem ? `${note} · the last try did not work, trying again` : note),
+    ),
+  );
+}
+
 function connectionsModule(state: PanelState): HTMLElement {
   const live = state.live;
   const email = live?.emailAlerts;
@@ -467,6 +490,7 @@ function connectionsModule(state: PanelState): HTMLElement {
         icon('bot'),
         h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, 'Your agent'), h('p', { class: 'row-note' }, agentNote)),
       ),
+      websiteCopyRow(live),
     ),
   );
 }

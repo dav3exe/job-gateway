@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
 import { AgentKeyModule } from '@/components/agent-key-module';
-import { useDataSource, useJobsApi } from '@/components/data-source';
+import { onOurServer, useDataSource, useJobsApi } from '@/components/data-source';
 import { DraftPanel } from '@/components/draft-panel';
 import { ExpandableText } from '@/components/expandable-text';
 import { Module } from '@/components/module';
@@ -104,7 +104,8 @@ async function decisionPage(api: GatewayApi, status: Filter, cursor: string | un
  */
 export function AgentView({ status, done, asked, paging, accounts }: { status: Filter; done: Done | undefined; asked: string | undefined; paging: Paging; accounts: boolean }) {
   const api = useJobsApi();
-  const hosted = useDataSource() === 'hosted';
+  const source = useDataSource();
+  const hosted = onOurServer(source);
   const draftsQuery = useQuery({
     queryKey: gatewayKeys.jobList({ draft: 'pending', limit: DRAFT_LIMIT }),
     queryFn: () => api.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
@@ -118,7 +119,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
     placeholderData: keepPreviousData,
   });
 
-  // Without a gateway the instructions are written here, for each website too.
+  // Read from our server, the instructions are written here, for each website too.
   const sitesQuery = useQuery({ queryKey: gatewayKeys.jobSites(), queryFn: () => api.jobSites().catch(() => null), enabled: hosted });
 
   if (hosted && sitesQuery.isPending) return <AgentLoading />;
@@ -166,8 +167,8 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
       {hosted ? (
         <>
           <ScrollToHash />
-          <AgentKeyModule className="scroll-mt-2" />
-          <HostedInstructions instructions={instructions} sites={sitesQuery.data?.items ?? null} asked={asked} onRetry={() => instructionsQuery.refetch()} />
+          {source === 'hosted' ? <AgentKeyModule className="scroll-mt-2" /> : null}
+          <HostedInstructions instructions={instructions} sites={sitesQuery.data?.items ?? null} asked={asked} onRetry={() => instructionsQuery.refetch()} copy={source === 'copy'} />
         </>
       ) : (
         <Module title="What your agent follows" action={{ href: '/gateway#instructions', label: 'Edit on Gateway' }}>
@@ -249,7 +250,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
           olderHref={decided?.nextCursor ? agentHref(status, olderPage(paging, decided.nextCursor)) : null}
         />
       </Module>
-      {hosted ? <MoreWithApp /> : null}
+      {source === 'hosted' ? <MoreWithApp /> : null}
     </div>
   );
 }
@@ -257,8 +258,21 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
 /** What an agent on our server reads: the general instructions, the websites' and each website's own. */
 const HOSTED_TARGETS = /^(general|web$|site:)/;
 
-/** The instructions editor without a gateway, where it is on this page instead of the Gateway page. */
-function HostedInstructions({ instructions, sites, asked, onRetry }: { instructions: Instructions | null; sites: JobSite[] | null; asked: string | undefined; onRetry: () => Promise<unknown> }) {
+/** The instructions editor when our server has them, where it is on this page instead of the Gateway page. */
+function HostedInstructions({
+  instructions,
+  sites,
+  asked,
+  onRetry,
+  copy,
+}: {
+  instructions: Instructions | null;
+  sites: JobSite[] | null;
+  asked: string | undefined;
+  onRetry: () => Promise<unknown>;
+  /** On a gateway's copy, sending without asking is turned on for everything only on the gateway. */
+  copy: boolean;
+}) {
   if (!instructions) {
     return (
       <Module id="instructions" title="Instructions for your agent" className="scroll-mt-2">
@@ -270,7 +284,7 @@ function HostedInstructions({ instructions, sites, asked, onRetry }: { instructi
     );
   }
   const choices = instructionsChoices(instructions, [], sites ?? [], []).filter((choice) => HOSTED_TARGETS.test(choice.value));
-  return <AgentInstructionsPanel choices={choices} {...openingChoice(asked, choices, { site: sites === null })} path="/agent" canSpeak={false} className="scroll-mt-2" />;
+  return <AgentInstructionsPanel choices={choices} {...openingChoice(asked, choices, { site: sites === null })} path="/agent" canSpeak={false} canSendAll={!copy} className="scroll-mt-2" />;
 }
 
 /** General instructions in brief, the Sending setting in words, and which places add their own. */

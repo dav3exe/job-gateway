@@ -47,6 +47,13 @@ const pairingStartSchema = z.object({ pairingId: z.string(), expiresAt: z.string
 /** `gatewayId` is the gateway's own id (older gateways do not send it). */
 const pairingConfirmSchema = z.object({ device: z.object({ id: z.string(), name: z.string() }), secret: z.string(), gatewayId: z.string().optional() });
 const accountLinkSchema = z.object({ required: z.boolean(), linked: z.boolean() });
+const websiteSyncSchema = z.object({
+  available: z.boolean(),
+  state: z.enum(['off', 'removed', 'starting', 'on']),
+  syncedAt: z.iso.datetime().nullable(),
+  problem: z.string().nullable(),
+});
+export type WebsiteSync = z.infer<typeof websiteSyncSchema>;
 const fileLinksSchema = z.object({ items: z.array(z.object({ kind: z.string(), id: z.string(), url: z.string(), expiresAt: z.string() })) });
 
 export type FileKind = 'message-media' | 'chat-picture' | 'source-logo' | 'application-capture';
@@ -122,6 +129,12 @@ export const browserGateway = {
   accountLink: () => call('/api/account-link', accountLinkSchema),
   /** Hands the gateway the signed note from POST /api/gateways. */
   setAccountLink: (token: string) => call('/api/account-link', accountLinkSchema, { method: 'PUT', body: JSON.stringify({ token }) }),
+
+  /** The copy of website jobs this gateway keeps in the account (404 from gateways older than M1-4). */
+  websiteSync: () => call('/api/website-sync', websiteSyncSchema),
+  /** Hands the gateway the key from startCopy, which starts its first sync. */
+  startWebsiteSync: (key: string) => call('/api/website-sync', websiteSyncSchema, { method: 'PUT', body: JSON.stringify({ key }) }),
+  stopWebsiteSync: () => remove('/api/website-sync'),
 
   /** 60-second links for files an <img> or <audio> shows, which cannot send the secret themselves. */
   async fileLinks(files: { kind: FileKind; id: string }[]): Promise<Map<string, string>> {

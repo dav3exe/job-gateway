@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
-import { useAccounts } from '@/components/data-source';
+import { useAccounts, useDataSource } from '@/components/data-source';
 import { FormField } from '@/components/form-field';
 import { DownloadAppBody } from '@/components/download-app';
 import { Module } from '@/components/module';
@@ -28,12 +28,17 @@ const messageOf = (error: unknown, fallback: string): string => (error instanceo
  */
 export function ConnectGateway({ title = 'Connect this browser', intro }: { title?: string; intro?: string }) {
   const accounts = useAccounts();
+  // A phone, or a browser not paired yet, that reads the copy already: pairing is only for the rest.
+  const copy = useDataSource() === 'copy';
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title={title}>
         <p>
-          {intro ?? 'The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.'}
-          {!intro && isSupportedBrowser(navigator.userAgent) ? ' Install the app if you have not yet, then pair this browser once so the app knows it is you.' : null}
+          {intro ??
+            (copy
+              ? 'You are reading the website jobs your gateway copied to your account. To see your chats and alert emails too, open this page on the computer that runs it and pair the browser there.'
+              : 'The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.')}
+          {!intro && !copy && isSupportedBrowser(navigator.userAgent) ? ' Install the app if you have not yet, then pair this browser once so the app knows it is you.' : null}
         </p>
       </PageHeader>
       {accounts && !intro ? <SavedGateways /> : null}

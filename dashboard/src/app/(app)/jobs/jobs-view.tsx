@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useDataSource, useJobsApi } from '@/components/data-source';
+import { onOurServer, useDataSource, useJobsApi } from '@/components/data-source';
 import { JobDetail } from '@/components/job-detail';
 import { JobDetailsPanel } from '@/components/job-details-panel';
 import { JobRow } from '@/components/job-row';
@@ -105,7 +105,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const { view, draft, selectedId, from, paging, pickForMe } = address;
   const api = useJobsApi();
   const source = useDataSource();
-  const hosted = source === 'hosted';
+  const hosted = onOurServer(source);
   const links = setupLinks(source);
   const kind: 'job' | 'opportunity' = view === 'opportunities' ? 'opportunity' : 'job';
   const platform = from.length > 0 ? from.join(',') : undefined;

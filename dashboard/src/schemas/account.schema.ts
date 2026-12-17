@@ -41,5 +41,16 @@ export const savedGatewaySchema = z.object({
 
 export type SavedGatewayDto = z.infer<typeof savedGatewaySchema>;
 
+/** GET /api/v1/changes: what the owner did on the copy that its gateway has not settled yet. */
+export const copyChangesSchema = z.object({
+  waiting: z.number().int(),
+  /** When the newest of the waiting ones was made. */
+  newestAt: z.iso.datetime().nullable(),
+  refused: z.array(z.object({ id: z.string(), at: z.iso.datetime(), kind: z.string(), url: z.string().nullable(), message: z.string() })),
+});
+
+export type CopyChanges = z.infer<typeof copyChangesSchema>;
+export type RefusedChange = CopyChanges['refused'][number];
+
 /** What POST /api/gateways answers, as the browser reads it: the signed note to hand to the gateway, or null. */
 export const recordedGatewaySchema = z.object({ data: z.object({ accountLink: z.string().nullable() }) });

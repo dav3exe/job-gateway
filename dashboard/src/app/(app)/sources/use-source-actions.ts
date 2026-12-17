@@ -4,7 +4,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { z } from 'zod';
-import { useDataSource, useJobsApi } from '@/components/data-source';
+import { useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
 import { GatewayError, type GatewayApi } from '@/lib/gateway-core';
 import { gatewayKeys } from '@/lib/query-keys';
 import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
@@ -71,12 +71,14 @@ async function setSiteSweepHours(api: GatewayApi, id: string, hours: number): Pr
 }
 
 /** Wakes the agent to sweep a site now (also switches it back on if it was off). */
-async function sweepSiteNow(api: GatewayApi, id: string, hosted: boolean): Promise<ActionResult> {
+async function sweepSiteNow(api: GatewayApi, id: string, source: DataSource): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown site.' };
   try {
     const site = await api.sweepJobSite(parsed.data);
-    return { ok: true, message: hosted ? `${site.name} is searched in your agent’s next run.` : `Asked your agent to sweep ${site.name} now.` };
+    if (source === 'hosted') return { ok: true, message: `${site.name} is searched in your agent’s next run.` };
+    if (source === 'copy') return { ok: true, message: `Your gateway asks your agent to sweep ${site.name} within the hour.` };
+    return { ok: true, message: `Asked your agent to sweep ${site.name} now.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not ask for a sweep.') };
   }
@@ -209,7 +211,7 @@ export function useSourceActions() {
   const client = useQueryClient();
   const router = useRouter();
   const api = useJobsApi();
-  const hosted = useDataSource() === 'hosted';
+  const source = useDataSource();
   return useMemo(() => {
     const thenRefresh =
       <A extends unknown[], R>(action: (api: GatewayApi, ...args: A) => Promise<R>) =>
@@ -225,7 +227,7 @@ export function useSourceActions() {
       addJobSite: thenRefresh(addJobSite),
       setJobSiteEnabled: thenRefresh(setJobSiteEnabled),
       setSiteSweepHours: thenRefresh(setSiteSweepHours),
-      sweepSiteNow: thenRefresh((to, id: string) => sweepSiteNow(to, id, hosted)),
+      sweepSiteNow: thenRefresh((to, id: string) => sweepSiteNow(to, id, source)),
       removeJobSite: thenRefresh(removeJobSite),
       setChatWatched: thenRefresh(setChatWatched),
       setChatAppOn: thenRefresh(setChatAppOn),
@@ -234,5 +236,5 @@ export function useSourceActions() {
       setEmailInboxEnabled: thenRefresh(setEmailInboxEnabled),
       removeEmailInbox: thenRefresh(removeEmailInbox),
     };
-  }, [api, client, hosted, router]);
+  }, [api, client, router, source]);
 }

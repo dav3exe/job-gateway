@@ -12,6 +12,7 @@ import { DownloadAppBody } from '@/components/download-app';
 import { FoldingModule } from '@/components/folding-module';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
+import { PhoneCopyModule } from '@/components/phone-copy-module';
 import { ScrollToHash } from '@/components/scroll-to-hash';
 import { SetupChecklist } from '@/components/setup-checklist';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
@@ -239,6 +240,8 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
       </Module>
 
       <AgentInstructionsPanel choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
+
+      <PhoneCopyModule className="scroll-mt-2 lg:col-span-12" />
 
       <MessageHistoryModule className="scroll-mt-2 lg:col-span-12" />
 
