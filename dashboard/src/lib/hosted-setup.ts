@@ -19,18 +19,33 @@ function agentStep(agentKey: AgentKeyInfo, now: Date): Pick<OnboardingStep, 'sta
   return quiet ? { state: 'needs_you', detail: 'It has not run for more than 3 days. Start it again, or check its schedule.' } : { state: 'done', detail: 'It has run in the last 3 days.' };
 }
 
-/** Where setup stands without a gateway: somewhere to search, what to look for, and an agent to do it. */
-export function hostedOnboarding({ sites, instructions, agentKey, firstJob }: HostedSetup, now: Date): Onboarding {
+/** Somewhere to search, and what to look for. */
+function websiteSteps(sites: number, instructions: Instructions): OnboardingStep[] {
   const written = [instructions.general, ...instructions.platforms, ...instructions.sources].some((level) => Boolean(level.instructions));
-  const steps: OnboardingStep[] = [
+  return [
     sites > 0
       ? { id: 'sites', required: true, state: 'done', detail: `${String(sites)} ${sites === 1 ? 'website' : 'websites'} to search.` }
       : { id: 'sites', required: true, state: 'needs_you', detail: 'The job boards or search pages your agent looks through.' },
     written
       ? { id: 'instructions', required: true, state: 'done', detail: 'Written.' }
       : { id: 'instructions', required: true, state: 'needs_you', detail: 'The roles, places and pay you want, and what to skip.' },
-    { id: 'agent', required: true, ...agentStep(agentKey, now) },
   ];
+}
+
+/** Where setup stands without a gateway: the website steps, and an agent to do the work. */
+export function hostedOnboarding({ sites, instructions, agentKey, firstJob }: HostedSetup, now: Date): Onboarding {
+  const steps: OnboardingStep[] = [...websiteSteps(sites, instructions), { id: 'agent', required: true, ...agentStep(agentKey, now) }];
   const done = steps.filter((step) => step.state === 'done').length;
   return { steps, done, required: steps.length, firstJob, complete: done === steps.length && firstJob, quietChats: [] };
+}
+
+/**
+ * The same for a gateway's copy. The gateway is in use already, so this never shows the first visit, and websites are
+ * optional: it may get all its jobs from chats and email, which the copy knows nothing about.
+ */
+export function copyOnboarding(sites: number, instructions: Instructions): Onboarding {
+  const steps = websiteSteps(sites, instructions).map((step): OnboardingStep => (step.id === 'sites' ? { ...step, required: false, state: sites > 0 ? 'done' : 'optional' } : step));
+  const required = steps.filter((step) => step.required);
+  const done = required.filter((step) => step.state === 'done').length;
+  return { steps, done, required: required.length, firstJob: true, complete: done === required.length, quietChats: [] };
 }

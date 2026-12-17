@@ -2,7 +2,7 @@
 
 import Link from 'next/link';
 import { Bot, ChevronRight, FilePen, Inbox, ListChecks, NotebookPen, Send, Star, Undo2, type LucideIcon } from 'lucide-react';
-import { useDataSource } from '@/components/data-source';
+import { onOurServer, useDataSource } from '@/components/data-source';
 import { Module } from '@/components/module';
 import { TimeAgo } from '@/components/time-ago';
 import { setupLinks } from '@/lib/setup-links';
@@ -44,7 +44,7 @@ const plural = (count: number, one: string, many = `${one}s`) => `${String(count
 export function CaughtUp({ summary, draftsPending, noSources, noInstructions, agentOn, newestAt, filtered }: CaughtUpProps) {
   const source = useDataSource();
   const links = setupLinks(source);
-  const hosted = source === 'hosted';
+  const hosted = onOurServer(source);
   const steps: Step[] = [];
   // Setup is only mentioned when there is nowhere to read jobs from; a set-up gateway is never told to set up.
   if (noSources) {

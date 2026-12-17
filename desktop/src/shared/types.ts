@@ -98,6 +98,13 @@ export interface UpdateState {
   checkedAt: string | null;
 }
 
+/** The copy of website jobs the gateway keeps in the owner's account, which a phone reads. */
+export interface WebsiteCopy {
+  state: 'off' | 'removed' | 'starting' | 'on';
+  syncedAt: string | null;
+  /** Why the last sync did not work; null when it did. */
+  problem: string | null;
+}
 export interface PanelState {
   run: GatewayRun;
   /** Why it stopped or failed, in plain words. */
@@ -118,6 +125,8 @@ export interface PanelState {
     inboxes: AlertInbox[];
     browsers: PairedBrowser[];
     account: AccountState;
+    /** Null when this gateway cannot keep one. */
+    websiteCopy: WebsiteCopy | null;
   } | null;
   pairing: PairingCode | null;
   models: ModelsState;

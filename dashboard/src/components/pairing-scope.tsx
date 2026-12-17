@@ -3,6 +3,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
 import { useEffect, type ReactNode } from 'react';
+import { useDataSource } from '@/components/data-source';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { browserGateway } from '@/lib/gateway-browser';
 import { announcePairingChange, clearAllPairings, readPairing, setPairingScope, usePairedDevice } from '@/lib/gateway-pairing';
@@ -49,7 +50,8 @@ async function recordGateway(gatewayId: string, name: string, signal: AbortSigna
  */
 export function RecordGateway() {
   const device = usePairedDevice();
-  const health = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) });
+  const source = useDataSource();
+  const health = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) && source === 'gateway' });
   const client = useQueryClient();
   // Home and Jobs share this query and turn a failure into null, so only real data means it answered.
   const answered = Boolean(health.data);

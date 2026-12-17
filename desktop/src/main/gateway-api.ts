@@ -1,4 +1,4 @@
-import type { AccountState, AlertInbox, AppConnection, ChatApp, JobSite, LinkCode, PairedBrowser, PanelState, WatchedChat } from '../shared/types.js';
+import type { AccountState, AlertInbox, AppConnection, ChatApp, JobSite, LinkCode, PairedBrowser, PanelState, WatchedChat, WebsiteCopy } from '../shared/types.js';
 
 type Live = NonNullable<PanelState['live']>;
 
@@ -18,6 +18,13 @@ function accountFrom(value: unknown): AccountState {
     agentAllowed: field(value, 'required') === false || field(value, 'linked') === true,
     reason: REASONS.find((reason) => reason === field(value, 'reason')) ?? 'never',
   };
+}
+
+const COPY_STATES = ['off', 'removed', 'starting', 'on'] as const;
+function websiteCopyFrom(value: unknown): WebsiteCopy | null {
+  const state = COPY_STATES.find((known) => known === field(value, 'state'));
+  if (!state || field(value, 'available') !== true) return null;
+  return { state, syncedAt: textOrNull(field(value, 'syncedAt')), problem: textOrNull(field(value, 'problem')) };
 }
 
 /** Calls this computer's gateway with the owner key. The key stays in the main process. */
@@ -46,7 +53,7 @@ export class GatewayApi {
 
   /** Everything the window shows about what the gateway reads, in one go. */
   async live(): Promise<Live> {
-    const [health, chats, sites, inboxes, browsers, link, account] = await Promise.all([
+    const [health, chats, sites, inboxes, browsers, link, account, websiteSync] = await Promise.all([
       this.data('/api/health'),
       this.data('/api/chats?monitored=true&limit=100'),
       this.data('/api/sources?limit=100'),
@@ -55,6 +62,7 @@ export class GatewayApi {
       this.data('/api/devices'),
       this.data('/api/session/link-code').catch(() => null),
       this.data('/api/account-link'),
+      this.data('/api/website-sync').catch(() => null),
     ]);
     const connection = (app: ChatApp): AppConnection => ({
       status: text(field(health, app)) || 'off',
@@ -68,6 +76,7 @@ export class GatewayApi {
       telegram: connection('telegram'),
       emailAlerts: { enabled: field(email, 'enabled') === true, inboxes: count(field(email, 'inboxes')), failing: count(field(email, 'failing')) },
       account: accountFrom(account),
+      websiteCopy: websiteCopyFrom(websiteSync),
       lastMessageReceivedAt: textOrNull(field(health, 'lastMessageReceivedAt')),
       agentListening: count(field(field(health, 'agents'), 'listening')) > 0,
       chats: list(field(chats, 'items')).map(

@@ -238,7 +238,7 @@ describe('what the owner does on the copy', () => {
       { kind: 'instructions', target: 'web', body: { instructions: 'Remote only' } },
     ]);
     expect((await flag(key)).body.data.flag).toBe(6);
-    expect((await owner.changes()).body.data).toEqual({ waiting: 6, refused: [] });
+    expect((await owner.changes()).body.data).toEqual({ waiting: 6, newestAt: expect.any(String), refused: [] });
   });
 
   it('one that fails leaves no note and tells no one', async () => {
@@ -275,7 +275,7 @@ describe('what the owner does on the copy', () => {
     expect(await test.db.websiteJob.findFirstOrThrow({ where: { url: job(1).url } })).toMatchObject({ draftStatus: 'pending', draftVersion: 2, draftText: 'New text' });
     expect(await actions(key)).toEqual([]);
     const { data } = (await owner.changes()).body;
-    expect(data).toMatchObject({ waiting: 0, refused: [{ id: approval, kind: 'draft.approve', url: job(1).url, message: 'The draft changed since you saw it.' }] });
+    expect(data).toMatchObject({ waiting: 0, newestAt: null, refused: [{ id: approval, kind: 'draft.approve', url: job(1).url, message: 'The draft changed since you saw it.' }] });
     now.userId = chloe;
     expect((await owner.dismiss(approval!)).status).toBe(404);
     now.userId = dave;

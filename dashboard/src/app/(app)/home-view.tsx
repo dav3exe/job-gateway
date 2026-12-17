@@ -3,10 +3,11 @@
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { CountTiles } from '@/components/count-tiles';
-import { useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
+import { onOurServer, useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
 import { JobRow } from '@/components/job-row';
 import { Module } from '@/components/module';
 import { MoreWithApp } from '@/components/more-with-app';
+import { useCopyOffer } from '@/components/phone-copy-module';
 import { NeedsYouBar, type NeedsYouItem } from '@/components/needs-you-bar';
 import { PageHeader } from '@/components/page-header';
 import { SetupChecklist } from '@/components/setup-checklist';
@@ -223,6 +224,13 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
   return items;
 }
 
+/** Asked once, and only when nothing else waits on the owner: dismissed, it stays away. The choice itself is on the Gateway page. */
+const COPY_OFFER: NeedsYouItem = {
+  key: 'phone-copy',
+  message: <>Want to see your website jobs and approve drafts on your phone? Your account can keep a copy of them.</>,
+  action: { href: '/gateway#phone-copy', label: 'See how' },
+};
+
 /** "New jobs", "Shortlisted jobs", "Duplicate jobs": the list's title for the chosen count. */
 const listTitle = (status: JobStatus) => (status === 'duplicate' ? 'Duplicate jobs' : `${TILES.find((tile) => tile.status === status)?.label ?? 'New'} jobs`);
 
@@ -239,7 +247,7 @@ function JobsList({ status, jobs, total, noSources, fellBack, source }: { status
           <p className="px-4 py-3 text-[0.8125rem] text-muted">
             {noSources ? (
               <>
-                {source === 'hosted' ? 'No new jobs: no job websites are set up yet.' : 'No new jobs: no chats, job websites or alert emails are set up yet.'}{' '}
+                {onOurServer(source) ? 'No new jobs: no job websites are set up yet.' : 'No new jobs: no chats, job websites or alert emails are set up yet.'}{' '}
                 <Link href={setupLinks(source).setup} className="font-bold text-ink underline underline-offset-2">Set up where jobs come from</Link>
               </>
             ) : (
@@ -436,6 +444,7 @@ const shortlistParams = { status: 'shortlisted', kind: 'job', limit: NEW_JOBS_SH
 export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismissed: string[] }) {
   const api = useJobsApi();
   const source = useDataSource();
+  const copyOffer = useCopyOffer();
   const listParams = { status: asked ?? 'new', kind: 'job', limit: NEW_JOBS_SHOWN } as const;
   // A gateway older than onboarding has no such route: Home shows the daily view then.
   const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => api.onboarding().catch(() => null) });
@@ -480,6 +489,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
   const shownJobs = fallBack && shortlistQuery.data ? shortlistQuery.data : firstJobs;
   const decisions = decided.items;
   const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inbox.enabled && inbox.lastError);
+  const needsYou = needsYouItems(drafts ?? [], failingInboxes, onboarding, source);
 
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
@@ -489,7 +499,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
         </PageHeader>
       </div>
       <div className="empty:hidden lg:col-span-12">
-        <NeedsYouBar items={needsYouItems(drafts ?? [], failingInboxes, onboarding, source)} dismissed={dismissed} />
+        <NeedsYouBar items={needsYou.length > 0 || !copyOffer ? needsYou : [COPY_OFFER]} dismissed={dismissed} />
       </div>
       <CountTiles
         className="lg:col-span-12"
@@ -513,7 +523,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
           newest={newest.items[0]?.createdAt ?? null}
           lastDecided={decisions[0]?.statusChangedAt ?? null}
           decisionsComplete={decided.complete}
-          hosted={source === 'hosted'}
+          hosted={onOurServer(source)}
         />
         {source === 'hosted' ? <MoreWithApp /> : null}
       </div>

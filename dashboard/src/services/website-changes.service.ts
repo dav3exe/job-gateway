@@ -1,6 +1,7 @@
 import type { Prisma, SavedGateway } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import type { Db, DbClient } from '@/lib/db';
+import type { CopyChanges } from '@/schemas/account.schema';
 import { syncActionSchema, type SyncAction } from '@/shared/sync.schema';
 
 /**
@@ -54,13 +55,14 @@ export async function refuseOnCopy(db: Db, userId: string): Promise<void> {
 }
 
 /** How many changes wait for the gateway, and those it refused. */
-export async function listChanges(db: Db, userId: string) {
+export async function listChanges(db: Db, userId: string): Promise<CopyChanges> {
   const rows = await db.websiteChange.findMany({ where: { userId }, orderBy: [{ at: 'desc' }, { id: 'desc' }], take: 200 });
   const refused = rows.flatMap((row) => {
     const action = syncActionSchema.safeParse(row.action);
     return row.refused !== null && action.success ? [{ id: row.id, at: row.at.toISOString(), kind: action.data.kind, url: 'url' in action.data ? action.data.url : null, message: row.refused }] : [];
   });
-  return { waiting: rows.filter((row) => row.refused === null).length, refused };
+  const waiting = rows.filter((row) => row.refused === null);
+  return { waiting: waiting.length, newestAt: waiting[0]?.at.toISOString() ?? null, refused };
 }
 
 /** The owner has read why a change was refused. One still waiting cannot be taken back. */
