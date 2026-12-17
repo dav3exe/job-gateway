@@ -98,7 +98,7 @@ export function ConnectGatewaySteps({ alwaysOfferApp = false }: { alwaysOfferApp
       ) : null}
 
       <Module title="Your gateway">
-        <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
+        <div className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
           {!supported ? (
             <div role="alert" className="flex flex-col gap-2">
               <p className="font-bold">This browser is not supported yet.</p>

@@ -34,7 +34,7 @@ export function SkillsModule() {
       ) : (
         <>
           <p className="max-w-[70ch] px-4 py-3 text-[0.8125rem] text-pretty">
-            A skill teaches your agent to do one task well. Our team reads every line of a skill before it shows here. Adding one to your agent comes next.
+            A skill teaches your agent to do one task well. Our team reads every line of a skill before it shows here. You will be able to add them to your agent soon.
           </p>
           <ul>
             {skills.data.map((skill) => (
