@@ -6,7 +6,8 @@ import { sessionSecret } from '@/lib/env';
 
 /**
  * The account's one agent key, and how often the agent may work with it (docs/plans/website-sweeps-and-storage.md):
- * a run lasts an hour from its first call, and an account has two runs a day. The free database sleeps between runs.
+ * a run lasts an hour from its first call, and an account has one run a day, or two while an
+ * enabled website is set to every 12 hours. The free database sleeps between runs.
  */
 
 /**
@@ -41,16 +42,26 @@ interface Runs {
 
 const isOpen = (runs: Runs, now: Date): boolean => runs.runStartedAt !== null && now.getTime() < runs.runStartedAt.getTime() + RUN_MS;
 
+export type RunsPerDay = 1 | 2;
+
+/** Two while any enabled website is set to more often than daily, otherwise one. */
+async function runsPerDayOf(db: Db, userId: string): Promise<RunsPerDay> {
+  const frequent = await db.websiteSource.findFirst({ where: { userId, enabled: true, sweepEveryHours: { lt: 24 } }, select: { id: true } });
+  return frequent ? 2 : 1;
+}
+
 /** When the next run may start, or null if one is open or may start now. */
-export function nextRunAt(runs: Runs, now: Date): Date | null {
-  if (isOpen(runs, now) || !runs.previousRunStartedAt) return null;
-  const next = new Date(runs.previousRunStartedAt.getTime() + RUNS_WINDOW_MS);
+export function nextRunAt(runs: Runs, runsPerDay: RunsPerDay, now: Date): Date | null {
+  const counted = runsPerDay === 1 ? runs.runStartedAt : runs.previousRunStartedAt;
+  if (isOpen(runs, now) || !counted) return null;
+  const next = new Date(counted.getTime() + RUNS_WINDOW_MS);
   return next > now ? next : null;
 }
 
 export interface AgentKeyDto {
   madeAt: string;
   lastRunAt: string | null;
+  runsPerDay: RunsPerDay;
   nextRunAt: string | null;
 }
 
@@ -58,7 +69,13 @@ export interface AgentKeyDto {
 export async function getAgentKey(db: Db, userId: string, now = new Date()): Promise<AgentKeyDto | null> {
   const row = await db.agentKey.findUnique({ where: { userId } });
   if (!row?.keyHash) return null;
-  return { madeAt: row.madeAt.toISOString(), lastRunAt: row.runStartedAt?.toISOString() ?? null, nextRunAt: nextRunAt(row, now)?.toISOString() ?? null };
+  const runsPerDay = await runsPerDayOf(db, userId);
+  return {
+    madeAt: row.madeAt.toISOString(),
+    lastRunAt: row.runStartedAt?.toISOString() ?? null,
+    runsPerDay,
+    nextRunAt: nextRunAt(row, runsPerDay, now)?.toISOString() ?? null,
+  };
 }
 
 /** A new key, shown this once. It replaces the old one, which stops working at once. */
@@ -103,17 +120,18 @@ export async function agentOfKey(db: Db, key: string, now = new Date()): Promise
   return row;
 }
 
-/** Carries on the open run or starts the next one; 429 when both of the day's runs are used. */
+/** Carries on the open run or starts the next one; 429 when the day's runs are used. */
 export async function startRun(db: Db, row: AgentKeyRow, now = new Date()): Promise<void> {
-  const next = nextRunAt(row, now);
+  if (isOpen(row, now)) return;
+  const runsPerDay = await runsPerDayOf(db, row.userId);
+  const next = nextRunAt(row, runsPerDay, now);
   if (next) {
     throw new ApiError(
       429,
       'RUN_LIMIT',
-      `Both of today's runs are used. The next one can start from ${next.toISOString()}: stop here and tell the owner. You can still record what you already did (update_job, save_draft, mark_draft_sent, attach_application).`,
+      `${runsPerDay === 1 ? "Today's run is" : "Both of today's runs are"} used. The next one can start from ${next.toISOString()}: stop here and tell the owner. You can still record what you already did (update_job, save_draft, mark_draft_sent, attach_application).`,
     );
   }
-  if (isOpen(row, now)) return;
   // Only if no other call started it since this one read the row; if one did, the run is open all the same.
   await db.agentKey.updateMany({
     where: { userId: row.userId, runStartedAt: row.runStartedAt },

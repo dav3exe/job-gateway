@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api-error';
 import { decodeCursor, pageOf } from '@/lib/cursor';
 import { isUniqueViolation, type Db } from '@/lib/db';
 import type { CreateWebsiteSource } from '@/schemas/website-store.schema';
-import { sweepInfo, type SweepState } from '@/shared/sweep';
+import { sweepInfo, type SweepFields, type SweepInfo, type SweepState } from '@/shared/sweep';
 import type { ListSourcesQuery, UpdateSourceBody } from '@/shared/website.schema';
 
 /** Who is asking: the signed-in owner, or their agent with its key (M1-2). */
@@ -16,6 +16,17 @@ const include = { _count: { select: { jobs: true } } } satisfies Prisma.WebsiteS
 type Row = Prisma.WebsiteSourceGetPayload<{ include: typeof include }>;
 
 const notFound = () => new ApiError(404, 'NOT_FOUND', 'Source not found.');
+
+/**
+ * A site counts as due up to two hours early. A daily run may start an hour early and may have searched the site at the
+ * end of its hour the day before; to the minute, that site would be missed until the day after.
+ */
+const DUE_EARLY_MS = 2 * 3_600_000;
+export function hostedSweep(row: SweepFields, now = new Date()): SweepInfo {
+  const info = sweepInfo(row, now);
+  const soon = info.state === 'scheduled' && info.nextDueAt !== null && Date.parse(info.nextDueAt) - now.getTime() <= DUE_EARLY_MS;
+  return soon ? { ...info, state: 'due' } : info;
+}
 
 /** The gateway's SourceDto. Logos are not kept here. */
 function toDto(row: Row) {
@@ -31,7 +42,7 @@ function toDto(row: Row) {
     createdBy: row.createdBy,
     lastCheckedAt: row.lastCheckedAt?.toISOString() ?? null,
     lastCheckNote: row.lastCheckNote,
-    sweep: sweepInfo(row),
+    sweep: hostedSweep(row),
     jobCount: row._count.jobs,
     hasLogo: false,
     logoUpdatedAt: null,
@@ -62,7 +73,7 @@ export async function listSources(db: Db, userId: string, query: ListSourcesQuer
 export async function sweepSummary(db: Db, userId: string) {
   const rows = await db.websiteSource.findMany({ where: { userId }, take: MAX_SOURCES });
   const counts: Record<SweepState, number> = { paused: 0, needs_you: 0, never: 0, due: 0, overdue: 0, scheduled: 0 };
-  for (const row of rows) counts[sweepInfo(row).state] += 1;
+  for (const row of rows) counts[hostedSweep(row).state] += 1;
   return { total: rows.length, watched: rows.length - counts.paused, attention: counts.overdue + counts.never + counts.needs_you, ...counts };
 }
 
