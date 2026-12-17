@@ -1,22 +1,17 @@
 'use client';
 
 import { QueryClient, QueryClientProvider, useQuery, useQueryClient } from '@tanstack/react-query';
-import { createContext, use, useEffect, useState, type ReactNode } from 'react';
+import { createContext, use, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useGatewayAnswers } from '@/hooks/use-gateway-answers';
 import { browserGateway } from '@/lib/gateway-browser';
 import { GatewayError, type GatewayApi } from '@/lib/gateway-core';
 import { usePairedDevice } from '@/lib/gateway-pairing';
-import { hostedGateway, savedGateways } from '@/lib/hosted-client';
+import { copyGateway, hostedGateway, savedGateways } from '@/lib/hosted-client';
 import { accountKeys, gatewayKeys } from '@/lib/query-keys';
+import { copySyncedAt, onOurServer, settledSource, type DataSource } from '@/lib/settled-source';
 
-/**
- * Where the pages read from (M1-3 in docs/plans/mobile.md):
- * - gateway: this browser is paired, so everything comes from the gateway, running or not;
- * - hosted: the account has no gateway, so website jobs come from our server;
- * - connect: the account has a gateway this browser cannot read. Its website jobs are on it, so showing (or
- *   filling) an empty list here would start a second one; this changes once gateways sync (M1-4);
- * - unknown: not settled yet, so nothing is asked of either; failed: the account's gateways could not be read.
- */
-export type DataSource = 'gateway' | 'hosted' | 'connect' | 'unknown' | 'failed';
+/** Settled by the rules in lib/settled-source.ts. */
+export { onOurServer, type DataSource } from '@/lib/settled-source';
 
 /** Gateway data changes all the time, but not every second: a minute matches AutoRefresh. */
 const STALE_MS = 30_000;
@@ -35,47 +30,71 @@ export function makeQueryClient(staleTime = STALE_MS): QueryClient {
   });
 }
 
-/** The signed-in account's gateways (accounts only), from our server. */
-export function useSavedGateways(enabled: boolean) {
-  return useQuery({ queryKey: accountKeys.gateways(), queryFn: savedGateways, enabled, staleTime: HOSTED_STALE_MS });
+interface DataSourceValue {
+  source: DataSource;
+  accounts: boolean;
+  /** Where account data is cached, whichever source the pages read: the same list decides the source itself. */
+  accountClient: QueryClient | undefined;
+  /** This browser is paired, so anything but the gateway itself is shown only because that does not answer. */
+  paired: boolean;
 }
 
-const DataSourceContext = createContext<{ source: DataSource; accounts: boolean }>({ source: 'unknown', accounts: false });
+const DataSourceContext = createContext<DataSourceValue>({ source: 'unknown', accounts: false, accountClient: undefined, paired: false });
 
 export const useDataSource = (): DataSource => use(DataSourceContext).source;
 export const useAccounts = (): boolean => use(DataSourceContext).accounts;
 
-/** The API behind the pages that work with or without a gateway. */
-export const useJobsApi = (): GatewayApi => (useDataSource() === 'hosted' ? hostedGateway : browserGateway);
+/** The cache that holds the account's own data (accountKeys.gateways). */
+export function useAccountClient(): QueryClient {
+  const nearest = useQueryClient();
+  return use(DataSourceContext).accountClient ?? nearest;
+}
 
-function useSettledSource(accounts: boolean): DataSource {
-  const device = usePairedDevice();
-  const saved = useSavedGateways(accounts && device === null);
-  if (device === undefined) return 'unknown';
-  if (device) return 'gateway';
-  if (!accounts) return 'connect';
-  if (saved.data) return saved.data.length > 0 ? 'connect' : 'hosted';
-  return saved.isError ? 'failed' : 'unknown';
+/** The signed-in account's gateways (accounts only), from our server. */
+export function useSavedGateways(enabled: boolean) {
+  return useQuery({ queryKey: accountKeys.gateways(), queryFn: savedGateways, enabled, staleTime: HOSTED_STALE_MS }, useAccountClient());
+}
+
+export const usePaired = (): boolean => use(DataSourceContext).paired;
+
+/** When the copy of a gateway's website jobs on our server was last in step with it; null without one. */
+export const useCopySyncedAt = (): string | null => copySyncedAt(useSavedGateways(useAccounts()).data);
+
+/** The gateway has been silent for a day, so an agent may work on our server until it is back. */
+export const useGatewayAway = (): boolean => useSavedGateways(useAccounts()).data?.some((gateway) => gateway.copy?.away) ?? false;
+
+/** The API behind the pages that work with or without a gateway. */
+const APIS: Partial<Record<DataSource, GatewayApi>> = { hosted: hostedGateway, copy: copyGateway };
+export const useJobsApi = (): GatewayApi => APIS[useDataSource()] ?? browserGateway;
+
+function useSettledSource(accounts: boolean, device: string | null | undefined): DataSource {
+  const answering = useGatewayAnswers(Boolean(device));
+  const saved = useSavedGateways(accounts && (device === null || answering === false));
+  return settledSource({ device, accounts, answering, gateways: saved.data, failed: saved.isError });
 }
 
 /** Settles the source once for the whole frame. Each source has its own cache, so their data never mixes. */
 export function DataSourceProvider({ accounts, children }: { accounts: boolean; children: ReactNode }) {
-  const source = useSettledSource(accounts);
+  const device = usePairedDevice();
+  const source = useSettledSource(accounts, device);
+  const paired = Boolean(device);
   const gatewayClient = useQueryClient();
   const [hostedClient] = useState(() => makeQueryClient(HOSTED_STALE_MS));
+
+  const value = useMemo(() => ({ source, accounts, accountClient: gatewayClient, paired }), [source, accounts, gatewayClient, paired]);
 
   // Once this browser is no longer paired, nothing the gateway sent stays readable. On the way out, so a query the
   // next screen starts (looking for the gateway) is not removed with them.
   useEffect(() => {
-    if (source !== 'gateway') return;
+    if (!device) return;
     return () => {
       gatewayClient.removeQueries({ queryKey: gatewayKeys.all });
     };
-  }, [source, gatewayClient]);
+  }, [device, gatewayClient]);
 
   return (
-    <DataSourceContext value={{ source, accounts }}>
-      <QueryClientProvider client={source === 'hosted' ? hostedClient : gatewayClient}>{children}</QueryClientProvider>
+    <DataSourceContext value={value}>
+      <QueryClientProvider client={onOurServer(source) ? hostedClient : gatewayClient}>{children}</QueryClientProvider>
     </DataSourceContext>
   );
 }

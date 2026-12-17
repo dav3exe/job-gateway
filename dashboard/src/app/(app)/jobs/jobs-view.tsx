@@ -2,7 +2,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import { useDataSource, useJobsApi } from '@/components/data-source';
+import { onOurServer, useDataSource, useJobsApi } from '@/components/data-source';
 import { JobDetail } from '@/components/job-detail';
 import { JobDetailsPanel } from '@/components/job-details-panel';
 import { JobRow } from '@/components/job-row';
@@ -105,7 +105,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const { view, draft, selectedId, from, paging, pickForMe } = address;
   const api = useJobsApi();
   const source = useDataSource();
-  const hosted = source === 'hosted';
+  const hosted = onOurServer(source);
   const links = setupLinks(source);
   const kind: 'job' | 'opportunity' = view === 'opportunities' ? 'opportunity' : 'job';
   const platform = from.length > 0 ? from.join(',') : undefined;
@@ -193,13 +193,10 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const selected: Job | undefined =
     list.items.find((item) => item.id === selectedId) ?? (selectedId ? (selectedQuery.data ?? undefined) : undefined) ?? list.items[0];
 
-  // Someone new with no gateway has no list beside a job yet, only one column, so it sits in the middle.
-  const firstVisit = hosted && everything.new + everything.shortlisted + everything.applied + everything.skipped + everything.duplicate === 0;
-
   return (
     // At desktop width the page is exactly the height left under the top bar (2.5 rem) and main's padding
     // (0.5 rem above, 4 rem below for the voice note player), so it fits one screen and the list and job scroll inside.
-    <div className={`page-shell flex flex-col lg:h-[calc(100dvh-7rem)] ${firstVisit ? 'is-narrow' : ''}`}>
+    <div className="page-shell flex flex-col lg:h-[calc(100dvh-7rem)]">
       <PageHeader title="Jobs">
         <p>{hosted && view === 'jobs' ? 'Every job your agent found on your websites. Open one to read it, then shortlist, mark applied or skip.' : INTRO[view]}</p>
       </PageHeader>

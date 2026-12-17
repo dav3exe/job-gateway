@@ -3,10 +3,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Settings } from 'lucide-react';
 import Link from 'next/link';
-import { useDataSource, useJobsApi } from '@/components/data-source';
+import { onOurServer, useCopySyncedAt, useDataSource, useJobsApi } from '@/components/data-source';
 import { SourceIcon } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatFull, formatWhen } from '@/lib/format';
 import { browserGateway } from '@/lib/gateway-browser';
 import { usePairedDevice } from '@/lib/gateway-pairing';
 import { gatewayKeys } from '@/lib/query-keys';
@@ -129,11 +130,29 @@ function AgentState({ listening, since, working, lastActivityAt }: { listening: 
   );
 }
 
+/** On a copy: how old it is, always in sight, with the exact time read out and in the hint. */
+function CopyAge() {
+  const syncedAt = useCopySyncedAt();
+  if (!syncedAt) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link href="/gateway" className="num flex min-h-10 items-center text-white underline-offset-2 hover:underline">
+          As of {formatWhen(syncedAt)}
+          <span className="sr-only">{`, ${formatFull(syncedAt)}, when your gateway last updated these website jobs`}</span>
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent>Website jobs, last updated by your gateway {formatFull(syncedAt)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** Live connection state, read in the browser and kept fresh by the minute refresh and the gateway's events. */
 export function ConnectionState() {
   const device = usePairedDevice();
   const source = useDataSource();
-  const query = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) });
+  const query = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) && source === 'gateway' });
+  if (source === 'copy') return <CopyAge />;
   if (source === 'hosted') {
     return (
       <Link href="/gateway" className="flex min-h-10 items-center text-white underline-offset-2 hover:underline">
@@ -143,8 +162,8 @@ export function ConnectionState() {
   }
   // Before this browser is paired there is nothing to ask the gateway yet; the page shows Connect.
   if (!device) return null;
-  if (query.isPending) return <span className="text-faint">Checking connection…</span>;
-  const health = query.data;
+  if (source === 'gateway' && query.isPending) return <span className="text-faint">Checking connection…</span>;
+  const health = source === 'gateway' ? query.data : undefined;
   if (!health) {
     return (
       <span className="flex items-center gap-1.5" role="status">
@@ -175,7 +194,7 @@ export function ConnectionState() {
 export function SweepBadge() {
   const source = useDataSource();
   const api = useJobsApi();
-  const query = useQuery({ queryKey: gatewayKeys.sweepSummary(), queryFn: () => api.sweepSummary().catch(() => null), enabled: source === 'gateway' || source === 'hosted' });
+  const query = useQuery({ queryKey: gatewayKeys.sweepSummary(), queryFn: () => api.sweepSummary().catch(() => null), enabled: source === 'gateway' || onOurServer(source) });
   const summary = query.data;
   if (!summary || summary.attention === 0) return null;
   const words = [
@@ -194,7 +213,8 @@ export function SweepBadge() {
 /** A count on the Gateway tab of the required setup steps still to do; it goes away once they are done (the layout leaves it out when the checklist is hidden). */
 export function SetupBadge() {
   const device = usePairedDevice();
-  const query = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => browserGateway.onboarding().catch(() => null), enabled: Boolean(device) });
+  const source = useDataSource();
+  const query = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => browserGateway.onboarding().catch(() => null), enabled: Boolean(device) && source === 'gateway' });
   const onboarding = query.data;
   const left = onboarding ? onboarding.required - onboarding.done : 0;
   if (left <= 0) return null;

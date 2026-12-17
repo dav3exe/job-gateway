@@ -24,6 +24,8 @@ interface AgentInstructionsPanelProps {
   path?: '/gateway' | '/agent';
   /** Speak and Polish; both need the gateway. */
   canSpeak?: boolean;
+  /** False on a gateway's copy: General covers chats and emails too, so "Agent sends" for it is turned on at the gateway. */
+  canSendAll?: boolean;
   className?: string;
 }
 
@@ -32,7 +34,7 @@ interface AgentInstructionsPanelProps {
  * level (general, an app, or one watched chat, job website or alert inbox) and the choice lives in the URL,
  * so /gateway?for=chat:<id> opens straight on that chat.
  */
-export function AgentInstructionsPanel({ choices, initial, notice, path = '/gateway', canSpeak = true, className }: AgentInstructionsPanelProps) {
+export function AgentInstructionsPanel({ choices, initial, notice, path = '/gateway', canSpeak = true, canSendAll = true, className }: AgentInstructionsPanelProps) {
   const router = useRouter();
   const { saveInstructionsFor } = useInstructionActions();
   const [value, setValue] = useState(initial);
@@ -126,6 +128,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, path = '/gate
             inherits={choice.inherits}
             save={(input) => saveInstructionsFor(choice.value, input)}
             canSpeak={canSpeak}
+            canSend={canSendAll || choice.value !== 'general'}
             onLockChange={setLocked}
           />
         )}

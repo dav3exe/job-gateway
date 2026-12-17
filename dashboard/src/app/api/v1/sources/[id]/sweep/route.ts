@@ -1,4 +1,5 @@
 import { fail, ok, requireOwner } from '@/lib/api-response';
+import { changeSite } from '@/lib/owner-change';
 import { requestSweep } from '@/services/website-sources.service';
 import { idParamSchema } from '@/shared/website.schema';
 
@@ -7,7 +8,7 @@ export async function POST(request: Request, context: RouteContext<'/api/v1/sour
   try {
     const { userId, db } = await requireOwner(request);
     const { id } = idParamSchema.parse(await context.params);
-    return ok(await requestSweep(db, userId, id));
+    return ok(await changeSite(db, userId, id, { kind: 'site.sweep' }, (tx) => requestSweep(tx, userId, id)));
   } catch (error) {
     return fail(error, 'Asking for a sweep');
   }

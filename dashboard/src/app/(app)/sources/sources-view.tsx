@@ -4,7 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { Eye, Globe, Lock, Mail, MessageSquare, MessageSquareOff, ShieldCheck, Smartphone } from 'lucide-react';
 import { BackToTop } from '@/components/back-to-top';
-import { useDataSource, useJobsApi } from '@/components/data-source';
+import { onOurServer, useDataSource, useJobsApi } from '@/components/data-source';
 import { LoadFailed } from '@/components/load-failed';
 import { Module } from '@/components/module';
 import { MoreWithApp } from '@/components/more-with-app';
@@ -143,24 +143,29 @@ const inSweepOrder = (sites: JobSite[]): JobSite[] =>
       byName(a.name, b.name),
   );
 
-/** The Sources page: every kind of source with a gateway, job websites only without one. */
+/** The Sources page: every kind of source on a gateway, job websites only when they come from our server. */
 export function SourcesView({ address }: { address: SourcesAddress }) {
-  return useDataSource() === 'hosted' ? <HostedSources filter={address.sites} /> : <GatewaySources address={address} />;
+  return onOurServer(useDataSource()) ? <HostedSources filter={address.sites} /> : <GatewaySources address={address} />;
 }
 
-/** Job websites, kept on our server; chats and alert emails need the app. */
+/** Job websites, kept on our server; chats and alert emails need the app, or are on it already. */
 function HostedSources({ filter }: { filter: SourcesAddress['sites'] }) {
   const api = useJobsApi();
+  const copy = useDataSource() === 'copy';
   const sitesQuery = useQuery({ queryKey: gatewayKeys.jobSites(), queryFn: () => api.jobSites() });
   if (sitesQuery.isError) return <LoadFailed error={sitesQuery.error} onRetry={() => sitesQuery.refetch()} />;
-  if (!sitesQuery.data) return <SourcesLoading narrow />;
+  if (!sitesQuery.data) return <SourcesLoading />;
   const sites = inSweepOrder(sitesQuery.data.items);
   return (
-    <div className="page-shell is-narrow flex flex-col">
-      <PageHeader title="Where your jobs come from">Add the job boards and search pages you use. Your agent searches them every day.</PageHeader>
+    <div className="page-shell flex flex-col">
+      <PageHeader title="Where your jobs come from">
+        {copy
+          ? 'The job websites your gateway looks after. What you change here reaches it within the hour. Chats and alert emails are set on its own computer.'
+          : 'Add the job boards and search pages you use. Your agent searches them every day.'}
+      </PageHeader>
       <ScrollToHash />
-      <SitesTab allSites={sites} filter={sites.length >= SITE_FILTER_FROM ? filter : undefined} keep={{}} hosted />
-      <MoreWithApp />
+      <SitesTab allSites={sites} filter={sites.length >= SITE_FILTER_FROM ? filter : undefined} keep={{}} hosted={!copy} />
+      {copy ? null : <MoreWithApp />}
     </div>
   );
 }
@@ -870,9 +875,9 @@ function SweepSummaryLine({ sites }: { sites: JobSite[] }) {
 }
 
 /** The Sources page's shape while its data loads: header, tabs, then a list beside a side column. */
-export function SourcesLoading({ narrow = false }: { narrow?: boolean }) {
+export function SourcesLoading() {
   return (
-    <div className={`page-shell flex flex-col ${narrow ? 'is-narrow' : ''}`} aria-busy="true" aria-label="Loading">
+    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
       <PageHeader title="Where your jobs come from">Choose the chats, websites and alert emails the gateway reads.</PageHeader>
       <div className="h-8" />
       <div className="grid grid-cols-1 gap-[inherit] lg:grid-cols-12">

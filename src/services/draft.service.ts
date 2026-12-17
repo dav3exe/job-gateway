@@ -57,8 +57,9 @@ export class DraftService {
    * Owner only. Approves the version the owner saw; edited text or subject replaces the agent's. Refused while
    * the text that would be sent still has a must-fix finding (a blank placeholder, chat leftovers), and for a
    * website form until the agent attached the filled form, so the owner never approves a form they have not seen.
+   * quiet: the agent is not told, because the draft was dealt with after this approval already.
    */
-  async approve(id: string, body: ApproveDraftBody): Promise<JobDto> {
+  async approve(id: string, body: ApproveDraftBody, { quiet = false } = {}): Promise<JobDto> {
     const current = await findJobById(this.prisma, id);
     if (!current) throw notFound('Job');
     const text = body.text ?? current.draftText ?? '';
@@ -86,7 +87,7 @@ export class DraftService {
     );
     if (!ok) await this.explainMismatch(id, body.version, 'approve');
     const job = await this.jobs.get(id);
-    this.events?.emit('draft.approved', { jobId: id, draftVersion: job.draft?.version ?? body.version + 1 });
+    if (!quiet) this.events?.emit('draft.approved', { jobId: id, draftVersion: job.draft?.version ?? body.version + 1 });
     return job;
   }
 

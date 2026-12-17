@@ -1,7 +1,7 @@
 import { Check } from 'lucide-react';
 import { setSetupHidden } from '@/app/(app)/actions';
 import { CopyCommand } from '@/components/copy-command';
-import { useDataSource, type DataSource } from '@/components/data-source';
+import { onOurServer, useDataSource, type DataSource } from '@/components/data-source';
 import { Button } from '@/components/ui/button';
 import { LinkWhatsAppDialog } from '@/components/link-whatsapp-dialog';
 import { Module } from '@/components/module';
@@ -79,7 +79,7 @@ export function SetupChecklist({
   children?: React.ReactNode;
 }) {
   const source = useDataSource();
-  const title = source === 'hosted' ? 'Set up your job search' : 'Set up your gateway';
+  const title = onOurServer(source) ? 'Set up your job search' : 'Set up your gateway';
   const optional = onboarding.steps.filter((step) => !step.required);
   const percent = Math.round((onboarding.done / Math.max(1, onboarding.required)) * 100);
   const progress = (

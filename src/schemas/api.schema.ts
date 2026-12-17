@@ -248,6 +248,11 @@ export const accountLinkBodySchema = z.strictObject({
   token: z.string().max(2_000).regex(/^[\w-]+\.[\w-]+\.[\w-]+$/, { error: 'Not an account link.' }),
 });
 
+/** PUT /api/website-sync: the website's key for the copy of website jobs. */
+export const websiteSyncBodySchema = z.strictObject({
+  key: z.string().regex(/^jgs_[\w-]{86}$/, { error: 'Not a sync key.' }),
+});
+
 /** POST /api/file-links: short-lived links for files a browser shows in <img> or <audio>. */
 export const createFileLinksBodySchema = z.strictObject({
   files: z

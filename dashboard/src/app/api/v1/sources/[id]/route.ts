@@ -1,7 +1,9 @@
 import { fail, noContent, ok, readJson, requireCaller, requireOwner } from '@/lib/api-response';
+import { changeSite } from '@/lib/owner-change';
 import { updateWebsiteSourceSchema } from '@/schemas/website-store.schema';
 import { getSource, removeSource, updateSource } from '@/services/website-sources.service';
-import { idParamSchema } from '@/shared/website.schema';
+import { copyState } from '@/services/website-changes.service';
+import { idParamSchema, updateSourceBodySchema } from '@/shared/website.schema';
 
 /** One website (another account’s answers 404, here and below). */
 export async function GET(request: Request, context: RouteContext<'/api/v1/sources/[id]'>) {
@@ -19,8 +21,10 @@ export async function PATCH(request: Request, context: RouteContext<'/api/v1/sou
   try {
     const { userId, db, caller } = await requireCaller(request);
     const { id } = idParamSchema.parse(await context.params);
-    const body = updateWebsiteSourceSchema.parse(await readJson(request));
-    return ok(await updateSource(db, userId, id, body, caller));
+    // A gateway sweeps as often as it likes, so its copy takes every interval.
+    const { state } = await copyState(db, userId);
+    const body = (state === 'copy' ? updateSourceBodySchema : updateWebsiteSourceSchema).parse(await readJson(request));
+    return ok(await changeSite(db, userId, id, { kind: 'site.update', body }, (tx) => updateSource(tx, userId, id, body, caller)));
   } catch (error) {
     return fail(error, 'Updating a website');
   }
@@ -31,7 +35,7 @@ export async function DELETE(request: Request, context: RouteContext<'/api/v1/so
   try {
     const { userId, db } = await requireOwner(request);
     const { id } = idParamSchema.parse(await context.params);
-    await removeSource(db, userId, id);
+    await changeSite(db, userId, id, { kind: 'site.remove' }, (tx) => removeSource(tx, userId, id));
     return noContent();
   } catch (error) {
     return fail(error, 'Removing a website');

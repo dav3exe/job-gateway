@@ -14,9 +14,9 @@ export async function POST(request: Request) {
     const origin = request.headers.get('origin');
     const host = request.headers.get('host') ?? new URL(request.url).host;
     if (origin !== null && origin !== `https://${host}` && origin !== `http://${host}`) throw new ApiError(403, 'FORBIDDEN', 'This address is for AI agents.');
-    const { agent, db } = await requireAgent(request.headers.get('authorization') ?? '');
+    const { agent, db, mayWork, approvedAfter } = await requireAgent(request.headers.get('authorization') ?? '');
     const parsedBody = await readJson(request);
-    const server = createAgentServer(db, agent);
+    const server = createAgentServer(db, agent, { mayWork, approvedAfter });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     return await transport.handleRequest(request, { parsedBody });

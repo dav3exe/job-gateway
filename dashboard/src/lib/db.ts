@@ -9,6 +9,13 @@ export function createDb(adapter: Adapter) {
 }
 
 export type Db = ReturnType<typeof createDb>;
+/** The database, or a transaction in it. */
+export type DbClient = Db | Prisma.TransactionClient;
+
+/** All of it or none of it, also when the caller is in a transaction already. */
+export function inTransaction<T>(db: DbClient, work: (tx: DbClient) => Promise<T>): Promise<T> {
+  return '$connect' in db ? db.$transaction(work) : work(db);
+}
 
 /** Kept on globalThis so serverless warm starts and dev reloads reuse one client instead of opening more. */
 const store = globalThis as typeof globalThis & { __jobGatewayDb?: Db };

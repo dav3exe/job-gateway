@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { hostedGateway, savedGateways } from '@/lib/hosted-client';
-import { hostedOnboarding } from '@/lib/hosted-setup';
+import { copyOnboarding, hostedOnboarding } from '@/lib/hosted-setup';
 import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
+import { copySyncedAt, settledSource } from '@/lib/settled-source';
+import type { SavedGatewayDto } from '@/schemas/account.schema';
 import type { Instructions } from '@/schemas/gateway.schema';
 
 const level = { instructions: null, sendPolicy: null, updatedAt: null, effectiveSendPolicy: 'draft' as const };
@@ -37,6 +39,52 @@ describe('our server as the place to read from', () => {
     await expect(savedGateways()).rejects.toThrow('Reload the page to sign in again');
     fetched.mockResolvedValueOnce(Response.json({ message: 'That site is already a source.', code: 'CONFLICT' }, { status: 409 }));
     await expect(hostedGateway.addJobSite({ url: 'https://a.example.com' })).rejects.toMatchObject({ status: 409, message: 'That site is already a source.' });
+  });
+});
+
+describe('where the pages read from', () => {
+  const saved = (copy: SavedGatewayDto['copy']): SavedGatewayDto => ({ id: '1', gatewayId: 'gw_1', name: 'Chrome on Windows', pairedAt: '2026-12-01T00:00:00Z', lastSeenAt: '2026-12-01T00:00:00Z', copy });
+  const copied = saved({ syncedAt: '2026-12-17T09:00:00Z', away: false });
+  const phone = { device: null, accounts: true, answering: undefined, gateways: [copied], failed: false };
+
+  it('is the copy on a phone, once the first sync is done', () => {
+    expect(settledSource(phone)).toBe('copy');
+    expect(settledSource({ ...phone, gateways: [saved(null), copied] })).toBe('copy');
+    expect(settledSource({ ...phone, gateways: [saved({ syncedAt: null, away: false })] })).toBe('connect');
+    expect(settledSource({ ...phone, gateways: [saved(null)] })).toBe('connect');
+    expect(settledSource({ ...phone, gateways: [] })).toBe('hosted');
+    expect(copySyncedAt([saved(null), copied])).toBe('2026-12-17T09:00:00Z');
+  });
+
+  it('is the gateway in a paired browser, and the copy by itself while that does not answer', () => {
+    const paired = { ...phone, device: 'd1' };
+    expect(settledSource(paired)).toBe('gateway');
+    expect(settledSource({ ...paired, answering: true })).toBe('gateway');
+    expect(settledSource({ ...paired, answering: false })).toBe('copy');
+  });
+
+  it('says the gateway is off when there is no copy, or it cannot be known', () => {
+    const silent = { ...phone, device: 'd1', answering: false };
+    expect(settledSource({ ...silent, gateways: [saved(null)] })).toBe('off');
+    expect(settledSource({ ...silent, gateways: [saved({ syncedAt: null, away: false })] })).toBe('off');
+    expect(settledSource({ ...silent, gateways: undefined })).toBe('unknown');
+    expect(settledSource({ ...silent, gateways: undefined, failed: true })).toBe('off');
+    expect(settledSource({ ...silent, accounts: false, gateways: undefined })).toBe('off');
+  });
+
+  it('asks nothing until it knows, and never uses our server without accounts', () => {
+    expect(settledSource({ ...phone, device: undefined })).toBe('unknown');
+    expect(settledSource({ ...phone, gateways: undefined })).toBe('unknown');
+    expect(settledSource({ ...phone, gateways: undefined, failed: true })).toBe('failed');
+    expect(settledSource({ ...phone, accounts: false, gateways: undefined })).toBe('connect');
+  });
+
+  it('has no agent step on a copy, whose agent works on the gateway', () => {
+    const steps = copyOnboarding(0, instructions('Backend roles'));
+    expect(steps.steps.map((step) => [step.id, step.state])).toEqual([['sites', 'optional'], ['instructions', 'done']]);
+    // A gateway that reads only chats has no website, and its setup is finished all the same.
+    expect(steps).toMatchObject({ done: 1, required: 1, firstJob: true, complete: true });
+    expect(copyOnboarding(1, instructions())).toMatchObject({ done: 0, required: 1, complete: false });
   });
 });
 

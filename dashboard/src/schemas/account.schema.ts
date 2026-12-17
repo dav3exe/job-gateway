@@ -35,9 +35,25 @@ export const savedGatewaySchema = z.object({
   name: z.string(),
   pairedAt: z.iso.datetime(),
   lastSeenAt: z.iso.datetime(),
+  /**
+   * Set when it keeps a copy of its website jobs here (M1-4); syncedAt is null until the first sync is done. away: it
+   * has not synced for a day, so an agent may work on our server meanwhile.
+   */
+  copy: z.object({ syncedAt: z.iso.datetime().nullable(), away: z.boolean() }).nullable(),
 });
 
 export type SavedGatewayDto = z.infer<typeof savedGatewaySchema>;
+
+/** GET /api/v1/changes: what was done on the copy that its gateway has not settled, or has refused. */
+export const copyChangesSchema = z.object({
+  waiting: z.number().int(),
+  /** When the newest of the waiting ones was made. */
+  newestAt: z.iso.datetime().nullable(),
+  refused: z.array(z.object({ id: z.string(), at: z.iso.datetime(), by: z.enum(['owner', 'agent']), kind: z.string(), url: z.string().nullable(), message: z.string() })),
+});
+
+export type CopyChanges = z.infer<typeof copyChangesSchema>;
+export type RefusedChange = CopyChanges['refused'][number];
 
 /** What POST /api/gateways answers, as the browser reads it: the signed note to hand to the gateway, or null. */
 export const recordedGatewaySchema = z.object({ data: z.object({ accountLink: z.string().nullable() }) });
