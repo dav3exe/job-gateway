@@ -16,6 +16,7 @@ Tolu and Chloe agreed on a call on 16 Dec 2026 that Chloe builds two parts of th
 | P1 | See the final application before and after it is sent | Tolu | Nothing |
 | K1 | Owners who only have an LLM provider key | Tolu | A talk between Tolu and the team first |
 | M1 | Mobile version | Tolu | Planned in [`mobile.md`](mobile.md) |
+| W1 | The gateway collects job websites itself | Tolu | M1-4. Planned in [`website-crawling.md`](website-crawling.md) |
 | I1 | Search by meaning on Intel Macs | Tolu | Chloe's Intel Mac for the spike |
 
 Suggested order. Chloe: A1, then S1, then S2 and S3, then A2 (or A2 straight after A1 if notices are needed sooner). Tolu: Q1, then P1, then the K1 talk, then M1's plan, then I1 (whenever Chloe's Intel Mac is free for its spike). Chloe's and Tolu's work can run at the same time; the files they both touch are listed under "Working together" at the end.
