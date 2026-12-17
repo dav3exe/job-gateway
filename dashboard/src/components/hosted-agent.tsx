@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { RetryButton } from '@/components/retry-button';
+import { SkillsModule } from '@/components/skills-module';
 import { Button } from '@/components/ui/button';
 import { formatFull } from '@/lib/format';
 import { agentInstructions } from '@/lib/hosted-agent-guide';
@@ -29,6 +30,7 @@ export function HostedAgent() {
         <p>Let your AI agent search job websites for you without installing anything.</p>
       </PageHeader>
       <AgentKeyModule />
+      <SkillsModule className="max-w-4xl" />
       <Module title="Want your chats and alert emails too?" className="max-w-4xl">
         <p className="p-3 text-[0.8125rem] text-muted">
           Those are read by the Job Gateway app on your computer, which can also search websites more often.{' '}

@@ -10,7 +10,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
  * tabs: those are the owner's job pages, and phones have no room for an eighth.
  */
 export function AdminLink() {
-  const current = usePathname() === '/admin';
+  const path = usePathname();
+  const current = path === '/admin' || path.startsWith('/admin/');
   return (
     // Below 1280 px an icon, so the bar stays one line with every connection mark and tab count
     // showing (measured 16 Dec 2026; at 768 px that also takes a 32 px wide link).

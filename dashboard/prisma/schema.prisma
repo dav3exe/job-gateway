@@ -171,3 +171,50 @@ model WebsiteInstruction {
   @@id([userId, target])
   @@map("website_instructions")
 }
+
+/// A skill of the catalogue (docs/plans/skills-and-admin.md, S1). Agents install it by its slug, so that never changes.
+model Skill {
+  id        String         @id @default(uuid()) @db.Uuid
+  slug      String         @unique @db.VarChar(64)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  versions  SkillVersion[]
+
+  @@map("skills")
+}
+
+/// One vetted (or still to be vetted) copy of a skill's files and description. Only drafts change: a published
+/// version is replaced by the next one. The migration also allows one draft and one published version per skill.
+model SkillVersion {
+  id             String    @id @default(uuid()) @db.Uuid
+  skillId        String    @db.Uuid
+  skill          Skill     @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  version        Int
+  /// draft | published | retired
+  status         String    @default("draft") @db.VarChar(20)
+  name           String    @db.VarChar(80)
+  summary        String    @db.VarChar(160)
+  /// Plain words for owners who do not know much about AI.
+  whatItDoes     String    @db.VarChar(1000)
+  /// [{ path, text }]: our cleaned copy. Nothing is ever fetched from the original.
+  files          Json
+  /// lib/skill-hash.ts
+  contentHash    String    @db.VarChar(64)
+  /// The original's address; null for a skill the team wrote.
+  sourceUrl      String?   @db.VarChar(2000)
+  /// The exact version copied (for GitHub, the commit).
+  sourceRef      String?   @db.VarChar(200)
+  author         String?   @db.VarChar(120)
+  licence        String?   @db.VarChar(80)
+  changes        String?   @db.VarChar(500)
+  /// The author's written permission, where the licence is not enough. Admins only.
+  permissionNote String?   @db.VarChar(1000)
+  /// The admin's account. No relation: a skill outlives the account of whoever checked it.
+  vettedBy       String?   @db.Uuid
+  vettedAt       DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([skillId, version])
+  @@index([status])
+  @@map("skill_versions")
+}

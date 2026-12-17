@@ -19,6 +19,7 @@ import { gatewayKeys } from '@/lib/query-keys';
 import type { Instructions, InstructionPlatform, Job, SendPolicy } from '@/schemas/gateway.schema';
 import { DoneLine } from './done-line';
 import { RetryButton } from '@/components/retry-button';
+import { SkillsModule } from '@/components/skills-module';
 import { UndoDecision } from './undo-decision';
 
 const FILTERS = [
@@ -92,9 +93,10 @@ async function decisionPage(status: Filter, cursor: string | undefined): Promise
 
 /**
  * The Agent page, read from the gateway in the browser (H4). Each block keeps its own failure, so the
- * others still show; changing the filter or page keeps the last page on screen until the next one lands.
+ * others still show; changing the filter or page keeps the last page on screen until the next one lands. The
+ * skills come from our own server, so they show only with accounts.
  */
-export function AgentView({ status, done, paging }: { status: Filter; done: Done | undefined; paging: Paging }) {
+export function AgentView({ status, done, paging, accounts }: { status: Filter; done: Done | undefined; paging: Paging; accounts: boolean }) {
   const draftsQuery = useQuery({
     queryKey: gatewayKeys.jobList({ draft: 'pending', limit: DRAFT_LIMIT }),
     queryFn: () => browserGateway.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
@@ -152,6 +154,8 @@ export function AgentView({ status, done, paging }: { status: Filter; done: Done
       <Module title="What your agent follows" action={{ href: '/gateway#instructions', label: 'Edit on Gateway' }}>
         {instructions ? <Follows instructions={instructions} /> : <p className="p-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
       </Module>
+
+      {accounts ? <SkillsModule /> : null}
 
       <Module title="Every decision">
         <TabRow
@@ -280,6 +284,7 @@ export function AgentLoading() {
     <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
       <div className="h-20" />
       <div className="module h-28" />
+      <div className="module h-40" />
       <div className="module h-[24rem]" />
     </div>
   );
