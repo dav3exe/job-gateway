@@ -2,6 +2,7 @@ import { Suspense } from 'react';
 import type { Metadata } from 'next';
 import { z } from 'zod';
 import { doneSchema } from '@/lib/done-notice';
+import { authMode } from '@/lib/env';
 import { pagingParamsSchema, readPaging } from '@/lib/paging';
 import { AgentLoading, AgentView } from './agent-view';
 
@@ -15,7 +16,7 @@ const paramsSchema = z.object({
 
 async function AgentContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   const parsed = paramsSchema.parse(await searchParams);
-  return <AgentView status={parsed.status} done={parsed.done} paging={readPaging(parsed)} />;
+  return <AgentView status={parsed.status} done={parsed.done} paging={readPaging(parsed)} accounts={authMode() === 'accounts'} />;
 }
 
 /** The address is read on the server; the page's gateway data is read in the browser (AgentView). */
