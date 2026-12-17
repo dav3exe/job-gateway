@@ -46,7 +46,7 @@ function SavedGateway({ gateway }: { gateway: SavedGatewayDto }) {
       {confirming ? (
         <div className="flex basis-full flex-wrap items-center gap-2">
           <p className="w-full max-w-[70ch]">
-            Remove this gateway from your account? Its agent stops within a day, and nothing on that computer is deleted. With no gateway left, this dashboard searches job websites only.
+            Remove this gateway from your account? Its agent stops within about a day while that computer is online (8 days at most), and nothing there is deleted. With no gateway left, this dashboard searches job websites only.
           </p>
           <Button type="button" autoFocus disabled={remove.isPending} aria-busy={remove.isPending} onClick={() => remove.mutate()}>
             {remove.isPending ? 'Removing…' : 'Remove'}
