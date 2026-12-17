@@ -66,7 +66,7 @@ The owner's agent (Claude Code or any other) connects to our server instead of a
 
 - **An agent key per account**, made on the dashboard's Agent page, shown once, stored hashed, removable, rate limited. It can do what the gateway's agent key does for websites, and nothing the owner alone does (approving drafts, removing sites).
 - **The same tools and routes**, so the guide and the agent's habits carry over: a remote MCP server over HTTP on our site with the website tools (`get_instructions`, `list_sources`, `report_job`, `report_source_check`, `list_jobs`, `get_job`, `update_job`, `save_draft`, `mark_draft_sent`, `attach_application`, `check_writing`, `get_guide`), and the same REST routes under `/api/v1`. Shapes and errors match the gateway's (`{ data }`, `{ message, code }`).
-- **No watcher.** The local watcher (`npm run agent:wait`) waits on the gateway's event stream, which a hosted-only owner does not have. Their agent runs on a schedule instead, once a day by default and twice at most, and checks approved drafts and due sites at the start of each run. The guide says so.
+- **No watcher.** The local watcher (`npm run agent:wait`) waits on the gateway's event stream, which a hosted-only owner does not have. Their agent runs on a schedule instead, once a day, or twice while an enabled website is set to every 12 hours (our server refuses more), and checks approved drafts and due sites at the start of each run. The guide says so.
 - **Copy agent instructions** on the hosted Agent page gives the remote MCP config with the key; installing a gateway later switches the agent to the local config, after the first sync has brought the website data to the gateway.
 
 ## On the phone

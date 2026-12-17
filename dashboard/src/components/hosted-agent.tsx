@@ -97,8 +97,8 @@ function AgentKeyModule() {
               <dd className="num mb-1.5 sm:mb-0">{current.data.lastRunAt ? formatFull(current.data.lastRunAt) : 'Not yet'}</dd>
               <dt className="text-muted">Runs</dt>
               <dd>
-                Two a day, up to an hour each.
-                {current.data.nextRunAt ? ` Both are used: the next can start ${formatFull(current.data.nextRunAt)}.` : null}
+                {current.data.runsPerDay === 1 ? 'One a day, up to an hour long. A website set to every 12 hours makes it two.' : 'Two a day, up to an hour each.'}
+                {current.data.nextRunAt ? ` The next can start ${formatFull(current.data.nextRunAt)}.` : null}
               </dd>
             </dl>
             {confirming ? (
