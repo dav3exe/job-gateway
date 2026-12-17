@@ -1,6 +1,6 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
-import type { Db } from '@/lib/db';
+import type { Db, DbClient } from '@/lib/db';
 import { secretFieldMessage, stageMismatchMessage } from '@/shared/capture-rules';
 import type { ApproveDraftBody, CaptureBody, SaveDraftBody } from '@/shared/website.schema';
 import { checkWriting, hasMustFix, mustFixMessage } from '@/shared/writing-checks';
@@ -51,7 +51,7 @@ function mismatch(job: WebsiteJobRow, version: number, action: Action): ApiError
 
 /** Moves the draft on only if it is still this version and in one of these states, in one statement. */
 async function moveDraft(
-  db: Db,
+  db: DbClient,
   userId: string,
   id: string,
   current: { version: number; statuses: string[]; action: Action },
@@ -69,7 +69,7 @@ async function moveDraft(
  * Owner only. Approves the version the owner saw, with their edits if any. Refused while the text still has a
  * must-fix finding, and for a website form until the agent attached the filled form.
  */
-export async function approveDraft(db: Db, userId: string, id: string, body: ApproveDraftBody): Promise<WebsiteJobDto> {
+export async function approveDraft(db: DbClient, userId: string, id: string, body: ApproveDraftBody): Promise<WebsiteJobDto> {
   const job = await findJob(db, userId, id);
   const text = body.text ?? job.draftText ?? '';
   const subject = body.subject !== undefined ? body.subject : job.draftSubject;
@@ -91,7 +91,7 @@ export async function approveDraft(db: Db, userId: string, id: string, body: App
 }
 
 /** Owner only. Sends a waiting draft back to the agent with what to change. */
-export function requestDraftChanges(db: Db, userId: string, id: string, version: number, note: string): Promise<WebsiteJobDto> {
+export function requestDraftChanges(db: DbClient, userId: string, id: string, version: number, note: string): Promise<WebsiteJobDto> {
   return moveDraft(db, userId, id, { version, statuses: ['pending'], action: 'send back' }, { draftStatus: 'changes_requested', draftNote: note });
 }
 

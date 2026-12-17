@@ -9,6 +9,7 @@ const ROOT = join(import.meta.dirname, '..', '..');
 
 export const SHARED = [
   'src/schemas/website.schema.ts',
+  'src/schemas/sync.schema.ts',
   'src/lib/capture-rules.ts',
   'src/lib/extract.ts',
   'src/lib/job-text.ts',

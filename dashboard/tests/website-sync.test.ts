@@ -1,0 +1,322 @@
+import { NextRequest } from 'next/server';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Db } from '@/lib/db';
+import { proxy } from '@/proxy';
+import { signInWithGoogle } from '@/services/account.service';
+import { removeGateway, stopCopy } from '@/services/saved-gateways.service';
+import { accountOfKey, gatewayOfKey, makeSyncKey } from '@/services/sync-key.service';
+import type { SyncAction, SyncJob, SyncPush, SyncSite } from '@/shared/sync.schema';
+import { createTestDb, type TestDb } from './helpers/test-db';
+
+/** The copy a gateway keeps of its website jobs (M1-4), through the routes both sides call, with a real Postgres. */
+const now = vi.hoisted(() => ({ userId: null as string | null, db: null as unknown, raised: [] as string[] }));
+vi.mock('server-only', () => ({}));
+vi.mock('@/lib/session', () => ({ currentUserId: () => Promise.resolve(now.userId) }));
+vi.mock('@/lib/db', async (original) => ({ ...(await original<typeof import('@/lib/db')>()), db: () => now.db as Db }));
+// Next.js's cache exists only in a running server; the flag itself was measured on Vercel.
+vi.mock('@/lib/sync-flag', () => ({ readSyncFlag: (id: string) => Promise.resolve(now.raised.filter((item) => item === id).length), raiseSyncFlag: (id: string) => void now.raised.push(id) }));
+
+let test: TestDb;
+let dave: string;
+let chloe: string;
+let gateway: string;
+
+beforeAll(async () => {
+  test = await createTestDb();
+  now.db = test.db;
+  vi.stubEnv('AUTH_MODE', 'accounts');
+  vi.stubEnv('DATABASE_URL', 'postgresql://unused');
+  vi.stubEnv('SESSION_SECRET', 'a-secret-only-for-these-tests-0123456789');
+});
+afterAll(async () => {
+  vi.unstubAllEnvs();
+  await test.close();
+});
+beforeEach(async () => {
+  await test.reset();
+  now.raised = [];
+  dave = (await signInWithGoogle(test.db, { sub: 'dave', email: 'dave@example.com' })).userId;
+  chloe = (await signInWithGoogle(test.db, { sub: 'chloe', email: 'chloe@example.com' })).userId;
+  now.userId = dave;
+  gateway = await addGateway(dave, 'gw_1');
+});
+
+const addGateway = async (userId: string, gatewayId: string) =>
+  (await test.db.savedGateway.create({ data: { userId, gatewayId, name: gatewayId, pairedAt: new Date(), lastSeenAt: new Date() } })).id;
+
+const request = (path: string, method: string, body?: unknown, key?: string) =>
+  new Request(`https://app.example.com/api/${path}`, { method, headers: key ? { Authorization: `Bearer ${key}` } : {}, ...(body === undefined ? {} : { body: JSON.stringify(body) }) });
+async function read(response: Response) {
+  const text = await response.text();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- the tests read many shapes
+  return { status: response.status, body: (text ? JSON.parse(text) : null) as any };
+}
+const sync = () => import('@/app/api/sync/route');
+const pull = async (key: string) => read(await (await sync()).GET(request('sync', 'GET', undefined, key)));
+const push = async (key: string, body: SyncPush) => read(await (await sync()).POST(request('sync', 'POST', body, key)));
+const exported = async (key: string, cursor?: string) =>
+  read(await (await import('@/app/api/sync/export/route')).GET(request(`sync/export${cursor ? `?cursor=${cursor}` : ''}`, 'GET', undefined, key)));
+const flag = async (key: string) => read(await (await import('@/app/api/sync/flag/route')).GET(request('sync/flag', 'GET', undefined, key)));
+
+/** What the owner does on the copy, as the dashboard calls it. */
+const at = (id: string) => ({ params: Promise.resolve({ id }) }) as never;
+const owner = {
+  approve: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/jobs/[id]/draft/approve/route')).POST(request('x', 'POST', body), at(id))),
+  sendBack: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/jobs/[id]/draft/changes/route')).POST(request('x', 'POST', body), at(id))),
+  job: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/jobs/[id]/route')).PATCH(request('x', 'PATCH', body), at(id))),
+  addJob: async (body: unknown) => read(await (await import('@/app/api/v1/jobs/route')).POST(request('x', 'POST', body))),
+  addSite: async (url: string) => read(await (await import('@/app/api/v1/sources/route')).POST(request('x', 'POST', { url }))),
+  site: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/sources/[id]/route')).PATCH(request('x', 'PATCH', body), at(id))),
+  removeSite: async (id: string) => read(await (await import('@/app/api/v1/sources/[id]/route')).DELETE(request('x', 'DELETE'), at(id))),
+  instruct: async (platform: string, body: unknown) =>
+    read(await (await import('@/app/api/v1/instructions/[platform]/route')).PUT(request('x', 'PUT', body), { params: Promise.resolve({ platform }) } as never)),
+  changes: async () => read(await (await import('@/app/api/v1/changes/route')).GET(request('x', 'GET'))),
+  dismiss: async (id: string) => read(await (await import('@/app/api/v1/changes/[id]/route')).DELETE(request('x', 'DELETE'), at(id))),
+};
+
+const TIME = '2026-12-17T08:00:00.000Z';
+const TEXT = 'I built the payments service at my last job and would like to do the same for your team. Can we talk this week?';
+const site = (url = 'https://jobs.example.com', more: Partial<SyncSite> = {}): SyncSite => ({
+  url, name: 'Jobs', searchFor: null, instructions: null, sendPolicy: null, enabled: true, createdBy: 'owner', lastCheckedAt: null, lastCheckNote: null,
+  sweepEveryHours: 6, sweepRequestedAt: null, needsOwner: false, createdAt: TIME, updatedAt: TIME, ...more,
+});
+const draft = (more: Partial<NonNullable<SyncJob['draft']>> = {}): SyncJob['draft'] => ({
+  channel: 'email', to: 'hr@example.com', subject: null, text: TEXT, status: 'pending', note: null, checks: [], version: 1, updatedAt: TIME, approvedAt: null, sentAt: null, ...more,
+});
+const job = (n: number, more: Partial<SyncJob> = {}): SyncJob => ({
+  url: `https://jobs.example.com/role-${String(n)}`, siteUrl: 'https://jobs.example.com', createdBy: 'agent', kind: 'job', contact: null, text: `Listing ${String(n)}`, postedAt: null,
+  status: 'new', statusChangedAt: null, note: null, extracted: { role: `Role ${String(n)}` }, dedupeKey: `key-${String(n)}`, duplicateOfUrl: null, createdAt: TIME, draft: null, captures: [], ...more,
+});
+const base = (sites: SyncSite[] = [site()]) => ({ sites, instructions: [] });
+
+/** A gateway that finished its first sync with these. */
+async function synced(jobs: SyncJob[] = [], sites = [site()]): Promise<string> {
+  const key = await makeSyncKey(test.db, dave, gateway);
+  expect((await push(key, { base: base(sites), jobs, last: true })).status).toBe(200);
+  return key;
+}
+const idOf = async (n: number) => (await test.db.websiteJob.findFirstOrThrow({ where: { userId: dave, url: job(n).url } })).id;
+const actions = async (key: string): Promise<SyncAction[]> => ((await pull(key)).body.data.changes as { action: SyncAction }[]).map((change) => change.action);
+
+describe('the key', () => {
+  it('names its account by itself, is stored only as a hash, and opens nothing once changed', async () => {
+    const key = await makeSyncKey(test.db, dave, gateway);
+    expect(accountOfKey(key)).toBe(dave);
+    expect((await test.db.savedGateway.findUniqueOrThrow({ where: { id: gateway } })).syncKeyHash).toMatch(/^[0-9a-f]{64}$/);
+    const other = key.slice(0, 10) + (key[10] === 'A' ? 'B' : 'A') + key.slice(11);
+    for (const wrong of [other, '', 'jgs_', key.slice(0, -1), `jgs_${'a'.repeat(86)}`]) {
+      expect(() => accountOfKey(wrong)).toThrow('This sync key does not work.');
+      expect([(await flag(wrong)).status, (await pull(wrong)).status, (await push(wrong, { last: true })).status, (await exported(wrong)).status]).toEqual([401, 401, 401, 401]);
+    }
+  });
+
+  it('the waiting check asks the database nothing', async () => {
+    const key = await makeSyncKey(test.db, dave, gateway);
+    now.db = new Proxy({}, { get: () => { throw new Error('the database was asked'); } });
+    try {
+      expect(await flag(key)).toMatchObject({ status: 200, body: { data: { flag: 0 } } });
+    } finally {
+      now.db = test.db;
+    }
+  });
+
+  it('a new one ends the old, and one gateway an account has one', async () => {
+    const old = await makeSyncKey(test.db, dave, gateway);
+    const key = await makeSyncKey(test.db, dave, gateway);
+    expect(await pull(old)).toMatchObject({ status: 410, body: { code: 'SYNC_REMOVED' } });
+    expect((await gatewayOfKey(test.db, key)).id).toBe(gateway);
+    const second = await addGateway(dave, 'gw_2');
+    await expect(makeSyncKey(test.db, dave, second)).rejects.toThrow('Another of your gateways (gw_1) keeps the copy already');
+    await expect(makeSyncKey(test.db, chloe, gateway)).rejects.toThrow('not in your account');
+  });
+
+  it('gets past the sign-in wall on the sync routes, and only there', async () => {
+    const key = await makeSyncKey(test.db, dave, gateway);
+    const through = async (path: string) => (await proxy(new NextRequest(`https://app.example.com${path}`, { headers: { Authorization: `Bearer ${key}` } }))).headers.get('x-middleware-next');
+    expect([await through('/api/sync'), await through('/api/sync/flag'), await through('/api/sync/export')]).toEqual(['1', '1', '1']);
+    expect([await through('/api/gateways'), await through('/api/synced')]).toEqual([null, null]);
+  });
+});
+
+describe('the first sync', () => {
+  it('gives the gateway everything the account had, a page at a time', async () => {
+    const { body } = await owner.addSite('https://jobs.example.com');
+    for (let n = 0; n < 52; n += 1) {
+      await test.db.websiteJob.create({ data: { userId: dave, url: job(n).url, text: 'x', dedupeKey: String(n), createdBy: 'agent', extracted: {}, sourceId: body.data.id } });
+    }
+    await owner.instruct('general', { instructions: 'Remote only' });
+    const key = await makeSyncKey(test.db, dave, gateway);
+    const first = (await exported(key)).body.data;
+    const second = (await exported(key, first.nextCursor)).body.data;
+    expect([first.sites.length, first.instructions, first.jobs.length]).toMatchObject([1, [{ target: 'general', instructions: 'Remote only' }], 50]);
+    expect([second.sites, second.instructions, second.jobs.length, second.nextCursor]).toEqual([[], [], 2, null]);
+    expect(new Set([...first.jobs, ...second.jobs].map((item: SyncJob) => item.url)).size).toBe(52);
+  });
+
+  it('holds the owner’s changes meanwhile, and gives up after ten minutes', async () => {
+    const { body } = await owner.addSite('https://jobs.example.com');
+    const key = await makeSyncKey(test.db, dave, gateway);
+    expect(await owner.site(body.data.id, { name: 'New' })).toMatchObject({ status: 409, body: { code: 'FIRST_SYNC' } });
+    await test.db.savedGateway.update({ where: { id: gateway }, data: { syncStartedAt: new Date(Date.now() - 11 * 60_000) } });
+    expect((await owner.site(body.data.id, { name: 'New' })).status).toBe(200);
+    expect(await push(key, { base: base([]), last: true })).toMatchObject({ status: 409, body: { code: 'FIRST_SYNC_RESTART' } });
+    expect(await test.rows('website_sources')).toBe(1);
+    await exported(key);
+    expect((await push(key, { base: base([site('https://jobs.example.com', { name: 'New' })]), last: true })).status).toBe(200);
+    expect((await exported(key)).status).toBe(409);
+  });
+});
+
+describe('what the gateway sends', () => {
+  it('becomes the copy, whole, and the same again when sent twice', async () => {
+    const captures: SyncJob['captures'] = [{ stage: 'before_submit', draftVersion: 1, pageUrl: 'https://jobs.example.com/apply', fields: [{ label: 'Name', value: 'Ada' }] }];
+    const jobs = [job(1, { draft: draft({ channel: 'form' }), captures }), job(2, { status: 'duplicate', duplicateOfUrl: job(1).url })];
+    const key = await synced(jobs);
+    const all = () => test.db.websiteJob.findMany({ where: { userId: dave }, orderBy: { url: 'asc' }, include: { captures: { select: { stage: true, fields: true } } }, omit: { updatedAt: true } });
+    const before = await all();
+    expect(before).toMatchObject([{ draftText: TEXT, draftVersion: 1, captures: [{ stage: 'before_submit', fields: captures[0]!.fields }] }, { status: 'duplicate', duplicateOfId: before[0]!.id }]);
+    expect((await push(key, { base: base(), jobs, last: true })).body.data).toMatchObject({ sites: 1, jobs: 2 });
+    expect(await all()).toEqual(before);
+    expect((await test.db.savedGateway.findUniqueOrThrow({ where: { id: gateway } })).syncedAt).not.toBeNull();
+  });
+
+  it('takes away websites that are gone, and keeps their jobs', async () => {
+    const key = await synced([job(1)]);
+    await push(key, { base: base([site('https://other.example.com')]), last: true });
+    expect((await test.db.websiteSource.findMany()).map((row) => row.url)).toEqual(['https://other.example.com']);
+    expect((await test.db.websiteJob.findFirstOrThrow()).sourceId).toBeNull();
+  });
+
+  it('never touches another account', async () => {
+    await test.db.websiteSource.create({ data: { userId: chloe, url: 'https://jobs.example.com', name: 'Chloe', createdBy: 'owner' } });
+    await test.db.websiteJob.create({ data: { userId: chloe, url: job(1).url, text: 'Chloe', dedupeKey: 'x', createdBy: 'agent', extracted: {} } });
+    const key = await synced([job(1)]);
+    await push(key, { base: base([]), jobs: [job(1, { text: 'Dave' })], last: true });
+    expect(await test.db.websiteSource.findMany()).toMatchObject([{ name: 'Chloe' }]);
+    expect((await test.db.websiteJob.findMany({ orderBy: { text: 'asc' } })).map((row) => [row.userId, row.text])).toEqual([[chloe, 'Chloe'], [dave, 'Dave']]);
+  });
+
+  it('refuses what is not a website job’s', async () => {
+    const key = await synced();
+    const bad = [{ jobs: [{ ...job(1), url: 'javascript:alert(1)' }] }, { base: { sites: [], instructions: [{ target: 'whatsapp', instructions: 'x', sendPolicy: null, updatedAt: TIME }] } }];
+    for (const body of bad) expect(await push(key, { ...body, last: true } as never)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+  });
+});
+
+describe('what the owner does on the copy', () => {
+  it('shows at once, waits for the gateway in order, and tells it to look', async () => {
+    const key = await synced([job(1, { draft: draft() }), job(2)]);
+    const [first, second] = [await idOf(1), await idOf(2)];
+    expect((await owner.sendBack(first, { version: 1, note: 'Shorter' })).body.data.draft).toMatchObject({ status: 'changes_requested', version: 2 });
+    expect((await owner.approve(first, { version: 2 })).body.data.draft).toMatchObject({ status: 'approved', version: 3 });
+    expect((await owner.job(second, { status: 'shortlisted' })).body.data.status).toBe('shortlisted');
+    const added = await owner.addSite('https://new.example.com');
+    expect((await owner.site(added.body.data.id, { sweepEveryHours: 1 })).status).toBe(200);
+    await owner.instruct('web', { instructions: 'Remote only' });
+    expect(await actions(key)).toEqual([
+      { kind: 'draft.changes', url: job(1).url, body: { version: 1, note: 'Shorter' } },
+      { kind: 'draft.approve', url: job(1).url, body: { version: 2 } },
+      { kind: 'job.update', url: job(2).url, body: { status: 'shortlisted' } },
+      { kind: 'site.add', url: 'https://new.example.com', body: { url: 'https://new.example.com' } },
+      { kind: 'site.update', url: 'https://new.example.com', body: { sweepEveryHours: 1 } },
+      { kind: 'instructions', target: 'web', body: { instructions: 'Remote only' } },
+    ]);
+    expect((await flag(key)).body.data.flag).toBe(6);
+    expect((await owner.changes()).body.data).toEqual({ waiting: 6, refused: [] });
+  });
+
+  it('one that fails leaves no note and tells no one', async () => {
+    const key = await synced([job(1, { draft: draft() })]);
+    expect((await owner.approve(await idOf(1), { version: 9 })).status).toBe(409);
+    expect((await owner.addSite('https://jobs.example.com')).status).toBe(409);
+    expect((await owner.job('missing', { status: 'skipped' })).status).toBe(404);
+    expect([await actions(key), now.raised]).toEqual([[], []]);
+  });
+
+  it('stands while the gateway has not done it, whatever older word it sends', async () => {
+    const key = await synced([job(1), job(2)]);
+    await owner.job(await idOf(1), { status: 'applied' });
+    await owner.instruct('general', { instructions: 'Phone' });
+    const siteId = (await test.db.websiteSource.findFirstOrThrow()).id;
+    await owner.site(siteId, { name: 'Phone' });
+    await owner.addSite('https://new.example.com');
+    await push(key, { base: { sites: [site()], instructions: [{ target: 'general', instructions: 'Old', sendPolicy: null, updatedAt: TIME }] }, jobs: [job(1), job(2, { status: 'skipped' })], last: true });
+    expect((await test.db.websiteJob.findMany({ orderBy: { url: 'asc' } })).map((row) => row.status)).toEqual(['applied', 'skipped']);
+    expect((await test.db.websiteSource.findMany({ orderBy: { url: 'asc' } })).map((row) => row.name)).toEqual(['Phone', 'new.example.com']);
+    expect((await test.db.websiteInstruction.findFirstOrThrow()).instructions).toBe('Phone');
+  });
+
+  it('is settled by the gateway’s answer: done goes away, refused is undone and explained', async () => {
+    const key = await synced([job(1, { draft: draft() }), job(2)]);
+    await owner.approve(await idOf(1), { version: 1 });
+    await owner.job(await idOf(2), { status: 'applied' });
+    const [approval, decision] = ((await pull(key)).body.data.changes as { id: string }[]).map((change) => change.id);
+    await push(key, {
+      handled: [{ id: approval!, refused: 'The draft changed since you saw it.' }, { id: decision!, refused: null }],
+      jobs: [job(1, { draft: draft({ version: 2, text: 'New text' }) }), job(2, { status: 'applied' })],
+      last: true,
+    });
+    expect(await test.db.websiteJob.findFirstOrThrow({ where: { url: job(1).url } })).toMatchObject({ draftStatus: 'pending', draftVersion: 2, draftText: 'New text' });
+    expect(await actions(key)).toEqual([]);
+    const { data } = (await owner.changes()).body;
+    expect(data).toMatchObject({ waiting: 0, refused: [{ id: approval, kind: 'draft.approve', url: job(1).url, message: 'The draft changed since you saw it.' }] });
+    now.userId = chloe;
+    expect((await owner.dismiss(approval!)).status).toBe(404);
+    now.userId = dave;
+    expect((await owner.dismiss(approval!)).status).toBe(204);
+    expect((await owner.changes()).body.data.refused).toEqual([]);
+  });
+
+  it('a gateway cannot settle another account’s changes', async () => {
+    const key = await synced([job(1)]);
+    await owner.job(await idOf(1), { status: 'applied' });
+    const { id } = await test.db.websiteChange.findFirstOrThrow();
+    const theirs = await makeSyncKey(test.db, chloe, await addGateway(chloe, 'gw_3'));
+    await push(theirs, { handled: [{ id, refused: null }], last: true });
+    expect(await actions(key)).toHaveLength(1);
+  });
+});
+
+describe('without and after a copy', () => {
+  it('an account with no copy notes nothing, and keeps the limits of one without a gateway', async () => {
+    const { body } = await owner.addSite('https://jobs.example.com');
+    expect((await owner.site(body.data.id, { sweepEveryHours: 1 })).status).toBe(400);
+    expect((await owner.site(body.data.id, { sweepEveryHours: 12 })).status).toBe(200);
+    expect([await test.rows('website_changes'), now.raised]).toEqual([0, []]);
+  });
+
+  it('the hosted agent is sent to the gateway once that holds the jobs, and not before', async () => {
+    const { key: agentKey } = (await read(await (await import('@/app/api/agent-key/route')).POST())).body.data;
+    const jobs = async () => read(await (await import('@/app/api/v1/jobs/route')).GET(request('v1/jobs', 'GET', undefined, agentKey)));
+    expect((await jobs()).status).toBe(200);
+    await synced();
+    expect(await jobs()).toMatchObject({ status: 409, body: { code: 'USE_GATEWAY' } });
+    expect(await owner.addJob({ url: 'https://jobs.example.com/new', title: 'Engineer', description: 'A listing long enough to be kept.' })).toMatchObject({ status: 409, body: { code: 'USE_GATEWAY' } });
+  });
+
+  it('removing the gateway leaves the copy as the only data, under those limits', async () => {
+    const key = await synced([job(1)], [site('https://a.example.com', { sweepEveryHours: 1 }), site('https://b.example.com', { sweepEveryHours: 48 })]);
+    await owner.job(await idOf(1), { status: 'applied' });
+    await removeGateway(test.db, dave, gateway);
+    expect((await pull(key)).status).toBe(410);
+    expect((await test.db.websiteSource.findMany({ orderBy: { url: 'asc' } })).map((row) => row.sweepEveryHours)).toEqual([12, 24]);
+    expect([await test.rows('website_jobs'), await test.rows('website_changes')]).toEqual([1, 0]);
+    expect((await owner.job(await idOf(1), { status: 'skipped' })).status).toBe(200);
+  });
+
+  it('stopping the copy deletes it, but never what was here before a first sync was done', async () => {
+    await owner.addSite('https://jobs.example.com');
+    const unfinished = await makeSyncKey(test.db, dave, gateway);
+    await stopCopy(test.db, dave, gateway);
+    expect((await pull(unfinished)).status).toBe(410);
+    expect(await test.rows('website_sources')).toBe(1);
+
+    const key = await synced([job(1)]);
+    await owner.job(await idOf(1), { status: 'applied' });
+    await owner.instruct('general', { instructions: 'x' });
+    await stopCopy(test.db, dave, gateway);
+    expect((await pull(key)).status).toBe(410);
+    for (const table of ['website_jobs', 'website_sources', 'website_instructions', 'website_changes'] as const) expect(await test.rows(table)).toBe(0);
+    await expect(stopCopy(test.db, dave, gateway)).rejects.toThrow('keeps no copy here');
+  });
+});

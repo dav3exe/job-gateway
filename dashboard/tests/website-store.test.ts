@@ -94,6 +94,7 @@ describe('who may call it', () => {
     ['PATCH', 'sources/ID', { name: 'Mine now' }], ['DELETE', 'sources/ID'], ['POST', 'sources/ID/checks', { note: 'Found 2' }], ['POST', 'sources/ID/sweep'],
     ['GET', 'instructions'], ['PUT', 'instructions/general', { instructions: 'Remote only' }],
     ['POST', 'writing/check', { channel: 'email', text: 'Hello' }],
+    ['GET', 'changes'], ['DELETE', 'changes/ID'],
   ];
 
   it('covers every route there is', async () => {

@@ -4,8 +4,11 @@ import { z } from 'zod';
 import { ApiError } from './api-error';
 import { db, type Db } from './db';
 import { authMode, databaseUrl } from './env';
+import type { SavedGateway } from '@/generated/prisma/client';
 import { currentUserId } from './session';
 import { agentOfKey, bearerToken, startRun, type AgentKeyRow } from '@/services/agent-key.service';
+import { gatewayOfKey } from '@/services/sync-key.service';
+import { refuseOnCopy } from '@/services/website-changes.service';
 import type { Caller } from '@/services/website-sources.service';
 
 /** Success: `{ data }`. Responses are per user, so never cached. */
@@ -16,9 +19,9 @@ export const noContent = () => new NextResponse(null, { status: 204, headers: { 
 const MAX_BODY_CHARS = 1_000_000;
 
 /** A request's JSON body, or null when it is not JSON. Postgres cannot store the NUL character, so it is dropped. */
-export async function readJson(request: Request): Promise<unknown> {
+export async function readJson(request: Request, maxChars = MAX_BODY_CHARS): Promise<unknown> {
   const text = await request.text();
-  if (text.length > MAX_BODY_CHARS) throw new ApiError(413, 'TOO_LARGE', 'That is too much to send at once.');
+  if (text.length > maxChars) throw new ApiError(413, 'TOO_LARGE', 'That is too much to send at once.');
   try {
     return JSON.parse(text, (_key, value: unknown) => (typeof value === 'string' ? value.replaceAll('\0', '') : value));
   } catch {
@@ -68,7 +71,17 @@ export async function requireAccount(): Promise<{ userId: string; db: Db }> {
 export async function requireAgent(header: string): Promise<{ agent: AgentKeyRow; db: Db }> {
   if (authMode() !== 'accounts') throw new ApiError(404, 'NOT_FOUND', 'Not found.');
   const accounts = db(databaseUrl());
-  return { agent: await agentOfKey(accounts, bearerToken(header)), db: accounts };
+  const agent = await agentOfKey(accounts, bearerToken(header));
+  // Two agents must never work the same list: once a gateway holds the jobs, the one there does.
+  await refuseOnCopy(accounts, agent.userId);
+  return { agent, db: accounts };
+}
+
+/** The gateway whose sync key a request carries (/api/sync). */
+export async function requireGateway(request: Request): Promise<{ gateway: SavedGateway; db: Db }> {
+  if (authMode() !== 'accounts') throw new ApiError(404, 'NOT_FOUND', 'Not found.');
+  const accounts = db(databaseUrl());
+  return { gateway: await gatewayOfKey(accounts, bearerToken(request.headers.get('authorization') ?? '')), db: accounts };
 }
 
 /**

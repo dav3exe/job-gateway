@@ -26,6 +26,7 @@ model User {
   websiteJobs         WebsiteJob[]
   websiteInstructions WebsiteInstruction[]
   agentKey            AgentKey?
+  websiteChanges      WebsiteChange[]
 
   @@map("users")
 }
@@ -40,6 +41,12 @@ model SavedGateway {
   name       String   @db.VarChar(100)
   pairedAt   DateTime @db.Timestamptz(3)
   lastSeenAt DateTime @db.Timestamptz(3)
+  /// SHA-256 of the key this gateway syncs website jobs with (M1-4). Null: it keeps no copy here. At most one of an
+  /// account's gateways has one (a partial unique index in the migration).
+  syncKeyHash   String?   @unique @db.VarChar(64)
+  /// When its first sync last began, and when the latest sync finished. Null syncedAt: the first one never did.
+  syncStartedAt DateTime? @db.Timestamptz(3)
+  syncedAt      DateTime? @db.Timestamptz(3)
 
   @@unique([userId, gatewayId])
   @@index([userId, lastSeenAt(sort: Desc)])
@@ -142,6 +149,21 @@ model WebsiteCapture {
 
   @@unique([jobId, stage])
   @@map("website_captures")
+}
+
+/// Something the owner did on the copy, waiting for their gateway to do it too (M1-4). Gone once the gateway did it.
+model WebsiteChange {
+  id      String   @id @default(cuid()) @db.VarChar(64)
+  userId  String   @db.Uuid
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  at      DateTime @default(now()) @db.Timestamptz(3)
+  /// syncActionSchema (src/schemas/sync.schema.ts in the gateway).
+  action  Json
+  /// Why the gateway refused it, for the owner to read; null while it waits.
+  refused String?  @db.VarChar(500)
+
+  @@index([userId, at, id])
+  @@map("website_changes")
 }
 
 /// The account's one agent key, for an agent with no gateway. The row stays when the key is removed, so making a new

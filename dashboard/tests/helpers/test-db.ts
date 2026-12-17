@@ -10,7 +10,7 @@ const MIGRATIONS = join(import.meta.dirname, '..', '..', 'prisma', 'migrations')
 export interface TestDb {
   db: Db;
   /** Rows in a table, read straight from PGlite (see `reset`). */
-  rows: (table: 'users' | 'saved_gateways' | 'website_sources' | 'website_jobs' | 'website_captures' | 'website_instructions' | 'agent_keys' | 'skills' | 'skill_versions') => Promise<number>;
+  rows: (table: 'users' | 'saved_gateways' | 'website_sources' | 'website_jobs' | 'website_captures' | 'website_instructions' | 'website_changes' | 'agent_keys' | 'skills' | 'skill_versions') => Promise<number>;
   /** Empties every table between tests. */
   reset: () => Promise<void>;
   close: () => Promise<void>;

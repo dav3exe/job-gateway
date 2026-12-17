@@ -35,6 +35,8 @@ export const savedGatewaySchema = z.object({
   name: z.string(),
   pairedAt: z.iso.datetime(),
   lastSeenAt: z.iso.datetime(),
+  /** Set when it keeps a copy of its website jobs here (M1-4); syncedAt is null until the first sync is done. */
+  copy: z.object({ syncedAt: z.iso.datetime().nullable() }).nullable(),
 });
 
 export type SavedGatewayDto = z.infer<typeof savedGatewaySchema>;

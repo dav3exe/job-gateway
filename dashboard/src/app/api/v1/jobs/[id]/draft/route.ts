@@ -1,4 +1,5 @@
 import { fail, ok, readJson, requireCaller } from '@/lib/api-response';
+import { refuseOnCopy } from '@/services/website-changes.service';
 import { saveDraft } from '@/services/website-drafts.service';
 import { idParamSchema, saveDraftBodySchema } from '@/shared/website.schema';
 
@@ -8,6 +9,7 @@ export async function PUT(request: Request, context: RouteContext<'/api/v1/jobs/
     const { userId, db } = await requireCaller(request, 'record');
     const { id } = idParamSchema.parse(await context.params);
     const body = saveDraftBodySchema.parse(await readJson(request));
+    await refuseOnCopy(db, userId);
     return ok(await saveDraft(db, userId, id, body));
   } catch (error) {
     return fail(error, 'Saving a draft');
