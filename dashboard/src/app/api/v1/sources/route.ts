@@ -1,4 +1,5 @@
 import { fail, ok, readJson, requireCaller } from '@/lib/api-response';
+import { change } from '@/lib/owner-change';
 import { createWebsiteSourceSchema } from '@/schemas/website-store.schema';
 import { createSource, listSources } from '@/services/website-sources.service';
 import { listSourcesQuerySchema } from '@/shared/website.schema';
@@ -19,7 +20,7 @@ export async function POST(request: Request) {
   try {
     const { userId, db, caller } = await requireCaller(request);
     const body = createWebsiteSourceSchema.parse(await readJson(request));
-    return ok(await createSource(db, userId, body, caller), 201);
+    return ok(await change(db, userId, { kind: 'site.add', url: body.url, body }, (tx) => createSource(tx, userId, body, caller)), 201);
   } catch (error) {
     return fail(error, 'Adding a website');
   }

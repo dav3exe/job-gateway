@@ -1,4 +1,4 @@
-import type { Db } from '@/lib/db';
+import type { DbClient } from '@/lib/db';
 import type { WebsiteInstructionTarget } from '@/schemas/website-store.schema';
 import { asPolicy, resolveSendPolicy, sendPolicyTable, type SendPolicy, type SendPolicyTable } from '@/shared/send-policy';
 import { WRITING_STANDARD } from '@/shared/writing-standard';
@@ -6,15 +6,15 @@ import { MAX_SOURCES } from './website-sources.service';
 
 const PLATFORMS = ['whatsapp', 'telegram', 'web', 'email'] as const;
 
-const levels = (db: Db, userId: string) => db.websiteInstruction.findMany({ where: { userId } });
+const levels = (db: DbClient, userId: string) => db.websiteInstruction.findMany({ where: { userId } });
 
 /** The general and website send settings, read once per request. */
-export async function sendPolicies(db: Db, userId: string): Promise<SendPolicyTable> {
+export async function sendPolicies(db: DbClient, userId: string): Promise<SendPolicyTable> {
   return sendPolicyTable((await levels(db, userId)).map(({ target, sendPolicy }) => ({ platform: target, sendPolicy })));
 }
 
 /** The gateway's InstructionsDto, with no chats and no inboxes: those exist only on a gateway. */
-export async function getInstructions(db: Db, userId: string) {
+export async function getInstructions(db: DbClient, userId: string) {
   const [rows, sources] = await Promise.all([
     levels(db, userId),
     db.websiteSource.findMany({
@@ -44,7 +44,7 @@ export async function getInstructions(db: Db, userId: string) {
 }
 
 /** Owner only. sendPolicy stays as it is when undefined; null clears it. */
-export async function setInstructions(db: Db, userId: string, target: WebsiteInstructionTarget, instructions: string | null, sendPolicy?: SendPolicy | null) {
+export async function setInstructions(db: DbClient, userId: string, target: WebsiteInstructionTarget, instructions: string | null, sendPolicy?: SendPolicy | null) {
   const row = await db.websiteInstruction.upsert({
     where: { userId_target: { userId, target } },
     create: { userId, target, instructions, sendPolicy },

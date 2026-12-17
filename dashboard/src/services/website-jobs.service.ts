@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { Prisma } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import { decodeCursor, pageOf } from '@/lib/cursor';
-import { isUniqueViolation, type Db } from '@/lib/db';
+import { isUniqueViolation, type DbClient } from '@/lib/db';
 import type { CreateWebsiteJob, ListWebsiteJobs } from '@/schemas/website-store.schema';
 import { extractEmails, extractLinks } from '@/shared/extract';
 import { combinedText, fingerprint, REPOST_WINDOW_DAYS, repeatOf } from '@/shared/job-text';
@@ -95,13 +95,13 @@ export type WebsiteJobDto = ReturnType<typeof toDto>;
 const jobNotFound = () => new ApiError(404, 'NOT_FOUND', 'Job not found.');
 
 /** The account's job; another account's answers the same as a missing one. */
-export async function findJob(db: Db, userId: string, id: string): Promise<WebsiteJobRow> {
+export async function findJob(db: DbClient, userId: string, id: string): Promise<WebsiteJobRow> {
   const job = await db.websiteJob.findFirst({ where: { id, userId }, include });
   if (!job) throw jobNotFound();
   return job;
 }
 
-export async function getJob(db: Db, userId: string, id: string): Promise<WebsiteJobDto> {
+export async function getJob(db: DbClient, userId: string, id: string): Promise<WebsiteJobDto> {
   const [job, policies] = await Promise.all([findJob(db, userId, id), sendPolicies(db, userId)]);
   return toDto(job, policies);
 }
@@ -114,7 +114,7 @@ function checkStatusFitsKind(status: string, kind: string): void {
 }
 
 /** The job this listing repeats, if any. Only website jobs are here to compare with; chats and emails stay on the gateway. */
-async function findOriginal(db: Db, userId: string, text: string, dedupeKey: string): Promise<string | null> {
+async function findOriginal(db: DbClient, userId: string, text: string, dedupeKey: string): Promise<string | null> {
   const where = { userId, status: { not: 'duplicate' } };
   const exact = await db.websiteJob.findFirst({ where: { ...where, dedupeKey }, orderBy: { createdAt: 'asc' }, select: { id: true } });
   if (exact) return exact.id;
@@ -129,7 +129,7 @@ async function findOriginal(db: Db, userId: string, text: string, dedupeKey: str
 }
 
 /** Safe to repeat: the same address returns the stored job, with created false. A repost is stored as a duplicate. */
-export async function createJob(db: Db, userId: string, body: CreateWebsiteJob, caller: Caller): Promise<{ job: WebsiteJobDto; created: boolean }> {
+export async function createJob(db: DbClient, userId: string, body: CreateWebsiteJob, caller: Caller): Promise<{ job: WebsiteJobDto; created: boolean }> {
   const kind = body.kind ?? 'job';
   checkStatusFitsKind(body.status, kind);
   const stored = async () => {
@@ -184,7 +184,7 @@ export async function createJob(db: Db, userId: string, body: CreateWebsiteJob, 
   }
 }
 
-export async function listJobs(db: Db, userId: string, query: ListWebsiteJobs): Promise<{ items: WebsiteJobDto[]; nextCursor: string | null }> {
+export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJobs): Promise<{ items: WebsiteJobDto[]; nextCursor: string | null }> {
   if (query.platform && !query.platform.includes('web')) return { items: [], nextCursor: null };
   const cursor = query.cursor ? decodeCursor(query.cursor) : null;
   const by = query.sort === 'decided' ? 'statusChangedAt' : 'createdAt';
@@ -212,7 +212,7 @@ export async function listJobs(db: Db, userId: string, query: ListWebsiteJobs): 
 }
 
 /** Counts per status and drafts waiting, for one kind or all; with `since`, also what changed after it. */
-export async function jobSummary(db: Db, userId: string, kind?: 'job' | 'opportunity', since?: Date) {
+export async function jobSummary(db: DbClient, userId: string, kind?: 'job' | 'opportunity', since?: Date) {
   const where = { userId, kind };
   const countBy = async (extra: Prisma.WebsiteJobWhereInput) => {
     const rows = await db.websiteJob.groupBy({ by: ['status'], where: { ...where, ...extra }, _count: { _all: true } });
@@ -234,7 +234,7 @@ export async function jobSummary(db: Db, userId: string, kind?: 'job' | 'opportu
   };
 }
 
-export async function updateJob(db: Db, userId: string, id: string, body: UpdateJobBody): Promise<WebsiteJobDto> {
+export async function updateJob(db: DbClient, userId: string, id: string, body: UpdateJobBody): Promise<WebsiteJobDto> {
   const existing = await findJob(db, userId, id);
   checkStatusFitsKind(body.status ?? existing.status, body.kind ?? existing.kind);
   const statusChanged = body.status !== undefined && body.status !== existing.status;

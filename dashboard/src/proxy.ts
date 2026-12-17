@@ -2,9 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { contentSecurityPolicy } from './lib/csp';
 import { isValidSession, SESSION_COOKIE } from './lib/session-token';
 
-/** An agent's call with its key, on the only two places that take one. The routes check the key itself. */
-function isAgentCall(path: string, headers: Headers): boolean {
-  return (path === '/api/mcp' || path.startsWith('/api/v1/')) && headers.has('authorization');
+/** An agent's or a gateway's call with its key, on the only places that take one. The routes check the key itself. */
+function isKeyCall(path: string, headers: Headers): boolean {
+  return (path === '/api/mcp' || path.startsWith('/api/v1/') || path === '/api/sync' || path.startsWith('/api/sync/')) && headers.has('authorization');
 }
 
 /**
@@ -18,7 +18,7 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   // The sign-in page, Google sign-in's two steps (they check their own signed cookie), and the daily renewal a
   // gateway asks for itself (it has no session: its signed token is checked by the route).
-  const open = path === '/login' || path === '/api/auth/google/start' || path === '/api/auth/google/callback' || path === '/api/account-links/renew' || isAgentCall(path, request.headers);
+  const open = path === '/login' || path === '/api/auth/google/start' || path === '/api/auth/google/callback' || path === '/api/account-links/renew' || isKeyCall(path, request.headers);
 
   let response: NextResponse;
   if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {

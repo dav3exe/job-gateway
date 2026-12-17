@@ -21,7 +21,9 @@ const handlers = Object.entries(modules).flatMap(([file, module]) =>
 
 /** What an agent's key may never do. A new route fails the test below until it is put here or found to be fine. */
 const OWNER_ONLY = [
+  'DELETE changes/[id]',
   'DELETE sources/[id]',
+  'GET changes',
   'POST jobs/[id]/draft/approve',
   'POST jobs/[id]/draft/changes',
   'POST sources/[id]/sweep',

@@ -1,4 +1,5 @@
 import { fail, ok, readJson, requireCaller } from '@/lib/api-response';
+import { refuseOnCopy } from '@/services/website-changes.service';
 import { createWebsiteJobSchema, listWebsiteJobsSchema } from '@/schemas/website-store.schema';
 import { createJob, listJobs } from '@/services/website-jobs.service';
 
@@ -18,6 +19,7 @@ export async function POST(request: Request) {
   try {
     const { userId, db, caller } = await requireCaller(request);
     const body = createWebsiteJobSchema.parse(await readJson(request));
+    await refuseOnCopy(db, userId);
     const { job, created } = await createJob(db, userId, body, caller);
     return ok(job, created ? 201 : 200);
   } catch (error) {
