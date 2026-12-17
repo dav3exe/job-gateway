@@ -37,3 +37,9 @@ export const gatewayKeys = {
   searchContext: (messageId: string) => [...gatewayKeys.all, 'search', 'context', messageId] as const,
   messageList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.all, 'messages', params] as const,
 };
+
+/** Kept on our server for the signed-in account, outside the gateway's family so its minute refresh leaves them alone. */
+export const accountKeys = {
+  gateways: () => ['account', 'gateways'] as const,
+  agentKey: () => ['account', 'agent-key'] as const,
+};

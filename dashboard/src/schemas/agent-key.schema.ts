@@ -1,11 +1,12 @@
 import { z } from 'zod';
 
-/** GET /api/agent-key: the account's key by its dates (never the key), or null when there is none. */
-export const agentKeySchema = z.object({
-  data: z.object({ madeAt: z.string(), lastRunAt: z.string().nullable(), nextRunAt: z.string().nullable() }).nullable(),
-});
+/** What /api/agent-key answers, as the page reads it (services/agent-key.service.ts). */
 
-/** POST /api/agent-key: the new key, returned this once. */
-export const newAgentKeySchema = z.object({ data: z.object({ key: z.string() }) });
+/** The key's dates and runs; null while the account has no key. */
+export const agentKeySchema = z
+  .object({ madeAt: z.string(), lastRunAt: z.string().nullable(), runsPerDay: z.union([z.literal(1), z.literal(2)]), nextRunAt: z.string().nullable() })
+  .nullable();
+export type AgentKeyInfo = z.infer<typeof agentKeySchema>;
 
-export const apiErrorSchema = z.object({ message: z.string() });
+/** A new key, sent once. */
+export const newAgentKeySchema = z.object({ key: z.string() });

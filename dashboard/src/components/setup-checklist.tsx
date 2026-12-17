@@ -1,10 +1,12 @@
 import { Check } from 'lucide-react';
 import { setSetupHidden } from '@/app/(app)/actions';
 import { CopyCommand } from '@/components/copy-command';
+import { useDataSource, type DataSource } from '@/components/data-source';
 import { Button } from '@/components/ui/button';
 import { LinkWhatsAppDialog } from '@/components/link-whatsapp-dialog';
 import { Module } from '@/components/module';
 import { StepLink } from '@/components/step-link';
+import { setupLinks } from '@/lib/setup-links';
 import { cn } from '@/lib/utils';
 import type { Onboarding, OnboardingStep } from '@/schemas/gateway.schema';
 
@@ -37,8 +39,8 @@ function StateBadge({ state }: { state: OnboardingStep['state'] }) {
   );
 }
 
-function StepAction({ step }: { step: OnboardingStep }) {
-  if (step.state === 'done' && step.id !== 'agent') return null;
+function StepAction({ step, source }: { step: OnboardingStep; source: DataSource }) {
+  if (step.state === 'done') return null;
   switch (step.id) {
     case 'whatsapp':
       return step.state === 'needs_you' ? <LinkWhatsAppDialog /> : null;
@@ -49,9 +51,10 @@ function StepAction({ step }: { step: OnboardingStep }) {
     case 'sites':
       return <StepLink href="/sources?tab=sites#add-site" icon="site">Add a site</StepLink>;
     case 'instructions':
-      return <StepLink href="/gateway#instructions" icon="instructions">Write them</StepLink>;
+      return <StepLink href={setupLinks(source).instructions} icon="instructions">Write them</StepLink>;
     case 'agent':
-      return step.state === 'done' ? null : <CopyCommand command="npm.cmd run agent:wait" />;
+      if (source === 'hosted') return <StepLink href={setupLinks(source).startAgent} icon="key">Agent key</StepLink>;
+      return <CopyCommand command="npm.cmd run agent:wait" />;
   }
 }
 
@@ -75,6 +78,9 @@ export function SetupChecklist({
   /** Shown under the required steps, for example the chats to start with on Home. */
   children?: React.ReactNode;
 }) {
+  const source = useDataSource();
+  const title = source === 'hosted' ? 'Set up your job search' : 'Set up your gateway';
+  const optional = onboarding.steps.filter((step) => !step.required);
   const percent = Math.round((onboarding.done / Math.max(1, onboarding.required)) * 100);
   const progress = (
     <p className="num font-bold">
@@ -84,7 +90,7 @@ export function SetupChecklist({
   );
   if (hidden && hideable) {
     return (
-      <Module id="setup" title="Set up your gateway" className="scroll-mt-2 lg:col-span-12">
+      <Module id="setup" title={title} className="scroll-mt-2 lg:col-span-12">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[0.8125rem]">
           {progress}
           <form action={setSetupHidden.bind(null, false)} className="ml-auto">
@@ -102,12 +108,12 @@ export function SetupChecklist({
         <span className="text-xs text-muted"> · {step.detail}</span>
       </p>
       <div className="flex min-w-0 empty:hidden max-sm:basis-full max-sm:pl-[6.25rem]">
-        <StepAction step={step} />
+        <StepAction step={step} source={source} />
       </div>
     </li>
   );
   return (
-    <Module id="setup" title="Set up your gateway" className="scroll-mt-2 lg:col-span-12">
+    <Module id="setup" title={title} className="scroll-mt-2 lg:col-span-12">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem]">
         {progress}
         <div role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-0.5 w-24 bg-line-soft">
@@ -122,8 +128,12 @@ export function SetupChecklist({
       {/* The required steps, which the count above is about, then the optional ones in their own group. */}
       <ol aria-label="Required steps">{onboarding.steps.filter((step) => step.required).map(renderStep)}</ol>
       {children}
-      <h3 className="border-t border-line px-3 pt-2.5 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted">Optional</h3>
-      <ul aria-label="Optional steps">{onboarding.steps.filter((step) => !step.required).map(renderStep)}</ul>
+      {optional.length > 0 ? (
+        <>
+          <h3 className="border-t border-line px-3 pt-2.5 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted">Optional</h3>
+          <ul aria-label="Optional steps">{optional.map(renderStep)}</ul>
+        </>
+      ) : null}
       {/* Telegram (optional) is set up from its line in Connections on this page (#setup-telegram), which stays after setup is done. */}
     </Module>
   );

@@ -2,21 +2,27 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
+import { AgentKeyModule } from '@/components/agent-key-module';
+import { useDataSource, useJobsApi } from '@/components/data-source';
 import { DraftPanel } from '@/components/draft-panel';
 import { ExpandableText } from '@/components/expandable-text';
 import { Module } from '@/components/module';
+import { MoreWithApp } from '@/components/more-with-app';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import { SourceIcon } from '@/components/source-icon';
+import { ScrollToHash } from '@/components/scroll-to-hash';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow } from '@/components/tab-row';
 import type { Done } from '@/lib/done-notice';
 import { formatFull } from '@/lib/format';
-import { browserGateway } from '@/lib/gateway-browser';
+import type { GatewayApi } from '@/lib/gateway-core';
+import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
 import { jobTitle, sourceLabel } from '@/lib/job-view';
 import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/paging';
 import { gatewayKeys } from '@/lib/query-keys';
-import type { Instructions, InstructionPlatform, Job, SendPolicy } from '@/schemas/gateway.schema';
+import type { Instructions, InstructionPlatform, Job, JobSite, SendPolicy } from '@/schemas/gateway.schema';
 import { DoneLine } from './done-line';
 import { RetryButton } from '@/components/retry-button';
 import { SkillsModule } from '@/components/skills-module';
@@ -79,11 +85,11 @@ function agentHref(status: Filter, paging: Paging = { trail: [] }): string {
  * for just the rows still missing, until the page has PAGE_SIZE decisions: the cursor then sits right
  * after the last row used, and nothing is skipped or shown twice.
  */
-async function decisionPage(status: Filter, cursor: string | undefined): Promise<{ items: Job[]; nextCursor: string | null }> {
+async function decisionPage(api: GatewayApi, status: Filter, cursor: string | undefined): Promise<{ items: Job[]; nextCursor: string | null }> {
   const items: Job[] = [];
   let next = cursor;
   for (let call = 0; call < MAX_DECISION_CALLS; call += 1) {
-    const page = await browserGateway.jobs({ sort: 'decided', status, limit: PAGE_SIZE - items.length, ...(next ? { cursor: next } : {}) });
+    const page = await api.jobs({ sort: 'decided', status, limit: PAGE_SIZE - items.length, ...(next ? { cursor: next } : {}) });
     items.push(...page.items.filter((job) => job.status !== 'new'));
     next = page.nextCursor ?? undefined;
     if (!next || items.length >= PAGE_SIZE) break;
@@ -96,21 +102,27 @@ async function decisionPage(status: Filter, cursor: string | undefined): Promise
  * others still show; changing the filter or page keeps the last page on screen until the next one lands. The
  * skills come from our own server, so they show only with accounts.
  */
-export function AgentView({ status, done, paging, accounts }: { status: Filter; done: Done | undefined; paging: Paging; accounts: boolean }) {
+export function AgentView({ status, done, asked, paging, accounts }: { status: Filter; done: Done | undefined; asked: string | undefined; paging: Paging; accounts: boolean }) {
+  const api = useJobsApi();
+  const hosted = useDataSource() === 'hosted';
   const draftsQuery = useQuery({
     queryKey: gatewayKeys.jobList({ draft: 'pending', limit: DRAFT_LIMIT }),
-    queryFn: () => browserGateway.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
+    queryFn: () => api.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
   });
   // An older gateway without instructions still shows the rest of the page.
-  const instructionsQuery = useQuery({ queryKey: gatewayKeys.instructions(), queryFn: () => browserGateway.instructions() });
+  const instructionsQuery = useQuery({ queryKey: gatewayKeys.instructions(), queryFn: () => api.instructions() });
   // A failed decisions call (an old or edited cursor, say) stays inside its own module.
   const decidedQuery = useQuery({
     queryKey: gatewayKeys.decisions(status, paging.cursor),
-    queryFn: () => decisionPage(status, paging.cursor),
+    queryFn: () => decisionPage(api, status, paging.cursor),
     placeholderData: keepPreviousData,
   });
 
-  if (draftsQuery.isPending || instructionsQuery.isPending || decidedQuery.isPending) return <AgentLoading />;
+  // Without a gateway the instructions are written here, for each website too.
+  const sitesQuery = useQuery({ queryKey: gatewayKeys.jobSites(), queryFn: () => api.jobSites().catch(() => null), enabled: hosted });
+
+  if (hosted && sitesQuery.isPending) return <AgentLoading narrow />;
+  if (draftsQuery.isPending || instructionsQuery.isPending || decidedQuery.isPending) return <AgentLoading narrow={hosted} />;
   const drafts = draftsQuery.data ?? null;
   const instructions = instructionsQuery.data ?? null;
   const decided = decidedQuery.data ?? null;
@@ -121,9 +133,9 @@ export function AgentView({ status, done, paging, accounts }: { status: Filter; 
   const decisions = decided?.items ?? [];
 
   return (
-    <div className="page-shell flex flex-col">
+    <div className={`page-shell flex flex-col ${hosted ? 'is-narrow' : ''}`}>
       <PageHeader title="Your agent">
-        <p>What your agent is waiting on you for, the instructions it follows, and every decision it made.</p>
+        <p>{hosted ? 'What waits for your approval, what your agent should look for, and every decision it made.' : 'What your agent is waiting on you for, the instructions it follows, and every decision it made.'}</p>
         {drafts?.items.length === 0 ? (
           <p id="approval" className="scroll-mt-2">
             Nothing is waiting for your approval.
@@ -151,9 +163,17 @@ export function AgentView({ status, done, paging, accounts }: { status: Filter; 
         </Module>
       ) : null}
 
-      <Module title="What your agent follows" action={{ href: '/gateway#instructions', label: 'Edit on Gateway' }}>
-        {instructions ? <Follows instructions={instructions} /> : <p className="p-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
-      </Module>
+      {hosted ? (
+        <>
+          <ScrollToHash />
+          <AgentKeyModule className="scroll-mt-2" />
+          <HostedInstructions instructions={instructions} sites={sitesQuery.data?.items ?? null} asked={asked} onRetry={() => instructionsQuery.refetch()} />
+        </>
+      ) : (
+        <Module title="What your agent follows" action={{ href: '/gateway#instructions', label: 'Edit on Gateway' }}>
+          {instructions ? <Follows instructions={instructions} /> : <p className="p-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
+        </Module>
+      )}
 
       {accounts ? <SkillsModule /> : null}
 
@@ -229,8 +249,28 @@ export function AgentView({ status, done, paging, accounts }: { status: Filter; 
           olderHref={decided?.nextCursor ? agentHref(status, olderPage(paging, decided.nextCursor)) : null}
         />
       </Module>
+      {hosted ? <MoreWithApp /> : null}
     </div>
   );
+}
+
+/** What an agent on our server reads: the general instructions, the websites' and each website's own. */
+const HOSTED_TARGETS = /^(general|web$|site:)/;
+
+/** The instructions editor without a gateway, where it is on this page instead of the Gateway page. */
+function HostedInstructions({ instructions, sites, asked, onRetry }: { instructions: Instructions | null; sites: JobSite[] | null; asked: string | undefined; onRetry: () => Promise<unknown> }) {
+  if (!instructions) {
+    return (
+      <Module id="instructions" title="Instructions for your agent" className="scroll-mt-2">
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[0.8125rem] text-muted">
+          <p>Your instructions could not be loaded.</p>
+          <RetryButton onRetry={onRetry} />
+        </div>
+      </Module>
+    );
+  }
+  const choices = instructionsChoices(instructions, [], sites ?? [], []).filter((choice) => HOSTED_TARGETS.test(choice.value));
+  return <AgentInstructionsPanel choices={choices} {...openingChoice(asked, choices, { site: sites === null })} path="/agent" canSpeak={false} className="scroll-mt-2" />;
 }
 
 /** General instructions in brief, the Sending setting in words, and which places add their own. */
@@ -279,9 +319,9 @@ function Follows({ instructions }: { instructions: Instructions }) {
 }
 
 /** Agent-shaped skeleton: header, then the three blocks, so the page does not jump when data lands. */
-export function AgentLoading() {
+export function AgentLoading({ narrow = false }: { narrow?: boolean }) {
   return (
-    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
+    <div className={`page-shell flex flex-col ${narrow ? 'is-narrow' : ''}`} aria-busy="true" aria-label="Loading">
       <div className="h-20" />
       <div className="module h-28" />
       <div className="module h-40" />

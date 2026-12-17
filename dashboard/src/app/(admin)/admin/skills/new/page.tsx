@@ -16,7 +16,7 @@ export default async function NewSkillPage() {
       <div>
         <BackToSkills />
         <PageHeader title="Add a skill">
-          Three short steps. It is saved as a draft, and no one else sees it until you publish it.
+          It is saved as a draft. Owners see it only after you publish it.
         </PageHeader>
       </div>
       <SkillForm />

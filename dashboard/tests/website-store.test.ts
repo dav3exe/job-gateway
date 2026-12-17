@@ -278,6 +278,17 @@ describe('websites', () => {
     expect((await call('POST', 'sources', { url: `https://a.example.com/${'é'.repeat(1000)}` })).status).toBe(400);
   });
 
+  it('is due in the next daily run, even one that starts early', async () => {
+    const { id } = (await call('POST', 'sources', { url: 'https://jobs.example.com' })).body.data;
+    const stateAfter = async (hours: number) => {
+      await test.db.websiteSource.update({ where: { id }, data: { lastCheckedAt: new Date(Date.now() - hours * 3_600_000) } });
+      return (await call('GET', `sources/${id}`)).body.data.sweep.state;
+    };
+    expect(await stateAfter(21.9)).toBe('scheduled');
+    expect(await stateAfter(22.1)).toBe('due');
+    expect((await call('GET', 'sources/sweeps')).body.data).toMatchObject({ due: 1, scheduled: 0 });
+  });
+
   it('follows a sweep, a request for one, and the counts', async () => {
     const { id } = await addSite();
     expect((await call('POST', `sources/${id}/checks`, { note: 'Found 2' })).body.data).toMatchObject({ lastCheckNote: 'Found 2', sweep: { state: 'scheduled' } });

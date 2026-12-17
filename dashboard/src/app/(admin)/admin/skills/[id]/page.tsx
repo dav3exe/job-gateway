@@ -21,13 +21,12 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${version.name} · Job gateway` };
 }
 
-/** Where this version stands and what owners see instead, as one sentence rather than a row of labels. */
+/** Where this version stands and what owners see instead, as one or two plain sentences. */
 function standing({ version, status, versions }: SkillVersionView): string {
   const live = versions.find((item) => item.status === 'published');
-  const number = `Version ${String(version)}`;
-  if (status === 'published') return `${number}. Owners see this on their Agent page.`;
-  const instead = live ? `Owners see version ${String(live.version)}.` : 'Owners do not see this skill.';
-  return `${number}, ${status === 'draft' ? 'a draft' : 'retired'}. ${instead}`;
+  if (status === 'published') return `Published. Owners see this on their Agent page (version ${String(version)}).`;
+  if (status === 'draft') return live ? 'These changes are not published yet. Owners still see the published version.' : 'This is a draft. Owners see it only after you publish it.';
+  return `Version ${String(version)}, no longer used. ${live ? `Owners see version ${String(live.version)}.` : 'Owners do not see this skill.'}`;
 }
 
 /**
@@ -53,7 +52,7 @@ export default async function SkillPage({ params }: Props) {
             className="mt-4"
             tabs={[
               { key: 'published', href: `/admin/skills/${live.id}`, label: 'Published', current: live.id === version.id },
-              { key: 'draft', href: `/admin/skills/${draft.id}`, label: 'New draft', current: draft.id === version.id },
+              { key: 'draft', href: `/admin/skills/${draft.id}`, label: 'Changes not published yet', current: draft.id === version.id },
             ]}
           />
         ) : null}

@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { useDataSource } from '@/components/data-source';
 import { GATEWAY_URL } from '@/lib/gateway-browser';
 import { clearPairing, readPairing, usePairedDevice } from '@/lib/gateway-pairing';
 import { gatewayKeys } from '@/lib/query-keys';
@@ -19,14 +20,18 @@ const RECONNECT_MS = 5_000;
  *   refetched and the server-rendered parts refreshed;
  * - while the tab is visible and this browser is paired, the gateway's event stream (/api/events) is held
  *   open, and a new job, message, draft decision or due sweep refetches at once.
+ * Without a gateway neither happens: our server's data changes once or twice a day, and an open tab would keep
+ * its free database awake. React Query reads it again when you come back after a few minutes.
  * A hidden tab makes no requests and holds no stream: the gateway has a few stream slots only.
  */
 export function AutoRefresh() {
   const router = useRouter();
   const client = useQueryClient();
   const device = usePairedDevice();
+  const hosted = useDataSource() === 'hosted';
 
   useEffect(() => {
+    if (hosted) return;
     let last = Date.now();
     const refresh = () => {
       last = Date.now();
@@ -45,7 +50,7 @@ export function AutoRefresh() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [router, client]);
+  }, [router, client, hosted]);
 
   useEffect(() => {
     if (!device) return;

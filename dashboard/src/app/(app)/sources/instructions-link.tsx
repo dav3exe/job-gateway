@@ -1,4 +1,8 @@
+'use client';
+
 import Link from 'next/link';
+import { useDataSource } from '@/components/data-source';
+import { instructionsHref } from '@/lib/setup-links';
 import type { SendPolicy } from '@/schemas/gateway.schema';
 
 interface InstructionsLinkProps {
@@ -8,11 +12,6 @@ interface InstructionsLinkProps {
   sendPolicy: SendPolicy | null;
   /** The source's name, so screen readers hear which source the link is for. */
   name: string;
-}
-
-/** The Gateway page's instructions editor with this source chosen in its For dropdown. */
-export function instructionsHref(forValue: InstructionsLinkProps['forValue']): string {
-  return `/gateway?for=${encodeURIComponent(forValue)}#instructions`;
 }
 
 /** "Own instructions · May send", or null when the source follows the general ones. */
@@ -30,7 +29,7 @@ export function instructionsSummary(instructions: string | null, sendPolicy: Sen
  * quiet "Add instructions", so the way to write them is always one click away.
  */
 export function InstructionsLink({ forValue, instructions, sendPolicy, name }: InstructionsLinkProps) {
-  const href = instructionsHref(forValue);
+  const href = instructionsHref(useDataSource(), forValue);
   const summary = instructionsSummary(instructions, sendPolicy);
   const own = summary !== null;
 

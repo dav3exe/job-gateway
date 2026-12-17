@@ -48,6 +48,8 @@ export interface InstructionsFormProps {
   onLockChange?: (locked: boolean) => void;
   /** Move focus into the box when the form appears. */
   autoFocus?: boolean;
+  /** Speak and Polish, which need the gateway; without one you type, or use the keyboard's own voice typing. */
+  canSpeak?: boolean;
   /** False while the form is hidden: any recording or polishing in progress is stopped. */
   active?: boolean;
 }
@@ -59,7 +61,7 @@ const clock = (seconds: number) => `${String(Math.floor(seconds / 60))}:${String
  * or press Speak and your AI agent polishes the whole text before you save. Only the dashboard (owner key)
  * can save them; the agent reads them and cannot change them.
  */
-export function InstructionsForm({ id, subject, instructions, sendPolicy, inherits, save, onSaved, onCancel, onLockChange, autoFocus = false, active = true }: InstructionsFormProps) {
+export function InstructionsForm({ id, subject, instructions, sendPolicy, inherits, save, onSaved, onCancel, onLockChange, autoFocus = false, canSpeak = true, active = true }: InstructionsFormProps) {
   const savedPolicy: InstructionsFormInput['sendPolicy'] = sendPolicy ?? (inherits ? 'inherit' : 'draft');
   const savedValues: InstructionsFormInput = { instructions: instructions ?? '', sendPolicy: savedPolicy };
   /**
@@ -295,7 +297,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
         {agentWorking ? (
           // Where Speak was: what happens next.
           <span className="inline-flex min-h-9 items-center px-1 text-[0.8125rem] font-bold text-muted">Save unlocks when it&apos;s done</span>
-        ) : (
+        ) : canSpeak ? (
           <>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -340,7 +342,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
               <TooltipContent>Polish this text with your AI agent</TooltipContent>
             </Tooltip>
           </>
-        )}
+        ) : null}
         {agentWorking ? (
           <Button
             type="button"

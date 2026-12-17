@@ -3,6 +3,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Settings } from 'lucide-react';
 import Link from 'next/link';
+import { useDataSource, useJobsApi } from '@/components/data-source';
 import { SourceIcon } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -131,7 +132,15 @@ function AgentState({ listening, since, working, lastActivityAt }: { listening: 
 /** Live connection state, read in the browser and kept fresh by the minute refresh and the gateway's events. */
 export function ConnectionState() {
   const device = usePairedDevice();
+  const source = useDataSource();
   const query = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) });
+  if (source === 'hosted') {
+    return (
+      <Link href="/gateway" className="flex min-h-10 items-center text-white underline-offset-2 hover:underline">
+        Job websites only
+      </Link>
+    );
+  }
   // Before this browser is paired there is nothing to ask the gateway yet; the page shows Connect.
   if (!device) return null;
   if (query.isPending) return <span className="text-faint">Checking connection…</span>;
@@ -164,8 +173,9 @@ export function ConnectionState() {
 
 /** A red count on the Sources tab when job sites are overdue, never swept or need you; nothing otherwise. */
 export function SweepBadge() {
-  const device = usePairedDevice();
-  const query = useQuery({ queryKey: gatewayKeys.sweepSummary(), queryFn: () => browserGateway.sweepSummary().catch(() => null), enabled: Boolean(device) });
+  const source = useDataSource();
+  const api = useJobsApi();
+  const query = useQuery({ queryKey: gatewayKeys.sweepSummary(), queryFn: () => api.sweepSummary().catch(() => null), enabled: source === 'gateway' || source === 'hosted' });
   const summary = query.data;
   if (!summary || summary.attention === 0) return null;
   const words = [

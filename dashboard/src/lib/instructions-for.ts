@@ -12,6 +12,29 @@ export const instructionsForSchema = z.union([
   z.string().regex(/^(chat|site|inbox):[a-z0-9]{1,64}$/i),
 ]);
 
+/**
+ * Which choice the editor opens on for an address's ?for=, and what to say when that one is not on the list: its
+ * list did not load (it may well still exist), or it loaded without it (no longer watched, or removed). Either way
+ * the editor waits for a choice.
+ */
+export function openingChoice(
+  asked: string | undefined,
+  choices: InstructionsChoice[],
+  listFailed: Partial<Record<'chat' | 'site' | 'inbox', boolean>>,
+): { initial: string; notice: string | null } {
+  if (asked === undefined || asked === 'general') return { initial: 'general', notice: null };
+  const parsed = instructionsForSchema.safeParse(asked);
+  if (parsed.success && choices.some((choice) => choice.value === parsed.data)) return { initial: parsed.data, notice: null };
+  const kind = parsed.success ? parsed.data.split(':')[0] : undefined;
+  const failed = (kind === 'chat' || kind === 'site' || kind === 'inbox') && listFailed[kind] === true;
+  return {
+    initial: 'general',
+    notice: failed
+      ? 'Could not load that source just now, so its instructions cannot be shown. Reload the page to try again.'
+      : 'That source is not watched any more, or was removed.',
+  };
+}
+
 /** One choice in the "For" dropdown, with what its form needs. */
 export interface InstructionsChoice {
   value: string;
