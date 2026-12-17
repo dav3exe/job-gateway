@@ -29,7 +29,7 @@ const messageOf = (error: unknown, fallback: string): string => (error instanceo
 export function ConnectGateway({ title = 'Connect this browser', intro }: { title?: string; intro?: string }) {
   const accounts = useAccounts();
   return (
-    <div className="page-shell flex flex-col">
+    <div className="page-shell is-column flex flex-col">
       <PageHeader title={title}>
         <p>
           {intro ?? 'The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.'}
@@ -79,7 +79,7 @@ export function ConnectGatewaySteps({ alwaysOfferApp = false }: { alwaysOfferApp
   return (
     <>
       {offerApp || alwaysOfferApp ? (
-        <Module title="Install the Job Gateway app" className="max-w-4xl">
+        <Module title="Install the Job Gateway app">
           <DownloadAppBody
             primary={!supported || notAnswering || access === 'denied'}
             intro={
@@ -92,8 +92,8 @@ export function ConnectGatewaySteps({ alwaysOfferApp = false }: { alwaysOfferApp
         </Module>
       ) : null}
 
-      <Module title="Your gateway" className="max-w-4xl">
-        <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
+      <Module title="Your gateway">
+        <div className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
           {!supported ? (
             <div role="alert" className="flex flex-col gap-2">
               <p className="font-bold">This browser is not supported yet.</p>

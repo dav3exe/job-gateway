@@ -15,7 +15,7 @@ export function SavedGateways() {
   const saved = useSavedGateways(true);
   if (!saved.data?.length) return null;
   return (
-    <Module title="Already in your account" className="max-w-4xl">
+    <Module title="Already in your account">
       <p className="max-w-[70ch] px-4 pt-3 text-[0.8125rem] text-pretty">
         Your jobs are kept on the computer that runs your gateway. Open this page there, in Chrome or Edge, and pair the browser below to see them.
       </p>

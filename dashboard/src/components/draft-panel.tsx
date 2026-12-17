@@ -130,7 +130,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
 
   if (variant === 'approval') {
     return (
-      <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-2 border-b border-line-soft p-3 last:border-b-0">
+      <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-2 border-b border-line-soft px-4 py-3 last:border-b-0">
         <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[0.8125rem]">
           <dt className="text-muted">For</dt>
           <dd id={`${idBase}-title`} className="font-bold break-words">

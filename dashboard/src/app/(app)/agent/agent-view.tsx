@@ -58,8 +58,8 @@ const STACK = {
   table: 'w-full border-collapse text-[0.8125rem] @max-3xl:block',
   head: '@max-3xl:hidden',
   body: '@max-3xl:block',
-  row: 'border-b border-line-soft align-top last:border-b-0 @max-3xl:grid @max-3xl:grid-cols-[minmax(0,1fr)_auto] @max-3xl:items-center @max-3xl:gap-x-2 @max-3xl:gap-y-1 @max-3xl:px-2.5 @max-3xl:py-2',
-  cell: 'px-2.5 py-2 @max-3xl:p-0',
+  row: 'border-b border-line-soft align-top last:border-b-0 @max-3xl:grid @max-3xl:grid-cols-[minmax(0,1fr)_auto] @max-3xl:items-center @max-3xl:gap-x-2 @max-3xl:gap-y-1 @max-3xl:px-4 @max-3xl:py-2',
+  cell: 'px-2.5 py-2 @3xl:first:pl-4 @3xl:last:pr-4 @max-3xl:p-0',
 } as const;
 
 /** The job on the Jobs page, selected (the link agreed in the redesign plan). */
@@ -135,7 +135,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Your agent">
-        <p>{hosted ? 'What waits for your approval, what your agent should look for, and every decision it made.' : 'What your agent is waiting on you for, the instructions it follows, and every decision it made.'}</p>
+        <p>What your agent is waiting on you for, the instructions it follows, and every decision it made.</p>
         {drafts?.items.length === 0 ? (
           <p id="approval" className="scroll-mt-2">
             Nothing is waiting for your approval.
@@ -146,7 +146,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
 
       {drafts === null ? (
         <Module id="approval" title="Waiting for your approval" className="scroll-mt-2">
-          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[0.8125rem] text-muted">
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-[0.8125rem] text-muted">
             <p>The drafts waiting for your approval could not be loaded, so none are shown right now.</p>
             <RetryButton onRetry={() => draftsQuery.refetch()} />
           </div>
@@ -159,7 +159,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
               <DraftPanel key={job.id} jobId={job.id} draft={job.draft} variant="approval" quiet={index > 0} forJob={{ title: jobTitle(job), href: jobHref(job) }} />
             ) : null,
           )}
-          {moreDrafts ? <p className="border-t border-line-soft px-3 py-2 text-xs text-muted">More wait after these. Approve or send back some to see them.</p> : null}
+          {moreDrafts ? <p className="border-t border-line-soft px-4 py-2 text-xs text-muted">More wait after these. Approve or send back some to see them.</p> : null}
         </Module>
       ) : null}
 
@@ -171,7 +171,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
         </>
       ) : (
         <Module title="What your agent follows" action={{ href: '/gateway#instructions', label: 'Edit on Gateway' }}>
-          {instructions ? <Follows instructions={instructions} /> : <p className="p-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
+          {instructions ? <Follows instructions={instructions} /> : <p className="px-4 py-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
         </Module>
       )}
 
@@ -181,18 +181,18 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
         <TabRow
           label="Filter decisions"
           joined
-          className="border-b border-line-soft px-2.5 py-1.5"
+          className="border-b border-line-soft px-4 py-1.5"
           tabs={FILTERS.map((filter) => ({ key: filter.label, href: agentHref(filter.value), current: status === filter.value, label: filter.label }))}
         />
         {decided === null ? (
-          <p role="alert" className="p-3 text-[0.8125rem] text-muted">
+          <p role="alert" className="px-4 py-3 text-[0.8125rem] text-muted">
             The decisions could not be loaded.{' '}
             <Link href={agentHref(status)} className="font-bold text-ink underline underline-offset-2">
               Open the first page
             </Link>
           </p>
         ) : decisions.length === 0 ? (
-          <p className="p-3 text-[0.8125rem] text-muted">No decisions here yet. When your agent or you shortlist, apply to or skip a job, it shows here with the reason.</p>
+          <p className="px-4 py-3 text-[0.8125rem] text-muted">No decisions here yet. When your agent or you shortlist, apply to or skip a job, it shows here with the reason.</p>
         ) : (
           <div className={STACK.box}>
             <table className={STACK.table}>
@@ -200,14 +200,14 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
                 <tr className="border-b border-line text-left text-xs text-muted">
                   {/* Filtered to one status, the badge would repeat on every row (DESIGN.md, Status badges). */}
                   {status ? null : (
-                    <th scope="col" className="px-2.5 py-1.5 font-bold">
+                    <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">
                       Decision
                     </th>
                   )}
-                  <th scope="col" className="px-2.5 py-1.5 font-bold">Job</th>
-                  <th scope="col" className="px-2.5 py-1.5 font-bold">The agent&apos;s reason</th>
-                  <th scope="col" className="px-2.5 py-1.5 font-bold">When</th>
-                  <th scope="col" className="px-2.5 py-1.5 font-bold">
+                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">Job</th>
+                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">The agent&apos;s reason</th>
+                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">When</th>
+                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">
                     <span className="sr-only">Undo</span>
                   </th>
                 </tr>
@@ -262,7 +262,7 @@ function HostedInstructions({ instructions, sites, asked, onRetry }: { instructi
   if (!instructions) {
     return (
       <Module id="instructions" title="Instructions for your agent" className="scroll-mt-2">
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 p-3 text-[0.8125rem] text-muted">
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-[0.8125rem] text-muted">
           <p>Your instructions could not be loaded.</p>
           <RetryButton onRetry={onRetry} />
         </div>
@@ -286,7 +286,7 @@ function Follows({ instructions }: { instructions: Instructions }) {
   ].filter(Boolean);
 
   return (
-    <dl className="grid grid-cols-1 gap-x-3 gap-y-1 p-3 text-[0.8125rem] sm:grid-cols-[9rem_1fr]">
+    <dl className="grid grid-cols-1 gap-x-3 gap-y-1 px-4 py-3 text-[0.8125rem] sm:grid-cols-[9rem_1fr]">
       <dt className="text-muted">General instructions</dt>
       <dd className="mb-1.5 sm:mb-0">
         {instructions.general.instructions ? (
