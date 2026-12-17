@@ -25,13 +25,13 @@ async function callAgentKey(method: 'GET' | 'POST' | 'DELETE'): Promise<unknown>
 /** The Agent page for an account with no gateway in this browser: the key its agent works with, on our server. */
 export function HostedAgent() {
   return (
-    <div className="page-shell flex flex-col">
+    <div className="page-shell is-narrow flex flex-col">
       <PageHeader title="Your agent">
         <p>Let your AI agent search job websites for you without installing anything.</p>
       </PageHeader>
       <AgentKeyModule />
-      <SkillsModule className="max-w-4xl" />
-      <Module title="Want your chats and alert emails too?" className="max-w-4xl">
+      <SkillsModule />
+      <Module title="Want your chats and alert emails too?">
         <p className="p-3 text-[0.8125rem] text-muted">
           Those are read by the Job Gateway app on your computer, which can also search websites more often.{' '}
           <Link href="/gateway" className="font-bold text-ink underline underline-offset-2">
@@ -68,7 +68,7 @@ function AgentKeyModule() {
   const error = make.error ?? remove.error;
 
   return (
-    <Module title="Agent key" className="max-w-4xl">
+    <Module title="Agent key">
       <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
         {current.isPending ? (
           <p className="text-muted">Loading…</p>

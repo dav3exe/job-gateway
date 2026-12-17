@@ -4,12 +4,13 @@ import type { ReactNode } from 'react';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { SkillCredit } from '@/components/skill-credit';
+import { TabRow } from '@/components/tab-row';
 import { TimeAgo } from '@/components/time-ago';
 import { publishBlockers } from '@/lib/skill-rules';
 import type { SkillVersionView } from '@/services/skill.service';
+import { BackToSkills } from '../back-to-skills';
 import { loadVersion } from '../load-version';
 import { PublishPanel, VersionActions } from '../publish-panel';
-import { SkillStatusBadge } from '../skill-status';
 
 interface Props {
   params: Promise<{ id: string }>;
@@ -20,48 +21,71 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return { title: `${version.name} · Job gateway` };
 }
 
-/** One version for vetting: every file in full, beside what owners see, its source, and the checks. */
+/** Where this version stands and what owners see instead, as one sentence rather than a row of labels. */
+function standing({ version, status, versions }: SkillVersionView): string {
+  const live = versions.find((item) => item.status === 'published');
+  const number = `Version ${String(version)}`;
+  if (status === 'published') return `${number}. Owners see this on their Agent page.`;
+  const instead = live ? `Owners see version ${String(live.version)}.` : 'Owners do not see this skill.';
+  return `${number}, ${status === 'draft' ? 'a draft' : 'retired'}. ${instead}`;
+}
+
+/**
+ * One version for vetting, in the order an admin works: what owners are told, then every file in full, with the
+ * checks (or who vetted it) beside them and the source below.
+ */
 export default async function SkillPage({ params }: Props) {
   const version = await loadVersion((await params).id);
-  const lines = version.files.reduce((total, file) => total + file.text.trimEnd().split('\n').length, 0);
+  const live = version.versions.find((item) => item.status === 'published');
+  const draft = version.versions.find((item) => item.status === 'draft');
+  const earlier = version.versions.filter((item) => item.status === 'retired' && item.id !== version.id);
   return (
     <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
       <div className="min-w-0 lg:col-span-12">
-        <PageHeader title={version.name} action={{ href: '/admin', label: 'All skills' }}>
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <SkillStatusBadge status={version.status} />
-            <span className="num">Version {version.version}</span>
-            <span className="font-mono text-[0.9375rem] break-all">{version.slug}</span>
-          </span>
+        <BackToSkills />
+        <PageHeader title={version.name}>
+          {standing(version)}
         </PageHeader>
+        {live && draft ? (
+          <TabRow
+            label="Versions of this skill"
+            joined
+            className="mt-4"
+            tabs={[
+              { key: 'published', href: `/admin/skills/${live.id}`, label: 'Published', current: live.id === version.id },
+              { key: 'draft', href: `/admin/skills/${draft.id}`, label: 'New draft', current: draft.id === version.id },
+            ]}
+          />
+        ) : null}
       </div>
 
-      <Module title="Files" aside={`${String(version.files.length)} ${version.files.length === 1 ? 'file' : 'files'}, ${String(lines)} lines`} className="min-w-0 lg:col-span-7">
-        {version.files.map((file) => (
-          <section key={file.path} aria-label={file.path} className="border-b border-line-soft last:border-b-0">
-            <h3 className="border-b border-line-soft bg-paper px-4 py-2 font-mono text-xs font-bold break-all">{file.path}</h3>
-            {/* Third-party text, so shown exactly as stored and never turned into HTML. */}
-            <pre className="p-4 font-mono text-[0.8125rem] leading-relaxed break-words whitespace-pre-wrap">{file.text}</pre>
-          </section>
-        ))}
-      </Module>
-
-      <div className="grid min-w-0 items-start gap-4 sm:gap-6 lg:col-span-5">
-        <Module title="What owners see">
+      <div className="grid min-w-0 items-start gap-4 sm:gap-6 lg:col-span-7">
+        <Module title={version.status === 'draft' ? 'What owners will see' : version.status === 'retired' ? 'What owners saw' : 'What owners see'}>
           <div className="flex flex-col gap-3 p-4 text-[0.8125rem] break-words">
             <p className="font-bold text-pretty">{version.summary}</p>
-            <p className="whitespace-pre-line">{version.whatItDoes}</p>
+            <p className="max-w-[70ch] whitespace-pre-line">{version.whatItDoes}</p>
             {version.sourceUrl && version.author ? <SkillCredit author={version.author} licence={version.licence} sourceUrl={version.sourceUrl} /> : null}
           </div>
         </Module>
-        <Source version={version} />
+        <Module title="What their agent gets" aside={`${String(version.files.length)} ${version.files.length === 1 ? 'file' : 'files'}`}>
+          {version.files.map((file) => (
+            <section key={file.path} aria-label={file.path} className="border-b border-line-soft last:border-b-0">
+              <h3 className="border-b border-line-soft bg-paper px-4 py-2 font-mono text-xs font-bold break-all">{file.path}</h3>
+              {/* Third-party text, so shown exactly as stored and never turned into HTML. */}
+              <pre className="p-4 font-mono text-[0.8125rem] leading-relaxed break-words whitespace-pre-wrap">{file.text}</pre>
+            </section>
+          ))}
+        </Module>
+      </div>
+
+      <div className="grid min-w-0 items-start gap-4 sm:gap-6 lg:col-span-5">
         {version.status === 'draft' ? (
           <PublishPanel
             key={version.revision}
             id={version.id}
             revision={version.revision}
             blockers={publishBlockers(version, version.files)}
-            replaces={version.versions.find((item) => item.status === 'published')?.version ?? null}
+            replaces={live?.version ?? null}
           />
         ) : (
           <Module title="Vetted">
@@ -74,22 +98,18 @@ export default async function SkillPage({ params }: Props) {
                 <span className="font-mono text-xs break-all">{version.contentHash}</span>
               </Row>
             </Rows>
-            <VersionActions id={version.id} published={version.status === 'published'} draftId={version.versions.find((item) => item.status === 'draft')?.id ?? null} />
+            <VersionActions id={version.id} published={version.status === 'published'} draftId={draft?.id ?? null} />
           </Module>
         )}
-        {version.versions.length > 1 ? (
-          <Module title="Versions">
+        <Source version={version} />
+        {earlier.length > 0 ? (
+          <Module title="Earlier versions">
             <ul className="text-[0.8125rem]">
-              {version.versions.map((item) => (
-                <li key={item.id} className="flex items-center justify-between gap-3 border-b border-line-soft px-4 py-3 last:border-b-0">
-                  {item.id === version.id ? (
-                    <span className="num font-bold">Version {item.version} (this one)</span>
-                  ) : (
-                    <Link href={`/admin/skills/${item.id}`} prefetch={false} className="num text-ink underline underline-offset-2">
-                      Version {item.version}
-                    </Link>
-                  )}
-                  <SkillStatusBadge status={item.status} />
+              {earlier.map((item) => (
+                <li key={item.id} className="border-b border-line-soft px-4 py-3 last:border-b-0">
+                  <Link href={`/admin/skills/${item.id}`} prefetch={false} className="num text-ink underline underline-offset-2">
+                    Version {item.version}
+                  </Link>
                 </li>
               ))}
             </ul>

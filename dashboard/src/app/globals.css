@@ -453,6 +453,10 @@ body:has(.page-shell) {
     padding: 2rem 1rem 0;
   }
 }
+/* One column of short modules (the pages before a gateway is connected): 56 rem of content, centred, title included. */
+.page-shell.is-narrow {
+  max-width: 58rem;
+}
 .page-shell .module-head {
   font-size: 0.9375rem;
   padding: 0.75rem 1rem;

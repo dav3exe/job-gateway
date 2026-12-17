@@ -17,11 +17,11 @@ async function fetchSkills(): Promise<PublishedSkill[]> {
 }
 
 /** The Agent page's list of published skills, from our own server (accounts only), with or without a paired gateway. */
-export function SkillsModule({ className }: { className?: string }) {
+export function SkillsModule() {
   const skills = useQuery({ queryKey: ['account', 'skills'], queryFn: fetchSkills, staleTime: STALE_MS });
   const count = skills.data?.length ?? 0;
   return (
-    <Module id="skills" title="Skills for your agent" aside={count > 0 ? `${String(count)} ${count === 1 ? 'skill' : 'skills'}` : undefined} className={`scroll-mt-2 ${className ?? ''}`}>
+    <Module id="skills" title="Skills for your agent" aside={count > 0 ? `${String(count)} ${count === 1 ? 'skill' : 'skills'}` : undefined} className="scroll-mt-2">
       {skills.isPending ? (
         <p className="px-4 py-3 text-[0.8125rem] text-muted">Loading…</p>
       ) : skills.isError ? (
@@ -54,10 +54,7 @@ function SkillRow({ skill }: { skill: PublishedSkill }) {
       <details className="group">
         <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3 transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1 text-[0.8125rem]">
-            <span className="flex flex-wrap items-baseline gap-x-2">
-              <span className="font-bold break-words">{skill.name}</span>
-              <span className="num text-xs text-muted">Version {skill.version}</span>
-            </span>
+            <span className="block font-bold break-words">{skill.name}</span>
             <span className="block max-w-[70ch] text-pretty break-words text-muted">{skill.summary}</span>
           </span>
           <Plus aria-hidden size={16} strokeWidth={1.5} className="mt-0.5 shrink-0 group-open:hidden" />
@@ -65,6 +62,7 @@ function SkillRow({ skill }: { skill: PublishedSkill }) {
         </summary>
         <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
           <p className="max-w-[70ch] text-[0.8125rem] break-words whitespace-pre-line">{skill.whatItDoes}</p>
+          <p className="num text-xs text-muted">Version {skill.version}</p>
           {skill.credit ? <SkillCredit {...skill.credit} /> : null}
         </div>
       </details>
