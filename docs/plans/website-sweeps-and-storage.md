@@ -106,7 +106,7 @@ Not needed: Tolu chose without it, 16 Dec 2026.
 
 **Joining and leaving**
 
-- First sync: the desktop window asks once. Both sides' website data is merged by address, the counts are checked, and only then does our server treat its data as the copy. From then the hosted agent key answers "use your gateway", so two agents never work the same list.
+- First sync: the desktop window asks once. Both sides' website data is merged by address, the counts are checked, and only then does our server treat its data as the copy. From then the hosted agent key answers "use your gateway", so two agents never work the same list. The exception is a gateway that has not synced for 24 hours ([`mobile.md`](mobile.md), "Searching websites while the gateway is off").
 - If the gateway is removed from the account, the copy carries on as the only data, and the 12 or 24 hour limit and the hosted agent key come back.
 
 **How fast a phone approval reaches the agent: within a few minutes (Tolu, 17 Dec 2026).** Two syncs a day alone could leave an approved draft waiting about 12 hours, and asking our database more often costs the hours we are saving. So a "something is waiting" flag lives in Next.js's cache, outside the database. The gateway asks it every 3 minutes while a draft waits for the owner, else once an hour, and syncs when it changed. Tested on Vercel: every one of 20 calls at once saw the same value, and a change showed in under a second. Vercel gives no promised amount for this cache, so the flag is a shortcut only: the two daily syncs catch anything it misses. At most about 14,400 calls a month for one gateway, against 1,000,000 free on Vercel.
