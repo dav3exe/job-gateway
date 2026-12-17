@@ -44,7 +44,7 @@ model SavedGateway {
   /// SHA-256 of the key this gateway syncs website jobs with (M1-4). Null: it keeps no copy here. At most one of an
   /// account's gateways has one (a partial unique index in the migration).
   syncKeyHash   String?   @unique @db.VarChar(64)
-  /// When its first sync last began, and when the latest sync finished. Null syncedAt: the first one never did.
+  /// When its first sync last went on, and when the latest sync finished. Null syncedAt: the first one never did.
   syncStartedAt DateTime? @db.Timestamptz(3)
   syncedAt      DateTime? @db.Timestamptz(3)
 

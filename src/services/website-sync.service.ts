@@ -66,6 +66,8 @@ const ASK_IDLE = HOUR;
 /** An agent often saves several drafts in a row: they go together once it has been quiet, or after the longest wait. */
 const QUIET = 2 * MINUTE;
 const LONGEST_WAIT = 10 * MINUTE;
+/** Each sync wakes the website's database, so drafts saved one after another do not each start one. */
+const DRAFT_GAP = 5 * MINUTE;
 const REQUEST_TIMEOUT = 45_000;
 /** The website keeps at most this many jobs an account. */
 const MAX_JOBS = 5_000;
@@ -238,6 +240,7 @@ export class WebsiteSyncService {
 
   /** A website draft or its filled form changed here since the last sync, and the agent has gone quiet. */
   private async draftsChanged(since: Date): Promise<boolean> {
+    if (this.now() < since.getTime() + DRAFT_GAP) return false;
     const [drafts, forms] = await Promise.all([
       this.prisma.jobPost.aggregate({ where: { ...WEBSITE_ONLY, draftUpdatedAt: { gt: since } }, _min: { draftUpdatedAt: true }, _max: { draftUpdatedAt: true } }),
       this.prisma.applicationCapture.aggregate({ where: { job: WEBSITE_ONLY, updatedAt: { gt: since } }, _min: { updatedAt: true }, _max: { updatedAt: true } }),
@@ -299,7 +302,11 @@ export class WebsiteSyncService {
       case 'instructions': {
         const current = await this.prisma.platformSetting.findUnique({ where: { platform: action.target } });
         if (current && current.updatedAt > at) throw new AppError(409, 'CONFLICT', 'These instructions were changed on your computer after that, so the newer ones stand.');
-        await instructions.setPlatform(action.target, action.body.instructions, action.body.sendPolicy);
+        const { instructions: text, sendPolicy } = action.body;
+        // "Everything" covers chats and email too, which the copy has no say in: that takes someone at this computer.
+        const refused = action.target === 'general' && sendPolicy === 'send' && current?.sendPolicy !== 'send';
+        await instructions.setPlatform(action.target, text, refused ? undefined : sendPolicy);
+        if (refused) throw new AppError(403, 'FORBIDDEN', 'Your instructions were saved. Letting your agent send everything by itself can only be turned on at your computer.');
       }
     }
   }

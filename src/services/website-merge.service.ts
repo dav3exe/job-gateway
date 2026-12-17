@@ -57,12 +57,13 @@ export class WebsiteMerge {
     });
   }
 
+  /** General "send" also covers chats and email, which only someone at this computer may allow. */
   private async instructions(row: SyncInstruction): Promise<void> {
     const local = await this.prisma.platformSetting.findUnique({ where: { platform: row.target } });
     const theirs = isLater(row.updatedAt, local?.updatedAt);
     await upsertPlatformInstructions(this.prisma, row.target, {
       instructions: later(theirs, row.instructions, local?.instructions ?? null),
-      sendPolicy: later(theirs, row.sendPolicy, local?.sendPolicy ?? null),
+      sendPolicy: later(theirs, row.target === 'general' && row.sendPolicy === 'send' ? null : row.sendPolicy, local?.sendPolicy ?? null),
     });
   }
 

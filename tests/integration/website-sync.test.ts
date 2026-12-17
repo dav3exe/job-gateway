@@ -266,6 +266,13 @@ describe('the first sync', () => {
     expect(platforms.find((row) => row.platform === 'web')).toMatchObject({ instructions: 'Only here', sendPolicy: 'send' });
   });
 
+  it('does not bring over sending without asking, for everything', async () => {
+    site.pages = [page({ instructions: [{ target: 'general', instructions: 'Remote only', sendPolicy: 'send', updatedAt: time(1) }] })];
+    await sync.start(KEY);
+    await sync.sync();
+    expect((await new InstructionsService(db.prisma).get()).general).toMatchObject({ instructions: 'Remote only', sendPolicy: null });
+  });
+
   it('does not take over while jobs are missing there, and merging again after a failure doubles nothing', async () => {
     site.pages = [page({ sites: [theirSite()], jobs: [theirJob('https://a.example.com/1', { draft })] })];
     site.holds = 0;
@@ -360,6 +367,17 @@ describe('what the owner did on the copy', () => {
     expect([general.instructions, platforms.find((row) => row.platform === 'web')?.instructions]).toEqual(['Phone', 'Here']);
   });
 
+  it('cannot let the agent send in chats and email, but keeps the words that came with it', async () => {
+    await on();
+    owner({ kind: 'instructions', target: 'general', body: { instructions: 'Remote only', sendPolicy: 'send' } });
+    owner({ kind: 'instructions', target: 'web', body: { instructions: null, sendPolicy: 'send' } });
+    await sync.sync();
+    const { general, platforms } = await new InstructionsService(db.prisma).get();
+    expect(general).toMatchObject({ instructions: 'Remote only', effectiveSendPolicy: 'draft' });
+    expect(platforms.map((row) => [row.platform, row.effectiveSendPolicy])).toEqual([['whatsapp', 'draft'], ['telegram', 'draft'], ['web', 'send'], ['email', 'draft']]);
+    expect(site.pushes[0]?.handled.map((item) => item.refused)).toEqual([expect.stringContaining('only be turned on at your computer'), null]);
+  });
+
   it('a change this version does not know is refused and holds up nothing', async () => {
     const job = await addJob((await addSite()).id);
     await on();
@@ -437,10 +455,10 @@ describe('when it syncs', () => {
     await on();
     await saveDraft(job.id);
     const saved = Date.now();
-    now = saved + MINUTE;
+    now = saved + 4 * MINUTE;
     await sync.tick();
     expect(syncs()).toBe(0);
-    now = saved + 3 * MINUTE;
+    now = saved + 6 * MINUTE;
     await sync.tick();
     expect(sentJobs()).toMatchObject([{ url: job.url, draft: { version: 1 } }]);
   });

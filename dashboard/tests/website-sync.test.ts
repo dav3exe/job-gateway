@@ -167,6 +167,22 @@ describe('the first sync', () => {
   });
 });
 
+describe('a long first sync', () => {
+  it('may take as long as it needs while it goes on', async () => {
+    const key = await makeSyncKey(test.db, dave, gateway);
+    const minutesPass = (minutes: number) =>
+      test.db.savedGateway.updateMany({ where: { id: gateway, syncStartedAt: { not: null } }, data: { syncStartedAt: new Date(Date.now() - minutes * 60_000) } });
+    await exported(key);
+    for (let n = 1; n <= 3; n += 1) {
+      await minutesPass(9);
+      expect((await push(key, { ...(n === 1 ? { base: base() } : {}), jobs: [job(n)], last: n === 3 })).status).toBe(200);
+      const { syncStartedAt } = await test.db.savedGateway.findUniqueOrThrow({ where: { id: gateway } });
+      expect(Date.now() - syncStartedAt!.getTime()).toBeLessThan(60_000);
+    }
+    expect(await test.rows('website_jobs')).toBe(3);
+  });
+});
+
 describe('what the gateway sends', () => {
   it('becomes the copy, whole, and the same again when sent twice', async () => {
     const captures: SyncJob['captures'] = [{ stage: 'before_submit', draftVersion: 1, pageUrl: 'https://jobs.example.com/apply', fields: [{ label: 'Name', value: 'Ada' }] }];

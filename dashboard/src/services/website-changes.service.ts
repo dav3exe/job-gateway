@@ -8,7 +8,7 @@ import { syncActionSchema, type SyncAction } from '@/shared/sync.schema';
  * at once and noted, in one transaction, for the gateway to do too; the gateway's answer then settles it.
  */
 
-/** A first sync that has not finished in this long was given up: the data here is then still the only one. */
+/** A first sync the gateway has not gone on with for this long was given up: the data here is then still the only one. */
 export const FIRST_SYNC_MS = 10 * 60_000;
 
 /** copy: a gateway holds the data. joining: its first sync is running. own: our data is the only one. */

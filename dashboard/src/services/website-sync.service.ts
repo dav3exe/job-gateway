@@ -30,11 +30,11 @@ const exportInclude = {
   captures: true,
 } satisfies Prisma.WebsiteJobInclude;
 
-/** The first sync: everything here, for the gateway to merge by address. Its first page starts the ten minutes the sync has. */
+/** The first sync: everything here, for the gateway to merge by address. Each page and batch gives it ten more minutes. */
 export async function exportPage(db: Db, gateway: SavedGateway, after?: string): Promise<{ sites: SyncSite[]; instructions: SyncInstruction[]; jobs: SyncJob[]; nextCursor: string | null }> {
   const { userId } = gateway;
   if (gateway.syncedAt) throw new ApiError(409, 'CONFLICT', 'The first sync is done already.');
-  if (!after) await db.savedGateway.update({ where: { id: gateway.id }, data: { syncStartedAt: new Date() } });
+  await db.savedGateway.update({ where: { id: gateway.id }, data: { syncStartedAt: new Date() } });
   const cursor = after ? decodeCursor(after) : null;
   const [sites, instructions, rows] = await Promise.all([
     after ? [] : db.websiteSource.findMany({ where: { userId } }),
@@ -232,7 +232,7 @@ export async function applyPush(db: Db, gateway: SavedGateway, push: Push, now =
       const jobs = push.jobs.filter((job) => !waiting.jobs.has(job.url));
       if (jobs.length > 0) await saveJobs(tx, userId, jobs);
 
-      const { syncedAt } = await tx.savedGateway.update({ where: { id: gateway.id }, data: { lastSeenAt: now, ...(push.last ? { syncedAt: now } : {}) }, select: { syncedAt: true } });
+      const { syncedAt } = await tx.savedGateway.update({ where: { id: gateway.id }, data: { lastSeenAt: now, ...(gateway.syncedAt ? {} : { syncStartedAt: now }), ...(push.last ? { syncedAt: now } : {}) }, select: { syncedAt: true } });
       const [sites, jobCount] = await Promise.all([tx.websiteSource.count({ where: { userId } }), tx.websiteJob.count({ where: { userId } })]);
       return { sites, jobs: jobCount, syncedAt: iso(syncedAt) };
     },
