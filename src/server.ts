@@ -32,7 +32,7 @@ import { ProcessingService } from './services/processing.service.js';
 import { createSpeechTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
-import { removeOrphanScreenshots } from './services/capture.service.js';
+import { CaptureService, removeOrphanScreenshots } from './services/capture.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
 import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
@@ -246,12 +246,15 @@ async function main(): Promise<void> {
   // The copy of website jobs in the owner's account, for their phone. What they approve there goes through the same
   // services as on the dashboard, with the same events, so it wakes the agent's watcher.
   const websiteJobs = new JobQueryService(prisma, events);
+  const applicationsDir = join(dirname(mediaDir), 'applications');
+  const websiteForms = new CaptureService(prisma, websiteJobs, applicationsDir, logger);
   const websiteSync = env.ACCOUNT_LINK_URL
     ? new WebsiteSyncService(
         prisma,
         {
           jobs: websiteJobs,
-          drafts: new DraftService(prisma, websiteJobs, events),
+          drafts: new DraftService(prisma, websiteJobs, events, websiteForms),
+          captures: websiteForms,
           sources: new SourceService(prisma, events),
           instructions: new InstructionsService(prisma),
         },
@@ -398,12 +401,12 @@ async function main(): Promise<void> {
   // Website jobs sync about twice a day. The check each minute reads this computer's database, and asks the website
   // only every few minutes while a draft waits for the owner, else once an hour.
   const syncWebsites = () => void websiteSync?.tick();
-  setTimeout(syncWebsites, 30_000).unref();
+  // Soon after the start: an agent may have worked on the copy while this computer was off, and the one here should know.
+  setTimeout(syncWebsites, 2_000).unref();
   setInterval(syncWebsites, 60_000).unref();
 
   // Old messages: an hourly check runs the clean-up when it is due (about daily), with the owner's current setting.
   // Screenshots of application forms whose job has gone (with its chat or message): checked with the messages.
-  const applicationsDir = join(dirname(mediaDir), 'applications');
   const tidyApplications = () => {
     removeOrphanScreenshots(prisma, applicationsDir, logger).catch((error: unknown) => {
       logger.error({ err: error }, 'Application screenshot clean-up failed');

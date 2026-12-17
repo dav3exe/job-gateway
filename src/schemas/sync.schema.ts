@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { SWEEP_HOURS } from '../lib/sweep.js';
 import {
   approveDraftBodySchema,
+  captureBodySchema,
   captureFieldSchema,
   captureStageSchema,
   createSourceBodySchema,
@@ -10,8 +11,12 @@ import {
   instructionsSchema,
   jobKindSchema,
   jobStatusSchema,
+  listingFields,
+  markDraftSentBodySchema,
   requestDraftChangesBodySchema,
+  saveDraftBodySchema,
   sendPolicySchema,
+  sourceCheckBodySchema,
   updateJobBodySchema,
   webUrlSchema,
 } from './website.schema.js';
@@ -92,8 +97,9 @@ export const syncJobSchema = z.object({
 export type SyncJob = z.infer<typeof syncJobSchema>;
 
 /**
- * One thing the owner did on the copy, for the gateway to do too. The gateway runs each through the service its own
- * dashboard uses, so every rule (an old draft version, a must-fix finding) holds and its agent hears of it.
+ * One thing done on the copy, for the gateway to do too: by the owner, or by their agent while the gateway was away.
+ * The gateway runs each through the service its own dashboard and agent use, so every rule (an old draft version, a
+ * must-fix finding) holds.
  */
 const updateJobChange = z.object({
   kind: z.literal('job.update'),
@@ -114,10 +120,19 @@ const siteSettings = z.object({
   sendPolicy: sendPolicySchema.nullable().optional(),
   sweepEveryHours: syncSiteSchema.shape.sweepEveryHours.optional(),
 });
+/** A listing the agent found, without the site's id, which means nothing to the gateway. */
+const reportedListing = z.object(listingFields).omit({ sourceId: true }).extend({ description: listingFields.description.unwrap(), postedAt: time.optional() });
+
 export const syncActionSchema = z.discriminatedUnion('kind', [
   updateJobChange,
   z.object({ kind: z.literal('draft.approve'), url: webUrlSchema, body: approveDraftBodySchema }),
   z.object({ kind: z.literal('draft.changes'), url: webUrlSchema, body: requestDraftChangesBodySchema }),
+  // Only an agent does these.
+  z.object({ kind: z.literal('job.report'), url: webUrlSchema, siteUrl: webUrlSchema.nullable(), body: reportedListing }),
+  z.object({ kind: z.literal('draft.save'), url: webUrlSchema, body: saveDraftBodySchema }),
+  z.object({ kind: z.literal('draft.form'), url: webUrlSchema, body: captureBodySchema }),
+  z.object({ kind: z.literal('draft.sent'), url: webUrlSchema, body: markDraftSentBodySchema }),
+  z.object({ kind: z.literal('site.check'), url: webUrlSchema, body: sourceCheckBodySchema }),
   z.object({ kind: z.literal('site.add'), url: webUrlSchema, body: createSourceBodySchema }),
   z.object({ kind: z.literal('site.update'), url: webUrlSchema, body: siteSettings }),
   z.object({ kind: z.literal('site.sweep'), url: webUrlSchema }),
@@ -126,7 +141,7 @@ export const syncActionSchema = z.discriminatedUnion('kind', [
 ]);
 export type SyncAction = z.infer<typeof syncActionSchema>;
 
-export const syncChangeSchema = z.object({ id: z.string().min(1).max(64), at: time, action: syncActionSchema });
+export const syncChangeSchema = z.object({ id: z.string().min(1).max(64), at: time, by: createdBySchema.default('owner'), action: syncActionSchema });
 export type SyncChange = z.infer<typeof syncChangeSchema>;
 
 /** What became of a change: a refused one says why, for the owner to read on the copy. */
@@ -152,7 +167,16 @@ export const syncPushSchema = z.object({
 export type SyncPush = z.input<typeof syncPushSchema>;
 
 /** The changes waiting for the gateway, oldest first. */
-export const syncPullSchema = z.object({ changes: z.array(syncChangeSchema), firstSyncDone: z.boolean() });
+export const syncPullSchema = z.object({
+  // The action is checked one by one, so one the gateway's version does not know cannot hold up the rest.
+  changes: z.array(syncChangeSchema.extend({ action: z.unknown() })),
+  firstSyncDone: z.boolean(),
+  /** More than fitted in one answer: ask again straight after this sync. */
+  more: z.boolean().default(false),
+  /** Some are kept back because the agent may be sending those applications right now: ask again in a few minutes. */
+  held: z.boolean().default(false),
+});
+export type SyncPull = z.infer<typeof syncPullSchema>;
 
 /** The first sync: everything the site holds, a page at a time. */
 export const syncExportSchema = z.object({

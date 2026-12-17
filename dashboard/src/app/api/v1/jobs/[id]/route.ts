@@ -17,10 +17,10 @@ export async function GET(request: Request, context: RouteContext<'/api/v1/jobs/
 /** Its status, note, kind, contact or extracted fields. */
 export async function PATCH(request: Request, context: RouteContext<'/api/v1/jobs/[id]'>) {
   try {
-    const { userId, db } = await requireCaller(request, 'record');
+    const { userId, db, caller } = await requireCaller(request, 'record');
     const { id } = idParamSchema.parse(await context.params);
     const body = updateJobBodySchema.parse(await readJson(request));
-    return ok(await changeJob(db, userId, id, { kind: 'job.update', body }, (tx) => updateJob(tx, userId, id, body)));
+    return ok(await changeJob(db, userId, id, { kind: 'job.update', body }, (tx) => updateJob(tx, userId, id, body), caller));
   } catch (error) {
     return fail(error, 'Updating a website job');
   }

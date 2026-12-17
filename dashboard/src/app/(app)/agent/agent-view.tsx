@@ -4,7 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
 import { AgentKeyModule } from '@/components/agent-key-module';
-import { onOurServer, useDataSource, useJobsApi } from '@/components/data-source';
+import { onOurServer, useDataSource, useGatewayAway, useJobsApi } from '@/components/data-source';
 import { DraftPanel } from '@/components/draft-panel';
 import { ExpandableText } from '@/components/expandable-text';
 import { Module } from '@/components/module';
@@ -106,6 +106,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
   const api = useJobsApi();
   const source = useDataSource();
   const hosted = onOurServer(source);
+  const away = useGatewayAway();
   const draftsQuery = useQuery({
     queryKey: gatewayKeys.jobList({ draft: 'pending', limit: DRAFT_LIMIT }),
     queryFn: () => api.jobs({ draft: 'pending', limit: DRAFT_LIMIT }),
@@ -167,7 +168,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
       {hosted ? (
         <>
           <ScrollToHash />
-          {source === 'hosted' ? <AgentKeyModule className="scroll-mt-2" /> : null}
+          {source === 'hosted' || away ? <AgentKeyModule away={source === 'copy'} className="scroll-mt-2" /> : null}
           <HostedInstructions instructions={instructions} sites={sitesQuery.data?.items ?? null} asked={asked} onRetry={() => instructionsQuery.refetch()} copy={source === 'copy'} />
         </>
       ) : (

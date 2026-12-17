@@ -3,8 +3,9 @@ import { Prisma, type SavedGateway } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import { decodeCursor, pageOf } from '@/lib/cursor';
 import type { Db, DbClient } from '@/lib/db';
-import { syncActionSchema, type SyncChange, type SyncInstruction, type SyncJob, type syncPushSchema, type SyncSite } from '@/shared/sync.schema';
+import { syncActionSchema, type SyncChange, type SyncInstruction, type SyncJob, type SyncPull, type syncPushSchema, type SyncSite } from '@/shared/sync.schema';
 import type { z } from 'zod';
+import { isOpen } from './agent-key.service';
 import { copyState, lockCopy } from './website-changes.service';
 import { MAX_JOBS } from './website-jobs.service';
 
@@ -16,13 +17,43 @@ const iso = (date: Date | null) => date?.toISOString() ?? null;
 const dateOf = (value: string | null) => (value === null ? null : new Date(value));
 const jsonOrNull = (value: unknown) => (value === null ? Prisma.DbNull : (value as Prisma.InputJsonValue));
 
-/** What the owner did here since, oldest first. */
-export async function pullChanges(db: Db, gateway: SavedGateway): Promise<{ changes: SyncChange[]; firstSyncDone: boolean }> {
-  const rows = await db.websiteChange.findMany({ where: { userId: gateway.userId, refused: null }, orderBy: [{ at: 'asc' }, { id: 'asc' }], take: 500 });
-  return {
-    changes: rows.map((row) => ({ id: row.id, at: row.at.toISOString(), action: syncActionSchema.parse(row.action) })),
-    firstSyncDone: gateway.syncedAt !== null,
-  };
+/** At most this much in one answer: Vercel stops at 4.5 MB. */
+const PULL_ROWS = 500;
+const PULL_CHARS = 2_000_000;
+
+/** What was done here since, oldest first. */
+export async function pullChanges(db: Db, gateway: SavedGateway, now = new Date()): Promise<SyncPull> {
+  const { userId } = gateway;
+  const [rows, sending] = await Promise.all([
+    db.websiteChange.findMany({ where: { userId, refused: null }, orderBy: [{ at: 'asc' }, { id: 'asc' }], take: PULL_ROWS + 1 }),
+    beingSent(db, userId, now),
+  ]);
+  const changes: SyncChange[] = [];
+  let held = false;
+  let chars = 0;
+  for (const row of rows.slice(0, PULL_ROWS)) {
+    const action = syncActionSchema.parse(row.action);
+    if ('url' in action && sending.has(action.url)) {
+      held = true;
+      continue;
+    }
+    chars += JSON.stringify(action).length;
+    if (changes.length > 0 && chars > PULL_CHARS) return { changes, firstSyncDone: gateway.syncedAt !== null, more: true, held };
+    changes.push({ id: row.id, at: row.at.toISOString(), by: row.by as SyncChange['by'], action });
+  }
+  // With nothing to take in, asking again at once would get the same answer.
+  return { changes, firstSyncDone: gateway.syncedAt !== null, more: rows.length > PULL_ROWS && changes.length > 0, held };
+}
+
+/**
+ * Jobs with an approved draft while an agent's run here is open: it may be sending them this minute. Told of the
+ * approval now, the gateway's agent would send them too, so the gateway hears of these once they are sent or the run is over.
+ */
+async function beingSent(db: Db, userId: string, now: Date): Promise<Set<string>> {
+  const key = await db.agentKey.findUnique({ where: { userId } });
+  if (!key || !isOpen(key, now)) return new Set();
+  const jobs = await db.websiteJob.findMany({ where: { userId, draftStatus: 'approved' }, select: { url: true } });
+  return new Set(jobs.map((job) => job.url));
 }
 
 const exportInclude = {

@@ -1,6 +1,6 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
-import type { Db, DbClient } from '@/lib/db';
+import { inTransaction, type DbClient } from '@/lib/db';
 import { secretFieldMessage, stageMismatchMessage } from '@/shared/capture-rules';
 import type { ApproveDraftBody, CaptureBody, SaveDraftBody } from '@/shared/website.schema';
 import { checkWriting, hasMustFix, mustFixMessage } from '@/shared/writing-checks';
@@ -11,11 +11,11 @@ import { findJob, getJob, type WebsiteJobDto, type WebsiteJobRow } from './websi
 const conflict = (message: string) => new ApiError(409, 'CONFLICT', message);
 
 /** Saves or replaces the draft. It starts unapproved, and the form attached to the old one goes with it. */
-export async function saveDraft(db: Db, userId: string, id: string, body: SaveDraftBody): Promise<WebsiteJobDto> {
+export async function saveDraft(db: DbClient, userId: string, id: string, body: SaveDraftBody): Promise<WebsiteJobDto> {
   const now = new Date();
   // The job first, as attachCapture does, so the two wait for each other instead of deadlocking.
-  const [updated] = await db.$transaction([
-    db.websiteJob.updateMany({
+  const updated = await inTransaction(db, async (tx) => {
+    const result = await tx.websiteJob.updateMany({
       where: { id, userId },
       data: {
         draftChannel: body.channel,
@@ -30,9 +30,10 @@ export async function saveDraft(db: Db, userId: string, id: string, body: SaveDr
         draftApprovedAt: null,
         draftSentAt: body.status === 'sent' ? now : null,
       },
-    }),
-    db.websiteCapture.deleteMany({ where: { job: { id, userId } } }),
-  ]);
+    });
+    await tx.websiteCapture.deleteMany({ where: { job: { id, userId } } });
+    return result;
+  });
   if (updated.count === 0) throw new ApiError(404, 'NOT_FOUND', 'Job not found.');
   return getJob(db, userId, id);
 }
@@ -96,7 +97,7 @@ export function requestDraftChanges(db: DbClient, userId: string, id: string, ve
 }
 
 /** The agent sent exactly the approved text. Refused for text with a must-fix finding. */
-export async function markDraftSent(db: Db, userId: string, id: string, version: number): Promise<WebsiteJobDto> {
+export async function markDraftSent(db: DbClient, userId: string, id: string, version: number): Promise<WebsiteJobDto> {
   const job = await findJob(db, userId, id);
   const checks = checkWriting({ text: job.draftText ?? '', subject: job.draftSubject, channel: job.draftChannel });
   if (job.draftVersion === version && job.draftStatus === 'approved' && hasMustFix(checks)) throw conflict(mustFixMessage(checks));
@@ -104,9 +105,9 @@ export async function markDraftSent(db: Db, userId: string, id: string, version:
 }
 
 /** What the agent entered in a website's form, for the draft version it read. One per stage; sending it again replaces it. */
-export async function attachCapture(db: Db, userId: string, id: string, body: CaptureBody): Promise<WebsiteJobDto> {
+export async function attachCapture(db: DbClient, userId: string, id: string, body: CaptureBody): Promise<WebsiteJobDto> {
   const refused = secretFieldMessage(body.fields);
-  await db.$transaction(async (tx) => {
+  await inTransaction(db, async (tx) => {
     // Writing the version back locks the job, so a draft saved at the same moment cannot end up with the old form.
     const { count } = await tx.websiteJob.updateMany({ where: { id, userId, draftVersion: body.version }, data: { draftVersion: body.version } });
     const job = await tx.websiteJob.findFirst({ where: { id, userId }, select: { draftStatus: true, draftVersion: true } });

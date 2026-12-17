@@ -184,7 +184,8 @@ export async function createJob(db: DbClient, userId: string, body: CreateWebsit
   }
 }
 
-export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJobs): Promise<{ items: WebsiteJobDto[]; nextCursor: string | null }> {
+/** approvedAfter: of the approved drafts asked for, only those approved since. */
+export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJobs, approvedAfter?: Date): Promise<{ items: WebsiteJobDto[]; nextCursor: string | null }> {
   if (query.platform && !query.platform.includes('web')) return { items: [], nextCursor: null };
   const cursor = query.cursor ? decodeCursor(query.cursor) : null;
   const by = query.sort === 'decided' ? 'statusChangedAt' : 'createdAt';
@@ -196,6 +197,7 @@ export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJ
         sourceId: query.sourceId,
         kind: query.kind,
         draftStatus: query.draft,
+        ...(query.draft === 'approved' && approvedAfter ? { draftApprovedAt: { gt: approvedAfter } } : {}),
         AND: [
           ...(by === 'statusChangedAt' ? [{ statusChangedAt: { not: null } }] : []),
           ...(cursor ? [{ OR: [{ [by]: { lt: cursor.at } }, { [by]: cursor.at, id: { lt: cursor.id } }] }] : []),

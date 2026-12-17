@@ -40,7 +40,10 @@ interface Runs {
   previousRunStartedAt: Date | null;
 }
 
-const isOpen = (runs: Runs, now: Date): boolean => runs.runStartedAt !== null && now.getTime() < runs.runStartedAt.getTime() + RUN_MS;
+export const isOpen = (runs: Runs, now: Date): boolean => runs.runStartedAt !== null && now.getTime() < runs.runStartedAt.getTime() + RUN_MS;
+
+/** Its last run was not long ago, so it may still have something from it to record. */
+export const ranLately = (runs: Runs, now = new Date()): boolean => runs.runStartedAt !== null && now.getTime() - runs.runStartedAt.getTime() < 24 * HOUR_MS;
 
 export type RunsPerDay = 1 | 2;
 

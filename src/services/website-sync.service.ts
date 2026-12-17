@@ -13,14 +13,17 @@ import {
   syncExportSchema,
   syncInstructionSchema,
   syncJobSchema,
+  syncPullSchema,
   syncPushedSchema,
   syncSiteSchema,
   type SyncAction,
   type SyncInstruction,
   type SyncJob,
+  type SyncPull,
   type SyncPush,
   type SyncSite,
 } from '../schemas/sync.schema.js';
+import type { CaptureService } from './capture.service.js';
 import type { DraftService } from './draft.service.js';
 import type { InstructionsService } from './instructions.service.js';
 import type { JobQueryService } from './job-query.service.js';
@@ -51,6 +54,7 @@ export interface WebsiteSyncOptions {
 interface Services {
   jobs: JobQueryService;
   drafts: DraftService;
+  captures: Pick<CaptureService, 'attach'>;
   sources: SourceService;
   instructions: InstructionsService;
 }
@@ -75,14 +79,16 @@ const MAX_SITES = 500;
 
 const errorSchema = z.object({ code: z.string(), message: z.string() });
 const flagSchema = z.object({ flag: z.number() });
-const pullSchema = z.object({
-  // The action is checked one by one, so one this version does not know cannot hold up the rest.
-  changes: z.array(z.object({ id: z.string(), at: z.iso.datetime({ offset: true }), action: z.unknown() })),
-  firstSyncDone: z.boolean(),
-});
 /** Changes done or refused here that the website has not confirmed yet, and the job each was about. */
 const handledSchema = z.array(z.object({ id: z.string(), refused: z.string().nullable(), url: z.string().nullable() }));
 type Handled = z.infer<typeof handledSchema>;
+type Change = SyncPull['changes'][number];
+
+/** The job a change is about, when it is about its draft. */
+function draftUrl({ action }: Change): string | null {
+  const { data } = syncActionSchema.safeParse(action);
+  return data?.kind.startsWith('draft.') && 'url' in data ? data.url : null;
+}
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
@@ -100,7 +106,7 @@ class CopyStopped extends Error {}
 /**
  * Keeps a copy of the website jobs in the owner's website account, so they can be read and decided on a phone with
  * this computer off (docs/plans/mobile.md, M1-4). This gateway holds the data: it sends what changed, and does what
- * the owner did on the copy through the same services its own dashboard uses.
+ * the owner did on the copy, and their agent while this gateway was away, through the same services as here.
  */
 export class WebsiteSyncService {
   private readonly now: () => number;
@@ -166,7 +172,7 @@ export class WebsiteSyncService {
 
   /** One sync at a time; a call during one waits for it. Never throws: a failure is kept for the owner and tried again. */
   sync(): Promise<void> {
-    this.running ??= this.run()
+    this.running ??= this.runAll()
       .then(() => {
         this.failures = 0;
         this.problem = null;
@@ -180,32 +186,41 @@ export class WebsiteSyncService {
     return this.running;
   }
 
-  private async run(): Promise<void> {
+  private async runAll(): Promise<void> {
+    while (await this.run());
+  }
+
+  /** One round. True when the website has more changes than fitted in it. */
+  private async run(): Promise<boolean> {
     const row = await this.row();
-    if (!row?.key) return;
+    if (!row?.key) return false;
     const stored = row.key;
     const key = decrypt(stored, this.options.encryptionKey);
     // Read before the changes, so one made after this is seen at the next ask.
     const flag = await this.askFlag(key);
-    const { changes, firstSyncDone } = await this.call(key, 'GET', '', pullSchema);
+    const { changes, firstSyncDone, more, held } = await this.call(key, 'GET', '', syncPullSchema);
     if (!firstSyncDone) {
       await this.merge.all((cursor) => this.call(key, 'GET', `/export${cursor ? `?cursor=${encodeURIComponent(cursor)}` : ''}`, syncExportSchema));
     }
 
     const handled = handledSchema.catch([]).parse(row.handled);
     const done = new Set(handled.map((item) => item.id));
-    for (const change of changes) {
+    for (const [index, change] of changes.entries()) {
       if (done.has(change.id)) continue;
-      handled.push({ id: change.id, ...(await this.apply(change.action, new Date(change.at))) });
+      // An approved draft the agent has sent since must not wake the one here to send it again.
+      const url = draftUrl(change);
+      const settled = url !== null && changes.slice(index + 1).some((later) => draftUrl(later) === url);
+      handled.push({ id: change.id, ...(await this.apply(change, settled)) });
       // Kept before the website hears of it: if telling it fails, the change is not done twice.
-      if (!(await this.save(stored, { handled }))) return;
+      if (!(await this.save(stored, { handled }))) return false;
     }
 
     const startedAt = new Date(this.now());
     const sent = await this.push(key, firstSyncDone ? row.pushedAt : null, handled, firstSyncDone);
-    if (await this.save(stored, { syncedAt: new Date(this.now()), pushedAt: startedAt, flag, handled: [] })) {
-      this.logger.info({ jobs: sent, changes: changes.length, first: !firstSyncDone }, 'Website jobs synced with the account');
-    }
+    // Without a flag the next ask finds a difference, so it syncs again.
+    if (!(await this.save(stored, { syncedAt: new Date(this.now()), pushedAt: startedAt, flag: held ? null : flag, handled: [] }))) return false;
+    this.logger.info({ jobs: sent, changes: changes.length, first: !firstSyncDone }, 'Website jobs synced with the account');
+    return more;
   }
 
   private row() {
@@ -213,7 +228,7 @@ export class WebsiteSyncService {
   }
 
   /** False when the owner stopped or restarted the copy meanwhile: what this sync knows is then about the old one. */
-  private async save(stored: string, data: { syncedAt?: Date; pushedAt?: Date; flag?: string; handled: Handled }): Promise<boolean> {
+  private async save(stored: string, data: { syncedAt?: Date; pushedAt?: Date; flag?: string | null; handled: Handled }): Promise<boolean> {
     const { count } = await this.prisma.websiteSync.updateMany({ where: { id: 'self', key: stored }, data });
     return count === 1;
   }
@@ -251,15 +266,15 @@ export class WebsiteSyncService {
     return this.now() - Math.max(...last) >= QUIET || this.now() - Math.min(...first) >= LONGEST_WAIT;
   }
 
-  // ---- What the owner did on the copy ----
+  // ---- What was done on the copy ----
 
-  /** Does one of the owner's changes as their own dashboard would. A refusal is an answer for them, not a failure. */
-  private async apply(raw: unknown, at: Date): Promise<Omit<Handled[number], 'id'>> {
+  /** Does one change as the dashboard or agent here would. A refusal is an answer for the owner, not a failure. */
+  private async apply({ action: raw, at, by }: Change, settled: boolean): Promise<Omit<Handled[number], 'id'>> {
     const { success, data: action } = syncActionSchema.safeParse(raw);
     if (!success) return { refused: 'Your Job Gateway app does not know this change yet. Update the app on your computer.', url: null };
-    const url = action.kind === 'job.update' || action.kind === 'draft.approve' || action.kind === 'draft.changes' ? action.url : null;
+    const url = action.kind.startsWith('site.') || action.kind === 'instructions' ? null : action.url;
     try {
-      await this.perform(action, at);
+      await this.perform(action, new Date(at), by, settled);
       return { refused: null, url };
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
@@ -267,9 +282,12 @@ export class WebsiteSyncService {
     }
   }
 
-  private async perform(action: SyncAction, at: Date): Promise<void> {
-    const { jobs, drafts, sources, instructions } = this.services;
+  private async perform(action: SyncAction, at: Date, by: Change['by'], settled: boolean): Promise<void> {
+    const { jobs, drafts, captures, sources, instructions } = this.services;
     switch (action.kind) {
+      case 'job.report':
+        await this.report(action, by);
+        return;
       case 'job.update': {
         const job = await this.websiteJob(action.url);
         const { status, ...rest } = action.body;
@@ -280,17 +298,39 @@ export class WebsiteSyncService {
         return;
       }
       case 'draft.approve':
-        await drafts.approve((await this.websiteJob(action.url)).id, action.body);
+        await drafts.approve((await this.websiteJob(action.url)).id, action.body, { quiet: settled });
         return;
+      case 'draft.save': {
+        const job = await this.websiteJob(action.url);
+        if (action.body.status === 'pending' && job.draftUpdatedAt && job.draftUpdatedAt > at) {
+          throw new AppError(409, 'CONFLICT', 'The draft was changed on your computer after that, so the newer one stands.');
+        }
+        await drafts.save(job.id, action.body);
+        return;
+      }
+      case 'draft.form':
+        await captures.attach((await this.websiteJob(action.url)).id, action.body);
+        return;
+      case 'draft.sent': {
+        const job = await this.websiteJob(action.url);
+        // It went out, whatever happened to the draft here since: an approved one must not be sent a second time.
+        if (job.draftStatus !== 'sent') await drafts.markSent(job.id, job.draftStatus === 'approved' ? job.draftVersion : action.body.version);
+        return;
+      }
       case 'draft.changes':
         await drafts.requestChanges((await this.websiteJob(action.url)).id, action.body.version, action.body.note);
         return;
       case 'site.add':
-        if (!(await this.findSite(action.url))) await sources.create(action.body, 'owner');
+        if (!(await this.findSite(action.url))) await sources.create(action.body, by);
         return;
       case 'site.update':
         await sources.update(await this.siteId(action.url), action.body);
         return;
+      case 'site.check': {
+        const site = await this.findSite(action.url);
+        if (site && !(site.lastCheckedAt && site.lastCheckedAt > at)) await sources.recordCheck(site.id, action.body.note, action.body.needsOwner, at);
+        return;
+      }
       case 'site.sweep':
         await sources.requestSweep(await this.siteId(action.url));
         return;
@@ -311,15 +351,33 @@ export class WebsiteSyncService {
     }
   }
 
+  /** A job the agent found through the website. An address known here already stays one job. */
+  private async report({ url, siteUrl, body }: Extract<SyncAction, { kind: 'job.report' }>, by: Change['by']): Promise<void> {
+    const { jobs } = this.services;
+    const known = await this.prisma.jobPost.findUnique({ where: { url }, select: { id: true, origin: true, statusChangedAt: true } });
+    if (!known) {
+      const site = siteUrl ? await this.findSite(siteUrl) : null;
+      await jobs.create({ ...body, url, sourceId: site?.id, postedAt: body.postedAt ? new Date(body.postedAt) : undefined }, by, { website: true });
+      return;
+    }
+    // Reported as already acted on, and nothing was decided here: the decision counts, so no one applies twice.
+    if (known.origin === 'website' && body.status !== 'new' && known.statusChangedAt === null) {
+      await jobs.update(known.id, { kind: body.kind, status: body.status, note: body.note });
+    }
+  }
+
   /** A private job at the same address is answered as a missing one, so the website learns nothing about it. */
-  private async websiteJob(url: string): Promise<{ id: string; statusChangedAt: Date | null }> {
-    const job = await this.prisma.jobPost.findFirst({ where: { url, origin: 'website' }, select: { id: true, statusChangedAt: true } });
+  private async websiteJob(url: string) {
+    const job = await this.prisma.jobPost.findFirst({
+      where: { url, origin: 'website' },
+      select: { id: true, statusChangedAt: true, draftStatus: true, draftVersion: true, draftUpdatedAt: true },
+    });
     if (!job) throw new AppError(404, 'NOT_FOUND', 'This job is not among the website jobs on your computer.');
     return job;
   }
 
   private findSite(url: string) {
-    return this.prisma.source.findUnique({ where: { url }, select: { id: true } });
+    return this.prisma.source.findUnique({ where: { url }, select: { id: true, lastCheckedAt: true } });
   }
 
   private async siteId(url: string): Promise<string> {

@@ -3,6 +3,7 @@ import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
 import { describeError } from '@/lib/api-response';
 import type { Db } from '@/lib/db';
+import { change, changeJob, changeSite, reportJob } from '@/lib/owner-change';
 import { HOSTED_GUIDE, HOSTED_SUMMARY } from '@/lib/hosted-agent-guide';
 import { createWebsiteJobSchema, createWebsiteSourceSchema, listWebsiteJobsSchema } from '@/schemas/website-store.schema';
 import {
@@ -19,7 +20,8 @@ import { checkWriting } from '@/shared/writing-checks';
 import { startRun, type AgentKeyRow } from './agent-key.service';
 import { attachCapture, markDraftSent, saveDraft } from './website-drafts.service';
 import { getInstructions } from './website-instructions.service';
-import { createJob, getJob, listJobs, updateJob } from './website-jobs.service';
+import { goToGateway } from './website-changes.service';
+import { getJob, listJobs, updateJob } from './website-jobs.service';
 import { createSource, listSources, recordCheck } from './website-sources.service';
 
 const { id } = idParamSchema.shape;
@@ -32,7 +34,7 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: tru
  * The gateway's website tools over the hosted store, for one account: the key decided whose, and no tool takes a user.
  * Arguments are checked by the same schemas as /api/v1. What only the owner does has no tool at all.
  */
-export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
+export function createAgentServer(db: Db, agent: AgentKeyRow, { mayWork, approvedAfter }: { mayWork: boolean; approvedAfter?: Date }): McpServer {
   const { userId } = agent;
   const server = new McpServer({ name: 'job-gateway-web', version: '1.0.0' }, { instructions: HOSTED_SUMMARY });
 
@@ -48,6 +50,7 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
   /** For tools that are part of a run (see requireCaller in lib/api-response.ts); the others record what was done. */
   const inRun = (name: string, work: () => Promise<unknown>) =>
     answer(name, async () => {
+      if (!mayWork) throw goToGateway();
       await startRun(db, agent);
       return work();
     });
@@ -96,7 +99,7 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: createWebsiteSourceSchema,
       annotations: { ...WRITE, idempotentHint: false },
     },
-    (args) => inRun('add_source', () => createSource(db, userId, args, 'agent')),
+    (args) => inRun('add_source', () => change(db, userId, { kind: 'site.add', url: args.url, body: args }, (tx) => createSource(tx, userId, args, 'agent'), 'agent')),
   );
 
   server.registerTool(
@@ -109,7 +112,8 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: sourceCheckBodySchema.extend({ id: id.describe('the website’s id, from list_sources') }),
       annotations: { ...WRITE, idempotentHint: false },
     },
-    (args) => inRun('report_source_check', () => recordCheck(db, userId, args.id, args.note, args.needsOwner)),
+    ({ id: site, ...body }) =>
+      inRun('report_source_check', () => changeSite(db, userId, site, { kind: 'site.check', body }, (tx) => recordCheck(tx, userId, site, body.note, body.needsOwner), 'agent')),
   );
 
   server.registerTool(
@@ -122,7 +126,7 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: listWebsiteJobsSchema.omit({ platform: true }).strict(),
       annotations: READ,
     },
-    (args) => inRun('list_jobs', () => listJobs(db, userId, args)),
+    (args) => inRun('list_jobs', () => listJobs(db, userId, args, approvedAfter)),
   );
 
   server.registerTool(
@@ -142,7 +146,7 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: createWebsiteJobSchema,
       annotations: WRITE,
     },
-    (args) => inRun('report_job', async () => (await createJob(db, userId, args, 'agent')).job),
+    (args) => inRun('report_job', async () => (await reportJob(db, userId, args, 'agent')).job),
   );
 
   server.registerTool(
@@ -155,7 +159,7 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: updateJobBodySchema.safeExtend(jobId),
       annotations: WRITE,
     },
-    ({ id: job, ...body }) => answer('update_job', () => updateJob(db, userId, job, body)),
+    ({ id: job, ...body }) => answer('update_job', () => changeJob(db, userId, job, { kind: 'job.update', body }, (tx) => updateJob(tx, userId, job, body), 'agent')),
   );
 
   server.registerTool(
@@ -169,7 +173,7 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: saveDraftBodySchema.extend(jobId),
       annotations: WRITE,
     },
-    ({ id: job, ...body }) => answer('save_draft', () => saveDraft(db, userId, job, body)),
+    ({ id: job, ...body }) => answer('save_draft', () => changeJob(db, userId, job, { kind: 'draft.save', body }, (tx) => saveDraft(tx, userId, job, body), 'agent')),
   );
 
   server.registerTool(
@@ -183,7 +187,7 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: captureBodySchema.extend(jobId),
       annotations: WRITE,
     },
-    ({ id: job, ...body }) => answer('attach_application', () => attachCapture(db, userId, job, body)),
+    ({ id: job, ...body }) => answer('attach_application', () => changeJob(db, userId, job, { kind: 'draft.form', body }, (tx) => attachCapture(tx, userId, job, body), 'agent')),
   );
 
   server.registerTool(
@@ -194,7 +198,8 @@ export function createAgentServer(db: Db, agent: AgentKeyRow): McpServer {
       inputSchema: markDraftSentBodySchema.extend(jobId),
       annotations: { ...WRITE, idempotentHint: false },
     },
-    (args) => answer('mark_draft_sent', () => markDraftSent(db, userId, args.id, args.version)),
+    ({ id: job, version }) =>
+      answer('mark_draft_sent', () => changeJob(db, userId, job, { kind: 'draft.sent', body: { version } }, (tx) => markDraftSent(tx, userId, job, version), 'agent')),
   );
 
   server.registerTool(

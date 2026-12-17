@@ -28,6 +28,17 @@ const DID: Record<string, string> = {
   instructions: 'Your change to the instructions',
 };
 
+/** What their agent did here while the gateway was away. */
+const AGENT_DID: Record<string, string> = {
+  'job.report': 'A job your agent found',
+  'job.update': 'Your agent’s change to a job',
+  'draft.save': 'A draft your agent wrote',
+  'draft.form': 'A form your agent filled in',
+  'draft.sent': 'An application your agent sent',
+  'site.add': 'A website your agent added',
+  'site.update': 'Your agent’s change to a website',
+};
+
 /**
  * Above every page that shows a gateway's copy, and only when there is something to say: this browser's own gateway
  * does not answer, changes wait for the gateway, or it refused some. How old the copy is
@@ -89,7 +100,7 @@ function Refused({ change }: { change: RefusedChange }) {
     mutationFn: () => dismissCopyChange(change.id),
     onSettled: () => client.invalidateQueries({ queryKey: gatewayKeys.copyChanges() }),
   });
-  const did = DID[change.kind] ?? 'Your change';
+  const did = change.by === 'agent' ? (AGENT_DID[change.kind] ?? 'Something your agent did') : (DID[change.kind] ?? 'Your change');
   const href = change.url ? safeHref(change.url) : null;
   return (
     <li className="flex items-start justify-between gap-x-4 border-b border-line-soft px-4 py-3 text-[0.8125rem] last:border-b-0">

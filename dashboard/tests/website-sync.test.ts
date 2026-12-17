@@ -275,7 +275,7 @@ describe('what the owner does on the copy', () => {
     expect(await test.db.websiteJob.findFirstOrThrow({ where: { url: job(1).url } })).toMatchObject({ draftStatus: 'pending', draftVersion: 2, draftText: 'New text' });
     expect(await actions(key)).toEqual([]);
     const { data } = (await owner.changes()).body;
-    expect(data).toMatchObject({ waiting: 0, newestAt: null, refused: [{ id: approval, kind: 'draft.approve', url: job(1).url, message: 'The draft changed since you saw it.' }] });
+    expect(data).toMatchObject({ waiting: 0, newestAt: null, refused: [{ id: approval, by: 'owner', kind: 'draft.approve', url: job(1).url, message: 'The draft changed since you saw it.' }] });
     now.userId = chloe;
     expect((await owner.dismiss(approval!)).status).toBe(404);
     now.userId = dave;
@@ -290,6 +290,138 @@ describe('what the owner does on the copy', () => {
     const theirs = await makeSyncKey(test.db, chloe, await addGateway(chloe, 'gw_3'));
     await push(theirs, { handled: [{ id, refused: null }], last: true });
     expect(await actions(key)).toHaveLength(1);
+  });
+});
+
+describe('an agent while the gateway is away', () => {
+  const LISTING = { title: 'Engineer', description: 'A listing long enough to be kept.' };
+  let agentKey: string;
+  const agent = {
+    jobs: async (query = '') => read(await (await import('@/app/api/v1/jobs/route')).GET(request(`v1/jobs${query}`, 'GET', undefined, agentKey))),
+    report: async (body: unknown) => read(await (await import('@/app/api/v1/jobs/route')).POST(request('x', 'POST', body, agentKey))),
+    job: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/jobs/[id]/route')).PATCH(request('x', 'PATCH', body, agentKey), at(id))),
+    draft: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/jobs/[id]/draft/route')).PUT(request('x', 'PUT', body, agentKey), at(id))),
+    form: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/jobs/[id]/draft/capture/route')).PUT(request('x', 'PUT', body, agentKey), at(id))),
+    sent: async (id: string, version: number) => read(await (await import('@/app/api/v1/jobs/[id]/draft/sent/route')).POST(request('x', 'POST', { version }, agentKey), at(id))),
+    check: async (id: string, body: unknown) => read(await (await import('@/app/api/v1/sources/[id]/checks/route')).POST(request('x', 'POST', body, agentKey), at(id))),
+  };
+  const silentFor = (hours: number) => test.db.savedGateway.update({ where: { id: gateway }, data: { syncedAt: new Date(Date.now() - hours * 3_600_000) } });
+  const runEnds = () => test.db.agentKey.updateMany({ data: { runStartedAt: new Date(Date.now() - 2 * 3_600_000) } });
+  const kinds = async (key: string) => (await actions(key)).map((action) => action.kind);
+
+  beforeEach(async () => {
+    agentKey = (await read(await (await import('@/app/api/agent-key/route')).POST())).body.data.key;
+  });
+
+  it('works from a day of silence on, and is sent to the gateway again once that is back', async () => {
+    const key = await synced([job(1)]);
+    await silentFor(23.9);
+    expect(await agent.jobs()).toMatchObject({ status: 409, body: { code: 'USE_GATEWAY' } });
+    await silentFor(24);
+    expect((await agent.jobs()).status).toBe(200);
+    await push(key, { base: base(), last: true });
+    expect(await agent.jobs()).toMatchObject({ status: 409, body: { code: 'USE_GATEWAY' } });
+    expect(await agent.report({ url: 'https://jobs.example.com/late', ...LISTING })).toMatchObject({ status: 409, body: { code: 'USE_GATEWAY' } });
+  });
+
+  it('keeps to the limit of an account without a gateway', async () => {
+    await synced([], [site('https://jobs.example.com', { sweepEveryHours: 24 })]);
+    await silentFor(30);
+    expect((await agent.jobs()).status).toBe(200);
+    await runEnds();
+    expect(await agent.jobs()).toMatchObject({ status: 429, body: { code: 'RUN_LIMIT' } });
+  });
+
+  it('everything it did waits for the gateway in order, and no older word undoes it', async () => {
+    const key = await synced();
+    await silentFor(30);
+    const siteId = (await test.db.websiteSource.findFirstOrThrow()).id;
+    const url = 'https://jobs.example.com/new';
+    const { id } = (await agent.report({ url, ...LISTING, sourceId: siteId, postedAt: TIME })).body.data;
+    expect((await agent.report({ url, ...LISTING })).status).toBe(200);
+    await agent.draft(id, { channel: 'form', to: 'Acme', text: TEXT });
+    expect((await agent.form(id, { version: 1, stage: 'before_submit', pageUrl: url, fields: [{ label: 'Name', value: 'Ada' }] })).status).toBe(200);
+    await agent.job(id, { status: 'shortlisted' });
+    await agent.check(siteId, { note: 'One job' });
+    expect((await pull(key)).body.data).toMatchObject({ more: false, held: false });
+    expect((await actions(key))[0]).toEqual({ kind: 'job.report', url, siteUrl: 'https://jobs.example.com', body: { ...LISTING, status: 'new', postedAt: TIME } });
+    expect(await kinds(key)).toEqual(['job.report', 'draft.save', 'draft.form', 'job.update', 'site.check']);
+    expect(((await pull(key)).body.data.changes as { by: string }[]).every((change) => change.by === 'agent')).toBe(true);
+    // None of this is the owner's, so their page does not count it.
+    expect((await owner.changes()).body.data).toMatchObject({ waiting: 0, newestAt: null });
+
+    await push(key, { base: base([]), last: true });
+    expect(await test.db.websiteJob.findFirstOrThrow({ where: { url } })).toMatchObject({ status: 'shortlisted', draftStatus: 'pending', draftVersion: 1 });
+    expect((await test.db.websiteSource.findFirstOrThrow()).lastCheckNote).toBe('One job');
+  });
+
+  it('is given only the drafts approved since, so the gateway’s agent and it never send the same one', async () => {
+    await synced([job(1, { draft: draft({ status: 'approved', version: 2, approvedAt: new Date(Date.now() - 48 * 3_600_000).toISOString() }) }), job(2, { draft: draft() })]);
+    await silentFor(30);
+    expect((await agent.jobs('?draft=approved')).body.data.items).toEqual([]);
+    await owner.approve(await idOf(2), { version: 1 });
+    expect((await agent.jobs('?draft=approved')).body.data.items.map((item: { post: { url: string } }) => item.post.url)).toEqual([job(2).url]);
+  });
+
+  it('may still record what it sent after the gateway came back, which hears of the approval only then', async () => {
+    const key = await synced([job(1, { draft: draft() }), job(2)]);
+    await silentFor(30);
+    await agent.jobs();
+    await owner.approve(await idOf(1), { version: 1 });
+    await owner.job(await idOf(2), { status: 'skipped' });
+    const held = (await pull(key)).body.data;
+    expect(held).toMatchObject({ held: true, changes: [{ action: { kind: 'job.update', url: job(2).url } }] });
+    await push(key, { handled: [{ id: held.changes[0].id, refused: null }], base: base(), jobs: [job(1, { draft: draft() })], last: true });
+
+    expect((await agent.jobs()).body.code).toBe('USE_GATEWAY');
+    now.raised = [];
+    expect((await agent.sent(await idOf(1), 2)).body.data.draft).toMatchObject({ status: 'sent', version: 3 });
+    expect(now.raised).toEqual([dave]);
+    expect(await kinds(key)).toEqual(['draft.approve', 'draft.sent']);
+  });
+
+  it('that never sends it leaves it to the gateway once its run is over', async () => {
+    const key = await synced([job(1, { draft: draft() })]);
+    await silentFor(30);
+    await agent.jobs();
+    await owner.approve(await idOf(1), { version: 1 });
+    expect(await kinds(key)).toEqual([]);
+    await runEnds();
+    expect((await pull(key)).body.data.held).toBe(false);
+    expect(await kinds(key)).toEqual(['draft.approve']);
+  });
+
+  it('does the same through its MCP tools, and is turned away there too', async () => {
+    const key = await synced([job(1, { draft: draft({ status: 'approved', version: 2 }) })]);
+    const { POST } = await import('@/app/api/mcp/route');
+    const tool = async (name: string, args: object) =>
+      read(
+        await POST(
+          new Request('https://app.example.com/api/mcp', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${agentKey}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+            body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }),
+          }),
+        ),
+      );
+    expect(await tool('list_jobs', {})).toMatchObject({ status: 409, body: { code: 'USE_GATEWAY' } });
+    await silentFor(30);
+    await tool('report_job', { url: job(2).url, ...LISTING });
+    await push(key, { base: base(), last: true });
+    expect((await tool('list_jobs', {})).body.result).toMatchObject({ isError: true, content: [{ text: expect.stringContaining('USE_GATEWAY') }] });
+    expect((await tool('mark_draft_sent', { id: await idOf(1), version: 2 })).body.result.isError).toBeUndefined();
+    expect(await kinds(key)).toEqual(['job.report', 'draft.sent']);
+  });
+
+  it('sends a long time’s work in parts', async () => {
+    const key = await synced();
+    const action = (n: number) => ({ kind: 'job.report', url: job(n).url, siteUrl: null, body: { title: 'Engineer', description: 'x'.repeat(19_000), status: 'new' } });
+    await test.db.websiteChange.createMany({ data: Array.from({ length: 150 }, (_, n) => ({ userId: dave, by: 'agent', action: action(n), at: new Date(Date.now() + n) })) });
+    const first = (await pull(key)).body.data;
+    expect(first.more).toBe(true);
+    await push(key, { handled: first.changes.map((change: { id: string }) => ({ id: change.id, refused: null })), last: true });
+    const second = (await pull(key)).body.data;
+    expect([second.more, first.changes.length + second.changes.length]).toEqual([false, 150]);
   });
 });
 

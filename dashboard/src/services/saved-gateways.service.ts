@@ -1,4 +1,5 @@
 import { ApiError } from '@/lib/api-error';
+import { isAway } from './website-changes.service';
 import type { Db } from '@/lib/db';
 import { lockCopy } from './website-changes.service';
 import type { RecordGatewayInput, SavedGatewayDto } from '@/schemas/account.schema';
@@ -18,7 +19,7 @@ const toDto = (row: Row): SavedGatewayDto => ({
   name: row.name,
   pairedAt: row.pairedAt.toISOString(),
   lastSeenAt: row.lastSeenAt.toISOString(),
-  copy: row.syncKeyHash === null ? null : { syncedAt: row.syncedAt?.toISOString() ?? null },
+  copy: row.syncKeyHash === null ? null : { syncedAt: row.syncedAt?.toISOString() ?? null, away: isAway(row) },
 });
 
 /** Every query here is scoped by the user id from the verified session. */

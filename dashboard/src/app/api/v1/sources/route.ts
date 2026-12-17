@@ -20,7 +20,7 @@ export async function POST(request: Request) {
   try {
     const { userId, db, caller } = await requireCaller(request);
     const body = createWebsiteSourceSchema.parse(await readJson(request));
-    return ok(await change(db, userId, { kind: 'site.add', url: body.url, body }, (tx) => createSource(tx, userId, body, caller)), 201);
+    return ok(await change(db, userId, { kind: 'site.add', url: body.url, body }, (tx) => createSource(tx, userId, body, caller), caller), 201);
   } catch (error) {
     return fail(error, 'Adding a website');
   }
