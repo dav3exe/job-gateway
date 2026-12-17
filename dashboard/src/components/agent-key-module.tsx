@@ -2,60 +2,32 @@
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy } from 'lucide-react';
-import Link from 'next/link';
 import { useState } from 'react';
 import { Module } from '@/components/module';
-import { PageHeader } from '@/components/page-header';
 import { RetryButton } from '@/components/retry-button';
 import { Button } from '@/components/ui/button';
 import { formatFull } from '@/lib/format';
 import { agentInstructions } from '@/lib/hosted-agent-guide';
-import { agentKeySchema, apiErrorSchema, newAgentKeySchema } from '@/schemas/agent-key.schema';
+import { makeAgentKey, readAgentKey, removeAgentKey } from '@/lib/hosted-client';
+import { accountKeys, gatewayKeys } from '@/lib/query-keys';
 
-const AGENT_KEY = ['account', 'agent-key'] as const;
-
-async function callAgentKey(method: 'GET' | 'POST' | 'DELETE'): Promise<unknown> {
-  const response = await fetch('/api/agent-key', { method });
-  const body: unknown = response.status === 204 ? null : await response.json().catch(() => null);
-  if (!response.ok) throw new Error(apiErrorSchema.safeParse(body).data?.message ?? 'That did not work. Try again.');
-  return body;
-}
-
-/** The Agent page for an account with no gateway in this browser: the key its agent works with, on our server. */
-export function HostedAgent() {
-  return (
-    <div className="page-shell flex flex-col">
-      <PageHeader title="Your agent">
-        <p>Let your AI agent search job websites for you without installing anything.</p>
-      </PageHeader>
-      <AgentKeyModule />
-      <Module title="Want your chats and alert emails too?" className="max-w-4xl">
-        <p className="p-3 text-[0.8125rem] text-muted">
-          Those are read by the Job Gateway app on your computer, which can also search websites more often.{' '}
-          <Link href="/gateway" className="font-bold text-ink underline underline-offset-2">
-            Install the app or connect this browser
-          </Link>
-        </p>
-      </Module>
-    </div>
-  );
-}
-
-function AgentKeyModule() {
+/** The key an agent works with on our server: for an account without a gateway (M1-2), or while its gateway is away. */
+export function AgentKeyModule({ away = false, className }: { away?: boolean; className?: string }) {
   const client = useQueryClient();
-  const current = useQuery({ queryKey: AGENT_KEY, queryFn: async () => agentKeySchema.parse(await callAgentKey('GET')).data });
-  const refresh = () => client.invalidateQueries({ queryKey: AGENT_KEY });
+  const current = useQuery({ queryKey: accountKeys.agentKey(), queryFn: readAgentKey });
+  // The setup steps count the key too.
+  const refresh = () => Promise.all([client.invalidateQueries({ queryKey: accountKeys.agentKey() }), client.invalidateQueries({ queryKey: gatewayKeys.onboarding() })]);
   /** Which of the two that stop the agent is being confirmed. */
   const [confirming, setConfirming] = useState<'replace' | 'remove' | null>(null);
   const make = useMutation({
-    mutationFn: async () => newAgentKeySchema.parse(await callAgentKey('POST')).data.key,
+    mutationFn: makeAgentKey,
     onSuccess: () => {
       setConfirming(null);
       return refresh();
     },
   });
   const remove = useMutation({
-    mutationFn: () => callAgentKey('DELETE'),
+    mutationFn: removeAgentKey,
     onSuccess: () => {
       setConfirming(null);
       make.reset();
@@ -66,8 +38,15 @@ function AgentKeyModule() {
   const error = make.error ?? remove.error;
 
   return (
-    <Module title="Agent key" className="max-w-4xl">
-      <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
+    <Module id="agent-key" title="Agent key" className={className}>
+      <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+        {away ? (
+          <p className="max-w-[70ch]">
+            <strong>Your gateway has not synced for a day.</strong> Until it is back, an agent can search your websites with this key. What it finds and drafts then goes to your gateway, and this key
+            stops working while that is on.
+          </p>
+        ) : null}
+        <p className="max-w-[70ch] text-muted">The agent has to run somewhere: on a computer that is on, or as a scheduled task in an AI app that runs online.</p>
         {current.isPending ? (
           <p className="text-muted">Loading…</p>
         ) : current.isError ? (
@@ -79,8 +58,7 @@ function AgentKeyModule() {
           <>
             <p className="max-w-[70ch]">
               Make a key, then paste the instructions into your agent (Claude Code, for example). It can search your websites, record jobs and write drafts. It cannot
-              approve drafts or change your instructions.
-            </p>
+              approve drafts or change your instructions.            </p>
             <div>
               <Button type="button" variant="primary" disabled={busy} aria-busy={busy} onClick={() => make.mutate()}>
                 {make.isPending ? 'Making the key…' : 'Make an agent key'}
@@ -97,8 +75,8 @@ function AgentKeyModule() {
               <dd className="num mb-1.5 sm:mb-0">{current.data.lastRunAt ? formatFull(current.data.lastRunAt) : 'Not yet'}</dd>
               <dt className="text-muted">Runs</dt>
               <dd>
-                Two a day, up to an hour each.
-                {current.data.nextRunAt ? ` Both are used: the next can start ${formatFull(current.data.nextRunAt)}.` : null}
+                {current.data.runsPerDay === 1 ? 'One a day, up to an hour long. A website set to every 12 hours makes it two.' : 'Two a day, up to an hour each.'}
+                {current.data.nextRunAt ? ` The next can start ${formatFull(current.data.nextRunAt)}.` : null}
               </dd>
             </dl>
             {confirming ? (

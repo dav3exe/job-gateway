@@ -4,9 +4,9 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
 import { z } from 'zod';
+import { useJobsApi } from '@/components/data-source';
 import { statusLabel } from '@/components/status-badge';
 import type { ActionResult } from '@/lib/action-result';
-import { browserGateway } from '@/lib/gateway-browser';
 import { GatewayError } from '@/lib/gateway-core';
 import { gatewayKeys } from '@/lib/query-keys';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
@@ -34,13 +34,14 @@ function draftFailure(error: unknown, fallback: string): ActionResult {
 }
 
 /**
- * Decisions and draft approvals, sent from the browser with this browser's paired secret. After each
+ * Decisions and draft approvals, sent from the browser to the gateway, or to our server without one. After each
  * one, every job query is refetched and the server-rendered pages are refreshed too, while some pages
  * still read the gateway on the server (H4 moves them one at a time).
  */
 export function useJobActions() {
   const client = useQueryClient();
   const router = useRouter();
+  const api = useJobsApi();
 
   const refresh = useCallback(async () => {
     await client.invalidateQueries({ queryKey: gatewayKeys.jobs() });
@@ -54,7 +55,7 @@ export function useJobActions() {
         const parsed = setStatusSchema.safeParse({ jobId, status });
         if (!parsed.success) return { ok: false, message: 'That status cannot be set.' };
         try {
-          await browserGateway.updateJob(parsed.data.jobId, { status: parsed.data.status });
+          await api.updateJob(parsed.data.jobId, { status: parsed.data.status });
           return { ok: true, message: `Marked ${parsed.data.status}.` };
         } catch (error) {
           return { ok: false, message: messageOf(error, 'Could not save the change.') };
@@ -74,12 +75,12 @@ export function useJobActions() {
         const parsed = undoSchema.safeParse({ jobId, shown, shownAt });
         if (!parsed.success) return { ok: false, message: 'That decision cannot be undone.' };
         try {
-          const job = await browserGateway.job(parsed.data.jobId);
+          const job = await api.job(parsed.data.jobId);
           if (job.status === 'new') return { ok: true, alreadyNew: true, message: 'It was already back to New.' };
           if (job.status !== parsed.data.shown || job.statusChangedAt !== parsed.data.shownAt) {
             return { ok: false, changed: true, message: `Not undone: the decision changed to ${statusLabel(job.status)} since this page loaded, so it was left as it is.` };
           }
-          await browserGateway.updateJob(parsed.data.jobId, { status: 'new' });
+          await api.updateJob(parsed.data.jobId, { status: 'new' });
           return { ok: true, message: 'Put back to New.' };
         } catch (error) {
           return { ok: false, message: messageOf(error, 'Could not undo the decision.') };
@@ -95,7 +96,7 @@ export function useJobActions() {
         const parsedEdits = edits ? draftEditSchema.safeParse(edits) : null;
         if (parsedEdits && !parsedEdits.success) return { ok: false, message: parsedEdits.error.issues[0]?.message ?? 'Check the message.' };
         try {
-          await browserGateway.approveDraft(ref.data.jobId, {
+          await api.approveDraft(ref.data.jobId, {
             version: ref.data.version,
             ...(parsedEdits?.success ? { text: parsedEdits.data.text, subject: parsedEdits.data.subject || null } : {}),
           });
@@ -114,7 +115,7 @@ export function useJobActions() {
         if (!ref.success) return { ok: false, message: 'Unknown draft.' };
         if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Say what to change.' };
         try {
-          await browserGateway.requestDraftChanges(ref.data.jobId, { version: ref.data.version, note: parsed.data.note });
+          await api.requestDraftChanges(ref.data.jobId, { version: ref.data.version, note: parsed.data.note });
           return { ok: true, message: 'Sent back. Your agent rewrites it and it comes back here.' };
         } catch (error) {
           return draftFailure(error, 'Could not send the draft back.');
@@ -123,6 +124,6 @@ export function useJobActions() {
         }
       },
     }),
-    [refresh],
+    [api, refresh],
   );
 }

@@ -22,6 +22,32 @@ Tolu's choices (16 Dec 2026):
 - **Agents work only for an owner signed in with Google on our site,** with or without a gateway (section "Signed in before agents work").
 - **No paid services.** Everything runs on free plans (Vercel Hobby, Neon free, Cloudflare free for the relay later). Vercel Hobby is for non-commercial use only, so this changes if the site ever charges money.
 
+## What each page shows
+
+Tolu, 17 Dec 2026. Every page follows the same three situations, so no page shows an error, or a box that cannot work, only because the gateway is off.
+
+| Page | Gateway running, on its computer | Gateway off, or a phone | Never had a gateway |
+| --- | --- | --- | --- |
+| Home, Jobs | Everything | Website jobs from the copy, and how old it is | Website jobs |
+| Agent | Everything | Website drafts to approve, instructions, skills, website decisions | The same, with the agent key |
+| Sources | Everything | Websites work; chats and alert emails say they are on the gateway | Websites; chats and alert emails need the app |
+| Search, Messages | Everything | Only that the gateway is off, when it was last seen and how to start it; no search box | Only that they need the app, and the download |
+| Gateway | Everything | Off, when it was last seen, how to start it or connect this browser | The download, and connecting this browser |
+
+- **The switch is automatic.** A paired browser whose gateway does not answer shows the copy by itself, with a line saying so, and goes back when the gateway answers. The owner does not have to press anything.
+- **With no copy** (the owner has not turned it on, or its first sync has not ended) there is nothing to show: every page says the gateway is off and when it was last seen, in the same words.
+- **Only website data is in the copy.** Chats, alert emails and the jobs found in them never show while the gateway is off.
+- **Same width and order with or without a gateway,** so a page does not jump when the gateway goes off.
+
+### Searching websites while the gateway is off
+
+The agent key on our server answers "use your gateway" while a gateway holds the data, so two agents never work the same list. That must not stop the searches when the gateway stays off:
+
+- **When:** the gateway has not synced for 24 hours (two missed syncs). The owner can then use an agent key on our server, and the Agent page shows it.
+- **How often:** the limit for owners without a gateway, once a day, or twice while a website is set to every 12 hours.
+- **When the gateway is back:** it takes in what was found, joined by address and never doubled, and the key answers "use your gateway" again from that sync.
+- **The agent has to run somewhere.** Our server does not search. An agent on the computer that is off finds nothing, and the page says so.
+
 ## What changes for privacy
 
 The promise becomes: **your chats and emails never leave your computer; website job data is kept on our server (a copy, once you have a gateway).**
@@ -66,7 +92,7 @@ The owner's agent (Claude Code or any other) connects to our server instead of a
 
 - **An agent key per account**, made on the dashboard's Agent page, shown once, stored hashed, removable, rate limited. It can do what the gateway's agent key does for websites, and nothing the owner alone does (approving drafts, removing sites).
 - **The same tools and routes**, so the guide and the agent's habits carry over: a remote MCP server over HTTP on our site with the website tools (`get_instructions`, `list_sources`, `report_job`, `report_source_check`, `list_jobs`, `get_job`, `update_job`, `save_draft`, `mark_draft_sent`, `attach_application`, `check_writing`, `get_guide`), and the same REST routes under `/api/v1`. Shapes and errors match the gateway's (`{ data }`, `{ message, code }`).
-- **No watcher.** The local watcher (`npm run agent:wait`) waits on the gateway's event stream, which a hosted-only owner does not have. Their agent runs on a schedule instead, once a day by default and twice at most, and checks approved drafts and due sites at the start of each run. The guide says so.
+- **No watcher.** The local watcher (`npm run agent:wait`) waits on the gateway's event stream, which a hosted-only owner does not have. Their agent runs on a schedule instead, once a day, or twice while an enabled website is set to every 12 hours (our server refuses more), and checks approved drafts and due sites at the start of each run. The guide says so.
 - **Copy agent instructions** on the hosted Agent page gives the remote MCP config with the key; installing a gateway later switches the agent to the local config, after the first sync has brought the website data to the gateway.
 
 ## On the phone
@@ -144,8 +170,8 @@ Not tested: over HTTPS on Vercel (M1-2's preview does that), and agents other th
 | M1-A | **Built 16 Dec 2026, not released:** needs `ACCOUNT_LINK_PRIVATE_KEY` on Vercel and the site live before a desktop release. Sign-in before agents work: account token at pairing, daily renewal, desktop window state, agent key refused until linked | A fresh desktop install refuses the agent until the owner signs in and pairs; removing the gateway from the account stops the agent at the next renewal |
 | M1-1 | **Built 16 Dec 2026, except screenshots;** the hosted tables are not in the live database yet. In three PRs: **(a)** the `origin` column in the gateway; **(b)** the schemas, writing checks and P1 rules shared by both sides; **(c)** the hosted website store and `/api/v1`, with sites swept every 12 or 24 hours. Screenshots come after (c), as they need `@vercel/blob` and a Blob store | Integration tests for every route, including another user's records giving `404`; old email jobs and leads with deleted messages are never `website` |
 | M1-2 | **Built 16 Dec 2026.** Agent keys and the remote MCP endpoint; guide for agents with no gateway. One key per account, with `add_source` among the tools. The Agent page opens without a gateway, for the key only | An agent with no gateway sweeps a site, reports a job, saves a draft; the owner approves it (through the API: the screen comes with M1-3). Done with Claude Code against a local production build and the Neon preview branch; not yet over HTTPS on Vercel |
-| M1-3 | Dashboard website-only mode: websites, instructions, jobs and approving drafts on screen without a gateway; the three states and banners, reading our server when the gateway cannot be reached | A new account with no gateway uses website jobs end to end; with a gateway off, the chat parts say so |
-| M1-4 | The gateway's sync: its own key, the first sync, two batches a day, the rules for changes on both sides | Tolu's website jobs show on the phone with the computer off; a status changed on the phone reaches the gateway; no chat or email job is ever sent |
+| M1-3 | **Built 17 Dec 2026.** An account with no gateway gets the whole dashboard for job websites from our server: websites, instructions, jobs, approving drafts, and the agent key. One source per browser: paired = the gateway; a gateway in the account but this browser not paired = the connect page, with when it was last seen and a way to remove it from the account; no gateway = our server. When a paired gateway is off, the page says so and when it was last seen. **Left for M1-4:** showing our server's website jobs beside or instead of the gateway's. Until then a person who adds a gateway does not see the website jobs they had without it (they stay stored, and show again if the gateway is removed) | A new account with no gateway uses website jobs end to end; with a gateway off, the page says so. Done against a local production build, the Neon preview branch and a throwaway gateway |
+| M1-4 | **Built 17 Dec 2026.** The gateway's sync: its own key, the first sync, two batches a day, the rules for changes on both sides. The yes to keeping a copy is asked on the dashboard in a paired, signed-in browser, not in the app's window as first planned: only that browser can prove both the account and the gateway | Tolu's website jobs show on the phone with the computer off; a status changed on the phone reaches the gateway; no chat or email job is ever sent |
 | M1-5 | Phone: installable web app, phone bar, website draft notifications | Approve a website draft on a phone from a notification |
 | M1-6 | **Later:** the relay, for chat and email data on the phone while the gateway runs (next section) | Its own go-ahead from Tolu |
 
@@ -220,4 +246,4 @@ phone (web app)  <-- wss, encrypted frames -->  relay (our server)  <-- wss, enc
 3. **A desktop gateway with no account:** agents do not start until the owner signs in (above). A gateway run from the code with its own `.env` keeps everything local, websites included, with no account. Recommended: yes.
 4. **Agents with no gateway run on a schedule** (no watcher) for now. Recommended: yes; a hosted wait route later if owners need faster replies.
 5. **Test phones:** iPhone first, on Tolu's iPhone 13 (decided 16 Dec 2026; check it shows iOS 16.4 or later). Android is tested afterwards, before it is called supported; the phone is not chosen yet.
-6. **How fast a phone approval reaches the agent** once a gateway holds the data: up to about 12 hours with two syncs a day, unless a free way to signal it is found. Decide before M1-4.
+6. **How fast a phone approval reaches the agent** once a gateway holds the data: decided 17 Dec 2026, within a few minutes, through a flag outside the database ([`website-sweeps-and-storage.md`](website-sweeps-and-storage.md)).

@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { onOurServer, useDataSource } from '@/components/data-source';
 import { GATEWAY_URL } from '@/lib/gateway-browser';
 import { clearPairing, readPairing, usePairedDevice } from '@/lib/gateway-pairing';
 import { gatewayKeys } from '@/lib/query-keys';
@@ -19,14 +20,19 @@ const RECONNECT_MS = 5_000;
  *   refetched and the server-rendered parts refreshed;
  * - while the tab is visible and this browser is paired, the gateway's event stream (/api/events) is held
  *   open, and a new job, message, draft decision or due sweep refetches at once.
+ * With website jobs from our server neither happens: its data changes a few times a day, and an open tab would keep
+ * its free database awake. React Query reads it again when you come back after a few minutes.
  * A hidden tab makes no requests and holds no stream: the gateway has a few stream slots only.
  */
 export function AutoRefresh() {
   const router = useRouter();
   const client = useQueryClient();
   const device = usePairedDevice();
+  const source = useDataSource();
+  const hosted = onOurServer(source);
 
   useEffect(() => {
+    if (hosted) return;
     let last = Date.now();
     const refresh = () => {
       last = Date.now();
@@ -45,10 +51,10 @@ export function AutoRefresh() {
       clearInterval(timer);
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [router, client]);
+  }, [router, client, hosted]);
 
   useEffect(() => {
-    if (!device) return;
+    if (!device || source !== 'gateway') return;
     let stream: AbortController | null = null;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let settle: ReturnType<typeof setTimeout> | undefined;
@@ -94,7 +100,10 @@ export function AutoRefresh() {
       } finally {
         if (stream === controller) stream = null;
       }
-      if (!stopped && !controller.signal.aborted) retry = setTimeout(() => void open(), RECONNECT_MS);
+      if (stopped || controller.signal.aborted) return;
+      // Most likely the gateway stopped: ask now, so the pages need not wait for the next minute to say so.
+      void client.invalidateQueries({ queryKey: gatewayKeys.answering() });
+      retry = setTimeout(() => void open(), RECONNECT_MS);
     };
 
     const onVisible = () => {
@@ -116,7 +125,7 @@ export function AutoRefresh() {
       stream?.abort();
       document.removeEventListener('visibilitychange', onVisible);
     };
-  }, [device, client]);
+  }, [device, client, source]);
 
   return null;
 }

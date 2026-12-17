@@ -4,8 +4,8 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { z } from 'zod';
-import { browserGateway } from '@/lib/gateway-browser';
-import { GatewayError } from '@/lib/gateway-core';
+import { useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
+import { GatewayError, type GatewayApi } from '@/lib/gateway-core';
 import { gatewayKeys } from '@/lib/query-keys';
 import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
 import {
@@ -27,7 +27,7 @@ function failure(error: unknown, fallback: string): string {
 }
 
 /** Adds a pasted site for the agent to search. */
-async function addJobSite(input: JobSiteFormInput): Promise<JobSiteFormResult> {
+async function addJobSite(api: GatewayApi, input: JobSiteFormInput): Promise<JobSiteFormResult> {
   const parsed = jobSiteFormSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -37,21 +37,21 @@ async function addJobSite(input: JobSiteFormInput): Promise<JobSiteFormResult> {
   const url = toWebUrl(parsed.data.url);
   if (!url) return { ok: false, field: 'url', message: 'Enter a web address, like indeed.com.' };
   try {
-    const site = await browserGateway.addJobSite({ url, ...(parsed.data.searchFor ? { searchFor: parsed.data.searchFor } : {}) });
+    const site = await api.addJobSite({ url, ...(parsed.data.searchFor ? { searchFor: parsed.data.searchFor } : {}) });
     return { ok: true, message: `Added ${site.name}. Your agent searches it the next time it looks for jobs.` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'url', message: 'That site is already on the list.' };
-    if (error instanceof GatewayError && error.code === 'VALIDATION_ERROR') return { ok: false, field: 'url', message: 'The gateway could not use that address.' };
+    if (error instanceof GatewayError && error.code === 'VALIDATION_ERROR') return { ok: false, field: 'url', message: 'That address could not be used.' };
     return { ok: false, message: failure(error, 'Could not add the site.') };
   }
 }
 
 /** Turns a site on or off for the agent; its jobs stay either way. */
-async function setJobSiteEnabled(id: string, enabled: boolean): Promise<ActionResult> {
+async function setJobSiteEnabled(api: GatewayApi, id: string, enabled: boolean): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown site.' };
   try {
-    const site = await browserGateway.updateJobSite(parsed.data, { enabled });
+    const site = await api.updateJobSite(parsed.data, { enabled });
     return { ok: true, message: enabled ? `Watching ${site.name}.` : `Stopped watching ${site.name}. It stays on the list; the agent skips it.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };
@@ -59,11 +59,11 @@ async function setJobSiteEnabled(id: string, enabled: boolean): Promise<ActionRe
 }
 
 /** How often the agent sweeps a site, in hours. */
-async function setSiteSweepHours(id: string, hours: number): Promise<ActionResult> {
+async function setSiteSweepHours(api: GatewayApi, id: string, hours: number): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success || !(SWEEP_HOURS as readonly number[]).includes(hours)) return { ok: false, message: 'Pick one of the listed intervals.' };
   try {
-    const site = await browserGateway.updateJobSite(parsed.data, { sweepEveryHours: hours });
+    const site = await api.updateJobSite(parsed.data, { sweepEveryHours: hours });
     return { ok: true, message: `${site.name} is swept every ${String(hours)} ${hours === 1 ? 'hour' : 'hours'}.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the interval.') };
@@ -71,11 +71,13 @@ async function setSiteSweepHours(id: string, hours: number): Promise<ActionResul
 }
 
 /** Wakes the agent to sweep a site now (also switches it back on if it was off). */
-async function sweepSiteNow(id: string): Promise<ActionResult> {
+async function sweepSiteNow(api: GatewayApi, id: string, source: DataSource): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown site.' };
   try {
-    const site = await browserGateway.sweepJobSite(parsed.data);
+    const site = await api.sweepJobSite(parsed.data);
+    if (source === 'hosted') return { ok: true, message: `${site.name} is searched in your agent’s next run.` };
+    if (source === 'copy') return { ok: true, message: `Your gateway asks your agent to sweep ${site.name} within the hour.` };
     return { ok: true, message: `Asked your agent to sweep ${site.name} now.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not ask for a sweep.') };
@@ -86,11 +88,11 @@ async function sweepSiteNow(id: string): Promise<ActionResult> {
  * Starts or stops watching a WhatsApp chat. A newly watched group is a job source; stopping keeps
  * what was already stored. Watching starts from now: earlier posts in that chat are not fetched.
  */
-async function setChatWatched(id: string, watched: boolean): Promise<ActionResult> {
+async function setChatWatched(api: GatewayApi, id: string, watched: boolean): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown chat.' };
   try {
-    const chat = await browserGateway.updateChat(parsed.data, watched ? { monitored: true, role: 'job_source' } : { monitored: false });
+    const chat = await api.updateChat(parsed.data, watched ? { monitored: true, role: 'job_source' } : { monitored: false });
     const name = chat.name ?? 'That chat';
     return { ok: true, message: watched ? `Watching ${name}. New posts there are captured from now on.` : `Stopped watching ${name}.` };
   } catch (error) {
@@ -102,12 +104,12 @@ async function setChatWatched(id: string, watched: boolean): Promise<ActionResul
  * Turns reading WhatsApp or Telegram on or off. Off pauses it (the device stays linked, the login stays
  * saved); on connects again and fetches what arrived meanwhile. Every page shows the new state.
  */
-async function setChatAppOn(app: ChatApp, on: boolean): Promise<ActionResult> {
+async function setChatAppOn(api: GatewayApi, app: ChatApp, on: boolean): Promise<ActionResult> {
   const parsed = chatAppSchema.safeParse(app);
   if (!parsed.success) return { ok: false, message: 'Unknown app.' };
   const name = parsed.data === 'whatsapp' ? 'WhatsApp' : 'Telegram';
   try {
-    await browserGateway.setChatAppPaused(parsed.data, !on);
+    await api.setChatAppPaused(parsed.data, !on);
     return {
       ok: true,
       message: on ? `${name} is on. Catching up on messages that arrived while it was paused.` : `${name} is paused. Nothing new is read until you turn it on.`,
@@ -118,11 +120,11 @@ async function setChatAppOn(app: ChatApp, on: boolean): Promise<ActionResult> {
 }
 
 /** Removes a site from the list. Jobs already found there stay on the Jobs page. */
-async function removeJobSite(id: string): Promise<ActionResult> {
+async function removeJobSite(api: GatewayApi, id: string): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown site.' };
   try {
-    await browserGateway.removeJobSite(parsed.data);
+    await api.removeJobSite(parsed.data);
     return { ok: true, message: 'Removed. Its jobs are still on the Jobs page.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not remove the site.') };
@@ -136,7 +138,7 @@ const ADD_INBOX_FIELDS = ['address', 'password', 'senders', 'host', 'port'] as c
 const EDIT_INBOX_FIELDS = ['password', 'senders', 'host', 'port'] as const satisfies readonly (keyof EditEmailInboxFormInput)[];
 
 /** Adds a job alert inbox. The gateway checks it at its next check and shows the result under Last checked. */
-async function addEmailInbox(input: AddEmailInboxFormInput): Promise<EmailInboxFormResult<AddEmailInboxFormInput>> {
+async function addEmailInbox(api: GatewayApi, input: AddEmailInboxFormInput): Promise<EmailInboxFormResult<AddEmailInboxFormInput>> {
   const parsed = addEmailInboxFormSchema.safeParse(input);
   if (!parsed.success) {
     const issue = parsed.error.issues[0];
@@ -147,7 +149,7 @@ async function addEmailInbox(input: AddEmailInboxFormInput): Promise<EmailInboxF
   // With the fields hidden no server is sent: the gateway takes the one it knows for the address.
   const server = showsServerFields(address, customServer) ? { host: host.trim(), port: Number(port.trim()) } : {};
   try {
-    const inbox = await browserGateway.addEmailInbox({ address, password, senders: toSenderList(senders), ...server });
+    const inbox = await api.addEmailInbox({ address, password, senders: toSenderList(senders), ...server });
     return { ok: true, message: inbox.enabled ? `Added ${inbox.address}. The gateway checks it at its next check; see Last checked.` : `Added ${inbox.address}.` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'address', message: error.message };
@@ -156,7 +158,7 @@ async function addEmailInbox(input: AddEmailInboxFormInput): Promise<EmailInboxF
 }
 
 /** Saves an inbox's senders, server, and a new password when one is typed (empty keeps the saved one). */
-async function updateEmailInbox(id: string, input: EditEmailInboxFormInput): Promise<EmailInboxFormResult<EditEmailInboxFormInput>> {
+async function updateEmailInbox(api: GatewayApi, id: string, input: EditEmailInboxFormInput): Promise<EmailInboxFormResult<EditEmailInboxFormInput>> {
   const parsedId = idSchema.safeParse(id);
   if (!parsedId.success) return { ok: false, message: 'Unknown inbox.' };
   const parsed = editEmailInboxFormSchema.safeParse(input);
@@ -169,7 +171,7 @@ async function updateEmailInbox(id: string, input: EditEmailInboxFormInput): Pro
   // With the fields closed the saved server stays as it is.
   const server = customServer ? { host: host.trim(), port: Number(port.trim()) } : {};
   try {
-    const inbox = await browserGateway.updateEmailInbox(parsedId.data, { senders: toSenderList(senders), ...server, ...(password ? { password } : {}) });
+    const inbox = await api.updateEmailInbox(parsedId.data, { senders: toSenderList(senders), ...server, ...(password ? { password } : {}) });
     return { ok: true, message: password && inbox.enabled ? 'Saved. The gateway uses the new password at its next check; see Last checked.' : 'Saved.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the inbox.') };
@@ -177,11 +179,11 @@ async function updateEmailInbox(id: string, input: EditEmailInboxFormInput): Pro
 }
 
 /** Turns checking an inbox on or off. Jobs already found through it stay. */
-async function setEmailInboxEnabled(id: string, enabled: boolean): Promise<ActionResult> {
+async function setEmailInboxEnabled(api: GatewayApi, id: string, enabled: boolean): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown inbox.' };
   try {
-    const inbox = await browserGateway.updateEmailInbox(parsed.data, { enabled });
+    const inbox = await api.updateEmailInbox(parsed.data, { enabled });
     return { ok: true, message: enabled ? `Checking ${inbox.address} again.` : `Stopped checking ${inbox.address}. It stays on the list.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };
@@ -189,11 +191,11 @@ async function setEmailInboxEnabled(id: string, enabled: boolean): Promise<Actio
 }
 
 /** Removes an inbox and its saved password. Jobs already found through it stay on the Jobs page. */
-async function removeEmailInbox(id: string): Promise<ActionResult> {
+async function removeEmailInbox(api: GatewayApi, id: string): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown inbox.' };
   try {
-    await browserGateway.removeEmailInbox(parsed.data);
+    await api.removeEmailInbox(parsed.data);
     return { ok: true, message: 'Removed, with its saved password. Its jobs are still on the Jobs page.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not remove the inbox.') };
@@ -201,19 +203,21 @@ async function removeEmailInbox(id: string): Promise<ActionResult> {
 }
 
 /**
- * The Sources page's changes, sent from the browser with this browser's paired secret (H4). After each
- * one every gateway query is refetched (counts, setup, the top bar's state all depend on sources), and the
+ * The Sources page's changes, sent from the browser to the gateway (H4), or to our server for an account without
+ * one. After each one every gateway query is refetched (counts, setup, the top bar's state all depend on sources), and the
  * server-rendered parts are refreshed while some still read the gateway on the server.
  */
 export function useSourceActions() {
   const client = useQueryClient();
   const router = useRouter();
+  const api = useJobsApi();
+  const source = useDataSource();
   return useMemo(() => {
     const thenRefresh =
-      <A extends unknown[], R>(action: (...args: A) => Promise<R>) =>
+      <A extends unknown[], R>(action: (api: GatewayApi, ...args: A) => Promise<R>) =>
       async (...args: A): Promise<R> => {
         try {
-          return await action(...args);
+          return await action(api, ...args);
         } finally {
           await client.invalidateQueries({ queryKey: gatewayKeys.all });
           router.refresh();
@@ -223,7 +227,7 @@ export function useSourceActions() {
       addJobSite: thenRefresh(addJobSite),
       setJobSiteEnabled: thenRefresh(setJobSiteEnabled),
       setSiteSweepHours: thenRefresh(setSiteSweepHours),
-      sweepSiteNow: thenRefresh(sweepSiteNow),
+      sweepSiteNow: thenRefresh((to, id: string) => sweepSiteNow(to, id, source)),
       removeJobSite: thenRefresh(removeJobSite),
       setChatWatched: thenRefresh(setChatWatched),
       setChatAppOn: thenRefresh(setChatAppOn),
@@ -232,5 +236,5 @@ export function useSourceActions() {
       setEmailInboxEnabled: thenRefresh(setEmailInboxEnabled),
       removeEmailInbox: thenRefresh(removeEmailInbox),
     };
-  }, [client, router]);
+  }, [api, client, router, source]);
 }

@@ -21,7 +21,9 @@ const handlers = Object.entries(modules).flatMap(([file, module]) =>
 
 /** What an agent's key may never do. A new route fails the test below until it is put here or found to be fine. */
 const OWNER_ONLY = [
+  'DELETE changes/[id]',
   'DELETE sources/[id]',
+  'GET changes',
   'POST jobs/[id]/draft/approve',
   'POST jobs/[id]/draft/changes',
   'POST sources/[id]/sweep',
@@ -56,6 +58,9 @@ async function makeKey(): Promise<string> {
 }
 const runs = (runStartedAt: Date | null, previousRunStartedAt: Date | null = null) =>
   test.db.agentKey.update({ where: { userId: dave }, data: { runStartedAt, previousRunStartedAt } });
+/** A website the owner set to every 12 hours, which gives the account its second run. */
+const twelveHourSite = (userId = dave, enabled = true) =>
+  test.db.websiteSource.create({ data: { userId, url: 'https://often.example.com', name: 'Often', createdBy: 'owner', sweepEveryHours: 12, enabled } });
 const hoursAgo = (hours: number) => new Date(Date.now() - hours * 3_600_000);
 
 beforeAll(async () => {
@@ -140,10 +145,15 @@ describe('the key', () => {
 });
 
 describe('runs', () => {
-  it('two a day: the third waits until 23 hours after the first began', () => {
+  it('one a day, or two: the next waits until 23 hours after the first of them began', () => {
     const at = new Date('2026-12-16T09:00:00Z');
     const ago = (hours: number) => new Date(at.getTime() - hours * 3_600_000);
-    const next = (runStartedAt: Date | null, previousRunStartedAt: Date | null) => nextRunAt({ runStartedAt, previousRunStartedAt }, at);
+    const next = (runStartedAt: Date | null, previousRunStartedAt: Date | null) => nextRunAt({ runStartedAt, previousRunStartedAt }, 2, at);
+    const daily = (runStartedAt: Date | null, previousRunStartedAt: Date | null = null) => nextRunAt({ runStartedAt, previousRunStartedAt }, 1, at);
+    expect(daily(null)).toBeNull();
+    expect(daily(ago(0.5))).toBeNull(); // open
+    expect(daily(ago(2))).toEqual(new Date('2026-12-17T06:00:00Z'));
+    expect(daily(ago(23.1), ago(30))).toBeNull(); // a schedule a little early
     expect(next(null, null)).toBeNull();
     expect(next(ago(2), null)).toBeNull();
     expect(next(ago(0.5), ago(3))).toBeNull(); // open
@@ -168,6 +178,24 @@ describe('runs', () => {
     expect((await send('GET jobs', null)).status).toBe(200);
   });
 
+  it('the second run a day needs an enabled website of the account’s own set to every 12 hours', async () => {
+    const key = await makeKey();
+    const shown = async () => ((await (await (await keyRoute()).GET()).json()) as { data: { runsPerDay: number; nextRunAt: string | null } }).data;
+    const site = (await send('POST sources', null, { url: 'https://daily.example.com' })).body.data!;
+    await twelveHourSite(chloe);
+    const paused = await twelveHourSite(dave, false);
+    await runs(hoursAgo(2));
+    expect(await send('GET jobs', key)).toMatchObject({ status: 429, body: { code: 'RUN_LIMIT', message: expect.stringMatching(/^Today's run is used/) as string } });
+    expect(await shown()).toMatchObject({ runsPerDay: 1, nextRunAt: expect.any(String) as string });
+
+    await test.db.websiteSource.delete({ where: { id: paused.id } });
+    expect((await send('PATCH sources/[id]', null, { sweepEveryHours: 12 }, { id: site.id })).status).toBe(200);
+    expect(await shown()).toMatchObject({ runsPerDay: 2, nextRunAt: null });
+    expect((await send('GET jobs', key)).status).toBe(200);
+    await runs(hoursAgo(2), hoursAgo(5));
+    expect(await send('GET jobs', key)).toMatchObject({ status: 429, body: { message: expect.stringMatching(/^Both of today's runs are used/) as string } });
+  });
+
   it('a new key does not give the day’s runs back, even after removing the old one', async () => {
     await makeKey();
     await runs(hoursAgo(2), hoursAgo(5));
@@ -177,6 +205,7 @@ describe('runs', () => {
 
   it('two calls that both saw no open run start one run, not two', async () => {
     await makeKey();
+    await twelveHourSite();
     await runs(hoursAgo(2));
     const seen = await test.db.agentKey.findUniqueOrThrow({ where: { userId: dave } });
     const first = new Date();
@@ -228,7 +257,7 @@ describe('MCP', () => {
   it('connecting and listing the tools start no run; every tool is in the guide, and none is the owner’s', async () => {
     const key = await makeKey();
     const hello = await mcp(key, 'initialize', { protocolVersion: '2025-11-25', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
-    expect(hello.body.result?.instructions).toContain('two a day');
+    expect(hello.body.result?.instructions).toContain('one a day, or two');
     const names = (await mcp(key, 'tools/list')).body.result!.tools!.map((item) => item.name).sort();
     expect(names).toEqual([
       'add_source', 'attach_application', 'check_writing', 'get_guide', 'get_instructions', 'get_job', 'list_jobs', 'list_sources',

@@ -9,6 +9,9 @@ import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
 import { AccountLinkService } from './services/account-link.service.js';
+import { DraftService } from './services/draft.service.js';
+import { InstructionsService } from './services/instructions.service.js';
+import { WebsiteSyncService } from './services/website-sync.service.js';
 import { PairingService } from './services/pairing.service.js';
 import { desktopPort, type DesktopMessage } from './lib/desktop-port.js';
 import { BackfillService } from './services/backfill.service.js';
@@ -29,7 +32,7 @@ import { ProcessingService } from './services/processing.service.js';
 import { createSpeechTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
-import { removeOrphanScreenshots } from './services/capture.service.js';
+import { CaptureService, removeOrphanScreenshots } from './services/capture.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
 import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
@@ -240,6 +243,26 @@ async function main(): Promise<void> {
   const accountLink = env.ACCOUNT_LINK_URL ? new AccountLinkService(prisma, logger, { websiteUrl: env.ACCOUNT_LINK_URL }) : undefined;
   await accountLink?.init();
 
+  // The copy of website jobs in the owner's account, for their phone. What they approve there goes through the same
+  // services as on the dashboard, with the same events, so it wakes the agent's watcher.
+  const websiteJobs = new JobQueryService(prisma, events);
+  const applicationsDir = join(dirname(mediaDir), 'applications');
+  const websiteForms = new CaptureService(prisma, websiteJobs, applicationsDir, logger);
+  const websiteSync = env.ACCOUNT_LINK_URL
+    ? new WebsiteSyncService(
+        prisma,
+        {
+          jobs: websiteJobs,
+          drafts: new DraftService(prisma, websiteJobs, events, websiteForms),
+          captures: websiteForms,
+          sources: new SourceService(prisma, events),
+          instructions: new InstructionsService(prisma),
+        },
+        logger,
+        { websiteUrl: env.ACCOUNT_LINK_URL, encryptionKey },
+      )
+    : undefined;
+
   const chatApps = new ChatAppService(prisma, { ...(env.WHATSAPP_ENABLED ? { whatsapp: adapter } : {}), telegram }, logger);
 
   // How long messages are kept: chosen on the dashboard; RETENTION_DAYS only until the owner chooses.
@@ -265,6 +288,7 @@ async function main(): Promise<void> {
     dashboardOrigins: env.DASHBOARD_ORIGINS,
     pairing,
     ...(accountLink ? { accountLink } : {}),
+    ...(websiteSync ? { websiteSync } : {}),
     // With ALLOW_REMOTE other devices use this machine's network name, which cannot be known here.
     allowedHostnames: env.ALLOW_REMOTE ? null : LOOPBACK_HOSTNAMES,
   });
@@ -374,9 +398,15 @@ async function main(): Promise<void> {
   setTimeout(renewLink, 60_000).unref();
   setInterval(renewLink, 60 * 60_000).unref();
 
+  // Website jobs sync about twice a day. The check each minute reads this computer's database, and asks the website
+  // only every few minutes while a draft waits for the owner, else once an hour.
+  const syncWebsites = () => void websiteSync?.tick();
+  // Soon after the start: an agent may have worked on the copy while this computer was off, and the one here should know.
+  setTimeout(syncWebsites, 2_000).unref();
+  setInterval(syncWebsites, 60_000).unref();
+
   // Old messages: an hourly check runs the clean-up when it is due (about daily), with the owner's current setting.
   // Screenshots of application forms whose job has gone (with its chat or message): checked with the messages.
-  const applicationsDir = join(dirname(mediaDir), 'applications');
   const tidyApplications = () => {
     removeOrphanScreenshots(prisma, applicationsDir, logger).catch((error: unknown) => {
       logger.error({ err: error }, 'Application screenshot clean-up failed');

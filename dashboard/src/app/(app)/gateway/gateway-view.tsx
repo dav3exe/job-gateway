@@ -12,6 +12,7 @@ import { DownloadAppBody } from '@/components/download-app';
 import { FoldingModule } from '@/components/folding-module';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
+import { PhoneCopyModule } from '@/components/phone-copy-module';
 import { ScrollToHash } from '@/components/scroll-to-hash';
 import { SetupChecklist } from '@/components/setup-checklist';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
@@ -19,7 +20,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatFull } from '@/lib/format';
 import { browserGateway } from '@/lib/gateway-browser';
-import { instructionsChoices, instructionsForSchema } from '@/lib/instructions-for';
+import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
 import { gatewayKeys } from '@/lib/query-keys';
 
 /** What it can capture, grouped by app: each capability's app and the words for its source. */
@@ -89,18 +90,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
   const email = health.emailAlerts;
 
   const choices = instructionsChoices(instructions, watched?.items ?? [], sites?.items ?? [], inboxes?.items ?? []);
-  const parsedFor = instructionsForSchema.safeParse(asked);
-  const initial = parsedFor.success && choices.some((choice) => choice.value === parsedFor.data) ? parsedFor.data : 'general';
-  // Why the asked-for source is not on the list: its list did not load (it may well still exist), or it
-  // loaded without it (no longer watched, or removed). Either way the editor waits for a choice.
-  const askedKind = parsedFor.success ? (parsedFor.data.split(':')[0] ?? '') : '';
-  const listFailed = (askedKind === 'chat' && watched === null) || (askedKind === 'site' && sites === null) || (askedKind === 'inbox' && inboxes === null);
-  const notice =
-    asked === undefined || initial !== 'general' || asked === 'general'
-      ? null
-      : listFailed
-        ? 'Could not load that source just now, so its instructions cannot be shown. Reload the page to try again.'
-        : 'That source is not watched any more, or was removed.';
+  const { initial, notice } = openingChoice(asked, choices, { chat: watched === null, site: sites === null, inbox: inboxes === null });
 
   const capabilityRows = Object.entries(capabilities).map(([source, capability]) => ({ source, capability, ...(CAPTURE_SOURCES[source] ?? { app: 'web' as const, label: source }) }));
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];
@@ -250,6 +240,8 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
       </Module>
 
       <AgentInstructionsPanel choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
+
+      <PhoneCopyModule className="scroll-mt-2 lg:col-span-12" />
 
       <MessageHistoryModule className="scroll-mt-2 lg:col-span-12" />
 

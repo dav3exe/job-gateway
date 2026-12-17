@@ -48,6 +48,10 @@ export interface InstructionsFormProps {
   onLockChange?: (locked: boolean) => void;
   /** Move focus into the box when the form appears. */
   autoFocus?: boolean;
+  /** Speak and Polish, which need the gateway; without one you type, or use the keyboard's own voice typing. */
+  canSpeak?: boolean;
+  /** False where "Agent sends" cannot be turned on from here (a gateway's copy, General). Already on, it can stay or be turned off. */
+  canSend?: boolean;
   /** False while the form is hidden: any recording or polishing in progress is stopped. */
   active?: boolean;
 }
@@ -59,7 +63,7 @@ const clock = (seconds: number) => `${String(Math.floor(seconds / 60))}:${String
  * or press Speak and your AI agent polishes the whole text before you save. Only the dashboard (owner key)
  * can save them; the agent reads them and cannot change them.
  */
-export function InstructionsForm({ id, subject, instructions, sendPolicy, inherits, save, onSaved, onCancel, onLockChange, autoFocus = false, active = true }: InstructionsFormProps) {
+export function InstructionsForm({ id, subject, instructions, sendPolicy, inherits, save, onSaved, onCancel, onLockChange, autoFocus = false, canSpeak = true, canSend = true, active = true }: InstructionsFormProps) {
   const savedPolicy: InstructionsFormInput['sendPolicy'] = sendPolicy ?? (inherits ? 'inherit' : 'draft');
   const savedValues: InstructionsFormInput = { instructions: instructions ?? '', sendPolicy: savedPolicy };
   /**
@@ -75,6 +79,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
   const [status, setStatus] = useState<SaveResult | null>(null);
   const [pending, startTransition] = useTransition();
   const policyId = `${id}-policy`;
+  const sendLocked = !canSend && savedPolicy !== 'send';
   const {
     register,
     handleSubmit,
@@ -281,12 +286,17 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 {SENDING_WORDS.draft}
               </Label>
               <Label htmlFor={`${policyId}-send`} className="flex items-center gap-1.5 font-normal">
-                <RadioGroupItem id={`${policyId}-send`} value="send" />
+                <RadioGroupItem id={`${policyId}-send`} value="send" disabled={sendLocked} aria-describedby={sendLocked ? `${policyId}-locked` : undefined} />
                 {SENDING_WORDS.send}
               </Label>
             </RadioGroup>
           )}
         />
+        {sendLocked ? (
+          <p id={`${policyId}-locked`} className="col-start-2 text-xs text-muted">
+            Turn on &ldquo;{SENDING_WORDS.send}&rdquo; on the computer that runs your gateway: for everything, it covers your chats and emails too.
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button type="submit" disabled={busy} aria-busy={pending}>
@@ -295,7 +305,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
         {agentWorking ? (
           // Where Speak was: what happens next.
           <span className="inline-flex min-h-9 items-center px-1 text-[0.8125rem] font-bold text-muted">Save unlocks when it&apos;s done</span>
-        ) : (
+        ) : canSpeak ? (
           <>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -340,7 +350,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
               <TooltipContent>Polish this text with your AI agent</TooltipContent>
             </Tooltip>
           </>
-        )}
+        ) : null}
         {agentWorking ? (
           <Button
             type="button"

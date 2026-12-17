@@ -294,6 +294,22 @@ model GatewayIdentity {
   createdAt DateTime @default(now())
 }
 
+/// The copy of website jobs kept in the owner's website account (milestone M1-4). At most one row.
+model WebsiteSync {
+  id        String    @id @default("self")
+  /// The website's key for this gateway, encrypted with AUTH_ENCRYPTION_KEY; null once the owner stopped the copy there.
+  key       String?
+  /// When the copy was last brought up to date; null until the first sync is done.
+  syncedAt  DateTime?
+  /// Jobs changed at or after this are still to be sent.
+  pushedAt  DateTime?
+  /// The website's "something is waiting" value at the last sync; a different one means the owner did something.
+  flag      String?
+  /// Changes from the website done here that it has not confirmed yet: [{ id, refused, url }].
+  handled   Json?
+  updatedAt DateTime  @updatedAt
+}
+
 /// The account this gateway is linked to, for its agent (milestone M1-A). One row, id "self"; none until the owner
 /// signs in on the website. Goes with everything else when all data is deleted.
 model AccountLink {

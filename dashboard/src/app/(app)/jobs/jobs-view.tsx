@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { onOurServer, useDataSource, useJobsApi } from '@/components/data-source';
 import { JobDetail } from '@/components/job-detail';
 import { JobDetailsPanel } from '@/components/job-details-panel';
 import { JobRow } from '@/components/job-row';
@@ -14,10 +15,10 @@ import type { SourcePlatform } from '@/components/source-icon';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow, type Tab } from '@/components/tab-row';
-import { browserGateway } from '@/lib/gateway-browser';
 import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/paging';
 import { gatewayKeys } from '@/lib/query-keys';
 import { hasNoSources, openStep } from '@/lib/setup';
+import { setupLinks } from '@/lib/setup-links';
 import type { Job, JobStatus } from '@/schemas/gateway.schema';
 import { CaughtUp } from './caught-up';
 import { JOB_SOURCES } from './job-sources';
@@ -102,6 +103,10 @@ export interface JobsAddress {
  */
 export function JobsView({ address }: { address: JobsAddress }) {
   const { view, draft, selectedId, from, paging, pickForMe } = address;
+  const api = useJobsApi();
+  const source = useDataSource();
+  const hosted = onOurServer(source);
+  const links = setupLinks(source);
   const kind: 'job' | 'opportunity' = view === 'opportunities' ? 'opportunity' : 'job';
   const platform = from.length > 0 ? from.join(',') : undefined;
   const listParams = {
@@ -114,26 +119,26 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const shortlistParams = { limit: PAGE_SIZE, status: 'shortlisted', kind, ...(platform ? { platform } : {}) } as const;
   const other: 'job' | 'opportunity' = kind === 'job' ? 'opportunity' : 'job';
 
-  const summaryQuery = useQuery({ queryKey: gatewayKeys.summary(kind, undefined), queryFn: () => browserGateway.summary(kind) });
-  const otherQuery = useQuery({ queryKey: gatewayKeys.summary(other, undefined), queryFn: () => browserGateway.summary(other) });
-  const everythingQuery = useQuery({ queryKey: gatewayKeys.summary(undefined, undefined), queryFn: () => browserGateway.summary() });
-  const listQuery = useQuery({ queryKey: gatewayKeys.jobList(listParams), queryFn: () => browserGateway.jobs(listParams), placeholderData: keepPreviousData });
+  const summaryQuery = useQuery({ queryKey: gatewayKeys.summary(kind, undefined), queryFn: () => api.summary(kind) });
+  const otherQuery = useQuery({ queryKey: gatewayKeys.summary(other, undefined), queryFn: () => api.summary(other) });
+  const everythingQuery = useQuery({ queryKey: gatewayKeys.summary(undefined, undefined), queryFn: () => api.summary() });
+  const listQuery = useQuery({ queryKey: gatewayKeys.jobList(listParams), queryFn: () => api.jobs(listParams), placeholderData: keepPreviousData });
   // A gateway older than onboarding has no such route; the setup hint is simply not shown then.
-  const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => browserGateway.onboarding().catch(() => null) });
+  const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => api.onboarding().catch(() => null) });
   const wantShortlist = pickForMe && listQuery.data?.items.length === 0 && !paging.cursor && !listQuery.isPlaceholderData;
-  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => browserGateway.jobs(shortlistParams), enabled: wantShortlist });
+  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: wantShortlist });
   const useShortlist = wantShortlist && (shortlistQuery.data?.items.length ?? 0) > 0;
   const status: JobStatus = useShortlist ? 'shortlisted' : address.status;
   const list = useShortlist ? shortlistQuery.data : listQuery.data;
   /** Nothing new and nothing shortlisted: next steps instead of an empty list and a blank job panel. */
   const caughtUp = view === 'jobs' && !draft && status === 'new' && list?.items.length === 0 && (!wantShortlist || shortlistQuery.isSuccess);
-  const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health().catch(() => null), enabled: caughtUp });
-  const newestQuery = useQuery({ queryKey: gatewayKeys.jobList({ limit: 1 }), queryFn: () => browserGateway.jobs({ limit: 1 }).catch(() => null), enabled: caughtUp });
+  const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => api.health().catch(() => null), enabled: caughtUp });
+  const newestQuery = useQuery({ queryKey: gatewayKeys.jobList({ limit: 1 }), queryFn: () => api.jobs({ limit: 1 }).catch(() => null), enabled: caughtUp });
   // A job opened by its address that is not on this page of the list (a link from Home or Agent).
   const inList = list?.items.some((item) => item.id === selectedId) ?? false;
   const selectedQuery = useQuery({
     queryKey: gatewayKeys.job(selectedId ?? ''),
-    queryFn: () => browserGateway.job(selectedId ?? '').catch(() => null),
+    queryFn: () => api.job(selectedId ?? '').catch(() => null),
     enabled: Boolean(selectedId) && Boolean(list) && !inList,
   });
 
@@ -193,7 +198,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
     // (0.5 rem above, 4 rem below for the voice note player), so it fits one screen and the list and job scroll inside.
     <div className="page-shell flex flex-col lg:h-[calc(100dvh-7rem)]">
       <PageHeader title="Jobs">
-        <p>{INTRO[view]}</p>
+        <p>{hosted && view === 'jobs' ? 'Every job your agent found on your websites. Open one to read it, then shortlist, mark applied or skip.' : INTRO[view]}</p>
       </PageHeader>
 
       <TabRow label="Jobs or opportunities" tabs={viewTabs} />
@@ -216,7 +221,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
           }))}
         />
         {/* Keyed on the applied sources, so Back (which restores this page) shows what the list really uses. */}
-        <SourceMultiSelect key={from.join(',')} options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />
+        {hosted ? null : <SourceMultiSelect key={from.join(',')} options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />}
       </div>
 
       {caughtUp ? (
@@ -225,7 +230,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
           draftsPending={everything.drafts.pending}
           noSources={noSources}
           noInstructions={noInstructions}
-          agentOn={health ? health.agents.listening > 0 || health.agents.working : null}
+          agentOn={hosted ? openStep(onboarding, 'agent') === undefined : health ? health.agents.listening > 0 || health.agents.working : null}
           newestAt={newest?.items[0]?.createdAt ?? null}
           filtered={from.length > 0}
         />
@@ -238,20 +243,20 @@ export function JobsView({ address }: { address: JobsAddress }) {
                   ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
                   : view === 'opportunities'
                     ? status === 'new'
-                      ? 'No leads to contact. Leads are teams worth reaching out to rather than job posts, such as a new project found in a chat, on a website or in an alert email. Your agent records them when your instructions ask it to.'
+                      ? 'No leads to contact. Leads are teams worth reaching out to rather than job posts, such as a new project. Your agent records them when your instructions ask it to.'
                       : 'No opportunities with this status yet.'
                     : 'No jobs with this status yet.'}
                 {draft ? null : noSources ? (
                   <>
                     {' '}
-                    <Link href="/gateway#setup" className="font-bold text-ink underline underline-offset-2">
+                    <Link href={links.setup} className="font-bold text-ink underline underline-offset-2">
                       Set up where jobs come from
                     </Link>
                   </>
                 ) : view === 'opportunities' && status === 'new' ? (
                   <>
                     {' '}
-                    <Link href="/gateway#instructions" className="font-bold text-ink underline underline-offset-2">
+                    <Link href={links.instructions} className="font-bold text-ink underline underline-offset-2">
                       Tell your agent what leads to look for
                     </Link>
                   </>

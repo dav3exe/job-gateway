@@ -2,6 +2,7 @@ import { dirname, join } from 'node:path';
 import express, { type ErrorRequestHandler, type Express } from 'express';
 import type { Logger } from 'pino';
 import { createAccountLinkController } from './controllers/account-link.controller.js';
+import { createWebsiteSyncController } from './controllers/website-sync.controller.js';
 import { createChatController } from './controllers/chat.controller.js';
 import { createMessageController } from './controllers/message.controller.js';
 import { createSessionController } from './controllers/session.controller.js';
@@ -22,6 +23,7 @@ import { RetentionSettingsService } from './services/retention-settings.service.
 import { createFileLinkController } from './controllers/file-link.controller.js';
 import { FileLinks } from './lib/file-links.js';
 import type { AccountLinkService } from './services/account-link.service.js';
+import type { WebsiteSyncService } from './services/website-sync.service.js';
 import type { PairingService } from './services/pairing.service.js';
 import { createDictationController } from './controllers/dictation.controller.js';
 import { createEmailAccountController } from './controllers/email-account.controller.js';
@@ -79,6 +81,8 @@ export interface AppDeps {
   pairing?: PairingService;
   /** The website account the agent works for (the desktop app); without it no account is needed. */
   accountLink?: AccountLinkService;
+  /** Absent when the gateway runs from its code: there is then no account to keep a copy in. */
+  websiteSync?: WebsiteSyncService;
   /** Signs the short-lived file links; tests pass one with their own clock. */
   fileLinks?: FileLinks;
   /** How long messages are kept; the server passes the one its scheduler uses. Made here when absent (tests). */
@@ -86,7 +90,7 @@ export interface AppDeps {
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, applicationsDir = join(dirname(mediaDir), 'applications'), events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, accountLink, fileLinks = new FileLinks(), retention }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, applicationsDir = join(dirname(mediaDir), 'applications'), events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, accountLink, websiteSync, fileLinks = new FileLinks(), retention }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
@@ -125,6 +129,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
       chatApps,
     ),
     sources: sourceController,
+    websiteSync: createWebsiteSyncController(websiteSync, logger),
   });
 
   // The agent guides are open without a key: they explain how to get one and hold no secrets or data.

@@ -4,10 +4,12 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import { useAccounts, useDataSource } from '@/components/data-source';
 import { FormField } from '@/components/form-field';
 import { DownloadAppBody } from '@/components/download-app';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
+import { SavedGateways } from '@/components/saved-gateways';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { useLocalNetworkAccess } from '@/hooks/use-local-network-access';
@@ -20,16 +22,26 @@ import { pairingCodeSchema, type PairingCodeInput, type PairingCodeValues } from
 
 const messageOf = (error: unknown, fallback: string): string => (error instanceof GatewayError ? error.message : fallback);
 
-/** Shown instead of the dashboard until this browser is paired with the gateway. */
-export function ConnectGateway() {
+/**
+ * Shown instead of a page that needs the gateway until this browser is paired with it. `title` and `intro` say why,
+ * for an account without one; otherwise the account's own gateways show, with when each was last seen.
+ */
+export function ConnectGateway({ title = 'Connect this browser', intro }: { title?: string; intro?: string }) {
+  const accounts = useAccounts();
+  // A phone, or a browser not paired yet, that reads the copy already: pairing is only for the rest.
+  const copy = useDataSource() === 'copy';
   return (
-    <div className="page-shell flex flex-col">
-      <PageHeader title="Connect this browser">
+    <div className="page-shell is-narrow flex flex-col">
+      <PageHeader title={title}>
         <p>
-          The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.
-          {isSupportedBrowser(navigator.userAgent) ? ' Install the app if you have not yet, then pair this browser once so the app knows it is you.' : null}
+          {intro ??
+            (copy
+              ? 'You are reading the website jobs your gateway copied to your account. To see your chats and alert emails too, open this page on the computer that runs it and pair the browser there.'
+              : 'The dashboard reads your jobs and chats straight from the Job Gateway app on this computer.')}
+          {!intro && !copy && isSupportedBrowser(navigator.userAgent) ? ' Install the app if you have not yet, then pair this browser once so the app knows it is you.' : null}
         </p>
       </PageHeader>
+      {accounts && !intro ? <SavedGateways /> : null}
       <ConnectGatewaySteps />
     </div>
   );
@@ -72,7 +84,7 @@ export function ConnectGatewaySteps({ alwaysOfferApp = false }: { alwaysOfferApp
   return (
     <>
       {offerApp || alwaysOfferApp ? (
-        <Module title="Install the Job Gateway app" className="max-w-4xl">
+        <Module title="Install the Job Gateway app">
           <DownloadAppBody
             primary={!supported || notAnswering || access === 'denied'}
             intro={
@@ -85,8 +97,8 @@ export function ConnectGatewaySteps({ alwaysOfferApp = false }: { alwaysOfferApp
         </Module>
       ) : null}
 
-      <Module title="Your gateway" className="max-w-4xl">
-        <div className="flex flex-col gap-3 p-3 text-[0.8125rem]">
+      <Module title="Your gateway">
+        <div className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
           {!supported ? (
             <div role="alert" className="flex flex-col gap-2">
               <p className="font-bold">This browser is not supported yet.</p>

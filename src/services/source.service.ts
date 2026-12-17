@@ -151,10 +151,10 @@ export class SourceService {
   }
 
   /** An agent searched this source: when, and what it found or why it could not. */
-  async recordCheck(id: string, note: string, needsOwner = false): Promise<SourceDto> {
+  async recordCheck(id: string, note: string, needsOwner = false, at = new Date()): Promise<SourceDto> {
     if (!(await findSourceById(this.prisma, id))) throw notFound('Source');
     return toSourceDto(
-      await updateSource(this.prisma, id, { lastCheckedAt: new Date(), lastCheckNote: note, needsOwner, sweepRequestedAt: null }),
+      await updateSource(this.prisma, id, { lastCheckedAt: at, lastCheckNote: note, needsOwner, sweepRequestedAt: null }),
     );
   }
 
