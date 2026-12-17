@@ -22,6 +22,32 @@ Tolu's choices (16 Dec 2026):
 - **Agents work only for an owner signed in with Google on our site,** with or without a gateway (section "Signed in before agents work").
 - **No paid services.** Everything runs on free plans (Vercel Hobby, Neon free, Cloudflare free for the relay later). Vercel Hobby is for non-commercial use only, so this changes if the site ever charges money.
 
+## What each page shows
+
+Tolu, 17 Dec 2026. Every page follows the same three situations, so no page shows an error, or a box that cannot work, only because the gateway is off.
+
+| Page | Gateway running, on its computer | Gateway off, or a phone | Never had a gateway |
+| --- | --- | --- | --- |
+| Home, Jobs | Everything | Website jobs from the copy, and how old it is | Website jobs |
+| Agent | Everything | Website drafts to approve, instructions, skills, website decisions | The same, with the agent key |
+| Sources | Everything | Websites work; chats and alert emails say they are on the gateway | Websites; chats and alert emails need the app |
+| Search, Messages | Everything | Only that the gateway is off, when it was last seen and how to start it; no search box | Only that they need the app, and the download |
+| Gateway | Everything | Off, when it was last seen, how to start it or connect this browser | The download, and connecting this browser |
+
+- **The switch is automatic.** A paired browser whose gateway does not answer shows the copy by itself, with a line saying so, and goes back when the gateway answers. The owner does not have to press anything.
+- **With no copy** (the owner has not turned it on, or its first sync has not ended) there is nothing to show: every page says the gateway is off and when it was last seen, in the same words.
+- **Only website data is in the copy.** Chats, alert emails and the jobs found in them never show while the gateway is off.
+- **Same width and order with or without a gateway,** so a page does not jump when the gateway goes off.
+
+### Searching websites while the gateway is off
+
+The agent key on our server answers "use your gateway" while a gateway holds the data, so two agents never work the same list. That must not stop the searches when the gateway stays off:
+
+- **When:** the gateway has not synced for 24 hours (two missed syncs). The owner can then use an agent key on our server, and the Agent page shows it.
+- **How often:** the limit for owners without a gateway, once a day, or twice while a website is set to every 12 hours.
+- **When the gateway is back:** it takes in what was found, joined by address and never doubled, and the key answers "use your gateway" again from that sync.
+- **The agent has to run somewhere.** Our server does not search. An agent on the computer that is off finds nothing, and the page says so.
+
 ## What changes for privacy
 
 The promise becomes: **your chats and emails never leave your computer; website job data is kept on our server (a copy, once you have a gateway).**
