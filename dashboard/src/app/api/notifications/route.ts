@@ -12,7 +12,7 @@ export async function GET() {
   }
 }
 
-/** Turns the draft emails or the daily summary on or off. */
+/** Turns the draft emails, the daily summary or news and updates on or off. */
 export async function PATCH(request: Request) {
   try {
     const { userId, db } = await requireAccount();

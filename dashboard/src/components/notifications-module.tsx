@@ -51,6 +51,7 @@ function EmailSettings({ settings }: { settings: NotificationSettings }) {
   const rows = [
     { key: 'drafts' as const, label: 'When a draft waits for my approval', on: settings.email.drafts },
     { key: 'daily' as const, label: 'A daily summary of new jobs', on: settings.email.daily },
+    { key: 'news' as const, label: 'News and updates, such as a new desktop version', on: settings.email.news },
   ];
   return (
     <fieldset className="flex flex-col gap-2">

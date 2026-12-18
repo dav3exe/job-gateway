@@ -3,8 +3,8 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 import { z } from 'zod';
 import { sessionSecret } from './env';
 
-/** Which emails a link turns off: the draft notices or the daily summary. */
-export const emailKindSchema = z.enum(['drafts', 'daily']);
+/** Which emails a link turns off: the draft notices, the daily summary, or news and updates. */
+export const emailKindSchema = z.enum(['drafts', 'daily', 'news']);
 export type EmailKind = z.infer<typeof emailKindSchema>;
 
 /**

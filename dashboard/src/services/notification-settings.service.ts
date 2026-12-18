@@ -3,28 +3,29 @@ import { ApiError } from '@/lib/api-error';
 import type { DbClient } from '@/lib/db';
 import { emailConfig, pushConfig } from '@/lib/notify-config';
 import type { EmailKind } from '@/lib/unsubscribe-token';
-import type { NotificationSettings } from '@/schemas/notifications.schema';
+import type { NotificationSettings, NotificationSettingsBody } from '@/schemas/notifications.schema';
 
 /** One account's browsers that may get pushes; more than this and the oldest goes. */
 export const MAX_BROWSERS = 10;
 
 export async function getNotificationSettings(db: DbClient, userId: string): Promise<NotificationSettings> {
-  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, emailDrafts: true, emailDaily: true, _count: { select: { pushSubscriptions: true } } } });
+  const user = await db.user.findUnique({ where: { id: userId }, select: { email: true, emailDrafts: true, emailDaily: true, emailNews: true, _count: { select: { pushSubscriptions: true } } } });
   if (!user) throw new ApiError(404, 'NOT_FOUND', 'Account not found.');
   return {
-    email: { available: emailConfig() !== null, address: user.email, drafts: user.emailDrafts, daily: user.emailDaily },
+    email: { available: emailConfig() !== null, address: user.email, drafts: user.emailDrafts, daily: user.emailDaily, news: user.emailNews },
     push: { publicKey: pushConfig()?.publicKey ?? null, browsers: user._count.pushSubscriptions },
   };
 }
 
-export async function setEmailSettings(db: DbClient, userId: string, body: { drafts?: boolean; daily?: boolean }): Promise<NotificationSettings> {
-  await db.user.updateMany({ where: { id: userId }, data: { emailDrafts: body.drafts, emailDaily: body.daily } });
+export async function setEmailSettings(db: DbClient, userId: string, body: NotificationSettingsBody): Promise<NotificationSettings> {
+  await db.user.updateMany({ where: { id: userId }, data: { emailDrafts: body.drafts, emailDaily: body.daily, emailNews: body.news } });
   return getNotificationSettings(db, userId);
 }
 
 /** From an email's link, with no session: the token was checked by the caller. Unknown accounts change nothing. */
 export async function turnOffEmails(db: DbClient, userId: string, kind: EmailKind): Promise<void> {
-  await db.user.updateMany({ where: { id: userId }, data: kind === 'drafts' ? { emailDrafts: false } : { emailDaily: false } });
+  const off = { drafts: { emailDrafts: false }, daily: { emailDaily: false }, news: { emailNews: false } }[kind];
+  await db.user.updateMany({ where: { id: userId }, data: off });
 }
 
 /**

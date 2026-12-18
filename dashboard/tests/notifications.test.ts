@@ -4,6 +4,8 @@ import type { Db } from '@/lib/db';
 import { unsubscribeToken } from '@/lib/unsubscribe-token';
 import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
+import { announcementFormSchema, EMPTY_ANNOUNCEMENT } from '@/schemas/announcement.schema';
+import { announcementFromForm, announcementNotice, createAnnouncement, latestAnnouncement, sendAnnouncements } from '@/services/announcements.service';
 import { draftNoticeTiming, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
 import { MAX_BROWSERS } from '@/services/notification-settings.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
@@ -262,7 +264,7 @@ describe('the settings', () => {
   it('shows the owner’s email switches and push key, and changes the switches', async () => {
     const route = await settingsRoute();
     expect(await (await route.GET()).json()).toEqual({
-      data: { email: { available: true, address: 'dave@example.com', drafts: true, daily: true }, push: { publicKey: VAPID.publicKey, browsers: 0 } },
+      data: { email: { available: true, address: 'dave@example.com', drafts: true, daily: true, news: true }, push: { publicKey: VAPID.publicKey, browsers: 0 } },
     });
     const changed = (await (await route.PATCH(json('PATCH', { daily: false }))).json()) as { data: { email: { drafts: boolean; daily: boolean } } };
     expect(changed.data.email).toMatchObject({ drafts: true, daily: false });
@@ -364,5 +366,89 @@ describe('a link opened while signed out', () => {
     expect((await proxy(new NextRequest('https://app.example.com/'))).headers.get('location')).toBe('https://app.example.com/login');
     expect(['/agent#approval', '/jobs?status=new'].map(safeNext)).toEqual(['/agent#approval', '/jobs?status=new']);
     expect(['//evil.example.com', '/\\evil.example.com', 'https://evil.example.com', '/login', '/api/notifications', 'agent', '/a\nb', 42].map(safeNext)).toEqual(Array(8).fill(null));
+  });
+});
+
+describe('how the emails look', () => {
+  it('come with the site’s top bar and logo, where each draft goes, and the settings link', async () => {
+    await waitingDraft(dave, 'Backend engineer');
+    await noticeWaitingDrafts(test.db, dave);
+    const html = emails[0]!.html;
+    expect(html).toContain('src="https://app.example.com/logo.png"');
+    expect(html).toContain('Your agent wrote a draft for Backend engineer at Kora');
+    expect(html).toContain('By email to hr@example.com');
+    expect(html).toContain('href="https://app.example.com/agent#approval"');
+    expect(html).toContain('href="https://app.example.com/agent#notifications"');
+    expect(html).toContain('#e60012');
+  });
+
+  it('list the day’s new jobs with where they were found, and what was applied to', async () => {
+    for (const [name, status] of [['one', 'new'], ['two', 'new'], ['three', 'applied']] as const) {
+      await test.db.websiteJob.create({
+        data: { userId: dave, createdBy: 'agent', url: `https://www.${name}.example.com/job`, text: name, dedupeKey: name, status, statusChangedAt: new Date(), extracted: { role: `Role ${name}` } },
+      });
+    }
+    await sendDailySummaries(test.db);
+    const html = emails[0]!.html;
+    expect(emails[0]!.subject).toBe('Your agent found 2 new jobs today');
+    expect(html).toContain('Role one');
+    expect(html).toContain('one.example.com');
+    expect(html).not.toContain('Role three');
+    expect(html).toMatch(/Applied<\/span><br><span[^>]*>1</);
+  });
+});
+
+describe('news and updates', () => {
+  const form = { ...EMPTY_ANNOUNCEMENT, headline: 'New in Job Gateway', intro: 'Emails when your agent needs you.', added: 'Draft emails\n\nA daily summary', desktopVersion: '0.3.0' };
+
+  it('read the form: one item a line, and an empty version or link is none', () => {
+    const text = announcementFromForm(announcementFormSchema.parse(form));
+    expect(text).toEqual({ headline: 'New in Job Gateway', intro: 'Emails when your agent needs you.', added: ['Draft emails', 'A daily summary'], fixed: [], desktopVersion: '0.3.0', notesUrl: null });
+    expect(announcementFormSchema.safeParse({ ...form, added: '', fixed: '' }).success).toBe(false);
+    expect(announcementFormSchema.safeParse({ ...form, desktopVersion: 'v3' }).success).toBe(false);
+    expect(announcementFormSchema.safeParse({ ...form, notesUrl: 'http://example.com' }).success).toBe(false);
+  });
+
+  it('tell only gateway owners to update the desktop app', () => {
+    const text = announcementFromForm(announcementFormSchema.parse(form));
+    const withGateway = announcementNotice(text, { hasGateway: true });
+    const without = announcementNotice(text, { hasGateway: false });
+    expect(withGateway.email.blocks.some((block) => block.kind === 'box')).toBe(true);
+    expect(without.email.blocks.some((block) => block.kind === 'box')).toBe(false);
+    expect(withGateway.email.preheader).toBe('Desktop app 0.3.0 is ready. Here is what changed.');
+  });
+
+  it('go out with the daily run within the day’s budget, once each, by email only, and skip who turned them off', async () => {
+    await subscribe(dave, 'https://push.example.com/dave');
+    await test.db.user.update({ where: { id: chloe }, data: { emailNews: false } });
+    await signInWithGoogle(test.db, { sub: 'ben', email: 'ben@example.com' });
+    const id = await createAnnouncement(test.db, announcementFromForm(announcementFormSchema.parse(form)), dave);
+    // Someone who joined after it was written does not get it.
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    await signInWithGoogle(test.db, { sub: 'late', email: 'late@example.com' });
+
+    expect(await sendAnnouncements(test.db, 1)).toBe(1);
+    expect(await latestAnnouncement(test.db)).toMatchObject({ id, sent: 1, waiting: 1 });
+    expect(await sendAnnouncements(test.db, 10)).toBe(1);
+    expect(await sendAnnouncements(test.db, 10)).toBe(0);
+    expect(emails.map((email) => email.to).sort()).toEqual(['ben@example.com', 'dave@example.com']);
+    expect(emails[0]!.subject).toBe('New in Job Gateway');
+    expect(emails[0]!.headers['List-Unsubscribe']).toContain('k=news');
+    expect(pushes.sent).toHaveLength(0);
+  });
+
+  it('send the cron’s leftover budget after the summaries', async () => {
+    await createAnnouncement(test.db, announcementFromForm(announcementFormSchema.parse(form)), dave);
+    const { GET } = await import('@/app/api/cron/daily/route');
+    const response = await GET(new Request('https://app.example.com/api/cron/daily', { headers: { Authorization: `Bearer ${'c'.repeat(40)}` } }));
+    expect(await response.json()).toEqual({ data: { checked: 2, told: 0, news: 2 } });
+  });
+
+  it('turn off from their own link', async () => {
+    now.userId = null;
+    const { POST } = await import('@/app/api/notifications/unsubscribe/route');
+    const query = new URLSearchParams({ u: dave, k: 'news', t: unsubscribeToken(dave, 'news') });
+    expect((await POST(new NextRequest(`https://app.example.com/api/notifications/unsubscribe?${query.toString()}`, { method: 'POST', body: 'List-Unsubscribe=One-Click' }))).status).toBe(204);
+    expect(await test.db.user.findUnique({ where: { id: dave }, select: { emailDrafts: true, emailDaily: true, emailNews: true } })).toEqual({ emailDrafts: true, emailDaily: true, emailNews: false });
   });
 });

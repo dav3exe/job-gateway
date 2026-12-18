@@ -5,7 +5,7 @@ import { emailKindSchema, unsubscribeQuerySchema } from '@/lib/unsubscribe-token
 
 export const metadata: Metadata = { title: 'Email settings · Job gateway', robots: { index: false } };
 
-const WHAT = { drafts: 'emails when a draft waits for your approval', daily: 'the daily summary email' } as const;
+const WHAT = { drafts: 'emails when a draft waits for your approval', daily: 'the daily summary email', news: 'news and updates emails' } as const;
 
 /**
  * Where "Turn these emails off" in an email leads. Opening it changes nothing (mail scanners open every link); the

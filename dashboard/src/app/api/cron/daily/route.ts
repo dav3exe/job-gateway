@@ -3,9 +3,13 @@ import { ApiError } from '@/lib/api-error';
 import { fail, ok } from '@/lib/api-response';
 import { db } from '@/lib/db';
 import { authMode, databaseUrl } from '@/lib/env';
-import { sendDailySummaries } from '@/services/notifications.service';
+import { sendAnnouncements } from '@/services/announcements.service';
+import { EMAILS_PER_RUN, sendDailySummaries } from '@/services/notifications.service';
 
-/** Vercel's cron calls this once a day (vercel.json) with `Authorization: Bearer <CRON_SECRET>`. */
+/**
+ * Vercel's cron calls this once a day (vercel.json) with `Authorization: Bearer <CRON_SECRET>`: the daily summaries,
+ * then the newest news and updates email to as many more people as the day's emails allow.
+ */
 export async function GET(request: Request) {
   try {
     if (authMode() !== 'accounts') throw new ApiError(404, 'NOT_FOUND', 'Not found.');
@@ -15,7 +19,11 @@ export async function GET(request: Request) {
     if (!secret || secret.length < 16 || given.length !== expected.length || !timingSafeEqual(given, expected)) {
       throw new ApiError(401, 'UNAUTHORIZED', 'Not allowed.');
     }
-    return ok(await sendDailySummaries(db(databaseUrl())));
+    const accounts = db(databaseUrl());
+    const summaries = await sendDailySummaries(accounts);
+    // News and updates take what is left of the day's emails after the summaries.
+    const news = await sendAnnouncements(accounts, EMAILS_PER_RUN - summaries.told);
+    return ok({ ...summaries, news });
   } catch (error) {
     return fail(error, 'Sending the daily summaries');
   }

@@ -8,6 +8,7 @@ export const notificationSettingsSchema = z.object({
     address: z.string(),
     drafts: z.boolean(),
     daily: z.boolean(),
+    news: z.boolean(),
   }),
   push: z.object({
     /** The site's VAPID public key, or null while push is not set up. */
@@ -18,11 +19,12 @@ export const notificationSettingsSchema = z.object({
 });
 export type NotificationSettings = z.infer<typeof notificationSettingsSchema>;
 
-/** PATCH /api/notifications: either email switch. */
+/** PATCH /api/notifications: any of the email switches. */
 export const notificationSettingsBodySchema = z
-  .object({ drafts: z.boolean().optional(), daily: z.boolean().optional() })
+  .object({ drafts: z.boolean().optional(), daily: z.boolean().optional(), news: z.boolean().optional() })
   .strict()
-  .refine((body) => body.drafts !== undefined || body.daily !== undefined, { error: 'Send drafts or daily.' });
+  .refine((body) => body.drafts !== undefined || body.daily !== undefined || body.news !== undefined, { error: 'Send drafts, daily or news.' });
+export type NotificationSettingsBody = z.infer<typeof notificationSettingsBodySchema>;
 
 /** What a browser's PushManager gives (PushSubscription.toJSON()); only https push services are taken. */
 export const pushSubscriptionBodySchema = z.object({
