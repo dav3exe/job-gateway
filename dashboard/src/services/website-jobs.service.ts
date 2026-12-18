@@ -44,8 +44,8 @@ function toDraftDto(job: WebsiteJobRow) {
       stage: captureStageSchema.parse(capture.stage),
       pageUrl: capture.pageUrl,
       fields: storedFieldsSchema.parse(capture.fields),
-      // Screenshots come with the file store (docs/plans/mobile.md, M1-1).
-      hasScreenshot: false,
+      // Read through /api/captures/<id>/screenshot, owner only.
+      hasScreenshot: capture.screenshotPath !== null,
       draftVersion: capture.draftVersion,
       updatedAt: capture.updatedAt.toISOString(),
     })),

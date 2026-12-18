@@ -1,11 +1,14 @@
 import { createPublicKey, generateKeyPairSync, verify } from 'node:crypto';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { keyIdOf, readAccountLink, readLinkKey, signAccountLink } from '@/lib/account-link-token';
 import { ApiError } from '@/lib/api-error';
 import { signInWithGoogle } from '@/services/account.service';
 import { renewAccountLink } from '@/services/account-link.service';
 import { listGateways, recordGateway, removeGateway } from '@/services/saved-gateways.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
+
+// The website services now delete screenshots through server-only modules; there is no Next.js server here.
+vi.mock('server-only', () => ({}));
 
 const GATEWAY = 'gw_00000000-0000-4000-8000-00000000000a';
 const key = generateKeyPairSync('ed25519').privateKey;

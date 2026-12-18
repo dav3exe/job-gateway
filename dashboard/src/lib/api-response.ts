@@ -29,6 +29,30 @@ export async function readJson(request: Request, maxChars = MAX_BODY_CHARS): Pro
   }
 }
 
+/**
+ * A request's raw body, refused past `max` bytes: by its Content-Length first, then while reading, since a caller
+ * can leave the header out or send more than it says.
+ */
+export async function readBytes(request: Request, max: number, tooLarge: () => ApiError): Promise<Buffer> {
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (declared > max) throw tooLarge();
+  if (!request.body) return Buffer.alloc(0);
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > max) {
+      await reader.cancel();
+      throw tooLarge();
+    }
+    chunks.push(value);
+  }
+  return Buffer.concat(chunks);
+}
+
 /** Neon stops answering for the rest of the month once the free plan is used up: 53000 (compute) or HTTP 402 (transfer). */
 function isFreePlanUsedUp(error: unknown): boolean {
   for (let current = error, depth = 0; current instanceof Error && depth < 5; current = current.cause, depth += 1) {
