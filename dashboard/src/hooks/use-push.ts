@@ -124,3 +124,19 @@ export function useInstallPrompt(): { canInstall: boolean; install: () => Promis
   }, [event]);
   return { canInstall: event !== null, install };
 }
+
+/**
+ * Before signing out: this browser stops getting the account's notifications, so the next person on a shared phone
+ * never sees them. Runs while the session still exists (the server needs it to remove the browser); gives up after
+ * a few seconds so signing out never hangs.
+ */
+export async function forgetThisBrowser(): Promise<void> {
+  if (!('serviceWorker' in navigator)) return;
+  const work = (async () => {
+    const subscription = await currentSubscription();
+    if (!subscription) return;
+    await removeBrowserPush(subscription.endpoint).catch(() => undefined);
+    await subscription.unsubscribe().catch(() => false);
+  })();
+  await Promise.race([work, new Promise((resolve) => setTimeout(resolve, 4000))]);
+}

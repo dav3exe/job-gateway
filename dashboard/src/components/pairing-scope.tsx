@@ -2,9 +2,10 @@
 
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { LogOut } from 'lucide-react';
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useTransition, type ReactNode } from 'react';
 import { useDataSource } from '@/components/data-source';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { forgetThisBrowser } from '@/hooks/use-push';
 import { browserGateway } from '@/lib/gateway-browser';
 import { announcePairingChange, clearAllPairings, readPairing, setPairingScope, usePairedDevice } from '@/lib/gateway-pairing';
 import { accountKeys, gatewayKeys } from '@/lib/query-keys';
@@ -78,12 +79,22 @@ export function RecordGateway() {
  * next person on a shared computer cannot reach the gateway without pairing it again.
  */
 export function SignOutForm({ action, forgetPairings }: { action: () => Promise<void>; forgetPairings: boolean }) {
+  const [leaving, startLeaving] = useTransition();
   return (
     <form
       action={action}
-      onSubmit={() => {
-        if (forgetPairings) clearAllPairings();
+      onSubmit={(event) => {
+        if (!forgetPairings) return;
+        // Accounts: this browser's notifications go first, while the session can still remove them; then the
+        // pairings; then the session.
+        event.preventDefault();
+        startLeaving(async () => {
+          await forgetThisBrowser();
+          clearAllPairings();
+          await action();
+        });
       }}
+      aria-busy={leaving}
     >
       {/* Below 1024 px an icon (its words for screen readers and in the hint), so the bar stays one line. */}
       <Tooltip>

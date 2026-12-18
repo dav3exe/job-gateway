@@ -7,6 +7,14 @@ function isKeyCall(path: string, headers: Headers): boolean {
   return (path === '/api/mcp' || path.startsWith('/api/v1/') || path === '/api/sync' || path.startsWith('/api/sync/')) && headers.has('authorization');
 }
 
+/** The sign-in page, remembering the page that was asked for (an email's link, say) so sign-in can return to it. */
+function loginFor(request: NextRequest): URL {
+  const login = new URL('/login', request.url);
+  const wanted = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  if (wanted !== '/') login.searchParams.set('next', wanted);
+  return login;
+}
+
 /**
  * Sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it to its
  * own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API routes
@@ -34,7 +42,7 @@ export async function proxy(request: NextRequest) {
     // API callers get the error shape, not a sign-in page.
     response = path.startsWith('/api/')
       ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
-      : NextResponse.redirect(new URL('/login', request.url));
+      : NextResponse.redirect(loginFor(request));
   } else {
     const headers = new Headers(request.headers);
     headers.set('x-nonce', nonce);

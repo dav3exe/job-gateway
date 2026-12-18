@@ -31,9 +31,8 @@ model User {
   /// Email when a website draft waits for approval, and the daily summary (M1-5). Both on until the owner turns them off.
   emailDrafts         Boolean        @default(true)
   emailDaily          Boolean        @default(true)
-  /// Drafts saved up to this time have been told about; the last draft notice; the last daily summary; the last test.
+  /// Drafts saved up to this time have been told about; the last daily summary; the last test.
   draftsToldUpTo      DateTime?      @db.Timestamptz(3)
-  draftNoticeAt       DateTime?      @db.Timestamptz(3)
   dailySentAt         DateTime?      @db.Timestamptz(3)
   testNoticeAt        DateTime?      @db.Timestamptz(3)
 

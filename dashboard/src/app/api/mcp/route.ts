@@ -30,7 +30,7 @@ export async function POST(request: Request) {
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
     const response = await transport.handleRequest(request, { parsedBody });
-    if (savesDraft(parsedBody)) noticeDraftsLater(agent.userId);
+    if (savesDraft(parsedBody)) noticeDraftsLater(agent.userId, { settle: true });
     return response;
   } catch (error) {
     return fail(error, 'An agent call');

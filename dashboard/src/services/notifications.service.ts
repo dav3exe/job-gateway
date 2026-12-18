@@ -11,8 +11,11 @@ import { unsubscribeToken, type EmailKind } from '@/lib/unsubscribe-token';
  * that caused it.
  */
 
-/** An agent often saves several drafts in a row: one notice, then quiet for this long. Later ones wait for the next. */
-export const DRAFT_NOTICE_GAP_MS = 15 * 60 * 1000;
+/**
+ * An agent often saves several drafts in a row. After each save we wait this long (lib/after-response.ts); if another
+ * draft was saved meanwhile, that save's wait tells about all of them. Under Vercel Hobby's 300 s per function.
+ */
+export const draftNoticeTiming = { settleMs: 90_000 };
 /** A daily summary at most this often, so a late cron run does not send two in one day. */
 const DAILY_GAP_MS = 20 * 60 * 60 * 1000;
 /** Brevo's free plan sends about 300 emails a day in all; the daily summaries keep well under that. */
@@ -130,15 +133,16 @@ async function tell(db: DbClient, user: { id: string; email: string }, notice: N
 export const canNotify = (): boolean => emailConfig() !== null || pushConfig() !== null;
 
 /**
- * Tells the owner about website drafts that started waiting since the last notice: one email and push for all of
- * them, then quiet for DRAFT_NOTICE_GAP_MS. Called after an agent or a gateway saved drafts. Two calls at once send
- * one notice: the account's row is claimed before anything is sent.
+ * Tells the owner about website drafts that started waiting since the last notice, in one email and push. Called
+ * after an agent or a gateway saved drafts. `savedAt`: when the save that asked was made; if a draft was saved after
+ * it, that later save tells instead, so a run of saves makes one notice. Two calls at once send one notice: the
+ * account's row is claimed before anything is sent.
  */
-export async function noticeWaitingDrafts(db: DbClient, userId: string, now = new Date()): Promise<boolean> {
+export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = new Date(), savedAt }: { now?: Date; savedAt?: Date } = {}): Promise<boolean> {
   if (!canNotify()) return false;
-  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, emailDrafts: true, draftsToldUpTo: true, draftNoticeAt: true } });
+  if (savedAt && (await db.websiteJob.count({ where: { userId, draftStatus: 'pending', draftUpdatedAt: { gt: savedAt } } })) > 0) return false;
+  const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, emailDrafts: true, draftsToldUpTo: true } });
   if (!user) return false;
-  if (user.draftNoticeAt && now.getTime() - user.draftNoticeAt.getTime() < DRAFT_NOTICE_GAP_MS) return false;
   const drafts = await db.websiteJob.findMany({
     where: { userId, draftStatus: 'pending', ...(user.draftsToldUpTo ? { draftUpdatedAt: { gt: user.draftsToldUpTo } } : {}) },
     orderBy: { draftUpdatedAt: 'desc' },
@@ -148,8 +152,8 @@ export async function noticeWaitingDrafts(db: DbClient, userId: string, now = ne
   if (drafts.length === 0) return false;
   const newest = drafts[0]?.draftUpdatedAt ?? now;
   const claimed = await db.user.updateMany({
-    where: { id: userId, draftNoticeAt: user.draftNoticeAt, draftsToldUpTo: user.draftsToldUpTo },
-    data: { draftNoticeAt: now, draftsToldUpTo: newest },
+    where: { id: userId, draftsToldUpTo: user.draftsToldUpTo },
+    data: { draftsToldUpTo: newest },
   });
   if (claimed.count === 0) return false;
   const names = drafts.slice(0, TITLES_SHOWN).map(jobName);

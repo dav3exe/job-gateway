@@ -23,7 +23,7 @@ export async function POST(request: Request) {
     const body = syncPushSchema.parse(await readJson(request, MAX_PUSH_CHARS));
     const result = await applyPush(db, gateway, body);
     // Drafts the gateway's agent wrote reach the copy here; a phone hears about them like a hosted agent's.
-    noticeDraftsLater(gateway.userId);
+    noticeDraftsLater(gateway.userId, { settle: false });
     return ok(result);
   } catch (error) {
     return fail(error, 'Saving a gateway’s batch');

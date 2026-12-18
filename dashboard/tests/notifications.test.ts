@@ -4,7 +4,7 @@ import type { Db } from '@/lib/db';
 import { unsubscribeToken } from '@/lib/unsubscribe-token';
 import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
-import { DRAFT_NOTICE_GAP_MS, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
+import { draftNoticeTiming, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
 import { MAX_BROWSERS } from '@/services/notification-settings.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
@@ -78,6 +78,7 @@ async function waitingDraft(userId: string, role: string, at = new Date()) {
 const subscribe = (userId: string, endpoint: string) => test.db.pushSubscription.create({ data: { userId, endpoint, p256dh: 'p'.repeat(87), auth: 'a'.repeat(22) } });
 
 beforeAll(async () => {
+  draftNoticeTiming.settleMs = 0;
   test = await createTestDb();
   now.db = test.db;
   vi.stubEnv('AUTH_MODE', 'accounts');
@@ -126,19 +127,19 @@ describe('a draft waiting for approval', () => {
     expect(JSON.parse(pushes.sent[0]!.payload)).toMatchObject({ title: 'Draft waiting: Backend engineer at Kora', url: '/agent#approval', tag: 'drafts' });
   });
 
-  it('is told once: several drafts make one notice, then nothing for 15 minutes, then only the new ones', async () => {
-    const start = new Date();
-    await waitingDraft(dave, 'Role one', new Date(start.getTime() - 2000));
-    await waitingDraft(dave, 'Role two', new Date(start.getTime() - 1000));
-    expect(await noticeWaitingDrafts(test.db, dave, start)).toBe(true);
+  it('waits for the last of several drafts and tells about all of them once, then only about new ones', async () => {
+    const start = Date.now();
+    await waitingDraft(dave, 'Role one', new Date(start - 3000));
+    // The first save's turn comes after the second was saved: the second's turn tells.
+    await waitingDraft(dave, 'Role two', new Date(start - 1000));
+    expect(await noticeWaitingDrafts(test.db, dave, { savedAt: new Date(start - 2000) })).toBe(false);
+    expect(await noticeWaitingDrafts(test.db, dave, { savedAt: new Date(start) })).toBe(true);
     expect(emails.map((email) => email.subject)).toEqual(['2 drafts are waiting for you']);
 
-    await waitingDraft(dave, 'Role three', new Date(start.getTime() + minutes(1)));
-    expect(await noticeWaitingDrafts(test.db, dave, new Date(start.getTime() + minutes(2)))).toBe(false);
-    expect(await noticeWaitingDrafts(test.db, dave, new Date(start.getTime() + DRAFT_NOTICE_GAP_MS + minutes(1)))).toBe(true);
+    expect(await noticeWaitingDrafts(test.db, dave, { savedAt: new Date(start) })).toBe(false);
+    await waitingDraft(dave, 'Role three', new Date(start + minutes(1)));
+    expect(await noticeWaitingDrafts(test.db, dave, { savedAt: new Date(start + minutes(1)) })).toBe(true);
     expect(emails.map((email) => email.subject)).toEqual(['2 drafts are waiting for you', 'Draft waiting: Role three at Kora']);
-    // Nothing new since: nothing to tell.
-    expect(await noticeWaitingDrafts(test.db, dave, new Date(start.getTime() + 2 * DRAFT_NOTICE_GAP_MS + minutes(2)))).toBe(false);
   });
 
   it('sends one notice when two calls come at once', async () => {
@@ -194,10 +195,19 @@ describe('a draft waiting for approval', () => {
     expect((await put({})).status).toBe(200);
     expect(now.later).toHaveLength(0);
 
+    // An agent saving drafts one call at a time: one email, for both, after the last.
+    const second = await test.db.websiteJob.create({ data: { userId: dave, createdBy: 'agent', url: 'https://jobs.example.com/2', text: 'Frontend engineer', dedupeKey: 'two', extracted: { role: 'Frontend engineer' } } });
     expect((await put({ Authorization: `Bearer ${key}` })).status).toBe(200);
-    expect(now.later).toHaveLength(1);
+    const first = now.later.splice(0);
+    const putSecond = await route.PUT(
+      new Request('https://app.example.com/api/v1/jobs/x/draft', { method: 'PUT', headers: { Authorization: `Bearer ${key}` }, body: JSON.stringify(body) }),
+      { params: Promise.resolve({ id: second.id }) },
+    );
+    expect(putSecond.status).toBe(200);
+    now.later.unshift(...first);
+    expect(now.later).toHaveLength(2);
     await runLater();
-    expect(emails.map((email) => email.subject)).toEqual(['Draft waiting: Backend engineer']);
+    expect(emails.map((email) => email.subject)).toEqual(['2 drafts are waiting for you']);
   });
 });
 
@@ -324,5 +334,35 @@ describe('turning emails off from the link', () => {
     expect(await open('/api/cron/daily')).toBe(200);
     expect(await open('/api/notifications')).toBe(401);
     expect(await open('/api/notifications/push', 'POST')).toBe(401);
+  });
+});
+
+describe('the test button', () => {
+  const route = () => import('@/app/api/notifications/test/route');
+
+  it('sends to the owner once a minute at most', async () => {
+    await subscribe(dave, 'https://push.example.com/dave');
+    const first = await (await route()).POST();
+    expect(await first.json()).toEqual({ data: { emailed: true, pushed: 1 } });
+    expect((await (await route()).POST()).status).toBe(429);
+    expect(emails.map((email) => email.to)).toEqual(['dave@example.com']);
+  });
+
+  it('says when nothing is set up', async () => {
+    vi.stubEnv('BREVO_API_KEY', '');
+    vi.stubEnv('VAPID_PRIVATE_KEY', '');
+    expect((await (await route()).POST()).status).toBe(503);
+  });
+});
+
+describe('a link opened while signed out', () => {
+  it('goes to sign-in remembering the page, and only pages of this site are kept', async () => {
+    const { safeNext } = await import('@/lib/oauth-state');
+    now.userId = null;
+    const response = await proxy(new NextRequest('https://app.example.com/agent?x=1#approval'));
+    expect(response.headers.get('location')).toBe('https://app.example.com/login?next=%2Fagent%3Fx%3D1');
+    expect((await proxy(new NextRequest('https://app.example.com/'))).headers.get('location')).toBe('https://app.example.com/login');
+    expect(['/agent#approval', '/jobs?status=new'].map(safeNext)).toEqual(['/agent#approval', '/jobs?status=new']);
+    expect(['//evil.example.com', '/\\evil.example.com', 'https://evil.example.com', '/login', '/api/notifications', 'agent', '/a\nb', 42].map(safeNext)).toEqual(Array(8).fill(null));
   });
 });

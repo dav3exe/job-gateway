@@ -13,7 +13,7 @@ export async function PUT(request: Request, context: RouteContext<'/api/v1/jobs/
     const body = saveDraftBodySchema.parse(await readJson(request));
     if (caller === 'owner') await refuseOnCopy(db, userId);
     const job = await changeJob(db, userId, id, { kind: 'draft.save', body }, (tx) => saveDraft(tx, userId, id, body), caller);
-    if (caller !== 'owner' && body.status === 'pending') noticeDraftsLater(userId);
+    if (caller !== 'owner' && body.status === 'pending') noticeDraftsLater(userId, { settle: true });
     return ok(job);
   } catch (error) {
     return fail(error, 'Saving a draft');
