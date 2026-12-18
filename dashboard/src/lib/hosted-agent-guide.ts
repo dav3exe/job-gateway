@@ -39,6 +39,7 @@ Every job has \`effectiveSendPolicy\`.
 - **\`draft\` (the default):** write the message and save it with \`save_draft\`. Do not send it. Read \`draft.checks\` in the answer, fix every \`must_fix\` and any \`worth_a_look\` that is really there, and save again. I approve it, perhaps with my own edits, or send it back.
 - **\`send\`:** run \`check_writing\`, send it yourself, then record it with \`save_draft\` and \`status: "sent"\`.
 - **Application forms** (\`channel: "form"\`): save the draft, fill in the form without submitting it, then \`attach_application\` with \`stage: "before_submit"\` and every field. Submit only after I approve, exactly as attached. Then attach \`stage: "after_submit"\`, and \`mark_draft_sent\`.
+- **A screenshot of the form** helps me check it: a PNG, JPEG or WebP image of at most 2 MB. With MCP, \`attach_application\` answers with \`screenshot.url\`, a link that works once for 10 minutes: send the file to it with \`curl -X PUT -H "Content-Type: image/png" --data-binary @shot.png "<url>"\` (\`curl.exe\` in Windows PowerShell). Over HTTP, send it with your key to \`PUT /jobs/<id>/draft/capture/<stage>/screenshot?version=<n>\`. Attaching the fields again replaces it. Without a shell, or if the answer says screenshots are not set up, skip it: the fields are enough.
 
 ## Tools
 
@@ -56,6 +57,7 @@ With MCP, use the tool. Over HTTP the same thing is under \`/api/v1\`; success i
 | \`update_job\` | \`PATCH /jobs/<id>\` | Status, note, extracted fields |
 | \`save_draft\` | \`PUT /jobs/<id>/draft\` | Save a message for approval, or as sent |
 | \`attach_application\` | \`PUT /jobs/<id>/draft/capture\` | What you entered in a form |
+| | \`PUT /jobs/<id>/draft/capture/<stage>/screenshot?version=<n>\` | The form's screenshot, the raw image as the body |
 | \`mark_draft_sent\` | \`POST /jobs/<id>/draft/sent\` | After sending an approved draft |
 | \`check_writing\` | \`POST /writing/check\` | Check a message without saving it |
 | \`get_guide\` | | This guide |

@@ -26,7 +26,8 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   // The sign-in page, Google sign-in's two steps (they check their own signed cookie), the daily renewal a gateway
   // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
-  // email's link (its token is checked by the route), and Vercel's daily cron (the route checks CRON_SECRET).
+  // email's link (its token is checked by the route), Vercel's daily cron (the route checks CRON_SECRET), and a
+  // screenshot sent through attach_application's one-time link (the route checks its signature).
   const open =
     path === '/login' ||
     path === '/api/auth/google/start' ||
@@ -35,6 +36,7 @@ export async function proxy(request: NextRequest) {
     path === '/unsubscribe' ||
     path === '/api/notifications/unsubscribe' ||
     path === '/api/cron/daily' ||
+    path === '/api/screenshot-uploads' ||
     isKeyCall(path, request.headers);
 
   let response: NextResponse;

@@ -441,7 +441,7 @@ describe('news and updates', () => {
     await createAnnouncement(test.db, announcementFromForm(announcementFormSchema.parse(form)), dave);
     const { GET } = await import('@/app/api/cron/daily/route');
     const response = await GET(new Request('https://app.example.com/api/cron/daily', { headers: { Authorization: `Bearer ${'c'.repeat(40)}` } }));
-    expect(await response.json()).toEqual({ data: { checked: 2, told: 0, news: 2 } });
+    expect(await response.json()).toEqual({ data: { checked: 2, told: 0, news: 2, screenshots: { expired: 0, orphans: 0 } } });
   });
 
   it('turn off from their own link', async () => {

@@ -90,6 +90,7 @@ describe('who may call it', () => {
     ['PUT', 'jobs/ID/draft', email], ['POST', 'jobs/ID/draft/approve', { version: 1 }], ['POST', 'jobs/ID/draft/changes', { version: 1, note: 'Shorter' }],
     ['POST', 'jobs/ID/draft/sent', { version: 1 }],
     ['PUT', 'jobs/ID/draft/capture', { version: 1, stage: 'before_submit', pageUrl: 'https://jobs.example.com/apply', fields: [] }],
+    ['PUT', 'jobs/ID/draft/capture/before_submit/screenshot?version=1', 'not an image'],
     ['GET', 'sources'], ['POST', 'sources', { url: 'https://a.example.com' }], ['GET', 'sources/sweeps'], ['GET', 'sources/ID'],
     ['PATCH', 'sources/ID', { name: 'Mine now' }], ['DELETE', 'sources/ID'], ['POST', 'sources/ID/checks', { note: 'Found 2' }], ['POST', 'sources/ID/sweep'],
     ['GET', 'instructions'], ['PUT', 'instructions/general', { instructions: 'Remote only' }],

@@ -8,6 +8,8 @@ import type { z } from 'zod';
 import { isOpen } from './agent-key.service';
 import { copyState, lockCopy } from './website-changes.service';
 import { MAX_JOBS } from './website-jobs.service';
+import { screenshotPaths } from './screenshots.service';
+import { deleteBlobs } from '@/lib/blob-store';
 
 /** Our side of a gateway's sync (docs/plans/mobile.md, M1-4). The gateway's word wins, except over a change still waiting for it. */
 
@@ -189,7 +191,8 @@ async function saveBase(tx: DbClient, userId: string, base: NonNullable<Push['ba
   }
 }
 
-async function saveJobs(tx: DbClient, userId: string, jobs: SyncJob[]): Promise<void> {
+/** Saves the gateway's jobs; returns the screenshots of the captures it replaced, to delete once this commits. */
+async function saveJobs(tx: DbClient, userId: string, jobs: SyncJob[]): Promise<string[]> {
   const urls = jobs.flatMap((job) => [job.url, ...(job.duplicateOfUrl ? [job.duplicateOfUrl] : [])]);
   const [sites, known, total] = await Promise.all([
     tx.websiteSource.findMany({ where: { userId }, select: { id: true, url: true } }),
@@ -240,14 +243,18 @@ async function saveJobs(tx: DbClient, userId: string, jobs: SyncJob[]): Promise<
     captures.push(...job.captures.map((capture) => ({ jobId: id, ...capture })));
   }
   if (added.length > 0) await tx.websiteJob.createMany({ data: added });
+  // Screenshots an agent sent here while the gateway was away: the gateway's captures replace them.
+  const replaced = updated.length > 0 ? await screenshotPaths(tx, { jobId: { in: updated } }) : [];
   if (updated.length > 0) await tx.websiteCapture.deleteMany({ where: { jobId: { in: updated } } });
   if (captures.length > 0) await tx.websiteCapture.createMany({ data: captures });
+  return replaced;
 }
 
 /** One batch from the gateway, all or nothing. Sending the same batch twice gives the same copy. */
 export async function applyPush(db: Db, gateway: SavedGateway, push: Push, now = new Date()): Promise<{ sites: number; jobs: number; syncedAt: string | null }> {
   const { userId } = gateway;
-  return db.$transaction(
+  const forget: string[] = [];
+  const result = await db.$transaction(
     async (tx) => {
       await lockCopy(tx, userId);
       const copy = await copyState(tx, userId, now);
@@ -261,7 +268,7 @@ export async function applyPush(db: Db, gateway: SavedGateway, push: Push, now =
       const waiting = await waitingFor(tx, userId);
       if (push.base) await saveBase(tx, userId, push.base, waiting);
       const jobs = push.jobs.filter((job) => !waiting.jobs.has(job.url));
-      if (jobs.length > 0) await saveJobs(tx, userId, jobs);
+      if (jobs.length > 0) forget.push(...(await saveJobs(tx, userId, jobs)));
 
       const { syncedAt } = await tx.savedGateway.update({ where: { id: gateway.id }, data: { lastSeenAt: now, ...(gateway.syncedAt ? {} : { syncStartedAt: now }), ...(push.last ? { syncedAt: now } : {}) }, select: { syncedAt: true } });
       const [sites, jobCount] = await Promise.all([tx.websiteSource.count({ where: { userId } }), tx.websiteJob.count({ where: { userId } })]);
@@ -269,4 +276,6 @@ export async function applyPush(db: Db, gateway: SavedGateway, push: Push, now =
     },
     { timeout: 25_000, maxWait: 10_000 },
   );
+  await deleteBlobs(forget);
+  return result;
 }
