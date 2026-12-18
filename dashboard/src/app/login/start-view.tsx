@@ -12,13 +12,17 @@ import { GUEST_SCOPE, usePairedDevice } from '@/lib/gateway-pairing';
 /** Google sign-in's route answers with a redirect to Google, so these are full page loads, not client navigations. */
 const GOOGLE_START = '/api/auth/google/start';
 
+/** Google sign-in, coming back to `next` (the page that was asked for) when there is one. */
+const googleStart = (next: string | null) => (next ? `${GOOGLE_START}?${new URLSearchParams({ next }).toString()}` : GOOGLE_START);
+
 /**
  * The hosted dashboard's front door (accounts). A new visitor first sees how to install the app and connect this
  * browser to it; signing in is offered from the start and becomes the next step once the browser is paired
  * (Tolu, 15 Dec 2026). The pairing waits in the guest slot until someone signs in (lib/gateway-pairing.ts). No
  * gateway data is read here: that starts after sign-in, behind the server's session check.
  */
-export function StartView({ error }: { error: string | null }) {
+export function StartView({ error, next }: { error: string | null; next: string | null }) {
+  const google = googleStart(next);
   return (
     <PairingScope scope={GUEST_SCOPE}>
       <GatewayQueryProvider>
@@ -27,12 +31,12 @@ export function StartView({ error }: { error: string | null }) {
             {/* The product name is right beside it, so the logo is decoration to screen readers. */}
             <Image src="/logo.png" alt="" width={28} height={28} priority className="size-7 rounded-md" />
             <span className="text-sm font-bold">Job gateway</span>
-            <a href={GOOGLE_START} className="ml-auto flex min-h-10 items-center px-2 text-xs underline-offset-2 hover:underline">
+            <a href={google} className="ml-auto flex min-h-10 items-center px-2 text-xs underline-offset-2 hover:underline">
               Sign in
             </a>
           </header>
           <main id="main" className="p-2 pb-16">
-            <StartSteps error={error} />
+            <StartSteps error={error} google={google} />
           </main>
         </div>
       </GatewayQueryProvider>
@@ -40,7 +44,7 @@ export function StartView({ error }: { error: string | null }) {
   );
 }
 
-function StartSteps({ error }: { error: string | null }) {
+function StartSteps({ error, google }: { error: string | null; google: string }) {
   const device = usePairedDevice();
   const errorAlert = error ? (
     <p role="alert" className="text-sm text-red">
@@ -64,7 +68,7 @@ function StartSteps({ error }: { error: string | null }) {
             {errorAlert}
             <div>
               <Button asChild variant="primary">
-                <a href={GOOGLE_START}>Continue with Google</a>
+                <a href={google}>Continue with Google</a>
               </Button>
             </div>
             <p className="text-xs text-muted">Google only tells this dashboard your email address.</p>
@@ -82,7 +86,7 @@ function StartSteps({ error }: { error: string | null }) {
               </p>
               <div>
                 <Button asChild>
-                  <a href={GOOGLE_START}>Sign in with Google</a>
+                  <a href={google}>Sign in with Google</a>
                 </Button>
               </div>
             </div>

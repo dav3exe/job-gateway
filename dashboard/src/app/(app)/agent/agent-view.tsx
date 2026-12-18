@@ -25,6 +25,7 @@ import { gatewayKeys } from '@/lib/query-keys';
 import type { Instructions, InstructionPlatform, Job, JobSite, SendPolicy } from '@/schemas/gateway.schema';
 import { DoneLine } from './done-line';
 import { RetryButton } from '@/components/retry-button';
+import { NotificationsModule } from '@/components/notifications-module';
 import { SkillsModule } from '@/components/skills-module';
 import { UndoDecision } from './undo-decision';
 
@@ -176,6 +177,8 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
           {instructions ? <Follows instructions={instructions} /> : <p className="px-4 py-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
         </Module>
       )}
+
+      {accounts ? <NotificationsModule className="scroll-mt-2" /> : null}
 
       {accounts ? <SkillsModule gateway={source === 'gateway'} /> : null}
 

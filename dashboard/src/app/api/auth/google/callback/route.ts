@@ -4,7 +4,7 @@ import { ApiError } from '@/lib/api-error';
 import { db } from '@/lib/db';
 import { authMode, databaseUrl, googleClient, sessionSecret } from '@/lib/env';
 import { exchangeCode, verifyIdToken } from '@/lib/google-oidc';
-import { callbackUrl, OAUTH_COOKIE, OAUTH_COOKIE_PATH, openPendingSignIn, publicOrigin, sameState } from '@/lib/oauth-state';
+import { callbackUrl, OAUTH_COOKIE, OAUTH_COOKIE_PATH, openPendingSignIn, publicOrigin, safeNext, sameState } from '@/lib/oauth-state';
 import { sessionCookie } from '@/lib/session';
 import { signInWithGoogle } from '@/services/account.service';
 import type { SignInError } from '@/schemas/account.schema';
@@ -51,7 +51,7 @@ export async function GET(request: NextRequest) {
     const identity = await verifyIdToken(idToken, { clientId, nonce: pending.nonce });
     const { userId } = await signInWithGoogle(db(databaseUrl()), identity);
 
-    const response = NextResponse.redirect(new URL('/', publicOrigin(request)));
+    const response = NextResponse.redirect(new URL(safeNext(pending.next) ?? '/', publicOrigin(request)));
     response.cookies.set(await sessionCookie(`user:${userId}`));
     response.cookies.set({ name: OAUTH_COOKIE, value: '', path: OAUTH_COOKIE_PATH, maxAge: 0 });
     response.headers.set('Cache-Control', 'no-store');

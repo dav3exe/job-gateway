@@ -27,6 +27,18 @@ model User {
   websiteInstructions WebsiteInstruction[]
   agentKey            AgentKey?
   websiteChanges      WebsiteChange[]
+  pushSubscriptions   PushSubscription[]
+  /// Email when a website draft waits for approval, the daily summary, and news and updates (M1-5). All on until the
+  /// owner turns them off.
+  emailDrafts         Boolean        @default(true)
+  emailDaily          Boolean        @default(true)
+  emailNews           Boolean        @default(true)
+  /// The last news email this account was sent or skipped (announcements.id).
+  newsSentId          String?        @db.Uuid
+  /// Drafts saved up to this time have been told about; the last daily summary; the last test.
+  draftsToldUpTo      DateTime?      @db.Timestamptz(3)
+  dailySentAt         DateTime?      @db.Timestamptz(3)
+  testNoticeAt        DateTime?      @db.Timestamptz(3)
 
   @@map("users")
 }
@@ -241,4 +253,39 @@ model SkillVersion {
   @@unique([skillId, version])
   @@index([status])
   @@map("skill_versions")
+}
+
+/// A news and updates email an admin wrote (M1-5): a release, its new and fixed things, and a desktop version to
+/// update to. Kept so the daily run can send it a few hundred people at a time (Brevo's free plan sends about 300 a
+/// day); only the newest one goes out.
+model Announcement {
+  id             String   @id @default(uuid()) @db.Uuid
+  headline       String   @db.VarChar(150)
+  intro          String   @db.VarChar(600)
+  /// Lines of plain text, at most 10 each.
+  added          Json
+  fixed          Json
+  /// A desktop version ("0.3.0") to tell gateway owners to update to.
+  desktopVersion String?  @db.VarChar(20)
+  notesUrl       String?  @db.VarChar(500)
+  createdBy      String   @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+/// A browser that agreed to notifications (Web Push, M1-5). The endpoint is the push service's address for it; the two
+/// keys encrypt what is sent, so the push service cannot read it. Removed when the push service says it is gone.
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique @db.VarChar(2000)
+  p256dh    String   @db.VarChar(200)
+  auth      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }

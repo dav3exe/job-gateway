@@ -50,4 +50,5 @@ export const gatewayKeys = {
 export const accountKeys = {
   gateways: () => ['account', 'gateways'] as const,
   agentKey: () => ['account', 'agent-key'] as const,
+  notifications: () => ['account', 'notifications'] as const,
 };
