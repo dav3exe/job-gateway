@@ -177,7 +177,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
         </Module>
       )}
 
-      {accounts ? <SkillsModule /> : null}
+      {accounts ? <SkillsModule gateway={source === 'gateway'} /> : null}
 
       <Module title="Every decision">
         <TabRow

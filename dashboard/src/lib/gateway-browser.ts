@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createGatewayApi, dataFrom, errorFrom, GatewayError } from './gateway-core';
 import { clearPairing, readPairing } from './gateway-pairing';
 import { retentionStatusSchema } from '@/schemas/retention.schema';
+import type { SkillPackage } from '@/schemas/skill.schema';
 
 /**
  * The gateway called from the browser with this browser's paired secret, for pages whose data is fetched
@@ -54,6 +55,22 @@ const websiteSyncSchema = z.object({
   problem: z.string().nullable(),
 });
 export type WebsiteSync = z.infer<typeof websiteSyncSchema>;
+/** Where one skill stands for this owner's agent (S2), as the gateway keeps it. */
+const skillStateSchema = z.object({
+  slug: z.string(),
+  offerId: z.string(),
+  action: z.enum(['install', 'remove']),
+  status: z.enum(['offered', 'installed', 'removed', 'declined', 'failed']),
+  version: z.number(),
+  installedVersion: z.number().nullable(),
+  name: z.string(),
+  note: z.string().nullable(),
+  offeredAt: z.string(),
+  reportedAt: z.string().nullable(),
+});
+export type SkillState = z.infer<typeof skillStateSchema>;
+/** A skill can be 300,000 bytes: offering one may take longer than an ordinary call on a busy computer. */
+const OFFER_TIMEOUT_MS = 30_000;
 const fileLinksSchema = z.object({ items: z.array(z.object({ kind: z.string(), id: z.string(), url: z.string(), expiresAt: z.string() })) });
 
 export type FileKind = 'message-media' | 'chat-picture' | 'source-logo' | 'application-capture';
@@ -135,6 +152,13 @@ export const browserGateway = {
   /** Hands the gateway the key from startCopy, which starts its first sync. */
   startWebsiteSync: (key: string) => call('/api/website-sync', websiteSyncSchema, { method: 'PUT', body: JSON.stringify({ key }) }),
   stopWebsiteSync: () => remove('/api/website-sync'),
+
+  /** Where each skill offered to the agent stands (404 from gateways older than S2). */
+  skillStates: () => call('/api/skills', z.object({ items: z.array(skillStateSchema) })).then((data) => data.items),
+  /** Offers a published skill to the owner's agent, which explains it and asks them before setting it up. */
+  offerSkill: (skill: SkillPackage) => call('/api/skills/offers', skillStateSchema, { method: 'POST', body: JSON.stringify(skill) }, OFFER_TIMEOUT_MS),
+  /** Asks the agent to remove a skill it has; it asks the owner again first. */
+  removeSkill: (slug: string) => call(`/api/skills/${encodeURIComponent(slug)}/removal`, skillStateSchema, { method: 'POST' }),
 
   /** 60-second links for files an <img> or <audio> shows, which cannot send the secret themselves. */
   async fileLinks(files: { kind: FileKind; id: string }[]): Promise<Map<string, string>> {

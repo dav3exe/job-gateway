@@ -355,3 +355,32 @@ model ApplicationCapture {
 
   @@unique([jobId, stage])
 }
+
+/// A skill from the Job Gateway's catalogue that the owner offered to their agent on the dashboard (milestone S2),
+/// or asked it to remove. One row per skill; a new offer replaces the last. The agent explains it to the owner,
+/// asks, and reports what happened. The files are our vetted copy, checked against contentHash when offered.
+model SkillOffer {
+  /// The catalogue's slug, for example "cover-letters".
+  slug        String    @id
+  /// Changes with every new offer or removal, so a report always answers the request the owner made last.
+  offerId     String    @unique
+  /// install | remove
+  action      String
+  /// offered (waiting for the agent) | installed | removed | declined (the owner said no) | failed
+  status      String
+  version     Int
+  /// The version the agent has now, or null. Kept while a newer one waits, or is declined or fails.
+  installedVersion Int?
+  name        String
+  /// Plain words for the owner, which the agent quotes when it asks.
+  whatItDoes  String
+  /// [{ path, text }]: SKILL.md and any other text files.
+  files       Json
+  /// SHA-256 of the files (src/lib/skill-hash.ts), as the catalogue gave it.
+  contentHash String
+  /// The agent's short note with its report: why it failed, or what the owner said.
+  note        String?
+  offeredAt   DateTime
+  reportedAt  DateTime?
+  updatedAt   DateTime  @updatedAt
+}

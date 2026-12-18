@@ -28,6 +28,8 @@ vi.mock('@/lib/db', async (original) => ({ ...(await original<typeof import('@/l
 
 const actions = await import('@/app/(admin)/admin/skills/actions');
 const { GET } = await import('@/app/api/skills/route');
+const skillRoute = await import('@/app/api/skills/[slug]/route');
+const getSkill = (slug: string) => skillRoute.GET(new Request(`http://localhost/api/skills/${slug}`), { params: Promise.resolve({ slug }) });
 
 let test: TestDb;
 
@@ -307,5 +309,55 @@ describe('the rules for files', () => {
 
   it('needs nothing more for a skill the team wrote', () => {
     expect(publishBlockers({ sourceUrl: null, sourceRef: null, author: null, licence: null, changes: null, permissionNote: null }, [])).toEqual([]);
+  });
+});
+
+describe('one skill for the owner to add to their agent (S2)', () => {
+  it('gives a signed-in owner the published files and their fingerprint', async () => {
+    await signIn('admin@example.com');
+    const id = await add(copied({ permissionNote: 'Ada said yes by email.' }));
+    expect((await publish(id)).ok).toBe(true);
+    await actions.newVersionAction(id);
+
+    await signIn('member@example.com');
+    const response = await getSkill('cover-letter');
+    const body = await response.text();
+    expect(response.status).toBe(200);
+    expect(JSON.parse(body)).toEqual({
+      data: {
+        slug: 'cover-letter', version: 1, name: 'Cover letter', whatItDoes: 'Your agent writes a letter from your own facts.',
+        files: [main(), licenceFile], contentHash: skillHash([main(), licenceFile]),
+      },
+    });
+    expect(body).not.toContain('Ada said yes');
+  });
+
+  it('gives nothing for a draft, a retired skill or a slug that is not there', async () => {
+    await signIn('admin@example.com');
+    await add(team({ files: [main('still-a-draft')] }));
+    const retired = await add(team({ files: [main('retired-one')] }));
+    await publish(retired);
+    await actions.retireAction(retired);
+
+    await signIn('member@example.com');
+    for (const slug of ['still-a-draft', 'retired-one', 'nothing-here']) expect((await getSkill(slug)).status).toBe(404);
+  });
+
+  it('asks a signed-out visitor to sign in', async () => {
+    expect((await getSkill('cover-letter')).status).toBe(401);
+  });
+});
+
+/** The same files hashed by the gateway's own copy of skillHash must give this. */
+const SHARED_HASH = '119665b8c3f131c7811f66c5350f2ff699a5e2f0df250c17b7b39cf121a53a51';
+
+describe('the fingerprint the gateway checks', () => {
+  it('is the same on both sides for the same files', () => {
+    // The gateway's own test (tests/integration/skill-offers.test.ts) expects this same value for these files.
+    const files = [
+      { path: 'examples/good.md', text: 'Dear hiring team,\n' },
+      { path: 'SKILL.md', text: '---\nname: cover-letters\n---\nKeep it under 200 words. Café ✓\n' },
+    ];
+    expect(skillHash(files)).toBe(SHARED_HASH);
   });
 });
