@@ -1,7 +1,7 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Minus, Plus } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
 import { Module } from '@/components/module';
 import { RetryButton } from '@/components/retry-button';
 import { SkillCredit } from '@/components/skill-credit';
@@ -9,7 +9,7 @@ import { Button } from '@/components/ui/button';
 import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway, type SkillState } from '@/lib/gateway-browser';
 import { gatewayKeys } from '@/lib/query-keys';
-import { skillView, type SkillAction } from '@/lib/skill-state';
+import { skillView, type SkillAction, type SkillView } from '@/lib/skill-state';
 import { cn } from '@/lib/utils';
 import { publishedSkillsSchema, skillPackageSchema, type PublishedSkill, type SkillPackage } from '@/schemas/skill.schema';
 
@@ -76,25 +76,38 @@ export function SkillsModule({ gateway }: { gateway: boolean }) {
               </div>
             ) : null}
           </div>
-          <ul>
-            {skills.data.map((skill) => (
-              <SkillRow key={skill.slug} skill={skill} state={adding.can ? (adding.states.get(skill.slug) ?? null) : undefined} />
-            ))}
-          </ul>
+          <SkillGroups skills={skills.data} states={adding.can ? adding.states : null} />
         </>
       )}
     </Module>
   );
 }
 
-const TONES = { muted: 'text-muted', ink: 'font-bold text-ink', alarm: 'font-bold text-red' } as const;
+/** The skills the agent has, then the ones it can get. With none added yet, or no gateway here, it is one plain list. */
+function SkillGroups({ skills, states }: { skills: PublishedSkill[]; states: Map<string, SkillState> | null }) {
+  const rows = skills.map((skill) => ({ skill, view: states ? skillView(states.get(skill.slug), skill.version) : null }));
+  const added = rows.filter((row) => row.view?.added);
+  const groups = added.length > 0 ? [{ title: 'Your agent has', rows: added }, { title: 'You can add', rows: rows.filter((row) => !row.view?.added) }] : [{ title: null, rows }];
+  return groups
+    .filter((group) => group.rows.length > 0)
+    .map((group) => (
+      <section key={group.title ?? 'all'} aria-label={group.title ?? undefined}>
+        {group.title ? <h3 className="border-t border-line-soft bg-paper px-4 py-2 text-xs font-bold text-muted">{group.title}</h3> : null}
+        <ul>
+          {group.rows.map(({ skill, view }) => (
+            <SkillRow key={skill.slug} skill={skill} view={view} />
+          ))}
+        </ul>
+      </section>
+    ));
+}
 
 /**
- * One skill: its name and one line, opening on what it does and whose work it builds on. At the right, where it
- * stands for this owner's agent and the one thing to do next; under it, one plain line on what happens now.
- * `state` is undefined when this browser cannot add skills (no buttons then), null when the skill was never offered.
+ * One skill: its name and one line, opening on what it does and whose work it builds on. Its one button is always at
+ * the right, and a sentence shows under it only while the agent has to ask the owner or after something did not work.
+ * `view` is null when this browser cannot add skills (no buttons then).
  */
-function SkillRow({ skill, state }: { skill: PublishedSkill; state: SkillState | null | undefined }) {
+function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | null }) {
   const client = useQueryClient();
   const send = useMutation({
     mutationFn: async (action: SkillAction) => (action === 'remove' ? browserGateway.removeSkill(skill.slug) : browserGateway.offerSkill(await fetchPackage(skill.slug))),
@@ -102,44 +115,54 @@ function SkillRow({ skill, state }: { skill: PublishedSkill; state: SkillState |
       client.setQueryData<SkillState[]>(gatewayKeys.skillStates(), (old) => [...(old ?? []).filter((item) => item.slug !== saved.slug), saved]);
     },
   });
-  const view = state === undefined ? null : skillView(state ?? undefined, skill.version);
   const action = view?.action ?? null;
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)] border-t border-line-soft sm:grid-cols-[minmax(0,1fr)_auto]">
-      <details className="group sm:col-start-1 sm:row-start-1 sm:row-end-3">
-        <summary className="flex cursor-pointer list-none items-start gap-3 px-4 py-3 transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0 flex-1 text-[0.8125rem]">
-            <span className="block font-bold break-words">{skill.name}</span>
-            <span className="block max-w-[70ch] text-pretty break-words text-muted">{skill.summary}</span>
+    <li className="relative border-t border-line-soft">
+      <details className="group">
+        <summary
+          className={cn(
+            'cursor-pointer list-none px-4 py-3 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden',
+            view && 'pr-32',
+          )}
+        >
+          <span className="flex items-center gap-1.5 font-bold">
+            <span className="min-w-0 break-words">{skill.name}</span>
+            <ChevronDown aria-hidden size={14} strokeWidth={1.75} className="shrink-0 text-muted group-open:rotate-180" />
           </span>
-          <Plus aria-hidden size={16} strokeWidth={1.5} className="mt-0.5 shrink-0 group-open:hidden" />
-          <Minus aria-hidden size={16} strokeWidth={1.5} className="mt-0.5 hidden shrink-0 group-open:block" />
+          <span className="block max-w-[70ch] text-pretty break-words text-muted">{skill.summary}</span>
         </summary>
         <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
           <p className="max-w-[70ch] text-[0.8125rem] break-words whitespace-pre-line">{skill.whatItDoes}</p>
-          <p className="num text-xs text-muted">Version {skill.version}</p>
+          <p className="num text-xs text-muted">
+            Version {skill.version}
+            {view?.olderVersion ? `. Your agent has version ${String(view.olderVersion)}.` : null}
+          </p>
+          {action === 'update' ? (
+            <Button type="button" variant="text" size="text" className="self-start" disabled={send.isPending} onClick={() => send.mutate('remove')}>
+              Remove from my agent
+            </Button>
+          ) : null}
           {skill.credit ? <SkillCredit {...skill.credit} /> : null}
         </div>
       </details>
-      {view && (view.label || action) ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 pb-3 text-[0.8125rem] sm:col-start-2 sm:row-start-1 sm:justify-end sm:pt-3 sm:pb-0 sm:pl-6">
-          {view.label ? <span className={cn('whitespace-nowrap', TONES[view.tone])}>{view.label}</span> : null}
-          {action ? (
-            <Button type="button" size="sm" disabled={send.isPending} aria-busy={send.isPending} onClick={() => send.mutate(action)}>
-              {send.isPending ? (action === 'remove' ? 'Asking your agent…' : 'Sending to your agent…') : view.actionLabel}
-            </Button>
-          ) : null}
-        </div>
+      {action ? (
+        <Button
+          type="button"
+          size="sm"
+          className="absolute top-3 right-4 min-w-22"
+          aria-label={`${view?.actionLabel ?? ''}: ${skill.name}`}
+          disabled={send.isPending}
+          aria-busy={send.isPending}
+          onClick={() => send.mutate(action)}
+        >
+          {send.isPending ? 'Sending…' : view?.actionLabel}
+        </Button>
       ) : null}
-      {view?.note || send.isError ? (
-        <div className="flex flex-col gap-1 px-4 pb-3 text-[0.8125rem] sm:col-span-2">
-          {view?.note ? <p className="max-w-[70ch] text-pretty break-words text-muted">{view.note}</p> : null}
-          {send.isError ? (
-            <p role="alert" className="max-w-[70ch] text-pretty text-red">
-              {send.error instanceof Error ? send.error.message : 'That did not work. Try again.'}
-            </p>
-          ) : null}
-        </div>
+      <div role="status">{view?.line ? <p className="max-w-[calc(70ch+2rem)] px-4 pb-3 text-[0.8125rem] text-pretty break-words">{view.line}</p> : null}</div>
+      {send.isError ? (
+        <p role="alert" className="max-w-[calc(70ch+2rem)] px-4 pb-3 text-[0.8125rem] text-pretty text-red">
+          {send.error instanceof Error ? send.error.message : 'That did not work. Try again.'}
+        </p>
       ) : null}
     </li>
   );

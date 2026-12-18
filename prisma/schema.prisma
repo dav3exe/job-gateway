@@ -369,6 +369,8 @@ model SkillOffer {
   /// offered (waiting for the agent) | installed | removed | declined (the owner said no) | failed
   status      String
   version     Int
+  /// The version the agent has now, or null. Kept while a newer one waits, or is declined or fails.
+  installedVersion Int?
   name        String
   /// Plain words for the owner, which the agent quotes when it asks.
   whatItDoes  String

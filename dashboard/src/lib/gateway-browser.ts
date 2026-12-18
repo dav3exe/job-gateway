@@ -62,6 +62,7 @@ const skillStateSchema = z.object({
   action: z.enum(['install', 'remove']),
   status: z.enum(['offered', 'installed', 'removed', 'declined', 'failed']),
   version: z.number(),
+  installedVersion: z.number().nullable(),
   name: z.string(),
   note: z.string().nullable(),
   offeredAt: z.string(),

@@ -220,6 +220,21 @@ describe('removing a skill', () => {
     expect((await request(app).post('/api/skills/cover-letters/removal').set(OWNER)).status).toBe(201);
   });
 
+  it('remembers the version the agent has when a newer one is declined or fails, and can still remove it', async () => {
+    const list = async () => (await request(app).get('/api/skills').set(OWNER)).body as unknown;
+    await report((await offerIt()).offerId, { status: 'installed' });
+    for (const answer of [{ status: 'declined' }, { status: 'failed', note: 'The folder is locked.' }]) {
+      const newer = await offerIt(offer(FILES, { version: 2 }));
+      expect(await list()).toMatchObject({ data: { items: [{ status: 'offered', version: 2, installedVersion: 1 }] } });
+      expect((await request(app).post('/api/skills/cover-letters/removal').set(OWNER)).status).toBe(409);
+      await report(newer.offerId, answer);
+      expect(await list()).toMatchObject({ data: { items: [{ status: answer.status, installedVersion: 1 }] } });
+    }
+    const removal = stateBody.parse((await request(app).post('/api/skills/cover-letters/removal').set(OWNER)).body).data;
+    await report(removal.offerId, { status: 'removed' });
+    expect(await list()).toMatchObject({ data: { items: [{ status: 'removed', installedVersion: null }] } });
+  });
+
   it('is the owner’s only', async () => {
     const { offerId } = await offerIt();
     await report(offerId, { status: 'installed' });

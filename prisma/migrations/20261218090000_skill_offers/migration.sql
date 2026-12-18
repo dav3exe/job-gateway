@@ -7,6 +7,7 @@ CREATE TABLE "SkillOffer" (
     "action" TEXT NOT NULL,
     "status" TEXT NOT NULL,
     "version" INTEGER NOT NULL,
+    "installedVersion" INTEGER,
     "name" TEXT NOT NULL,
     "whatItDoes" TEXT NOT NULL,
     "files" JSONB NOT NULL,

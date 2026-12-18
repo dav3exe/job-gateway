@@ -17,6 +17,8 @@ export interface SkillStateDto {
   /** offered: waiting for the agent. Then installed, removed, declined (the owner said no) or failed. */
   status: SkillOfferStatus;
   version: number;
+  /** The version the agent has now, or null. Saying no to a newer one, or to a removal, leaves it as it was. */
+  installedVersion: number | null;
   name: string;
   /** The agent's note with its report, or null. */
   note: string | null;
@@ -42,6 +44,7 @@ function stateOf(row: Row): SkillStateDto {
     action: row.action as SkillAction,
     status: row.status as SkillOfferStatus,
     version: row.version,
+    installedVersion: row.installedVersion,
     name: row.name,
     note: row.note,
     offeredAt: row.offeredAt.toISOString(),
@@ -108,13 +111,13 @@ export class SkillOfferService {
 
   /**
    * The owner asks for an installed skill to be removed. The agent asks them again before deleting anything.
-   * Allowed while the skill is installed, or after an earlier removal was declined or failed.
+   * Allowed while the agent has the skill and nothing is waiting for an answer.
    */
   async requestRemoval(slug: string): Promise<SkillStateDto> {
     const row = await this.prisma.skillOffer.findUnique({ where: { slug } });
     if (!row) throw notFound('Skill');
-    const installed = row.action === 'install' ? row.status === 'installed' : row.status === 'declined' || row.status === 'failed';
-    if (!installed) throw new AppError(409, 'CONFLICT', 'That skill is not added to your agent, so there is nothing to remove.');
+    if (row.status === 'offered') throw new AppError(409, 'CONFLICT', 'Your agent has not answered the last request for that skill yet.');
+    if (row.installedVersion === null) throw new AppError(409, 'CONFLICT', 'That skill is not added to your agent, so there is nothing to remove.');
     const updated = await this.prisma.skillOffer.update({
       where: { slug },
       data: { offerId: randomUUID(), action: 'remove', status: 'offered', note: null, offeredAt: this.now(), reportedAt: null },
@@ -134,7 +137,12 @@ export class SkillOfferService {
     }
     const updated = await this.prisma.skillOffer.update({
       where: { offerId },
-      data: { status: body.status, note: body.note && body.note.length > 0 ? body.note : null, reportedAt: this.now() },
+      data: {
+        status: body.status,
+        ...(body.status === 'installed' ? { installedVersion: row.version } : body.status === 'removed' ? { installedVersion: null } : {}),
+        note: body.note && body.note.length > 0 ? body.note : null,
+        reportedAt: this.now(),
+      },
     });
     this.events.emit('skill.reported', { offerId, slug: updated.slug, status: body.status });
     return stateOf(updated);
