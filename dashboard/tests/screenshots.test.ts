@@ -4,7 +4,7 @@ import type { Db } from '@/lib/db';
 import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
 import { makeAgentKey } from '@/services/agent-key.service';
-import { MONTHLY_UPLOADS, screenshotUpload, sweepScreenshots, uploadToken } from '@/services/screenshots.service';
+import { DAILY_UPLOADS_PER_ACCOUNT, monthlyUploads, screenshotUpload, sweepScreenshots, uploadToken } from '@/services/screenshots.service';
 import { attachCapture, saveDraft } from '@/services/website-drafts.service';
 import { createJob, getJob } from '@/services/website-jobs.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
@@ -167,13 +167,36 @@ describe('sending a screenshot with the agent key', () => {
     expect(store.files.size).toBe(0);
   });
 
+  it('an account sends at most 30 a day, even to the same form over and over', async () => {
+    const job = await formJob();
+    const key = await makeAgentKey(test.db, dave);
+    for (let sent = 0; sent < DAILY_UPLOADS_PER_ACCOUNT; sent += 1) expect((await upload(key, job.id, PNG)).status).toBe(200);
+    expect(await upload(key, job.id, JPEG)).toMatchObject({ status: 429, body: { code: 'TOO_MANY_SCREENSHOTS' } });
+    // A new draft and new fields do not start the count again.
+    await saveDraft(test.db, dave, job.id, form);
+    await attachCapture(test.db, dave, job.id, { ...fields, version: 2 });
+    expect((await upload(key, job.id, PNG, 2)).status).toBe(429);
+    // Another account has its own share.
+    const theirs = await formJob(chloe);
+    expect((await upload(await makeAgentKey(test.db, chloe), theirs.id, PNG)).status).toBe(200);
+  });
+
   it('stops at the month’s allowance, before anything is stored', async () => {
     const job = await formJob();
     const key = await makeAgentKey(test.db, dave);
-    await test.db.blobUsage.create({ data: { month: new Date().toISOString().slice(0, 7), uploads: MONTHLY_UPLOADS - 1 } });
+    await test.db.blobUsage.create({ data: { month: new Date().toISOString().slice(0, 7), uploads: monthlyUploads() - 1 } });
     expect((await upload(key, job.id, PNG)).status).toBe(200);
     expect(await upload(key, job.id, JPEG)).toMatchObject({ status: 503, body: { code: 'SCREENSHOTS_FULL' } });
     expect(store.files.size).toBe(1);
+  });
+
+  it('keeps preview and local runs to a small share of the allowance production shares with them', () => {
+    expect(monthlyUploads()).toBe(100);
+    vi.stubEnv('VERCEL_ENV', 'preview');
+    expect(monthlyUploads()).toBe(100);
+    vi.stubEnv('VERCEL_ENV', 'production');
+    expect(monthlyUploads()).toBe(1500);
+    vi.stubEnv('VERCEL_ENV', '');
   });
 
   it('without the store’s token, says screenshots are off and the fields stay', async () => {

@@ -24,7 +24,7 @@ function requireToken(): string {
  * month's allowance, so each keeps to its own folder), then the account, then a random name.
  */
 export function blobPath(userId: string, ext: string): string {
-  const environment = process.env.VERCEL_ENV ?? 'local';
+  const environment = process.env.VERCEL_ENV || 'local';
   return `${environment}/screenshots/${userId}/${crypto.randomUUID()}.${ext}`;
 }
 

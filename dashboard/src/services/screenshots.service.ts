@@ -12,12 +12,17 @@ import { getJob, type WebsiteJobDto } from './website-jobs.service';
 
 /**
  * Screenshots of filled application forms on our server (docs/plans/mobile.md, M1-1), in a private Vercel Blob
- * store. Vercel's free plan allows 2,000 uploads and lists a month for every account together and cuts the store
- * off for 30 days past that, so uploads stop well before it, and each account has a daily share.
+ * store. Vercel's free plan allows 2,000 uploads and lists a month for the whole Vercel account, previews included,
+ * and cuts Blob off for 30 days past that. So uploads stop well before it, and each account has a daily share.
  */
 export const SCREENSHOT_MAX_BYTES = 2 * 1_048_576;
-export const MONTHLY_UPLOADS = 1500;
 export const DAILY_UPLOADS_PER_ACCOUNT = 30;
+
+/**
+ * This deployment's uploads a month. Each database counts its own, but production, previews and local runs all
+ * spend the one allowance, so only production gets the large share.
+ */
+export const monthlyUploads = (): number => (process.env.VERCEL_ENV === 'production' ? 1500 : 100);
 /** The one-time upload link the MCP tool gives (an MCP call cannot carry the file). */
 export const UPLOAD_LINK_MS = 10 * 60_000;
 const DAY_MS = 24 * 60 * 60_000;
@@ -94,11 +99,19 @@ export function screenshotUpload(origin: string, userId: string, job: WebsiteJob
 
 // Uploading.
 
+/** Takes one upload from the account's share for today (UTC), in one statement; false once it is used up. */
+async function claimDaily(db: DbClient, userId: string, now: Date): Promise<boolean> {
+  const day = now.toISOString().slice(0, 10);
+  await db.screenshotDay.createMany({ data: [{ userId, day }], skipDuplicates: true });
+  const { count } = await db.screenshotDay.updateMany({ where: { userId, day, uploads: { lt: DAILY_UPLOADS_PER_ACCOUNT } }, data: { uploads: { increment: 1 } } });
+  return count === 1;
+}
+
 /** Takes one upload from this month's allowance, in one statement; false once it is used up. */
-async function claimUpload(db: DbClient, now: Date): Promise<boolean> {
+async function claimMonthly(db: DbClient, now: Date): Promise<boolean> {
   const month = now.toISOString().slice(0, 7);
   await db.blobUsage.createMany({ data: [{ month }], skipDuplicates: true });
-  const { count } = await db.blobUsage.updateMany({ where: { month, uploads: { lt: MONTHLY_UPLOADS } }, data: { uploads: { increment: 1 } } });
+  const { count } = await db.blobUsage.updateMany({ where: { month, uploads: { lt: monthlyUploads() } }, data: { uploads: { increment: 1 } } });
   return count === 1;
 }
 
@@ -131,11 +144,11 @@ export async function attachScreenshot(db: Db, userId: string, target: Target, v
   if (bytes.length > SCREENSHOT_MAX_BYTES) throw tooLarge();
   const type = sniffImage(bytes);
   if (!type || !SCREENSHOT_TYPES.has(type.ext)) throw new ApiError(415, 'VALIDATION_ERROR', `The screenshot must be a ${SCREENSHOT_FORMATS} image.`);
-  const today = await db.websiteCapture.count({ where: { job: { userId }, screenshotAt: { gt: new Date(now.getTime() - DAY_MS) } } });
-  if (today >= DAILY_UPLOADS_PER_ACCOUNT) {
+  // Counted per upload, not per capture, so sending to the same form over and over still runs out.
+  if (!(await claimDaily(db, userId, now))) {
     throw new ApiError(429, 'TOO_MANY_SCREENSHOTS', `An account sends at most ${String(DAILY_UPLOADS_PER_ACCOUNT)} screenshots a day. Attach the fields only for now.`);
   }
-  if (!(await claimUpload(db, now))) {
+  if (!(await claimMonthly(db, now))) {
     throw new ApiError(503, 'SCREENSHOTS_FULL', 'This site has used its screenshots for the month. The fields are attached; the owner reads them instead.');
   }
 
@@ -181,7 +194,8 @@ const ORPHAN_AFTER_MS = 60 * 60_000;
 
 /**
  * Deletes screenshots that are past keeping, and files no capture points to (left if a delete failed, or when
- * rows went with a job). One listing a day, as listing counts against the month's allowance.
+ * rows went with a job). One listing a day, as listing counts against the month's allowance; it sees the first
+ * 1,000 files, which is more than the store holds at the monthly limit.
  */
 export async function sweepScreenshots(db: Db, now = new Date()): Promise<{ expired: number; orphans: number }> {
   if (!canStoreScreenshots()) return { expired: 0, orphans: 0 };
@@ -197,7 +211,7 @@ export async function sweepScreenshots(db: Db, now = new Date()): Promise<{ expi
     await deleteBlobs(old.map((row) => row.screenshotPath));
   }
 
-  const listed = (await listBlobs(`${process.env.VERCEL_ENV ?? 'local'}/screenshots/`)).filter((blob) => now.getTime() - blob.uploadedAt.getTime() > ORPHAN_AFTER_MS);
+  const listed = (await listBlobs(`${process.env.VERCEL_ENV || 'local'}/screenshots/`)).filter((blob) => now.getTime() - blob.uploadedAt.getTime() > ORPHAN_AFTER_MS);
   const kept = new Set(await screenshotPaths(db, { screenshotPath: { in: listed.map((blob) => blob.pathname) } }));
   const orphans = listed.filter((blob) => !kept.has(blob.pathname)).map((blob) => blob.pathname);
   await deleteBlobs(orphans);

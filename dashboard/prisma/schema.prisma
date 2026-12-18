@@ -39,6 +39,7 @@ model User {
   draftsToldUpTo      DateTime?            @db.Timestamptz(3)
   dailySentAt         DateTime?            @db.Timestamptz(3)
   testNoticeAt        DateTime?            @db.Timestamptz(3)
+  screenshotDays      ScreenshotDay[]
 
   @@map("users")
 }
@@ -177,6 +178,18 @@ model BlobUsage {
   uploads Int    @default(0)
 
   @@map("blob_usage")
+}
+
+/// One account's screenshot uploads in one UTC day ("2026-12-18"): its share, counted per upload, so sending to
+/// the same form again and again cannot spend the whole month's allowance.
+model ScreenshotDay {
+  userId  String @db.Uuid
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day     String @db.VarChar(10)
+  uploads Int    @default(0)
+
+  @@id([userId, day])
+  @@map("screenshot_days")
 }
 
 /// Something the owner did on the copy, waiting for their gateway to do it too (M1-4). Gone once the gateway did it.

@@ -1,7 +1,8 @@
 import { z } from 'zod';
+import { ApiError } from '@/lib/api-error';
 import { fail, ok, readBytes } from '@/lib/api-response';
 import { db } from '@/lib/db';
-import { databaseUrl } from '@/lib/env';
+import { authMode, databaseUrl } from '@/lib/env';
 import { attachScreenshot, readUploadToken, SCREENSHOT_MAX_BYTES, tooLarge } from '@/services/screenshots.service';
 
 const querySchema = z.object({ t: z.string().min(10).max(1000) });
@@ -13,6 +14,7 @@ const querySchema = z.object({ t: z.string().min(10).max(1000) });
  */
 export async function PUT(request: Request) {
   try {
+    if (authMode() !== 'accounts') throw new ApiError(404, 'NOT_FOUND', 'Not found.');
     const parsed = querySchema.safeParse(Object.fromEntries(new URL(request.url).searchParams));
     const claim = readUploadToken(parsed.success ? parsed.data.t : '');
     const bytes = await readBytes(request, SCREENSHOT_MAX_BYTES, tooLarge);
