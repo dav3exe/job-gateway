@@ -16,9 +16,18 @@ export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
   const path = request.nextUrl.pathname;
-  // The sign-in page, Google sign-in's two steps (they check their own signed cookie), and the daily renewal a
-  // gateway asks for itself (it has no session: its signed token is checked by the route).
-  const open = path === '/login' || path === '/api/auth/google/start' || path === '/api/auth/google/callback' || path === '/api/account-links/renew' || isKeyCall(path, request.headers);
+  // The sign-in page, Google sign-in's two steps (they check their own signed cookie), the daily renewal a gateway
+  // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
+  // email's link (its token is checked by the route), and Vercel's daily cron (the route checks CRON_SECRET).
+  const open =
+    path === '/login' ||
+    path === '/api/auth/google/start' ||
+    path === '/api/auth/google/callback' ||
+    path === '/api/account-links/renew' ||
+    path === '/unsubscribe' ||
+    path === '/api/notifications/unsubscribe' ||
+    path === '/api/cron/daily' ||
+    isKeyCall(path, request.headers);
 
   let response: NextResponse;
   if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
@@ -38,12 +47,13 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Every page, the sign-in page included; not Next.js assets, the logo and icons (the sign-in page shows them
-  // before anyone is signed in), the link preview images (sites that show a shared link fetch them signed out),
+  // before anyone is signed in), the web app's manifest, its icons and its service worker (browsers fetch them
+  // without the session cookie), the link preview images (sites that show a shared link fetch them signed out),
   // Vercel's own /_vercel/ paths (the Web Analytics script and its counts), or link prefetches (they carry no
   // page scripts).
   matcher: [
     {
-      source: '/((?!_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|opengraph-image|twitter-image).*)',
+      source: '/((?!_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

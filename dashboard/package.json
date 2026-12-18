@@ -12,6 +12,7 @@
     "setup-env": "node scripts/setup-env.mjs",
     "set-password": "node scripts/set-password.mjs",
     "make-link-key": "node scripts/make-link-key.mjs",
+    "make-push-keys": "node scripts/make-push-keys.mjs",
     "copy-shared": "node scripts/copy-shared.mjs",
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy"
@@ -43,6 +44,7 @@
     "react-hook-form": "7.93.0",
     "server-only": "0.0.1",
     "tailwind-merge": "3.7.3",
+    "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -53,6 +55,7 @@
     "@types/node": "24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "3.6.4",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "pg": "8.23.1",

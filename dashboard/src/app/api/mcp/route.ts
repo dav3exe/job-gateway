@@ -1,7 +1,17 @@
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import { noticeDraftsLater } from '@/lib/after-response';
 import { ApiError } from '@/lib/api-error';
 import { fail, readJson, requireAgent } from '@/lib/api-response';
 import { createAgentServer } from '@/services/agent-mcp.service';
+
+/** A save_draft call (alone or in a batch): the owner may have a draft to hear about. */
+function savesDraft(body: unknown): boolean {
+  const calls: unknown[] = Array.isArray(body) ? body : [body];
+  return calls.some((call) => {
+    const message = call as { method?: unknown; params?: { name?: unknown } } | null;
+    return message?.method === 'tools/call' && message.params?.name === 'save_draft';
+  });
+}
 
 /**
  * The MCP server for agents with no gateway. Nothing is kept between calls: each request proves its key, and gets a
@@ -19,7 +29,9 @@ export async function POST(request: Request) {
     const server = createAgentServer(db, agent, { mayWork, approvedAfter });
     const transport = new WebStandardStreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
     await server.connect(transport);
-    return await transport.handleRequest(request, { parsedBody });
+    const response = await transport.handleRequest(request, { parsedBody });
+    if (savesDraft(parsedBody)) noticeDraftsLater(agent.userId);
+    return response;
   } catch (error) {
     return fail(error, 'An agent call');
   }

@@ -16,6 +16,10 @@ export function contentSecurityPolicy(nonce: string, dev: boolean): string {
     `img-src 'self' data: blob: ${gatewayOrigin}`,
     `media-src 'self' ${gatewayOrigin}`,
     `frame-src 'self' ${gatewayOrigin}`,
+    // The service worker that shows notifications (public/sw.js). Under 'strict-dynamic' the 'self' in script-src
+    // does not count, so without this the browser refuses to register it.
+    "worker-src 'self'",
+    "manifest-src 'self'",
     "font-src 'self'",
     "object-src 'none'",
     "base-uri 'self'",

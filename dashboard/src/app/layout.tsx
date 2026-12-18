@@ -26,6 +26,8 @@ export const metadata: Metadata = {
   // itself is opengraph-image.png and twitter-image.png in this folder.
   openGraph: { type: 'website', url: '/', siteName: shareTitle, title: shareTitle, description: shareDescription },
   twitter: { card: 'summary_large_image', title: shareTitle, description: shareDescription },
+  // Added to an iPhone's Home Screen, the site opens on its own, without Safari's bars (manifest.ts covers the rest).
+  appleWebApp: { capable: true, title: shareTitle, statusBarStyle: 'default' },
 };
 
 export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {

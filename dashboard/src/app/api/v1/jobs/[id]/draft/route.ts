@@ -1,3 +1,4 @@
+import { noticeDraftsLater } from '@/lib/after-response';
 import { fail, ok, readJson, requireCaller } from '@/lib/api-response';
 import { changeJob } from '@/lib/owner-change';
 import { refuseOnCopy } from '@/services/website-changes.service';
@@ -11,7 +12,9 @@ export async function PUT(request: Request, context: RouteContext<'/api/v1/jobs/
     const { id } = idParamSchema.parse(await context.params);
     const body = saveDraftBodySchema.parse(await readJson(request));
     if (caller === 'owner') await refuseOnCopy(db, userId);
-    return ok(await changeJob(db, userId, id, { kind: 'draft.save', body }, (tx) => saveDraft(tx, userId, id, body), caller));
+    const job = await changeJob(db, userId, id, { kind: 'draft.save', body }, (tx) => saveDraft(tx, userId, id, body), caller);
+    if (caller !== 'owner' && body.status === 'pending') noticeDraftsLater(userId);
+    return ok(job);
   } catch (error) {
     return fail(error, 'Saving a draft');
   }

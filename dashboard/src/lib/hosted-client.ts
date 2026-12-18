@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { copyChangesSchema, savedGatewaySchema, type CopyChanges, type SavedGatewayDto } from '@/schemas/account.schema';
 import { agentKeySchema, newAgentKeySchema, type AgentKeyInfo } from '@/schemas/agent-key.schema';
+import { notificationSettingsSchema, type NotificationSettings } from '@/schemas/notifications.schema';
 import { createGatewayApi, dataFrom, errorFrom, GatewayError, type GatewayApi } from './gateway-core';
 import { copyOnboarding, hostedOnboarding } from './hosted-setup';
 
@@ -74,3 +75,13 @@ export const copyGateway: GatewayApi = {
     return copyOnboarding(sweeps.watched, instructions);
   },
 };
+
+/** The owner's email switches and how many of their browsers allow notifications (M1-5). */
+export const readNotifications = (): Promise<NotificationSettings> => account('/api/notifications', notificationSettingsSchema);
+export const setEmailNotifications = (body: { drafts?: boolean; daily?: boolean }): Promise<NotificationSettings> =>
+  account('/api/notifications', notificationSettingsSchema, { method: 'PATCH', body: JSON.stringify(body) });
+/** This browser's push address (PushSubscription.toJSON()), kept for the account. */
+export const saveBrowserPush = async (subscription: PushSubscriptionJSON): Promise<void> => void (await send('/api/notifications/push', { method: 'POST', body: JSON.stringify(subscription) }));
+export const removeBrowserPush = async (endpoint: string): Promise<void> => void (await send('/api/notifications/push', { method: 'DELETE', body: JSON.stringify({ endpoint }) }));
+export const sendTestNotification = (): Promise<{ emailed: boolean; pushed: number }> =>
+  account('/api/notifications/test', z.object({ emailed: z.boolean(), pushed: z.number() }), { method: 'POST' });

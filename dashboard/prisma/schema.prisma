@@ -27,6 +27,15 @@ model User {
   websiteInstructions WebsiteInstruction[]
   agentKey            AgentKey?
   websiteChanges      WebsiteChange[]
+  pushSubscriptions   PushSubscription[]
+  /// Email when a website draft waits for approval, and the daily summary (M1-5). Both on until the owner turns them off.
+  emailDrafts         Boolean        @default(true)
+  emailDaily          Boolean        @default(true)
+  /// Drafts saved up to this time have been told about; the last draft notice; the last daily summary; the last test.
+  draftsToldUpTo      DateTime?      @db.Timestamptz(3)
+  draftNoticeAt       DateTime?      @db.Timestamptz(3)
+  dailySentAt         DateTime?      @db.Timestamptz(3)
+  testNoticeAt        DateTime?      @db.Timestamptz(3)
 
   @@map("users")
 }
@@ -241,4 +250,19 @@ model SkillVersion {
   @@unique([skillId, version])
   @@index([status])
   @@map("skill_versions")
+}
+
+/// A browser that agreed to notifications (Web Push, M1-5). The endpoint is the push service's address for it; the two
+/// keys encrypt what is sent, so the push service cannot read it. Removed when the push service says it is gone.
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique @db.VarChar(2000)
+  p256dh    String   @db.VarChar(200)
+  auth      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("push_subscriptions")
 }
