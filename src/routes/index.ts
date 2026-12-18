@@ -8,6 +8,7 @@ import type { createEventsController } from '../controllers/events.controller.js
 import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
+import type { createListingController } from '../controllers/listing.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createPairingController } from '../controllers/pairing.controller.js';
 import type { createRetentionController } from '../controllers/retention.controller.js';
@@ -26,6 +27,7 @@ export interface Controllers {
   fileLinks: ReturnType<typeof createFileLinkController>;
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
+  listings: ReturnType<typeof createListingController>;
   messages: ReturnType<typeof createMessageController>;
   pairing: ReturnType<typeof createPairingController>;
   retention: ReturnType<typeof createRetentionController>;
@@ -38,7 +40,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -91,6 +93,12 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   );
   // The writing checks on text an agent is about to send (send setting "send"), without saving a draft.
   router.post('/writing/check', jobs.checkWriting);
+
+  // Listings the gateway read from job sites' feeds (W1). Before /listings/:id, so "dismiss" is not read as an id.
+  router.get('/listings', listings.list);
+  router.post('/listings/dismiss', listings.dismiss);
+  router.get('/listings/:id', listings.get);
+  router.post('/listings/:id/report', listings.report);
 
   router.get('/sources', sources.list);
   router.get('/sources/sweeps', sources.sweepSummary);
