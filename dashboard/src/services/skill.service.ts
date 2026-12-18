@@ -3,7 +3,7 @@ import { ApiError } from '@/lib/api-error';
 import { isUniqueViolation, type Db } from '@/lib/db';
 import { skillHash } from '@/lib/skill-hash';
 import { publishBlockers, readHead, MAIN_FILE, SKILL_LICENCES, type SkillFile } from '@/lib/skill-rules';
-import type { PublishedSkill, SkillDraftInput } from '@/schemas/skill.schema';
+import type { PublishedSkill, SkillDraftInput, SkillPackage } from '@/schemas/skill.schema';
 
 /**
  * The skill catalogue (docs/plans/skills-and-admin.md, S1). Admins write drafts and publish them once vetted; owners
@@ -201,4 +201,17 @@ export async function publishedSkills(db: Db): Promise<PublishedSkill[]> {
     ...version,
     credit: sourceUrl && author ? { author, licence, sourceUrl } : null,
   }));
+}
+
+/**
+ * One published skill with its files and fingerprint, for an owner to offer to their own gateway (S2). Only the
+ * published version, never a draft or a retired one; the gateway checks the files against contentHash again.
+ */
+export async function publishedSkillPackage(db: Db, slug: string): Promise<SkillPackage> {
+  const version = await db.skillVersion.findFirst({
+    where: { status: 'published', skill: { slug } },
+    select: { version: true, name: true, whatItDoes: true, files: true, contentHash: true },
+  });
+  if (!version) throw notFound();
+  return { slug, version: version.version, name: version.name, whatItDoes: version.whatItDoes, files: filesOf(version), contentHash: version.contentHash };
 }

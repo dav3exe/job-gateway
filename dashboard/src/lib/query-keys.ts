@@ -23,6 +23,8 @@ export const gatewayKeys = {
   capabilities: () => [...gatewayKeys.all, 'capabilities'] as const,
   sweepSummary: () => [...gatewayKeys.all, 'sweep-summary'] as const,
   instructions: () => [...gatewayKeys.all, 'instructions'] as const,
+  /** Where each skill offered to the agent stands (S2). Under all, so the agent's report refreshes it. */
+  skillStates: () => [...gatewayKeys.all, 'skill-states'] as const,
   onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
   /** Whether this gateway keeps a copy of its website jobs in the account. */
   websiteSync: () => [...gatewayKeys.all, 'website-sync'] as const,
@@ -48,4 +50,5 @@ export const gatewayKeys = {
 export const accountKeys = {
   gateways: () => ['account', 'gateways'] as const,
   agentKey: () => ['account', 'agent-key'] as const,
+  notifications: () => ['account', 'notifications'] as const,
 };

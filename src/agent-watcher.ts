@@ -10,9 +10,10 @@
  * Never run it under a tool that stops watching after a time limit (such as Claude Code's Monitor tool,
  * which stops after 30 minutes): the agent goes deaf without noticing.
  *
- *   agent:wait / agent:watch          dictations to tidy, new jobs, drafts the owner approved or sent back, and job sites due a sweep
+ *   agent:wait / agent:watch          dictations to tidy, new jobs, drafts the owner approved or sent back, job sites due a sweep
+ *                                     and skills the owner offered
  *   dictation:wait / dictation:watch  dictations only
- *   jobs:wait / jobs:watch            new jobs, drafts and job sites due a sweep
+ *   jobs:wait / jobs:watch            new jobs, drafts, job sites due a sweep and skills the owner offered
  *
  * In --until-work mode the start-up count of jobs already "new" and an outage that exists at start
  * are status, not work (the agent checks list_jobs itself when it starts); an outage after the
@@ -70,6 +71,8 @@ const pageBody = z.object({ data: z.object({ items: z.array(z.object({ id: z.str
 const draftEvent = z.object({ jobId: z.string(), draftVersion: z.number() });
 const dictationEvent = z.object({ dictationId: z.string() });
 const jobEvent = z.object({ jobId: z.string(), source: z.string().nullable() });
+const skillEvent = z.object({ offerId: z.string(), slug: z.string(), action: z.enum(['install', 'remove']) });
+const offersBody = z.object({ data: z.object({ items: skillEvent.extend({ name: z.string() }).array() }) });
 const sweepEvent = z.object({ sourceId: z.string(), name: z.string(), state: z.string(), everyHours: z.number(), lastCheckedAt: z.string().nullable() });
 const sourcesBody = z.object({ data: z.object({ items: z.array(sweepEvent.omit({ sourceId: true, state: true, everyHours: true }).extend({ id: z.string(), sweep: z.object({ state: z.string(), everyHours: z.number() }) })) }) });
 
@@ -105,12 +108,19 @@ const TIDY = 'Tidy it with list_dictations and submit_dictation (HTTP: GET /api/
 const WORK = 'Work them with list_jobs status "new" (HTTP: GET /api/jobs?status=new).';
 const SEND = 'Send exactly its draft.text, then mark_draft_sent with its draft.version and update_job (HTTP: POST /api/jobs/<id>/draft/sent).';
 const REWRITE = 'Read draft.note, rewrite it and save_draft again (HTTP: PUT /api/jobs/<id>/draft).';
+const ASK = 'Tell the owner what it does (whatItDoes) and ask them first; only with their yes set it up (or remove it), then report_skill (HTTP: GET /api/skills/offers, PUT /api/skills/offers/<id>).';
 const SWEEP = 'Search it as list_sources and its instructions say, report_job each fitting listing, then report_source_check (HTTP: POST /api/sources/<id>/checks).';
 
 /** One line for a site that should be swept now. */
 function sweepLine(id: string, name: string, state: string, everyHours: number, lastCheckedAt: string | null): string {
   const when = state === 'never' ? 'never swept' : lastCheckedAt ? `last swept ${new Date(lastCheckedAt).toLocaleString()}` : 'sweep requested';
   return `sweep ${name} (${id}): ${state === 'overdue' ? 'overdue' : 'due'}, every ${String(everyHours)} h, ${when}. ${SWEEP}`;
+}
+
+/** One line for a skill the owner offered, or asked to remove. */
+function skillLine(slug: string, action: 'install' | 'remove', name?: string): string {
+  const what = name ? `${name} (${slug})` : slug;
+  return `${action === 'install' ? 'skill offered' : 'skill removal asked'}: ${what}. ${ASK}`;
 }
 
 /** New jobs seen since the last line, by source (job_source, self, website). */
@@ -173,6 +183,8 @@ async function announceWaiting(cameBack: boolean): Promise<void> {
     for (const site of sites) {
       if (['due', 'overdue', 'never'].includes(site.sweep.state)) work(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt));
     }
+    // Skills the owner offered while nobody was listening.
+    for (const offer of offersBody.parse(await getJson('/api/skills/offers')).data.items) work(skillLine(offer.slug, offer.action, offer.name));
   }
 }
 
@@ -196,6 +208,9 @@ function handleBlock(block: string): void {
     const parsed = draftEvent.safeParse(payload);
     const job = parsed.success ? `${parsed.data.jobId} (version ${String(parsed.data.draftVersion)})` : 'unknown job';
     work(name === 'draft.approved' ? `draft approved: ${job}. ${SEND}` : `draft sent back: ${job}. ${REWRITE}`);
+  } else if (name === 'skill.offered' && watchJobs) {
+    const parsed = skillEvent.safeParse(payload);
+    if (parsed.success) work(skillLine(parsed.data.slug, parsed.data.action));
   } else if (name === 'source.due' && watchJobs) {
     const parsed = sweepEvent.safeParse(payload);
     if (parsed.success) work(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt));

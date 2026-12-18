@@ -12,6 +12,7 @@ import type { createMessageController } from '../controllers/message.controller.
 import type { createPairingController } from '../controllers/pairing.controller.js';
 import type { createRetentionController } from '../controllers/retention.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
+import type { createSkillController } from '../controllers/skill.controller.js';
 import type { createSourceController } from '../controllers/source.controller.js';
 import { ownerOnly } from '../middleware/api-key.js';
 
@@ -29,6 +30,7 @@ export interface Controllers {
   pairing: ReturnType<typeof createPairingController>;
   retention: ReturnType<typeof createRetentionController>;
   session: ReturnType<typeof createSessionController>;
+  skills: ReturnType<typeof createSkillController>;
   sources: ReturnType<typeof createSourceController>;
 }
 
@@ -36,7 +38,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -123,6 +125,14 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   // Agents read the owner's instructions; only the owner writes them.
   router.get('/instructions', instructions.get);
   router.put('/instructions/:platform', ownerOnly, instructions.setPlatform);
+
+  // Skills from the catalogue (milestone S2): only the owner offers one or asks for its removal; the agent reads
+  // what waits, asks the owner in its own chat, and reports. The offer body (a whole skill) may be up to 1 MB.
+  router.get('/skills', skills.list);
+  router.get('/skills/offers', skills.waiting);
+  router.post('/skills/offers', ownerOnly, skills.offer);
+  router.put('/skills/offers/:id', skills.report);
+  router.post('/skills/:slug/removal', ownerOnly, skills.requestRemoval);
 
   // Dashboard dictation: raw 16 kHz mono 16-bit audio, about 90 seconds at most.
   router.post('/transcribe', ownerOnly, express.raw({ type: 'application/octet-stream', limit: '3mb' }), dictation.transcribe);

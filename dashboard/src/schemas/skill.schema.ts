@@ -112,3 +112,18 @@ export const publishedSkillsSchema = z.object({
 });
 
 export type PublishedSkill = z.infer<typeof publishedSkillsSchema>['data'][number];
+
+export const skillSlugParamSchema = z.object({ slug: z.string().min(1).max(64) });
+
+/** GET /api/skills/<slug>: one published skill with its files, for the owner's browser to offer to their gateway (S2). */
+export const skillPackageSchema = z.object({
+  data: z.object({
+    slug: z.string(),
+    version: z.number(),
+    name: z.string(),
+    whatItDoes: z.string(),
+    files: z.array(z.object({ path: z.string(), text: z.string() })),
+    contentHash: z.string(),
+  }),
+});
+export type SkillPackage = z.infer<typeof skillPackageSchema>['data'];

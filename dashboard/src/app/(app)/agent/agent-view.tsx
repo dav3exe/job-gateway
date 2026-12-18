@@ -25,6 +25,7 @@ import { gatewayKeys } from '@/lib/query-keys';
 import type { Instructions, InstructionPlatform, Job, JobSite, SendPolicy } from '@/schemas/gateway.schema';
 import { DoneLine } from './done-line';
 import { RetryButton } from '@/components/retry-button';
+import { NotificationsModule } from '@/components/notifications-module';
 import { SkillsModule } from '@/components/skills-module';
 import { UndoDecision } from './undo-decision';
 
@@ -177,7 +178,9 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
         </Module>
       )}
 
-      {accounts ? <SkillsModule /> : null}
+      {accounts ? <NotificationsModule className="scroll-mt-2" /> : null}
+
+      {accounts ? <SkillsModule gateway={source === 'gateway'} /> : null}
 
       <Module title="Every decision">
         <TabRow

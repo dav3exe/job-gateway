@@ -1,14 +1,15 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { authMode, googleClient, sessionSecret } from '@/lib/env';
 import { authorizationUrl, codeChallenge, randomToken } from '@/lib/google-oidc';
-import { callbackUrl, OAUTH_COOKIE, OAUTH_COOKIE_PATH, OAUTH_MINUTES, publicOrigin, sealPendingSignIn } from '@/lib/oauth-state';
+import { callbackUrl, OAUTH_COOKIE, OAUTH_COOKIE_PATH, OAUTH_MINUTES, publicOrigin, safeNext, sealPendingSignIn } from '@/lib/oauth-state';
 
 /** "Continue with Google": remembers this sign-in in a short-lived cookie, then goes to Google. */
 export async function GET(request: NextRequest) {
   if (authMode() !== 'accounts') return NextResponse.json({ message: 'Not found.', code: 'NOT_FOUND' }, { status: 404 });
   try {
     const { clientId } = googleClient();
-    const pending = { state: randomToken(), verifier: randomToken(), nonce: randomToken() };
+    // The page the visitor wanted (an email's link, say), to land on after Google.
+    const pending = { state: randomToken(), verifier: randomToken(), nonce: randomToken(), next: safeNext(request.nextUrl.searchParams.get('next')) };
     const response = NextResponse.redirect(
       authorizationUrl({
         clientId,
