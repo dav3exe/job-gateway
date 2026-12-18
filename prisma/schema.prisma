@@ -220,11 +220,47 @@ model Source {
   logoPath         String?
   logoCheckedAt    DateTime?
   logoUpdatedAt    DateTime?
+  /// When the gateway last read the site itself (W1: sites with a public jobs feed), and what happened. A failed
+  /// read hands that round's sweep to the agent, with collectNote as the reason.
+  collectedAt      DateTime?
+  collectFailed    Boolean   @default(false)
+  collectNote      String?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   jobs          JobPost[]
+  listings      SourceListing[]
 
   @@index([enabled, createdAt, id])
+}
+
+/// A listing the gateway read from a site's jobs feed (W1). Not a job: it becomes one only when the agent reports
+/// it (state reported, jobId set). The agent sees each new one once, as a short row; dismissed ones stay so the
+/// next read does not offer them again.
+model SourceListing {
+  id          String    @id @default(cuid())
+  sourceId    String
+  source      Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// The listing's own page, as the site gives it (to open and to report).
+  url         String
+  /// The same address normalised (normalizeWebUrl), to match it against jobs already reported.
+  urlKey      String
+  title       String
+  company     String?
+  location    String?
+  /// Plain text, from the feed's HTML.
+  description String
+  postedAt    DateTime?
+  /// Hash of the cleaned fields, to notice a changed listing (W1-2).
+  contentHash String
+  /// new | reported | dismissed
+  state       String    @default("new")
+  jobId       String?
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  decidedAt   DateTime?
+
+  @@unique([sourceId, urlKey])
+  @@index([state, firstSeenAt])
 }
 
 /// Standing instructions for the agent, set by the owner: "general" (applies to everything, read first) or one

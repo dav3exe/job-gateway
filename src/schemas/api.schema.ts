@@ -275,3 +275,25 @@ export const retentionPreviewQuerySchema = z.strictObject({
 });
 
 export const retentionBodySchema = z.strictObject({ days: retentionDaysSchema });
+
+/** Listings the gateway read from job sites' feeds (W1). "new" by default: the ones waiting for the agent. */
+export const listListingsQuerySchema = z.object({
+  state: z.enum(['new', 'reported', 'dismissed']).default('new'),
+  sourceId: z.string().min(1).max(64).optional(),
+  cursor: z.string().min(1).max(300).optional(),
+  limit: z.coerce.number().int().min(1).max(50).default(20),
+});
+export type ListListingsQuery = z.infer<typeof listListingsQuerySchema>;
+
+/** Making a job from a listing: its address, title and text come from the listing; the agent adds its judgement. */
+export const reportListingBodySchema = z.strictObject({
+  status: listingFields.status,
+  note: listingFields.note,
+  extracted: listingFields.extracted,
+});
+export type ReportListingBody = z.infer<typeof reportListingBodySchema>;
+
+export const dismissListingsBodySchema = z.strictObject({
+  ids: z.array(z.string().min(1).max(64)).min(1).max(100, { error: 'Dismiss at most 100 listings at once.' }),
+});
+export type DismissListingsBody = z.infer<typeof dismissListingsBodySchema>;

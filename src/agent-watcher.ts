@@ -10,7 +10,8 @@
  * Never run it under a tool that stops watching after a time limit (such as Claude Code's Monitor tool,
  * which stops after 30 minutes): the agent goes deaf without noticing.
  *
- *   agent:wait / agent:watch          dictations to tidy, new jobs, drafts the owner approved or sent back, job sites due a sweep
+ *   agent:wait / agent:watch          dictations to tidy, new jobs, drafts the owner approved or sent back, job sites due a sweep,
+ *                                     new listings the gateway read from job sites' feeds
  *                                     and skills the owner offered
  *   dictation:wait / dictation:watch  dictations only
  *   jobs:wait / jobs:watch            new jobs, drafts, job sites due a sweep and skills the owner offered
@@ -73,8 +74,19 @@ const dictationEvent = z.object({ dictationId: z.string() });
 const jobEvent = z.object({ jobId: z.string(), source: z.string().nullable() });
 const skillEvent = z.object({ offerId: z.string(), slug: z.string(), action: z.enum(['install', 'remove']) });
 const offersBody = z.object({ data: z.object({ items: skillEvent.extend({ name: z.string() }).array() }) });
-const sweepEvent = z.object({ sourceId: z.string(), name: z.string(), state: z.string(), everyHours: z.number(), lastCheckedAt: z.string().nullable() });
-const sourcesBody = z.object({ data: z.object({ items: z.array(sweepEvent.omit({ sourceId: true, state: true, everyHours: true }).extend({ id: z.string(), sweep: z.object({ state: z.string(), everyHours: z.number() }) })) }) });
+const sweepEvent = z.object({ sourceId: z.string(), name: z.string(), state: z.string(), everyHours: z.number(), lastCheckedAt: z.string().nullable(), reason: z.string().nullish() });
+const listingsEvent = z.object({ sourceId: z.string(), name: z.string(), count: z.number() });
+const listingsBody = z.object({ data: z.object({ total: z.number() }) });
+const sourcesBody = z.object({
+  data: z.object({
+    items: z.array(
+      sweepEvent
+        .omit({ sourceId: true, state: true, everyHours: true, reason: true })
+        // sweptBy and collectNote are new in W1: a watcher may talk to an older gateway without them.
+        .extend({ id: z.string(), sweep: z.object({ state: z.string(), everyHours: z.number() }), sweptBy: z.string().optional(), collectNote: z.string().nullish() }),
+    ),
+  }),
+});
 
 const say = (line: string) => {
   console.log(`[${new Date().toLocaleTimeString()}] ${line}`);
@@ -110,11 +122,19 @@ const SEND = 'Send exactly its draft.text, then mark_draft_sent with its draft.v
 const REWRITE = 'Read draft.note, rewrite it and save_draft again (HTTP: PUT /api/jobs/<id>/draft).';
 const ASK = 'Tell the owner what it does (whatItDoes) and ask them first; only with their yes set it up (or remove it), then report_skill (HTTP: GET /api/skills/offers, PUT /api/skills/offers/<id>).';
 const SWEEP = 'Search it as list_sources and its instructions say, report_job each fitting listing, then report_source_check (HTTP: POST /api/sources/<id>/checks).';
+const JUDGE =
+  'Read them with list_new_listings, report_listing each one that fits the owner\'s instructions, dismiss_listings the rest ' +
+  '(HTTP: GET /api/listings, POST /api/listings/<id>/report, POST /api/listings/dismiss).';
 
-/** One line for a site that should be swept now. */
-function sweepLine(id: string, name: string, state: string, everyHours: number, lastCheckedAt: string | null): string {
+/** One line for a site that should be swept now; with the reason when the gateway could not read its feed. */
+function sweepLine(id: string, name: string, state: string, everyHours: number, lastCheckedAt: string | null, reason?: string | null): string {
   const when = state === 'never' ? 'never swept' : lastCheckedAt ? `last swept ${new Date(lastCheckedAt).toLocaleString()}` : 'sweep requested';
-  return `sweep ${name} (${id}): ${state === 'overdue' ? 'overdue' : 'due'}, every ${String(everyHours)} h, ${when}. ${SWEEP}`;
+  return `sweep ${name} (${id}): ${state === 'overdue' ? 'overdue' : 'due'}, every ${String(everyHours)} h, ${when}.${reason ? ` ${reason}` : ''} ${SWEEP}`;
+}
+
+/** One line for listings the gateway read from a site's feed. */
+function listingsLine(count: number, where: string): string {
+  return `${String(count)} new ${count === 1 ? 'listing' : 'listings'} ${where}. ${JUDGE}`;
 }
 
 /** One line for a skill the owner offered, or asked to remove. */
@@ -180,9 +200,14 @@ async function announceWaiting(cameBack: boolean): Promise<void> {
     }
     // Job sites already due a sweep (the gateway announces each once, so a late watcher would miss them).
     const sites = sourcesBody.parse(await getJson('/api/sources?enabled=true&limit=200')).data.items;
+    // Sites the gateway reads itself are not the agent's; their listings are counted below.
     for (const site of sites) {
-      if (['due', 'overdue', 'never'].includes(site.sweep.state)) work(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt));
+      if (site.sweptBy === 'gateway' || !['due', 'overdue', 'never'].includes(site.sweep.state)) continue;
+      work(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt, site.sweptBy === 'agent' ? site.collectNote : null));
     }
+    // Listings the gateway read while nobody was listening. An older gateway has no listings: not an error.
+    const listings = listingsBody.safeParse(await getJson('/api/listings?limit=1').catch(() => null));
+    if (listings.success && listings.data.data.total > 0) work(listingsLine(listings.data.data.total, 'are waiting'));
     // Skills the owner offered while nobody was listening.
     for (const offer of offersBody.parse(await getJson('/api/skills/offers')).data.items) work(skillLine(offer.slug, offer.action, offer.name));
   }
@@ -213,7 +238,10 @@ function handleBlock(block: string): void {
     if (parsed.success) work(skillLine(parsed.data.slug, parsed.data.action));
   } else if (name === 'source.due' && watchJobs) {
     const parsed = sweepEvent.safeParse(payload);
-    if (parsed.success) work(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt));
+    if (parsed.success) work(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt, parsed.data.reason));
+  } else if (name === 'listings.new' && watchJobs) {
+    const parsed = listingsEvent.safeParse(payload);
+    if (parsed.success) work(listingsLine(parsed.data.count, `from ${parsed.data.name} (${parsed.data.sourceId})`));
   }
 }
 

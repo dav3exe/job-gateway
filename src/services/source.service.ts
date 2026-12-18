@@ -3,6 +3,7 @@ import { AppError, notFound } from '../lib/errors.js';
 import type { GatewayEvents } from '../lib/events.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
 import { sweepInfo, type SweepInfo, type SweepState } from '../lib/sweep.js';
+import { collectedByGateway } from './collect.service.js';
 import type { Caller } from '../middleware/api-key.js';
 import {
   createSource,
@@ -34,6 +35,14 @@ export interface SourceDto {
   lastCheckNote: string | null;
   /** How often it should be swept, when next, and how it stands (scheduled, due, overdue, never, needs_you, paused). */
   sweep: SweepInfo;
+  /**
+   * Who sweeps it this round: "gateway" for a site whose jobs feed the gateway reads itself (W1; its new listings
+   * come through list_new_listings), else "agent". A failed read gives the round to the agent, with collectNote.
+   */
+  sweptBy: 'gateway' | 'agent';
+  /** What the gateway's last read of the feed found, or why it failed; null for sites it does not read. */
+  collectNote: string | null;
+  collectedAt: string | null;
   /** Jobs reported from this source. */
   jobCount: number;
   /** Whether GET /api/sources/:id/logo has the site's logo; else show the globe icon. */
@@ -58,6 +67,9 @@ function toSourceDto(source: SourceWithCount): SourceDto {
     lastCheckedAt: source.lastCheckedAt?.toISOString() ?? null,
     lastCheckNote: source.lastCheckNote,
     sweep: sweepInfo(source),
+    sweptBy: collectedByGateway(source) ? 'gateway' : 'agent',
+    collectNote: source.collectNote,
+    collectedAt: source.collectedAt?.toISOString() ?? null,
     jobCount: source._count.jobs,
     hasLogo: source.logoPath !== null,
     logoUpdatedAt: source.logoUpdatedAt?.toISOString() ?? null,
@@ -102,6 +114,8 @@ export class SourceService {
       state: source.sweep.state,
       everyHours: source.sweep.everyHours,
       lastCheckedAt: source.lastCheckedAt,
+      // Why the gateway handed this round back, when its read of the site's feed failed.
+      reason: source.collectNote && source.sweptBy === 'agent' && source.collectedAt ? source.collectNote : null,
     });
   }
 
