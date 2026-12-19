@@ -88,6 +88,14 @@ Not used:
 - The agent judges listings with `list_new_listings`, `get_listing`, `report_listing` (a job with origin `website`, so it syncs like any website job) and `dismiss_listings`, or the `/api/listings` routes.
 - A changed listing updates its text without being offered again; change detection is W1-2.
 
+### As built (W1-2, 19 Dec 2026)
+
+- Two more sites: We Work Remotely (RSS; a category page added as the source reads that category's feed) and Himalayas (search API). Himalayas holds about 125,000 jobs, so it is searched, not read whole: the site's `searchFor` becomes short keyword groups (`src/lib/search-terms.ts`), because the search ANDs its words and a sentence finds nothing. Up to 4 groups a round, with level words the owner wrote on their own ("entry or mid level") sent as Himalayas' `seniority` filter. Its `recent` order is only roughly newest first (pages overlap by days), so a source's first read takes 2 pages a group, and later rounds page on until two pages in a row bring nothing new, up to 6, with a 1 s pause between requests; the site's note names any group not searched and any search cut off at the cap. `q` and filters (country, seniority, ...) in the address the owner added are used as they are. A search that finds nothing is a finished round, not a failure.
+- Terms checked 19 Dec: Himalayas allows a personal agent and asks for a link to the job on Himalayas, its applicationLink unchanged, no passing jobs to other boards, and expired jobs removed. We Work Remotely's terms say nothing on RSS or automated reading. Left out: Jobicy (its terms sit behind a bot check), Arbeitnow (commercial use needs a paid agreement; to decide).
+- Richer rows for better judgement with fewer tokens: `details` (salary, job type, tags, category, seniority, timezones, apply link), `expiresAt`, `matches` (the `searchFor` groups a listing mentions, a hint only) and `alsoOn` (the same company and title on another site, a hint only). `brief=true` lists up to 100 rows without the text. `report_listing` copies the details and expiry into the job's `extracted`.
+- Known limits: We Work Remotely's main feed holds only its newest 100 jobs (category feeds hold all of theirs), so on a long interval some can scroll off between reads; a Himalayas source with no `searchFor` and no filters reads the newest jobs of everything, which is mostly noise.
+- Expired listings are never offered and are removed each round, except reported ones. **Open:** jobs already reported from Himalayas are not yet removed or marked when they expire (their `extracted.expiresAt` says when).
+
 ## Tokens
 
 Reading a handful of sites raw can come to hundreds of thousands of tokens a round (characters divided by 4). That is a ceiling, not a measurement: an agent does not open every listing. The saving comes from not waking the agent when nothing is new, and from short rows instead of pages.
