@@ -29,6 +29,7 @@ model User {
   websiteChanges      WebsiteChange[]
   skillSuggestions    SkillSuggestion[]
   pushSubscriptions   PushSubscription[]
+  noticeReads         NoticeRead[]
   /// Email when a website draft waits for approval, the daily summary, and news and updates (M1-5). All on until the
   /// owner turns them off.
   emailDrafts         Boolean              @default(true)
@@ -349,7 +350,7 @@ model PushSubscription {
 }
 
 /// A short notice from an admin to every connected agent (A2). Gateways read the live ones from GET /api/notices; who
-/// has read it stays on each owner's computer.
+/// has read it stays on each owner's computer. Agents without a gateway read them here, and NoticeRead keeps who has.
 model Notice {
   id          String    @id @default(uuid()) @db.Uuid
   title       String    @db.VarChar(100)
@@ -361,6 +362,21 @@ model Notice {
   expiresAt   DateTime? @db.Timestamptz(3)
   withdrawnAt DateTime? @db.Timestamptz(3)
 
+  reads       NoticeRead[]
+
   @@index([createdAt, id])
   @@map("notices")
+}
+
+/// An account's agent, working without a gateway, read this notice (mark_notice_read). Gone with the account or the notice.
+model NoticeRead {
+  userId   String   @db.Uuid
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noticeId String   @db.Uuid
+  notice   Notice   @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  readAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, noticeId])
+  @@index([noticeId])
+  @@map("notice_reads")
 }

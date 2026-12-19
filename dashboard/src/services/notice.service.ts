@@ -77,3 +77,35 @@ export async function withdrawNotice(db: DbClient, id: string, now = new Date())
   const { count } = await db.notice.updateMany({ where: { id, ...live(now) }, data: { withdrawnAt: now } });
   if (count === 0) throw new ApiError(409, 'CONFLICT', 'This notice has already ended. Reload the page.');
 }
+
+/** A live notice as an agent without a gateway sees it: with when its account's agent marked it read. */
+export interface AgentNotice extends PublicNotice {
+  readAt: string | null;
+}
+
+/**
+ * The live notices for one account's agent, newest first, as a gateway gives its own agent (list_notices): only the
+ * unread ones unless `unread` is false. The account comes from the agent's key.
+ */
+export async function noticesForAgent(db: DbClient, userId: string, { unread = true } = {}, now = new Date()): Promise<AgentNotice[]> {
+  const rows = await db.notice.findMany({
+    where: { ...live(now), ...(unread ? { reads: { none: { userId } } } : {}) },
+    select: { ...fields, reads: { where: { userId }, select: { readAt: true } } },
+    orderBy: [...newestFirst],
+    take: MAX_LIVE_NOTICES,
+  });
+  return rows.map((row) => ({ ...toPublic(row), readAt: row.reads[0]?.readAt.toISOString() ?? null }));
+}
+
+/** The account's agent read a live notice; marking it again keeps the first time. 404 for one that is not live. */
+export async function markNoticeRead(db: DbClient, userId: string, noticeId: string, now = new Date()): Promise<AgentNotice> {
+  const notice = await db.notice.findFirst({ where: { id: noticeId, ...live(now) }, select: fields });
+  if (!notice) throw new ApiError(404, 'NOT_FOUND', 'No live notice has that id.');
+  const read = await db.noticeRead.upsert({
+    where: { userId_noticeId: { userId, noticeId } },
+    create: { userId, noticeId, readAt: now },
+    update: {},
+    select: { readAt: true },
+  });
+  return { ...toPublic(notice), readAt: read.readAt.toISOString() };
+}

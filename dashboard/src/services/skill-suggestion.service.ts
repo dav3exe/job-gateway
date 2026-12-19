@@ -60,9 +60,10 @@ export async function mySuggestions(db: Db, userId: string): Promise<MySuggestio
   return rows.map(toMine);
 }
 
-/** For admins. Who suggested it is left out: deciding does not need it. */
+/** For admins, with who suggested it (their sign-in email): the privacy policy says admins see it. */
 export interface SuggestionItem {
   id: string;
+  suggestedBy: string;
   name: string;
   sourceUrl: string;
   reason: string;
@@ -82,12 +83,13 @@ export async function listSuggestions(db: Db, status: SuggestionStatus, cursor?:
     take: limit + 1,
     select: {
       id: true, name: true, sourceUrl: true, reason: true, adminNote: true, createdAt: true,
+      user: { select: { email: true } },
       skill: { select: { versions: { orderBy: { version: 'desc' }, take: 1, select: { id: true } } } },
     },
   });
   const { page, nextCursor } = pageOf(rows, limit, (row) => row.createdAt);
   return {
-    items: page.map(({ adminNote, skill, createdAt, ...row }) => ({ ...row, status, note: adminNote, createdAt: createdAt.toISOString(), versionId: skill?.versions[0]?.id ?? null })),
+    items: page.map(({ adminNote, skill, createdAt, user, ...row }) => ({ ...row, suggestedBy: user.email, status, note: adminNote, createdAt: createdAt.toISOString(), versionId: skill?.versions[0]?.id ?? null })),
     nextCursor,
   };
 }

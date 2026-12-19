@@ -56,6 +56,8 @@ So anything that is the same for everyone (the skill catalogue, suggestions, not
 
 **Done when:** a notice written on the admin page appears in a running gateway within 30 minutes (or at once after a restart), the watcher prints it, the agent can list it and mark it read, and the owner sees it on the Agent page.
 
+**Follow-up (agreed on PR #149, 19 Dec 2026):** an agent without a gateway gets the notices too. The hosted MCP server has `list_notices` and `mark_notice_read`, and `/api/v1` has `GET /notices` and `POST /notices/<id>/read`. Which account's agent has read which notice is kept in a `notice_reads` table on the hosted site, since there is no gateway to keep it. Neither starts a run. The Agent page's notices box still reads only from the gateway; showing hosted reads there needs a mockup first. Admins also see who suggested a skill (their sign-in email) on the Suggestions page only. The privacy policy, when it is written, must say both: admins see the email of whoever suggests a skill, and the hosted site keeps which notices an account's agent has read.
+
 ### S1: Skill catalogue on the Agent page
 
 **Goal:** owners see a list of vetted skills on the Agent page. Admins add, vet and publish them.

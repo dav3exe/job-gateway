@@ -96,6 +96,8 @@ describe('who may call it', () => {
     ['GET', 'instructions'], ['PUT', 'instructions/general', { instructions: 'Remote only' }],
     ['POST', 'writing/check', { channel: 'email', text: 'Hello' }],
     ['GET', 'changes'], ['DELETE', 'changes/ID'],
+    // Notices are the same for every account; only who has read one is the account's own.
+    ['GET', 'notices'], ['POST', 'notices/00000000-0000-4000-8000-000000000009/read'],
   ];
 
   it('covers every route there is', async () => {
