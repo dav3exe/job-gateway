@@ -47,7 +47,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
   return (
     <div className="page-shell is-narrow flex flex-col">
       <div>
-        <BackToSkills label="Admin" />
+        <BackToSkills label="Admin" href="/admin?tab=suggestions" />
         <PageHeader title="Suggestions">Skills that people ask us to add. Open the link and read it before you answer.</PageHeader>
         <TabRow
           label="Filter suggestions"

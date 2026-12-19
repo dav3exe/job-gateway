@@ -22,7 +22,7 @@ export function NoticesModule({ live, ended }: { live: NoticeItem[]; ended: Noti
   const [sent, setSent] = useState(false);
   const status = sent ? 'Sent. Arrives within about an hour.' : live.length === 0 ? 'Nothing out right now.' : null;
   return (
-    <Module id="notices" title="Notices" aside={live.length > 0 ? `${String(live.length)} live` : undefined}>
+    <Module id="notices" title="Notices" headHidden>
       {live.length > 0 ? (
         <ul>
           {live.map((item) => (
@@ -44,7 +44,7 @@ export function NoticesModule({ live, ended }: { live: NoticeItem[]; ended: Noti
             <p role="status" className="min-w-0 text-pretty text-muted empty:hidden">
               {status}
             </p>
-            <Button type="button" size="sm" onClick={() => setWriting(true)}>
+            <Button type="button" variant="primary" onClick={() => setWriting(true)}>
               Write a notice
             </Button>
           </div>
@@ -161,7 +161,7 @@ function NoticeFormFields({ onSent, onCancel }: { onSent: () => void; onCancel: 
         )}
       </FormField>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={pending} aria-busy={pending}>
+        <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
           {pending ? 'Sending…' : 'Send to every agent'}
         </Button>
         <Button type="button" variant="ghost" disabled={pending} onClick={onCancel}>

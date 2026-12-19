@@ -4,13 +4,13 @@ import { TimeAgo } from '@/components/time-ago';
 import type { SuggestionItem } from '@/services/skill-suggestion.service';
 
 /** The admin page's Suggestions tool: the newest that wait for an answer. Reading and answering happen on their own page. */
-export function SuggestionsModule({ waiting, count }: { waiting: SuggestionItem[]; count: number }) {
+export function SuggestionsModule({ waiting }: { waiting: SuggestionItem[] }) {
   return (
-    <Module id="suggestions" title="Suggestions" aside={count > 0 ? `${String(count)} to answer` : undefined} action={{ href: '/admin/suggestions', label: 'See all' }}>
+    <Module id="suggestions" title="Suggestions" headHidden>
       {waiting.length > 0 ? (
         <ul className="text-[0.8125rem]">
           {waiting.map((item) => (
-            <li key={item.id} className="relative border-b border-line-soft px-4 last:border-b-0 py-3 transition-colors duration-200 ease-out hover:bg-paper">
+            <li key={item.id} className="relative border-b border-line-soft px-4 py-3 transition-colors duration-200 ease-out hover:bg-paper">
               {/* The link covers its whole row. */}
               <Link
                 href={`/admin/suggestions#suggestion-${item.id}`}
@@ -26,8 +26,13 @@ export function SuggestionsModule({ waiting, count }: { waiting: SuggestionItem[
           ))}
         </ul>
       ) : (
-        <p className="p-4 text-[0.8125rem] text-muted">Nothing to answer.</p>
+        <p className="border-b border-line-soft px-4 py-3 text-[0.8125rem] text-muted">Nothing to answer.</p>
       )}
+      <p className="px-4 py-3 text-[0.8125rem]">
+        <Link href="/admin/suggestions" prefetch={false} className="text-ink underline underline-offset-2">
+          All suggestions
+        </Link>
+      </p>
     </Module>
   );
 }

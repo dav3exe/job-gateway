@@ -1,6 +1,8 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { z } from 'zod';
 import { PageHeader } from '@/components/page-header';
+import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { db } from '@/lib/db';
 import { databaseUrl } from '@/lib/env';
@@ -20,14 +22,20 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: 'Admin · Job gateway' };
 }
 
-/** How many waiting suggestions the box shows; the rest are on their page. */
-const NEWEST = 3;
+/** How many waiting suggestions the tab shows; the rest are on their page. */
+const NEWEST = 10;
+
+const TABS = ['skills', 'suggestions', 'notices', 'news'] as const;
+
+const paramsSchema = z.object({ tab: z.enum(TABS).catch('skills') });
 
 /**
- * The admin tools, one module each. Skills leads, with what waits for an answer and what is out right under it.
+ * The admin tools, one tab each, so only one is on screen (Chloe, 19 Dec 2026). The hidden ones stay in the page:
+ * what an admin has typed in a form is still there when they come back to its tab.
  */
-export default async function AdminPage() {
+export default async function AdminPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await requireAdmin();
+  const { tab } = paramsSchema.parse(await searchParams);
   const accounts = db(databaseUrl());
   const [skills, latest, suggestions, counts, notices] = await Promise.all([
     listSkills(accounts),
@@ -36,20 +44,42 @@ export default async function AdminPage() {
     countSuggestions(accounts),
     listNotices(accounts),
   ]);
+  const tabs = [
+    { key: 'skills', label: 'Skills', count: skills.length },
+    { key: 'suggestions', label: 'Suggestions', count: counts.new },
+    { key: 'notices', label: 'Notices', count: notices.live.length },
+    { key: 'news', label: 'News email' },
+  ] as const;
   return (
-    <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:col-span-12">
-        <PageHeader title="Admin" />
-        <Button asChild variant="primary" className="mb-1">
-          <Link href="/admin/skills/new">Add a skill</Link>
-        </Button>
+    <div className="page-shell is-narrow flex flex-col">
+      <div>
+        <div className="flex min-h-10 flex-wrap items-end justify-between gap-x-6 gap-y-4">
+          <PageHeader title="Admin" />
+          {tab === 'skills' ? (
+            <Button asChild variant="primary" className="mb-1">
+              <Link href="/admin/skills/new">Add a skill</Link>
+            </Button>
+          ) : null}
+        </div>
+        <TabRow
+          label="Admin tools"
+          joined
+          className="mt-4"
+          tabs={tabs.map((item) => ({ ...item, href: item.key === 'skills' ? '/admin' : `/admin?tab=${item.key}`, current: item.key === tab }))}
+        />
       </div>
-      <div className="grid min-w-0 items-start gap-4 sm:gap-6 md:grid-cols-2 lg:col-span-8">
-        <SkillsAdminModule skills={skills} className="min-w-0 md:col-span-2" />
-        <SuggestionsModule waiting={suggestions.items} count={counts.new} />
+      <div hidden={tab !== 'skills'}>
+        <SkillsAdminModule skills={skills} />
+      </div>
+      <div hidden={tab !== 'suggestions'}>
+        <SuggestionsModule waiting={suggestions.items} />
+      </div>
+      <div hidden={tab !== 'notices'}>
         <NoticesModule live={notices.live} ended={notices.ended} />
       </div>
-      <NewsModule latest={latest ? { ...latest, createdAt: latest.createdAt.toISOString() } : null} className="min-w-0 lg:col-span-4" />
+      <div hidden={tab !== 'news'}>
+        <NewsModule latest={latest ? { ...latest, createdAt: latest.createdAt.toISOString() } : null} />
+      </div>
     </div>
   );
 }
