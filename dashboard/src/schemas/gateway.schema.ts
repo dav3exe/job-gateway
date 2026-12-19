@@ -246,6 +246,8 @@ export const jobSiteSchema = z.object({
   /** From the agent's last check: jobs reported since the check before, and listings passed over (null: not said). */
   lastReportedCount: z.number().int().nonnegative().nullable().catch(null),
   lastPassedOverCount: z.number().int().nonnegative().nullable().catch(null),
+  /** Listings the gateway holds from the site's feed (not jobs until the agent reports them); older gateways and our server do not send it. */
+  listingCount: z.number().int().nonnegative().nullable().catch(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

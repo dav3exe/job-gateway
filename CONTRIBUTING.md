@@ -96,6 +96,17 @@ On a fresh clone, run the dashboard's `npm.cmd run build` before its `typecheck`
 
 Then try your change for real: start the gateway and the dashboard, use the feature the way a person would, and check the states around it (loading, empty, error, and what happens with a lot of data). Never weaken, skip or delete a test to make it pass; fix the cause.
 
+## Testing and debugging beside your real gateway
+
+Your real gateway holds your WhatsApp link, your chats and your jobs, and WhatsApp allows one live link per number. So never run a second copy of the gateway on its default port or its default data folder: it can corrupt or log out the real one. To test or debug, start a throwaway test gateway instead (agents and teammates included):
+
+1. `npm run gateway:test` (add `-- --origin https://your-preview.vercel.app` to let a hosted dashboard pair with it; the default is the local dashboard at `http://127.0.0.1:4200`). It uses port 4198, makes its own empty database and test keys in a folder under your system's temp folder, and turns WhatsApp, Telegram, email, OCR, speech and meaning search off. It refuses ports 4100 and 4200 and any folder inside `data/`. Stop it with Ctrl+C. `npm run servers:stop` does not touch it (it only stops ports 4100 and 4200), so stop it by its own process.
+2. Pair a browser with it from the dashboard's Gateway page. The pairing code is printed in the terminal where it runs.
+3. `npm run gateway:test:seed` adds test jobs (website jobs with drafts in each state, chat jobs and email jobs) to that test gateway only. It refuses any folder that is not a test gateway's. Only the website jobs may ever be copied to the hosted site; the seed lets you check that.
+4. Add `-- --fresh` to `npm run gateway:test` to start again from an empty database.
+
+Real feeds are still read when you add a site it supports (one request), so add test sites sparingly. Before a hosted test, remove the test gateway from your account on the Gateway page ("Not using it any more").
+
 ## Design rules for anything you can see
 
 The dashboard has one look, described in [`DESIGN.md`](DESIGN.md). Follow it exactly.

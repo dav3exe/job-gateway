@@ -696,7 +696,7 @@ function SitesTab({
         />
       ) : null}
       {allSites.length === 0 ? (
-        <p className="px-4 py-3 text-[0.8125rem] text-muted">No job sites yet. Paste one above and your agent searches it the next time it looks for jobs.</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">No job sites yet. Paste one above. The gateway reads it itself where the site has a jobs feed; otherwise your agent searches it.</p>
       ) : (
         <div className="@container relative">
           {/* Its own breakpoint (56 rem of list width): a table from laptop width up, two lines a site below it. */}

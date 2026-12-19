@@ -54,6 +54,8 @@ export interface SourceDto {
   lastPassedOverCount: number | null;
   /** Jobs reported from this source. */
   jobCount: number;
+  /** Listings the gateway has read from the site's feed and still holds (W1); 0 for sites it does not read. A listing becomes a job only when the agent reports it. */
+  listingCount: number;
   /** Whether GET /api/sources/:id/logo has the site's logo; else show the globe icon. */
   hasLogo: boolean;
   /** When that logo last changed, to avoid a stale cached copy. */
@@ -85,6 +87,7 @@ function toSourceDto(source: SourceWithCount): SourceDto {
     lastReportedCount: source.lastReportedCount,
     lastPassedOverCount: source.lastPassedOverCount,
     jobCount: source._count.jobs,
+    listingCount: source._count.listings,
     hasLogo: source.logoPath !== null,
     logoUpdatedAt: source.logoUpdatedAt?.toISOString() ?? null,
     createdAt: source.createdAt.toISOString(),
@@ -101,7 +104,7 @@ export class SourceService {
 
   /** Every source with its sweep state, for the scheduler and the dashboard's summary. */
   async sweepStates(): Promise<SourceDto[]> {
-    const rows = await this.prisma.source.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { jobs: true } } } });
+    const rows = await this.prisma.source.findMany({ orderBy: { name: 'asc' }, include: { _count: { select: { jobs: true, listings: true } } } });
     return rows.map(toSourceDto);
   }
 
