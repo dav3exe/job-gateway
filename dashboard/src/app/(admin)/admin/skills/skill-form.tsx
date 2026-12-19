@@ -87,7 +87,7 @@ function StepMark({ number, state }: { number: number; state: 'open' | 'done' | 
  * shown as they will be stored; nothing is fetched from the original. The server checks everything again. Every part
  * stays mounted, so moving between them loses nothing.
  */
-export function SkillForm({ draft }: { draft?: { id: string; revision: string; values: SkillDraftInput } }) {
+export function SkillForm({ draft, suggestion }: { draft?: { id: string; revision: string; values: SkillDraftInput }; suggestion?: { id: string; name: string; sourceUrl: string } }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
@@ -110,7 +110,7 @@ export function SkillForm({ draft }: { draft?: { id: string; revision: string; v
     trigger,
     clearErrors,
     formState: { errors },
-  } = useForm<SkillDraftInput>({ resolver: zodResolver(skillDraftSchema), defaultValues: draft?.values ?? EMPTY });
+  } = useForm<SkillDraftInput>({ resolver: zodResolver(skillDraftSchema), defaultValues: draft?.values ?? { ...EMPTY, name: suggestion?.name ?? '', sourceUrl: suggestion?.sourceUrl ?? '' } });
   const files = useFieldArray({ control, name: 'files' });
   const values = useWatch({ control }) as SkillDraftInput;
   const { files: typed, origin, licence } = values;
@@ -141,7 +141,7 @@ export function SkillForm({ draft }: { draft?: { id: string; revision: string; v
   const onSubmit = handleSubmit((values) => {
     setProblem(null);
     startTransition(async () => {
-      const result = draft ? await saveDraftAction(draft.id, draft.revision, values) : await addSkillAction(values);
+      const result = draft ? await saveDraftAction(draft.id, draft.revision, values) : await addSkillAction(values, suggestion?.id);
       if (!result.ok) {
         setProblem(result.message);
         return;

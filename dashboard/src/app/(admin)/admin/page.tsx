@@ -7,7 +7,9 @@ import { db } from '@/lib/db';
 import { databaseUrl } from '@/lib/env';
 import { requireAdmin } from '@/lib/session';
 import { listSkills } from '@/services/skill.service';
+import { countSuggestions, listSuggestions } from '@/services/skill-suggestion.service';
 import { SkillsAdminModule } from './skills/skills-admin-module';
+import { SuggestionsModule } from './suggestions/suggestions-module';
 
 /** Made only for admins, so the title does not give the page away on the 404 everyone else gets. */
 export async function generateMetadata(): Promise<Metadata> {
@@ -15,13 +17,16 @@ export async function generateMetadata(): Promise<Metadata> {
   return { title: 'Admin · Job gateway' };
 }
 
+/** How many waiting suggestions the box shows; the rest are on their page. */
+const NEWEST = 3;
+
 interface Fact {
   term: string;
   text: string;
 }
 
 const SUGGESTION_ANSWERS: readonly Fact[] = [
-  { term: 'Accept', text: 'It becomes a draft in Skills and goes through the same checks.' },
+  { term: 'Accept', text: 'You add its files as a draft in Skills, and it goes through the same checks.' },
   { term: 'Decline', text: 'The person who suggested it sees your short reason.' },
 ];
 
@@ -50,12 +55,13 @@ function Facts({ items }: { items: readonly Fact[] }) {
  */
 export default async function AdminPage() {
   await requireAdmin();
-  const skills = await listSkills(db(databaseUrl()));
+  const accounts = db(databaseUrl());
+  const [skills, suggestions, counts] = await Promise.all([listSkills(accounts), listSuggestions(accounts, 'new', undefined, NEWEST), countSuggestions(accounts)]);
   return (
     <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:col-span-12">
         <PageHeader title="Admin">
-          Publish skills, answer suggestions and send notices to every agent. Suggestions and notices are still being built.
+          Publish skills, answer suggestions and send notices to every agent. Notices are still being built.
         </PageHeader>
         <Button asChild variant="primary" className="mb-1">
           <Link href="/admin/skills/new">Add a skill</Link>
@@ -63,10 +69,9 @@ export default async function AdminPage() {
       </div>
       <SkillsAdminModule skills={skills} className="min-w-0 lg:col-span-8" />
       <div className="grid items-start gap-4 sm:gap-6 md:max-lg:grid-cols-2 lg:col-span-4">
-        <Module id="suggestions" title="Suggestions" aside="Coming soon">
-          <p className="p-4 text-[0.8125rem] text-pretty">Skills that people ask us to add, newest first.</p>
+        <SuggestionsModule waiting={suggestions.items} count={counts.new}>
           <Facts items={SUGGESTION_ANSWERS} />
-        </Module>
+        </SuggestionsModule>
         <Module id="notices" title="Notices" aside="Coming soon">
           <p className="p-4 text-[0.8125rem] text-pretty">A short message from the team, such as a new tool or a security warning. You can withdraw it later.</p>
           <Facts items={NOTICE_FACTS} />

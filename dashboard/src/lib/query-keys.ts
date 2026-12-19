@@ -50,4 +50,6 @@ export const gatewayKeys = {
 export const accountKeys = {
   gateways: () => ['account', 'gateways'] as const,
   agentKey: () => ['account', 'agent-key'] as const,
+  /** The skills this person suggested, and what became of each (S3). */
+  skillSuggestions: () => ['account', 'skill-suggestions'] as const,
 };

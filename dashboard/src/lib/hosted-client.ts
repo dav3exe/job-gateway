@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { copyChangesSchema, savedGatewaySchema, type CopyChanges, type SavedGatewayDto } from '@/schemas/account.schema';
 import { agentKeySchema, newAgentKeySchema, type AgentKeyInfo } from '@/schemas/agent-key.schema';
+import { mySuggestionSchema, type MySuggestion, type SuggestionInput } from '@/schemas/skill-suggestion.schema';
 import { createGatewayApi, dataFrom, errorFrom, GatewayError, type GatewayApi } from './gateway-core';
 import { copyOnboarding, hostedOnboarding } from './hosted-setup';
 
@@ -44,6 +45,10 @@ const api = createGatewayApi(
 export const readAgentKey = (): Promise<AgentKeyInfo> => account('/api/agent-key', agentKeySchema);
 export const makeAgentKey = async (): Promise<string> => (await account('/api/agent-key', newAgentKeySchema, { method: 'POST' })).key;
 export const removeAgentKey = async (): Promise<void> => void (await send('/api/agent-key', { method: 'DELETE' }));
+
+/** The skills this person suggested, newest first, and a new one. */
+export const mySuggestions = async (): Promise<MySuggestion[]> => (await account('/api/skill-suggestions', z.object({ items: z.array(mySuggestionSchema) }))).items;
+export const suggestSkill = (input: SuggestionInput): Promise<MySuggestion> => account('/api/skill-suggestions', mySuggestionSchema, { method: 'POST', body: JSON.stringify(input) });
 
 /** The account's gateways, last reached first. */
 export const savedGateways = async (): Promise<SavedGatewayDto[]> => (await account('/api/gateways', z.object({ items: z.array(savedGatewaySchema) }))).items;

@@ -4,6 +4,7 @@ import { isUniqueViolation, type Db } from '@/lib/db';
 import { skillHash } from '@/lib/skill-hash';
 import { publishBlockers, readHead, MAIN_FILE, SKILL_LICENCES, type SkillFile } from '@/lib/skill-rules';
 import type { PublishedSkill, SkillDraftInput, SkillPackage } from '@/schemas/skill.schema';
+import { linkToSkill, markAdded } from './skill-suggestion.service';
 
 /**
  * The skill catalogue (docs/plans/skills-and-admin.md, S1). Admins write drafts and publish them once vetted; owners
@@ -43,14 +44,17 @@ function slugOf(input: SkillDraftInput): string {
 
 export const filesOf = (version: Pick<SkillVersion, 'files'>): SkillFile[] => version.files as unknown as SkillFile[];
 
-/** Adds a new skill as a draft; returns the draft's id. */
-export async function addSkill(db: Db, input: SkillDraftInput): Promise<string> {
+/** Adds a new skill as a draft, for the accepted suggestion it came from if any (S3); returns the draft's id. */
+export async function addSkill(db: Db, input: SkillDraftInput, suggestionId?: string): Promise<string> {
   const slug = slugOf(input);
   const taken = new ApiError(409, 'CONFLICT', `There is already a skill called ${slug}. Change the name: line in SKILL.md, or make a new version of that skill.`);
   if (await db.skill.findUnique({ where: { slug }, select: { id: true } })) throw taken;
   try {
-    const skill = await db.skill.create({ data: { slug, versions: { create: { version: 1, ...draftData(input) } } }, select: { versions: { select: { id: true } } } });
-    return skill.versions[0]!.id;
+    return await db.$transaction(async (tx) => {
+      const skill = await tx.skill.create({ data: { slug, versions: { create: { version: 1, ...draftData(input) } } }, select: { id: true, versions: { select: { id: true } } } });
+      if (suggestionId) await linkToSkill(tx, suggestionId, skill.id);
+      return skill.versions[0]!.id;
+    });
   } catch (error) {
     throw isUniqueViolation(error) ? taken : error;
   }
@@ -107,6 +111,7 @@ export async function publishDraft(db: Db, id: string, revision: string, adminId
     });
     // Undoes the retirement above as well.
     if (count === 0) throw new ApiError(409, 'CONFLICT', CHANGED);
+    await markAdded(tx, draft.skillId);
   });
 }
 
