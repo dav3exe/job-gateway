@@ -11,16 +11,16 @@ const HEAD = 'px-4 py-2.5 font-medium';
  * The admin page's Skills tool: one row and one status each. Version numbers stay inside the skill; a published skill
  * with unpublished changes says so under its status. In a narrow box each row stacks.
  */
-export function SkillsAdminModule({ skills, className }: { skills: SkillListItem[]; className?: string }) {
+export function SkillsAdminModule({ skills }: { skills: SkillListItem[] }) {
   if (skills.length === 0) {
     return (
-      <Module id="skills" title="Skills" className={className}>
+      <Module id="skills" title="Skills" headHidden>
         <p className="max-w-[65ch] p-4 text-[0.8125rem] text-pretty">No skills yet. Add the first one, read it through, then publish it to the Agent page.</p>
       </Module>
     );
   }
   return (
-    <Module id="skills" title="Skills" className={className} aside={`${String(skills.length)} ${skills.length === 1 ? 'skill' : 'skills'}`}>
+    <Module id="skills" title="Skills" headHidden>
       <div className="@container">
         <table className="w-full border-collapse text-[0.8125rem] @max-xl:block">
           <thead className="@max-xl:hidden">

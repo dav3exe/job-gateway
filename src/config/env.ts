@@ -49,6 +49,15 @@ const envSchema = z.object({
     .trim()
     .default('')
     .refine((value) => value === '' || isDashboardOrigin(value), { error: 'ACCOUNT_LINK_URL takes an exact origin such as https://app.example.com, with no path.' }),
+  /**
+   * The website whose notices from the Job Gateway team are passed on to the agent, read every half hour. Only its
+   * public list is read: nothing about this gateway or its owner is sent. Empty: no notices, and the website is never asked.
+   */
+  NOTICES_URL: z
+    .string()
+    .trim()
+    .default('https://job-gateway-one.vercel.app')
+    .refine((value) => value === '' || isDashboardOrigin(value), { error: 'NOTICES_URL takes an exact origin such as https://app.example.com, with no path.' }),
   /** Pages of 50 older messages to request per job-source chat after connecting. 0 = off. */
   BACKFILL_PAGES: z.coerce.number().int().min(0).max(100).default(0),
   /** Where downloaded images and documents from monitored chats are kept. */

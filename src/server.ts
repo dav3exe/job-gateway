@@ -34,6 +34,7 @@ import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
 import { CaptureService, removeOrphanScreenshots } from './services/capture.service.js';
 import { CollectService } from './services/collect.service.js';
+import { NoticeService } from './services/notice.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
 import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
@@ -409,6 +410,18 @@ async function main(): Promise<void> {
   const renewLink = () => void accountLink?.renewIfDue();
   setTimeout(renewLink, 60_000).unref();
   setInterval(renewLink, 60 * 60_000).unref();
+
+  // Notices from the Job Gateway team: soon after the start, then every half hour, as often as the website's copy changes.
+  if (env.NOTICES_URL) {
+    const notices = new NoticeService(prisma, events);
+    const readNotices = () => {
+      notices.refresh(env.NOTICES_URL, logger).catch((error: unknown) => {
+        logger.error({ err: error }, 'Saving the notices failed');
+      });
+    };
+    setTimeout(readNotices, 5_000).unref();
+    setInterval(readNotices, 30 * 60_000).unref();
+  }
 
   // Website jobs sync about twice a day. The check each minute reads this computer's database, and asks the website
   // only every few minutes while a draft waits for the owner, else once an hour.

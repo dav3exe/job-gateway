@@ -69,6 +69,8 @@ const skillStateSchema = z.object({
   reportedAt: z.string().nullable(),
 });
 export type SkillState = z.infer<typeof skillStateSchema>;
+/** A notice from our team (A2), as the gateway keeps it. */
+const noticeSchema = z.object({ id: z.string(), title: z.string(), body: z.string(), postedAt: z.string(), readAt: z.string().nullable() });
 /** A skill can be 300,000 bytes: offering one may take longer than an ordinary call on a busy computer. */
 const OFFER_TIMEOUT_MS = 30_000;
 const fileLinksSchema = z.object({ items: z.array(z.object({ kind: z.string(), id: z.string(), url: z.string(), expiresAt: z.string() })) });
@@ -159,6 +161,9 @@ export const browserGateway = {
   offerSkill: (skill: SkillPackage) => call('/api/skills/offers', skillStateSchema, { method: 'POST', body: JSON.stringify(skill) }, OFFER_TIMEOUT_MS),
   /** Asks the agent to remove a skill it has; it asks the owner again first. */
   removeSkill: (slug: string) => call(`/api/skills/${encodeURIComponent(slug)}/removal`, skillStateSchema, { method: 'POST' }),
+
+  /** The live notices from our team, newest first (404 from gateways older than A2). */
+  notices: () => call('/api/notices', z.object({ items: z.array(noticeSchema) })).then((data) => data.items),
 
   /** 60-second links for files an <img> or <audio> shows, which cannot send the secret themselves. */
   async fileLinks(files: { kind: FileKind; id: string }[]): Promise<Map<string, string>> {

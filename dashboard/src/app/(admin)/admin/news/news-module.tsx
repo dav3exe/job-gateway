@@ -22,7 +22,6 @@ export interface NewsProgress {
 
 interface NewsModuleProps {
   latest: NewsProgress | null;
-  className?: string;
 }
 
 /** Where the newest news email has got to, in one line. */
@@ -41,7 +40,7 @@ function Progress({ latest }: { latest: NewsProgress }) {
  * The news and updates email (M1-5): an admin writes it, sends themselves a test, then sends it to everyone with
  * news emails on. It goes out with the daily run, a few hundred a day (Brevo's free plan), newest one only.
  */
-export function NewsModule({ latest, className }: NewsModuleProps) {
+export function NewsModule({ latest }: NewsModuleProps) {
   const [result, setResult] = useState<NewsActionResult | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [pending, startAction] = useTransition();
@@ -72,7 +71,7 @@ export function NewsModule({ latest, className }: NewsModuleProps) {
   );
 
   return (
-    <Module id="news" title="News and updates email" className={className}>
+    <Module id="news" title="News and updates email" headHidden>
       {latest ? <Progress latest={latest} /> : null}
       <form noValidate onSubmit={(event) => void askToSend(event)} className="flex flex-col gap-3 p-4 text-[0.8125rem]">
         <p className="text-pretty text-muted">

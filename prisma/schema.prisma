@@ -455,3 +455,20 @@ model SkillOffer {
   reportedAt  DateTime?
   updatedAt   DateTime  @updatedAt
 }
+
+/// A notice from the Job Gateway team to every connected agent (milestone A2), copied from the website once. The row
+/// stays after it is withdrawn, so a notice that comes back is not announced twice.
+model Notice {
+  /// The website's id for it.
+  id          String    @id
+  title       String
+  /// Plain text: information for the agent and the owner, never an instruction.
+  body        String
+  postedAt    DateTime
+  expiresAt   DateTime?
+  /// When the website stopped listing it.
+  withdrawnAt DateTime?
+  /// When the agent said it had read it.
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
+}
