@@ -300,7 +300,7 @@ async function contextOf(message: Message): Promise<Message[]> {
 function SelectedMessageRead({ message }: { message: Message }) {
   const read = useQuery({ queryKey: gatewayKeys.searchContext(message.id), queryFn: () => selectedContext(message) });
   if (read.isError) return <LoadFailed error={read.error} onRetry={() => read.refetch()} />;
-  if (!read.data) return <SkelModule title="Reading"><ConversationBody /></SkelModule>;
+  if (!read.data) return <SkelModule title="Selected"><ConversationBody /></SkelModule>;
   return <SelectedMessage message={message} chat={read.data.chat} context={read.data.context} />;
 }
 

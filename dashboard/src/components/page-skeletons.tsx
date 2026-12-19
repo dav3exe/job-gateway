@@ -260,7 +260,7 @@ function GatewaySkeleton() {
 function MessagesSkeleton() {
   return (
     <SkelPage label="your messages" className="flex flex-col">
-      <Head title="Messages" intro={0} />
+      <Head title="Messages" intro={1} />
       <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
         <SkelModule title="Chats">
           <div className="border-b border-line-soft px-4 py-3">
@@ -292,6 +292,7 @@ export function ConversationBody() {
 }
 
 function SearchSkeleton() {
+  const searching = Boolean(useSearchParams().get('q'));
   return (
     <SkelPage label="search" className="flex flex-col">
       <Head title="Search" intro={1} />
@@ -302,14 +303,27 @@ function SearchSkeleton() {
         </div>
         <SkelTabs widths={['w-16', 'w-24', 'w-24', 'w-28']} />
       </div>
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
-        <SkelModule title="Results">
-          <SkelRows count={6} badge={false} />
+      {searching ? (
+        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
+          <SkelModule title="Results">
+            <SkelRows count={6} badge={false} />
+          </SkelModule>
+          <SkelModule title="Selected" className="hidden lg:block">
+            <ConversationBody />
+          </SkelModule>
+        </div>
+      ) : (
+        <SkelModule title="What you can find">
+          <div className="flex flex-col gap-4 px-4 py-4">
+            <SkelLines lines={3} className="max-w-xl" />
+            <div aria-hidden="true" className="flex flex-wrap gap-2">
+              <Skel className="h-8 w-36" />
+              <Skel className="h-8 w-44" />
+              <Skel className="h-8 w-40" />
+            </div>
+          </div>
         </SkelModule>
-        <SkelModule title="Reading" className="hidden lg:block">
-          <ConversationBody />
-        </SkelModule>
-      </div>
+      )}
     </SkelPage>
   );
 }
