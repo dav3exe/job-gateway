@@ -6,6 +6,7 @@ import { db, type Db } from '@/lib/db';
 import { databaseUrl } from '@/lib/env';
 import { requireAdmin, type Admin } from '@/lib/session';
 import { publishSchema, revisionSchema, skillDraftSchema, versionIdSchema, type SkillDraftInput } from '@/schemas/skill.schema';
+import { suggestionIdSchema } from '@/schemas/skill-suggestion.schema';
 import { addSkill, deleteDraft, newVersion, publishDraft, retireVersion, saveDraft } from '@/services/skill.service';
 
 /** What happened, in words; `id` is the version to open next. */
@@ -26,8 +27,9 @@ async function asAdmin(action: string, run: (accounts: Db, admin: Admin) => Prom
   }
 }
 
-export async function addSkillAction(input: SkillDraftInput): Promise<SkillActionResult> {
-  return asAdmin('Adding a skill', (accounts) => addSkill(accounts, skillDraftSchema.parse(input)));
+/** `suggestionId`: the accepted suggestion this skill is made from. */
+export async function addSkillAction(input: SkillDraftInput, suggestionId?: string): Promise<SkillActionResult> {
+  return asAdmin('Adding a skill', (accounts) => addSkill(accounts, skillDraftSchema.parse(input), suggestionIdSchema.optional().parse(suggestionId)));
 }
 
 export async function saveDraftAction(id: string, revision: string, input: SkillDraftInput): Promise<SkillActionResult> {

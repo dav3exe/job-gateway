@@ -27,6 +27,7 @@ model User {
   websiteInstructions WebsiteInstruction[]
   agentKey            AgentKey?
   websiteChanges      WebsiteChange[]
+  skillSuggestions    SkillSuggestion[]
   pushSubscriptions   PushSubscription[]
   /// Email when a website draft waits for approval, the daily summary, and news and updates (M1-5). All on until the
   /// owner turns them off.
@@ -243,6 +244,7 @@ model Skill {
   slug      String         @unique @db.VarChar(64)
   createdAt DateTime       @default(now()) @db.Timestamptz(3)
   versions  SkillVersion[]
+  suggestions SkillSuggestion[]
 
   @@map("skills")
 }
@@ -282,6 +284,33 @@ model SkillVersion {
   @@unique([skillId, version])
   @@index([status])
   @@map("skill_versions")
+}
+
+/// A skill someone asked us to add (S3). Only data: the link is never fetched, and the words are shown as plain text.
+model SkillSuggestion {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(80)
+  /// Normalised (shared/url.ts), so one page has one spelling.
+  sourceUrl String   @db.VarChar(2000)
+  /// What it should help with, and why.
+  reason    String   @db.VarChar(500)
+  /// new | accepted | declined | added (published)
+  status    String   @default("new") @db.VarChar(20)
+  /// Why it was declined. The person who suggested it reads this.
+  adminNote String?  @db.VarChar(300)
+  /// The skill made from it. Deleting that skill's only draft leaves the suggestion accepted, to be done again.
+  skillId   String?  @db.Uuid
+  skill     Skill?   @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, sourceUrl])
+  @@index([userId, createdAt])
+  @@index([status, createdAt, id])
+  @@index([skillId])
+  @@map("skill_suggestions")
 }
 
 /// A news and updates email an admin wrote (M1-5): a release, its new and fixed things, and a desktop version to
