@@ -13,6 +13,8 @@ import { SourcePicture } from '@/components/source-picture';
 import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { ConversationBody, RouteSkeleton } from '@/components/page-skeletons';
+import { SkelModule } from '@/components/skeleton';
 import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway } from '@/lib/gateway-browser';
 import { formatDay, formatWhen } from '@/lib/format';
@@ -431,7 +433,7 @@ function Conversation({
     placeholderData: keepPreviousData,
   });
   if (query.isError) return <LoadFailed error={query.error} onRetry={() => query.refetch()} />;
-  if (!query.data) return <div className="module h-[32rem]" aria-busy="true" aria-label="Loading" />;
+  if (!query.data) return <SkelModule title="Conversation"><ConversationBody /></SkelModule>;
   const read = query.data;
   const { chat } = read;
   if (!read.found) {
@@ -528,15 +530,7 @@ function groupByDay(messages: Message[]): { label: string; messages: Message[] }
   return days;
 }
 
-/** In the shape of the two panes, so nothing jumps when the chats arrive. */
+/** In the shape of the two panes, so nothing jumps when the chats arrive (RouteSkeleton). */
 export function MessagesLoading() {
-  return (
-    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
-      <div className="h-[4.5rem]" />
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
-        <div className="module h-[32rem]" />
-        <div className="module hidden h-[32rem] lg:block" />
-      </div>
-    </div>
-  );
+  return <RouteSkeleton />;
 }

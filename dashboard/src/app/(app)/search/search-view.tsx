@@ -16,6 +16,8 @@ import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ExpandableText } from '@/components/expandable-text';
+import { ConversationBody, RouteSkeleton } from '@/components/page-skeletons';
+import { SkelModule } from '@/components/skeleton';
 import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway } from '@/lib/gateway-browser';
 import { gatewayKeys } from '@/lib/query-keys';
@@ -298,7 +300,7 @@ async function contextOf(message: Message): Promise<Message[]> {
 function SelectedMessageRead({ message }: { message: Message }) {
   const read = useQuery({ queryKey: gatewayKeys.searchContext(message.id), queryFn: () => selectedContext(message) });
   if (read.isError) return <LoadFailed error={read.error} onRetry={() => read.refetch()} />;
-  if (!read.data) return <div className="module h-[24rem]" aria-busy="true" aria-label="Loading" />;
+  if (!read.data) return <SkelModule title="Reading"><ConversationBody /></SkelModule>;
   return <SelectedMessage message={message} chat={read.data.chat} context={read.data.context} />;
 }
 
@@ -364,16 +366,7 @@ function SelectedJob({ job, words }: { job: Job; words: string[] }) {
   );
 }
 
-/** In the shape of the page, so nothing jumps when the results arrive. */
+/** In the shape of the page, so nothing jumps when the results arrive (RouteSkeleton). */
 export function SearchLoading() {
-  return (
-    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
-      <div className="h-[4.5rem]" />
-      <div className="module h-9" />
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
-        <div className="module h-[28rem]" />
-        <div className="module hidden h-[28rem] lg:block" />
-      </div>
-    </div>
-  );
+  return <RouteSkeleton />;
 }

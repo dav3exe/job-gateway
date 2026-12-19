@@ -20,6 +20,8 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { RouteSkeleton } from '@/components/page-skeletons';
+import { SkelModule, SkelRows } from '@/components/skeleton';
 import { emailServiceOf } from '@/lib/email-service';
 import { browserGateway } from '@/lib/gateway-browser';
 import { gatewayKeys } from '@/lib/query-keys';
@@ -342,11 +344,9 @@ function ChatsTab({
 /** A module's head over a short muted line, while its data streams in. */
 function LoadingModule({ title, className }: { title: string; className?: string }) {
   return (
-    <Module title={title} className={className}>
-      <p aria-busy="true" className="px-4 py-3 text-[0.8125rem] text-muted">
-        Loading…
-      </p>
-    </Module>
+    <SkelModule title={title} className={className}>
+      <SkelRows count={3} picture badge={false} />
+    </SkelModule>
   );
 }
 
@@ -891,16 +891,7 @@ function SweepSummaryLine({ sites }: { sites: JobSite[] }) {
   );
 }
 
-/** The Sources page's shape while its data loads: header, tabs, then a list beside a side column. */
+/** The Sources page's shape while its data loads: its tab, and for website-only accounts the one list (RouteSkeleton). */
 export function SourcesLoading() {
-  return (
-    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
-      <PageHeader title="Where your jobs come from">Choose the chats, websites and alert emails the gateway reads.</PageHeader>
-      <div className="h-8" />
-      <div className="grid grid-cols-1 gap-[inherit] lg:grid-cols-12">
-        <div className="module h-[28rem] lg:col-span-8" />
-        <div className="module h-48 lg:col-span-4" />
-      </div>
-    </div>
-  );
+  return <RouteSkeleton />;
 }
