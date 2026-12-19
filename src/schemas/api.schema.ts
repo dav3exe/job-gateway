@@ -13,6 +13,7 @@ import {
   platformList,
   sendPolicySchema,
   sourceCheckBodySchema,
+  updateSourceBodySchema,
   webUrlSchema,
 } from './website.schema.js';
 
@@ -321,6 +322,21 @@ export const gatewaySourceCheckBodySchema = sourceCheckBodySchema.extend({
     .optional(),
 });
 export type GatewaySourceCheckBody = z.infer<typeof gatewaySourceCheckBodySchema>;
+
+/**
+ * PATCH /api/sources/:id on the gateway: the shared fields plus the owner's choice of who reads the site (W1-4).
+ * The shared schema stays as it is, because the hosted server has no gateway to help.
+ */
+export const gatewayUpdateSourceBodySchema = z
+  .strictObject({
+    ...updateSourceBodySchema.shape,
+    /** Owner key only. false is "Your agent only": the gateway never opens the site and gives no help with it. */
+    gatewayHelp: z.boolean().optional(),
+  })
+  .refine((body) => [body.name, body.searchFor, body.enabled, body.instructions, body.sendPolicy, body.sweepEveryHours, body.gatewayHelp].some((value) => value !== undefined), {
+    error: 'Send at least one of: name, searchFor, enabled, instructions, sendPolicy, sweepEveryHours, gatewayHelp.',
+  });
+export type GatewayUpdateSourceBody = z.infer<typeof gatewayUpdateSourceBodySchema>;
 
 /** check_listing_urls: the addresses seen on a site this sweep. */
 export const checkListingUrlsBodySchema = z.strictObject({ urls: listingUrls });

@@ -65,10 +65,14 @@ export class SweepHelpService {
     private readonly now: () => number = Date.now,
   ) {}
 
+  /** The site, if the owner lets the gateway help with it; "Your agent only" (W1-4) refuses every helper with 409. */
   private async source(id: string): Promise<{ id: string; url: string; enabled: boolean }> {
-    const source = await this.prisma.source.findUnique({ where: { id }, select: { id: true, url: true, enabled: true } });
+    const source = await this.prisma.source.findUnique({ where: { id }, select: { id: true, url: true, enabled: true, gatewayHelp: true } });
     if (!source) throw notFound('Source');
-    return source;
+    if (!source.gatewayHelp) {
+      throw new AppError(409, 'CONFLICT', 'The owner chose your agent only for this site: sweep it in your own browser, without the gateway.');
+    }
+    return { id: source.id, url: source.url, enabled: source.enabled };
   }
 
   /** Which keys are already known for the site: jobs with that address (from anywhere), its feed listings, passed-over ones. */

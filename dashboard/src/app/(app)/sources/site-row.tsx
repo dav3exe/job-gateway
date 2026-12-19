@@ -1,6 +1,6 @@
 'use client';
 
-import { Ellipsis, FileText, NotepadText, Pause, Trash } from 'lucide-react';
+import { Bot, ChevronLeft, Ellipsis, FileText, NotepadText, Pause, Trash } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState, useTransition, type ReactNode } from 'react';
 import { useDataSource } from '@/components/data-source';
@@ -8,6 +8,7 @@ import { SourcePicture } from '@/components/source-picture';
 import { TimeAgo } from '@/components/time-ago';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { safeHref } from '@/lib/job-view';
@@ -44,6 +45,45 @@ const STATES: Record<SweepState, { word: string; tone: Tone }> = {
   needs_you: { word: 'Needs you', tone: 'red' },
   paused: { word: 'Paused', tone: 'muted' },
 };
+
+/** The More menu shows its list, the Remove… question, or the choice of who reads the site. */
+type MenuView = 'list' | 'remove' | 'reader';
+
+/** The two answers to "Who reads it" (W1-4), as the owner sees them. */
+const READERS = {
+  gateway: {
+    title: 'Gateway helps',
+    text: 'The gateway reads the site\u2019s jobs feed or pages where the site allows it, and wakes your agent only for new listings. Fewer tokens for your agent.',
+  },
+  agent: {
+    title: 'Your agent only',
+    text: 'The gateway never opens this site. Your agent sweeps it in its own browser, as before, and uses more tokens each sweep.',
+  },
+} as const;
+
+/** A label in the row, in the Jobs page's outlined badge (the one Applied wears). */
+function RowBadge({ children }: { children: string }) {
+  return <span className="badge badge-applied">{children}</span>;
+}
+
+/** Who reads the site this round, under its name: shown only when the gateway says (W1-4 and later). */
+function ReaderLine({ site }: { site: JobSite }) {
+  if (site.sweptBy === null) return null;
+  return (
+    <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
+      <span className="font-bold text-ink">{site.sweptBy === 'gateway' ? 'Gateway' : 'Your agent'}</span>
+      {site.gatewayHelp === false ? <RowBadge>Your agent only</RowBadge> : site.handedBack ? <RowBadge>Handed back</RowBadge> : null}
+    </p>
+  );
+}
+
+/** "Reported 2 jobs, passed over 9 listings." from the agent's last check, when it said. */
+function checkCounts(site: JobSite): string | null {
+  if (site.sweptBy !== 'agent' || site.lastReportedCount === null) return null;
+  const jobs = `Reported ${String(site.lastReportedCount)} ${site.lastReportedCount === 1 ? 'job' : 'jobs'}`;
+  if (site.lastPassedOverCount === null) return `${jobs}.`;
+  return `${jobs}, passed over ${String(site.lastPassedOverCount)} ${site.lastPassedOverCount === 1 ? 'listing' : 'listings'}.`;
+}
 
 /** "3 h 20 min" / "40 min" for a span in ms. */
 function span(ms: number): string {
@@ -104,19 +144,23 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
   const now = useNow();
   const source = useDataSource();
   const hosted = source === 'hosted';
-  const { removeJobSite, setJobSiteEnabled, setSiteSweepHours, sweepSiteNow } = useSourceActions();
+  const { removeJobSite, setJobSiteEnabled, setSiteGatewayHelp, setSiteSweepHours, sweepSiteNow } = useSourceActions();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<Result | null>(null);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [confirming, setConfirming] = useState(false);
-  /** Keep closes the question and puts the keyboard back on Remove…, inside the menu that is still open. */
+  const [view, setView] = useState<MenuView>('list');
+  /** Keep (or Back) closes the question and puts the keyboard back on the item it came from, in the menu still open. */
   const removeItem = useRef<HTMLButtonElement>(null);
-  const backToRemove = useRef(false);
+  const readerItem = useRef<HTMLButtonElement>(null);
+  const backTo = useRef<'remove' | 'reader' | null>(null);
   useEffect(() => {
-    if (confirming || !backToRemove.current) return;
-    backToRemove.current = false;
-    removeItem.current?.focus();
-  }, [confirming]);
+    if (view !== 'list' || !backTo.current) return;
+    (backTo.current === 'remove' ? removeItem : readerItem).current?.focus();
+    backTo.current = null;
+  }, [view]);
+  // The choice exists only on a gateway this browser reads, and one new enough to have it.
+  const canChooseReader = source === 'gateway' && site.gatewayHelp !== null;
+  const counts = checkCounts(site);
 
   const { state, detail, phoneDetail, progress } = liveSweep(site.sweep, now);
   const tone = STATES[state].tone;
@@ -125,7 +169,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
 
   const run = (action: () => Promise<Result>) => {
     setMenuOpen(false);
-    setConfirming(false);
+    setView('list');
     startTransition(async () => {
       setResult(await action());
     });
@@ -186,6 +230,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                   'anything that fits you'
                 )}
               </p>
+              <ReaderLine site={site} />
               {/* Always present so screen readers announce each action's result; hidden while empty. */}
               <p role="status" className={cn('text-xs empty:hidden', result && !result.ok ? 'text-red' : 'text-muted')}>
                 {pending ? 'Saving…' : result?.message}
@@ -281,7 +326,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
                   <p className="border-b border-line px-3 py-2 text-xs font-bold">
-                    Agent&apos;s note
+                    {site.sweptBy === 'gateway' ? 'Gateway\u2019s read' : 'Agent\u2019s note'}
                     {site.lastCheckedAt ? (
                       <span className="num font-normal text-muted">
                         {' · '}
@@ -290,6 +335,8 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                     ) : null}
                   </p>
                   <p className="max-h-64 overflow-y-auto px-3 py-2 text-[0.8125rem] leading-normal whitespace-pre-wrap">{site.lastCheckNote}</p>
+                  {/* The agent's counts stay out of the row (Tolu, 19 Dec 2026): only here, small and muted. */}
+                  {counts ? <p className="num border-t border-line-soft px-3 py-2 text-xs text-muted">{counts}</p> : null}
                 </PopoverContent>
               </Popover>
             ) : null}
@@ -330,7 +377,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
               open={menuOpen}
               onOpenChange={(open) => {
                 setMenuOpen(open);
-                if (!open) setConfirming(false);
+                if (!open) setView('list');
               }}
             >
               <PopoverTrigger asChild>
@@ -338,8 +385,57 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                   <Ellipsis aria-hidden className="size-4" strokeWidth={1.5} />
                 </Button>
               </PopoverTrigger>
-              <PopoverContent align="end" className="w-64 p-1">
-                {confirming ? (
+              <PopoverContent align="end" className={cn('max-w-[calc(100vw-1rem)] p-1', view === 'reader' ? 'w-80' : 'w-64')}>
+                {view === 'reader' ? (
+                  // Like Remove…, the menu turns into the choice; Back returns to the list.
+                  <div>
+                    <p className="flex items-center gap-1 pr-2 text-[0.8125rem] font-bold">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon"
+                        aria-label="Back to the menu"
+                        onClick={() => {
+                          backTo.current = 'reader';
+                          setView('list');
+                        }}
+                      >
+                        <ChevronLeft aria-hidden className="size-4" strokeWidth={1.5} />
+                      </Button>
+                      <span id={`reader-${site.id}`} className="min-w-0 [overflow-wrap:anywhere]">
+                        Who reads {site.name}
+                      </span>
+                    </p>
+                    <RadioGroup
+                      aria-labelledby={`reader-${site.id}`}
+                      value={site.gatewayHelp === false ? 'agent' : 'gateway'}
+                      disabled={pending}
+                      onValueChange={(value) => {
+                        const gatewayHelp = value === 'gateway';
+                        if (gatewayHelp !== site.gatewayHelp) run(() => setSiteGatewayHelp(site.id, gatewayHelp));
+                      }}
+                      className="mt-1 flex flex-col gap-0.5"
+                    >
+                      {(['gateway', 'agent'] as const).map((key) => {
+                        const id = `reader-${site.id}-${key}`;
+                        return (
+                          <label
+                            key={key}
+                            htmlFor={id}
+                            className="flex cursor-pointer gap-2.5 rounded-xs p-2 text-[0.8125rem] leading-normal transition-colors duration-200 ease-out hover:bg-paper has-[[data-state=checked]]:bg-paper has-[[data-state=checked]]:shadow-[inset_0_0_0_1px_var(--color-ink)]"
+                          >
+                            <RadioGroupItem id={id} value={key} className="mt-0.5" autoFocus={(key === 'agent') === (site.gatewayHelp === false)} />
+                            <span className="min-w-0">
+                              <span className="block font-bold">{READERS[key].title}</span>
+                              <span className="block text-muted">{READERS[key].text}</span>
+                            </span>
+                          </label>
+                        );
+                      })}
+                    </RadioGroup>
+                    <p className="mt-1 border-t border-line-soft px-2 pt-2 pb-1 text-xs text-muted">Saved as soon as you choose. It applies from the next sweep.</p>
+                  </div>
+                ) : view === 'remove' ? (
                   // Remove keeps its second click: the menu turns into the question, with Remove focused.
                   <div className="p-2">
                     <p className="text-[0.8125rem]">
@@ -361,8 +457,8 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                         type="button"
                         size="sm"
                         onClick={() => {
-                          backToRemove.current = true;
-                          setConfirming(false);
+                          backTo.current = 'remove';
+                          setView('list');
                         }}
                       >
                         Keep
@@ -371,6 +467,25 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                   </div>
                 ) : (
                   <>
+                    {canChooseReader ? (
+                      <Button
+                        ref={readerItem}
+                        type="button"
+                        variant="menu"
+                        size="menu"
+                        disabled={pending}
+                        onClick={() => {
+                          setView('reader');
+                          setResult(null);
+                        }}
+                      >
+                        <Bot aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
+                        <span className="min-w-0">
+                          Who reads it
+                          <span className="block text-xs text-muted">{site.gatewayHelp === false ? READERS.agent.title : READERS.gateway.title}</span>
+                        </span>
+                      </Button>
+                    ) : null}
                     <Button asChild variant="menu" size="menu">
                       <Link href={instructionsHref(source, `site:${site.id}`)}>
                         <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
@@ -401,7 +516,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                       size="menu"
                       disabled={pending}
                       onClick={() => {
-                        setConfirming(true);
+                        setView('remove');
                         setResult(null);
                       }}
                     >
