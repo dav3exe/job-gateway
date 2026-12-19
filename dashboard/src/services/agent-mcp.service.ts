@@ -18,6 +18,7 @@ import {
 } from '@/shared/website.schema';
 import { checkWriting } from '@/shared/writing-checks';
 import { startRun, type AgentKeyRow } from './agent-key.service';
+import { screenshotUpload } from './screenshots.service';
 import { attachCapture, markDraftSent, saveDraft } from './website-drafts.service';
 import { getInstructions } from './website-instructions.service';
 import { goToGateway } from './website-changes.service';
@@ -34,7 +35,11 @@ const WRITE = { readOnlyHint: false, destructiveHint: false, idempotentHint: tru
  * The gateway's website tools over the hosted store, for one account: the key decided whose, and no tool takes a user.
  * Arguments are checked by the same schemas as /api/v1. What only the owner does has no tool at all.
  */
-export function createAgentServer(db: Db, agent: AgentKeyRow, { mayWork, approvedAfter }: { mayWork: boolean; approvedAfter?: Date }): McpServer {
+export function createAgentServer(
+  db: Db,
+  agent: AgentKeyRow,
+  { mayWork, approvedAfter, origin }: { mayWork: boolean; approvedAfter?: Date; origin: string },
+): McpServer {
   const { userId } = agent;
   const server = new McpServer({ name: 'job-gateway-web', version: '1.0.0' }, { instructions: HOSTED_SUMMARY });
 
@@ -183,11 +188,17 @@ export function createAgentServer(db: Db, agent: AgentKeyRow, { mayWork, approve
       description:
         'For a draft with channel form: every field in page order, with its label and what you entered (a file’s value is its name). stage before_submit: filled in, ' +
         'not submitted; where the send setting is draft, the owner cannot approve until you attach it, and you submit only after approval, exactly as attached. ' +
-        'stage after_submit: after submitting. Never include passwords, card, bank or ID numbers (refused). Saving the draft again clears it, so attach again.',
+        'stage after_submit: after submitting. Never include passwords, card, bank or ID numbers (refused). Saving the draft again clears it, so attach again. ' +
+        'The answer has the job and screenshot: a one-time link (10 minutes) to PUT a screenshot of the page to, as a PNG, JPEG or WebP file of at most 2 MB, ' +
+        'with the command to use; attaching again replaces the screenshot. Without a shell, skip the screenshot: the fields are enough.',
       inputSchema: captureBodySchema.extend(jobId),
       annotations: WRITE,
     },
-    ({ id: job, ...body }) => answer('attach_application', () => changeJob(db, userId, job, { kind: 'draft.form', body }, (tx) => attachCapture(tx, userId, job, body), 'agent')),
+    ({ id: job, ...body }) =>
+      answer('attach_application', async () => {
+        const attached = await changeJob(db, userId, job, { kind: 'draft.form', body }, (tx) => attachCapture(tx, userId, job, body), 'agent');
+        return { job: attached, screenshot: screenshotUpload(origin, userId, attached, body.stage) };
+      }),
   );
 
   server.registerTool(

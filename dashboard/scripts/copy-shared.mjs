@@ -12,6 +12,7 @@ export const SHARED = [
   'src/schemas/sync.schema.ts',
   'src/lib/capture-rules.ts',
   'src/lib/extract.ts',
+  'src/lib/image-type.ts',
   'src/lib/job-text.ts',
   'src/lib/send-policy.ts',
   'src/lib/similarity.ts',

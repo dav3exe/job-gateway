@@ -3,6 +3,8 @@ import { isAway } from './website-changes.service';
 import type { Db } from '@/lib/db';
 import { lockCopy } from './website-changes.service';
 import type { RecordGatewayInput, SavedGatewayDto } from '@/schemas/account.schema';
+import { deleteBlobs } from '@/lib/blob-store';
+import { screenshotPaths } from './screenshots.service';
 
 const notFound = () => new ApiError(404, 'NOT_FOUND', 'That gateway is not in your account.');
 
@@ -65,6 +67,7 @@ export async function removeGateway(db: Db, userId: string, id: string): Promise
 
 /** The owner stops keeping a copy: it is deleted here, the gateway keeps everything and is told at its next sync. */
 export async function stopCopy(db: Db, userId: string, id: string): Promise<void> {
+  const forget: string[] = [];
   await db.$transaction(async (tx) => {
     await lockCopy(tx, userId);
     const row = await tx.savedGateway.findFirst({ where: { id, userId, syncKeyHash: { not: null } }, select: { syncedAt: true } });
@@ -73,8 +76,10 @@ export async function stopCopy(db: Db, userId: string, id: string): Promise<void
     // Before the first sync is done, what is here may be the only copy there is.
     if (row.syncedAt === null) return;
     await tx.websiteChange.deleteMany({ where: { userId } });
+    forget.push(...(await screenshotPaths(tx, { job: { userId } })));
     await tx.websiteJob.deleteMany({ where: { userId } });
     await tx.websiteSource.deleteMany({ where: { userId } });
     await tx.websiteInstruction.deleteMany({ where: { userId } });
   });
+  await deleteBlobs(forget);
 }

@@ -27,7 +27,16 @@ export function publicOrigin(request: { headers: Headers; nextUrl: URL }): strin
 /** Where Google sends people back: must be listed exactly in the OAuth client's authorised redirect URIs. */
 export const callbackUrl = (origin: string): string => `${origin}${OAUTH_COOKIE_PATH}/callback`;
 
-const pendingSchema = z.object({ state: z.string().min(20), verifier: z.string().min(43), nonce: z.string().min(20) });
+/**
+ * Where to go after signing in: a page of this site only (a path, never `//host` or `/\\host`, which browsers read
+ * as another site), and not the sign-in page or an API route. Anything else is null and the visitor lands on Home.
+ */
+export function safeNext(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 500 || !/^\/(?![/\\])/.test(value) || /[\u0000-\u001f\\]/.test(value)) return null;
+  return /^\/(login|api\/)/.test(value) ? null : value;
+}
+
+const pendingSchema = z.object({ state: z.string().min(20), verifier: z.string().min(43), nonce: z.string().min(20), next: z.string().nullish() });
 
 export type PendingSignIn = z.infer<typeof pendingSchema>;
 

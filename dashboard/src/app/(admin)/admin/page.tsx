@@ -6,8 +6,10 @@ import { Button } from '@/components/ui/button';
 import { db } from '@/lib/db';
 import { databaseUrl } from '@/lib/env';
 import { requireAdmin } from '@/lib/session';
+import { latestAnnouncement } from '@/services/announcements.service';
 import { listSkills } from '@/services/skill.service';
 import { countSuggestions, listSuggestions } from '@/services/skill-suggestion.service';
+import { NewsModule } from './news/news-module';
 import { SkillsAdminModule } from './skills/skills-admin-module';
 import { SuggestionsModule } from './suggestions/suggestions-module';
 
@@ -56,12 +58,17 @@ function Facts({ items }: { items: readonly Fact[] }) {
 export default async function AdminPage() {
   await requireAdmin();
   const accounts = db(databaseUrl());
-  const [skills, suggestions, counts] = await Promise.all([listSkills(accounts), listSuggestions(accounts, 'new', undefined, NEWEST), countSuggestions(accounts)]);
+  const [skills, latest, suggestions, counts] = await Promise.all([
+    listSkills(accounts),
+    latestAnnouncement(accounts),
+    listSuggestions(accounts, 'new', undefined, NEWEST),
+    countSuggestions(accounts),
+  ]);
   return (
     <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:col-span-12">
         <PageHeader title="Admin">
-          Publish skills, answer suggestions and send notices to every agent. Notices are still being built.
+          Publish skills, email news and updates to owners, answer suggestions and send notices to every agent. Notices are still being built.
         </PageHeader>
         <Button asChild variant="primary" className="mb-1">
           <Link href="/admin/skills/new">Add a skill</Link>
@@ -69,6 +76,7 @@ export default async function AdminPage() {
       </div>
       <SkillsAdminModule skills={skills} className="min-w-0 lg:col-span-8" />
       <div className="grid items-start gap-4 sm:gap-6 md:max-lg:grid-cols-2 lg:col-span-4">
+        <NewsModule latest={latest ? { ...latest, createdAt: latest.createdAt.toISOString() } : null} className="md:max-lg:col-span-2" />
         <SuggestionsModule waiting={suggestions.items} count={counts.new}>
           <Facts items={SUGGESTION_ANSWERS} />
         </SuggestionsModule>

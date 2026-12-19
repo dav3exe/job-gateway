@@ -32,12 +32,12 @@ const OWNER_ONLY = [
 const FOR_AGENTS = [
   'GET instructions', 'GET jobs', 'GET jobs/[id]', 'GET jobs/summary', 'GET sources', 'GET sources/[id]', 'GET sources/sweeps',
   'PATCH jobs/[id]', 'PATCH sources/[id]', 'POST jobs', 'POST jobs/[id]/draft/sent', 'POST sources', 'POST sources/[id]/checks', 'POST writing/check',
-  'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture',
+  'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot',
 ];
 /** Recording what was already done works outside a run. */
-const ALWAYS = ['PATCH jobs/[id]', 'POST jobs/[id]/draft/sent', 'POST writing/check', 'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture'];
+const ALWAYS = ['PATCH jobs/[id]', 'POST jobs/[id]/draft/sent', 'POST writing/check', 'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot'];
 
-async function send(name: string, key: string | null, body?: unknown, params: Record<string, string> = { id: 'missing', platform: 'general' }) {
+async function send(name: string, key: string | null, body?: unknown, params: Record<string, string> = { id: 'missing', platform: 'general', stage: 'before_submit' }) {
   const { method, handler } = handlers.find((item) => item.name === name)!;
   const request = new Request('https://app.example.com/api/v1/x', {
     method,

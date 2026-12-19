@@ -7,6 +7,14 @@ function isKeyCall(path: string, headers: Headers): boolean {
   return (path === '/api/mcp' || path.startsWith('/api/v1/') || path === '/api/sync' || path.startsWith('/api/sync/')) && headers.has('authorization');
 }
 
+/** The sign-in page, remembering the page that was asked for (an email's link, say) so sign-in can return to it. */
+function loginFor(request: NextRequest): URL {
+  const login = new URL('/login', request.url);
+  const wanted = `${request.nextUrl.pathname}${request.nextUrl.search}`;
+  if (wanted !== '/') login.searchParams.set('next', wanted);
+  return login;
+}
+
 /**
  * Sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it to its
  * own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API routes
@@ -16,16 +24,27 @@ export async function proxy(request: NextRequest) {
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
   const path = request.nextUrl.pathname;
-  // The sign-in page, Google sign-in's two steps (they check their own signed cookie), and the daily renewal a
-  // gateway asks for itself (it has no session: its signed token is checked by the route).
-  const open = path === '/login' || path === '/api/auth/google/start' || path === '/api/auth/google/callback' || path === '/api/account-links/renew' || isKeyCall(path, request.headers);
+  // The sign-in page, Google sign-in's two steps (they check their own signed cookie), the daily renewal a gateway
+  // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
+  // email's link (its token is checked by the route), Vercel's daily cron (the route checks CRON_SECRET), and a
+  // screenshot sent through attach_application's one-time link (the route checks its signature).
+  const open =
+    path === '/login' ||
+    path === '/api/auth/google/start' ||
+    path === '/api/auth/google/callback' ||
+    path === '/api/account-links/renew' ||
+    path === '/unsubscribe' ||
+    path === '/api/notifications/unsubscribe' ||
+    path === '/api/cron/daily' ||
+    path === '/api/screenshot-uploads' ||
+    isKeyCall(path, request.headers);
 
   let response: NextResponse;
   if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
     // API callers get the error shape, not a sign-in page.
     response = path.startsWith('/api/')
       ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
-      : NextResponse.redirect(new URL('/login', request.url));
+      : NextResponse.redirect(loginFor(request));
   } else {
     const headers = new Headers(request.headers);
     headers.set('x-nonce', nonce);
@@ -38,12 +57,13 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Every page, the sign-in page included; not Next.js assets, the logo and icons (the sign-in page shows them
-  // before anyone is signed in), the link preview images (sites that show a shared link fetch them signed out),
+  // before anyone is signed in), the web app's manifest, its icons and its service worker (browsers fetch them
+  // without the session cookie), the link preview images (sites that show a shared link fetch them signed out),
   // Vercel's own /_vercel/ paths (the Web Analytics script and its counts), or link prefetches (they carry no
   // page scripts).
   matcher: [
     {
-      source: '/((?!_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|opengraph-image|twitter-image).*)',
+      source: '/((?!_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

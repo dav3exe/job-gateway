@@ -47,7 +47,7 @@ The `Source` table, sweep schedule and states (`src/lib/sweep.ts`), `guardedFetc
 
 ## Problems in today's code to handle
 
-- **Origin:** `originOf()` in `src/services/job-query.service.ts` returns `email` for anything the gateway creates. A website job created that way would never sync to the phone.
+- **Origin:** `originOf()` in `src/services/job-query.service.ts` returns `email` for anything the gateway creates. A website job created that way would never sync to the phone. (Handled in W1-1: `report_listing` creates the job as the agent with origin `website`.)
 - **Repost check:** `findOriginalJob()` in `src/services/job.service.ts` compares the oldest 1,000 jobs of the last 30 days, so with more than that the newest are missed.
 - **Stored addresses** have `www.` removed. Keep the address to fetch separately from the one used for matching.
 - **Description:** `report_job` needs at least 20 characters with a `url`, so a listing known only from a list page needs its own page read first.
@@ -80,6 +80,14 @@ Not used:
 | W1-3 | Dashboard: who collects each site, the last result, failures | The owner can see why a site went back to the agent |
 | W1-4 | Later, if wanted: company job boards (Greenhouse's read API needs no login) | Its own go-ahead |
 
+### As built (W1-1, 18 Dec 2026)
+
+- The gateway reads two public JSON feeds itself: Remote OK (`remoteok.com/api`) and Working Nomads (`workingnomads.com/api/exposed_jobs/`). Both allow it in robots.txt; Remote OK's API asks for a link back and its name as the source, so every listing keeps its own page address and the site's name. Other sites stay with the agent. Collectors live in `src/lib/collectors.ts`, matched by host, so any page of a supported site added as a source uses its feed.
+- `SourceListing` keeps every listing seen per source (`new`, `reported` or `dismissed`), keyed by the normalized address. When a due site is read, only listings not seen before emit `listings.new`; a read with nothing new wakes nobody. A listing whose address is already a job is stored as `reported`.
+- A failed read (an error answer, not JSON, or no usable listings) gives that round to the agent: `sweptBy` becomes `agent`, `collectNote` says why, and the `source.due` event and the watcher line carry the reason. The gateway tries the feed again at the next round.
+- The agent judges listings with `list_new_listings`, `get_listing`, `report_listing` (a job with origin `website`, so it syncs like any website job) and `dismiss_listings`, or the `/api/listings` routes.
+- A changed listing updates its text without being offered again; change detection is W1-2.
+
 ## Tokens
 
 Reading a handful of sites raw can come to hundreds of thousands of tokens a round (characters divided by 4). That is a ceiling, not a measurement: an agent does not open every listing. The saving comes from not waking the agent when nothing is new, and from short rows instead of pages.
@@ -92,7 +100,7 @@ Reading a handful of sites raw can come to hundreds of thousands of tokens a rou
 
 ## Open questions
 
-1. **Site terms.** Some job APIs ask for a link back and credit, and some forbid passing their jobs to third-party sites. Does the copy on our server (M1-4), or a paid tier, count as passing them on? Ask the sites concerned before W1-1.
+1. **Site terms.** Some job APIs ask for a link back and credit, and some forbid passing their jobs to third-party sites. Does the copy on our server (M1-4), or a paid tier, count as passing them on? Ask the sites concerned before W1-1. (W1-0, 18 Dec: robots.txt and published terms were checked for the two feeds W1-1 reads; sites that forbid passing jobs on stay with the agent.)
 2. **Free and paid.** Suggested: basic collecting stays free; shorter intervals or more sites could be paid. Vercel Hobby is for non-commercial use only.
 3. **The release.** One desktop release is planned once all milestones are done. Does it wait for W1?
 

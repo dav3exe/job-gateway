@@ -15,6 +15,7 @@ import { callerOf, requireApiKey } from './middleware/api-key.js';
 import { dashboardCors, LOOPBACK_HOSTNAMES, requireLocalHost } from './middleware/local-access.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
+import { createListingController } from './controllers/listing.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
@@ -42,6 +43,7 @@ import { DraftService } from './services/draft.service.js';
 import { CaptureService } from './services/capture.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
+import { ListingService } from './services/listing.service.js';
 import { SourceService } from './services/source.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService, type OptionalSources } from './services/session.service.js';
@@ -117,6 +119,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     events: createEventsController(events, logger, presence),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: jobController,
+    listings: createListingController(new ListingService(prisma, jobQueries), logger),
     fileLinks: fileLinkController,
     messages: messageController,
     pairing: pairingController,
