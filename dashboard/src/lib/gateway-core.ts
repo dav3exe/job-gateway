@@ -134,7 +134,7 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
     /** Every job site (all pages). */
     jobSites: () => allPages('/api/sources', jobSiteSchema),
     addJobSite: (body: { url: string; searchFor?: string }) => call('/api/sources', jobSiteSchema, { method: 'POST', body: JSON.stringify(body) }),
-    updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null; sendPolicy?: SendPolicy | null; sweepEveryHours?: number }) =>
+    updateJobSite: (id: string, body: { enabled?: boolean; searchFor?: string | null; name?: string; instructions?: string | null; sendPolicy?: SendPolicy | null; sweepEveryHours?: number; gatewayHelp?: boolean }) =>
       call(`/api/sources/${encodeURIComponent(id)}`, jobSiteSchema, { method: 'PATCH', body: JSON.stringify(body) }),
     /** Sweep now: the site falls due at once and the agent's watcher is woken. */
     sweepJobSite: (id: string) => call(`/api/sources/${encodeURIComponent(id)}/sweep`, jobSiteSchema, { method: 'POST' }),

@@ -63,7 +63,7 @@ afterEach(async () => {
 });
 
 const addSite = (url = 'https://remoteok.com/remote-dev-jobs') => db.prisma.source.create({ data: { url, name: new URL(url).hostname, createdBy: 'owner', sweepEveryHours: 48 } });
-const collector = () => new CollectService(db.prisma, silentLogger, events, fetcher);
+const collector = () => new CollectService(db.prisma, silentLogger, events, fetcher, () => Promise.resolve());
 const listingPage = z.object({ data: z.object({ items: z.array(z.object({ id: z.string(), url: z.string(), title: z.string(), company: z.string().nullable(), location: z.string().nullable(), sourceName: z.string(), description: z.string(), truncated: z.boolean(), state: z.string() })), nextCursor: z.string().nullable(), total: z.number() }) });
 
 describe('reading the feeds', () => {
@@ -128,9 +128,10 @@ describe('reading the feeds', () => {
 
     await collector().collectDue();
     const failed = await sources.get(site.id);
-    expect(failed).toMatchObject({ sweptBy: 'agent', sweep: { state: 'never' }, collectNote: expect.stringContaining(reason) as string });
+    expect(failed).toMatchObject({ sweptBy: 'agent', handedBack: true, gatewayHelp: true, sweep: { state: 'never' }, collectNote: expect.stringContaining(reason) as string });
     sources.announce(failed);
-    expect(due).toEqual([expect.objectContaining({ sourceId: site.id, reason: expect.stringContaining('Sweep the site yourself') as string })]);
+    // The owner reads the note too, so it says what went wrong; the watcher's line adds what the agent should do.
+    expect(due).toEqual([expect.objectContaining({ sourceId: site.id, reason: expect.stringContaining(reason) as string, gatewayHelp: true })]);
 
     // The same round is the agent's: no second read every minute.
     await collector().collectDue();
@@ -142,7 +143,7 @@ describe('reading the feeds', () => {
     await sources.requestSweep(site.id);
     await collector().collectDue();
     expect(calls).toHaveLength(2);
-    expect(await sources.get(site.id)).toMatchObject({ sweptBy: 'gateway', sweep: { state: 'scheduled' } });
+    expect(await sources.get(site.id)).toMatchObject({ sweptBy: 'gateway', handedBack: false, sweep: { state: 'scheduled' } });
   });
 });
 

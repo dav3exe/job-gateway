@@ -70,6 +70,21 @@ async function setSiteSweepHours(api: GatewayApi, id: string, hours: number): Pr
   }
 }
 
+/** Who reads a site: the gateway helps (reads its feed or pages where allowed), or only the owner's agent. */
+async function setSiteGatewayHelp(api: GatewayApi, id: string, gatewayHelp: boolean): Promise<ActionResult> {
+  const parsed = idSchema.safeParse(id);
+  if (!parsed.success) return { ok: false, message: 'Unknown site.' };
+  try {
+    const site = await api.updateJobSite(parsed.data, { gatewayHelp });
+    return {
+      ok: true,
+      message: gatewayHelp ? `The gateway helps with ${site.name} from its next sweep.` : `Only your agent reads ${site.name} from its next sweep.`,
+    };
+  } catch (error) {
+    return { ok: false, message: failure(error, 'Could not save who reads it.') };
+  }
+}
+
 /** Wakes the agent to sweep a site now (also switches it back on if it was off). */
 async function sweepSiteNow(api: GatewayApi, id: string, source: DataSource): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
@@ -227,6 +242,7 @@ export function useSourceActions() {
       addJobSite: thenRefresh(addJobSite),
       setJobSiteEnabled: thenRefresh(setJobSiteEnabled),
       setSiteSweepHours: thenRefresh(setSiteSweepHours),
+      setSiteGatewayHelp: thenRefresh(setSiteGatewayHelp),
       sweepSiteNow: thenRefresh((to, id: string) => sweepSiteNow(to, id, source)),
       removeJobSite: thenRefresh(removeJobSite),
       setChatWatched: thenRefresh(setChatWatched),

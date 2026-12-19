@@ -76,9 +76,10 @@ Not used:
 | --- | --- | --- |
 | W1-0 | Measure what one real agent sweep costs in tokens, and settle the terms question below | The result is known, and we decide whether to go on |
 | W1-1 | `SourceListing`, the origin fix, the new-listings tool and event, and the first API sites | A second sweep with nothing new does not wake the agent |
-| W1-2 | Sites read from `JobPosting` data, change detection, handing a failed site to the agent | A changed listing shows once; a broken site goes to the agent with the reason |
-| W1-3 | Dashboard: who collects each site, the last result, failures | The owner can see why a site went back to the agent |
-| W1-4 | Later, if wanted: company job boards (Greenhouse's read API needs no login) | Its own go-ahead |
+| W1-2 | More feed sites (We Work Remotely, Himalayas search) and richer, cheaper listings; a failed site goes to the agent with the reason (done in W1-1) | Built 19 Dec. Change detection (a changed listing shown once) moved to W1-5 |
+| W1-3 | Cheaper sweeps on sites the agent reads itself: which links are new, listings passed over, a saved route, pages read by the gateway as short text where robots.txt allows | On a second sweep, nothing already reported or passed over is offered again |
+| W1-4 | **Done 19 Dec 2026.** Dashboard: who collects each site, the last result, failures; the owner chooses per site whether the gateway helps | The owner can see why a site went back to the agent |
+| W1-5 | Later, if wanted: change detection; company job boards (Greenhouse's read API needs no login) | Its own go-ahead |
 
 ### As built (W1-1, 18 Dec 2026)
 
@@ -87,6 +88,27 @@ Not used:
 - A failed read (an error answer, not JSON, or no usable listings) gives that round to the agent: `sweptBy` becomes `agent`, `collectNote` says why, and the `source.due` event and the watcher line carry the reason. The gateway tries the feed again at the next round.
 - The agent judges listings with `list_new_listings`, `get_listing`, `report_listing` (a job with origin `website`, so it syncs like any website job) and `dismiss_listings`, or the `/api/listings` routes.
 - A changed listing updates its text without being offered again; change detection is W1-2.
+
+### As built (W1-2, 19 Dec 2026)
+
+- Two more sites: We Work Remotely (RSS; a category page added as the source reads that category's feed) and Himalayas (search API). Himalayas holds about 125,000 jobs, so it is searched, not read whole: the site's `searchFor` becomes short keyword groups (`src/lib/search-terms.ts`), because the search ANDs its words and a sentence finds nothing. Up to 4 groups a round, with level words the owner wrote on their own ("entry or mid level") sent as Himalayas' `seniority` filter. Its `recent` order is only roughly newest first (pages overlap by days), so a source's first read takes 2 pages a group, and later rounds page on until two pages in a row bring nothing new, up to 6, with a 1 s pause between requests; the site's note names any group not searched and any search cut off at the cap. `q` and filters (country, seniority, ...) in the address the owner added are used as they are. A search that finds nothing is a finished round, not a failure.
+- Terms checked 19 Dec: Himalayas allows a personal agent and asks for a link to the job on Himalayas, its applicationLink unchanged, no passing jobs to other boards, and expired jobs removed. We Work Remotely's terms say nothing on RSS or automated reading. Left out: Jobicy (its terms sit behind a bot check), Arbeitnow (commercial use needs a paid agreement; to decide).
+- Richer rows for better judgement with fewer tokens: `details` (salary, job type, tags, category, seniority, timezones, apply link), `expiresAt`, `matches` (the `searchFor` groups a listing mentions, a hint only) and `alsoOn` (the same company and title on another site, a hint only). `brief=true` lists up to 100 rows without the text. `report_listing` copies the details and expiry into the job's `extracted`.
+- Known limits: We Work Remotely's main feed holds only its newest 100 jobs (category feeds hold all of theirs), so on a long interval some can scroll off between reads; a Himalayas source with no `searchFor` and no filters reads the newest jobs of everything, which is mostly noise.
+- Expired listings are never offered and are removed each round, except reported ones. **Open:** jobs already reported from Himalayas are not yet removed or marked when they expire (their `extracted.expiresAt` says when).
+
+### As built (W1-3, 19 Dec 2026)
+
+- `check_listing_urls` (`POST /api/sources/<id>/seen`): the agent sends the listing addresses it sees on a site (up to 200) and gets back only the new ones. Seen means a job with that address (from anywhere), a listing the gateway read from the site's feed, or a listing the agent passed over before. Addresses are compared normalised (tracking parameters and fragments dropped).
+- `report_source_check` takes `passedOver` (kept 90 days in `SeenListing`) and `route` (how the agent searched: shown in `list_sources` as `route` and in the watcher's sweep line, so the next sweep starts there). The shared check schema is unchanged: these are a gateway-only extension. **Open:** sweeps the agent does through the hosted server while the gateway is away do not get these savings.
+- `read_page` (`GET /api/sources/<id>/page?url=`): the gateway reads one page of the source's own site (its host or a subdomain, nothing else) and gives the page's schema.org JobPosting data when it has any (a real job page: about 85 KB of HTML, under 2 KB of job data), else the main text (at most 8,000 characters) and the page's links marked seen or not. robots.txt is followed (RFC 9309, `*` group, cached a day), more strictly than the RFC: a robots.txt the site refuses (401, 403, 429), fails to serve (5xx) or that does not arrive means read nothing. A bot check, a sign-in redirect or a refusal comes back as a status telling the agent to use its browser or ask the owner; the gateway never retries or gets past one. Where a site's robots.txt refuses its job pages, those stay with the agent's browser.
+
+### As built (W1-4, 19 Dec 2026)
+
+- The owner chooses per site, under its More menu in **Who reads it**: **Gateway helps** (the default: the gateway reads the site's feed or pages where allowed and wakes the agent only for new listings) or **Your agent only** (`Source.gatewayHelp` false: the gateway never reads its feed, `read_page` and `check_listing_urls` answer 409, passed-over listings are counted but not kept, and the watcher's sweep line tells the agent to use its own browser). Owner key only; the shared schema the hosted server uses is unchanged.
+- Under each site's name the Sources page says who reads it this round (Gateway or Your agent), with a Your agent only or Handed back label. A handed-back round gets a black note under the row, never red (Tolu): the gateway's reason, and that the agent sweeps it this round.
+- `report_source_check` now keeps two counts on the site: jobs reported since the check before, and listings passed over (when the agent sent `passedOver`). They show only inside the note popover, small and muted (Tolu).
+- The gateway's failure note no longer ends with an instruction to the agent (the owner reads it too); the watcher adds "Sweep the site yourself this time."
 
 ## Tokens
 

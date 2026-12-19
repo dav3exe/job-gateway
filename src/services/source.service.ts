@@ -3,7 +3,7 @@ import { AppError, notFound } from '../lib/errors.js';
 import type { GatewayEvents } from '../lib/events.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
 import { sweepInfo, type SweepInfo, type SweepState } from '../lib/sweep.js';
-import { collectedByGateway } from './collect.service.js';
+import { collectedByGateway, handedBack } from './collect.service.js';
 import type { Caller } from '../middleware/api-key.js';
 import {
   createSource,
@@ -13,7 +13,7 @@ import {
   updateSource,
   type SourceWithCount,
 } from '../models/source.model.js';
-import type { CreateSourceBody, ListSourcesQuery, UpdateSourceBody } from '../schemas/api.schema.js';
+import type { CreateSourceBody, GatewayUpdateSourceBody, ListSourcesQuery } from '../schemas/api.schema.js';
 
 export interface SourceDto {
   id: string;
@@ -33,6 +33,8 @@ export interface SourceDto {
   createdBy: string;
   lastCheckedAt: string | null;
   lastCheckNote: string | null;
+  /** How the agent searched it last time (search address, filters, pages), from report_source_check: start there. */
+  route: string | null;
   /** How often it should be swept, when next, and how it stands (scheduled, due, overdue, never, needs_you, paused). */
   sweep: SweepInfo;
   /**
@@ -43,6 +45,13 @@ export interface SourceDto {
   /** What the gateway's last read of the feed found, or why it failed; null for sites it does not read. */
   collectNote: string | null;
   collectedAt: string | null;
+  /** The owner's choice (W1-4): false is "Your agent only", where the gateway never opens the site or helps with it. */
+  gatewayHelp: boolean;
+  /** The gateway would read this site, but its read failed this round, so the agent sweeps it (collectNote says why). */
+  handedBack: boolean;
+  /** From the agent's last check: jobs reported since the check before it, and listings passed over (null: not said). */
+  lastReportedCount: number | null;
+  lastPassedOverCount: number | null;
   /** Jobs reported from this source. */
   jobCount: number;
   /** Whether GET /api/sources/:id/logo has the site's logo; else show the globe icon. */
@@ -66,10 +75,15 @@ function toSourceDto(source: SourceWithCount): SourceDto {
     createdBy: source.createdBy,
     lastCheckedAt: source.lastCheckedAt?.toISOString() ?? null,
     lastCheckNote: source.lastCheckNote,
+    route: source.sweepRoute,
     sweep: sweepInfo(source),
     sweptBy: collectedByGateway(source) ? 'gateway' : 'agent',
     collectNote: source.collectNote,
     collectedAt: source.collectedAt?.toISOString() ?? null,
+    gatewayHelp: source.gatewayHelp,
+    handedBack: handedBack(source),
+    lastReportedCount: source.lastReportedCount,
+    lastPassedOverCount: source.lastPassedOverCount,
     jobCount: source._count.jobs,
     hasLogo: source.logoPath !== null,
     logoUpdatedAt: source.logoUpdatedAt?.toISOString() ?? null,
@@ -115,7 +129,9 @@ export class SourceService {
       everyHours: source.sweep.everyHours,
       lastCheckedAt: source.lastCheckedAt,
       // Why the gateway handed this round back, when its read of the site's feed failed.
-      reason: source.collectNote && source.sweptBy === 'agent' && source.collectedAt ? source.collectNote : null,
+      reason: source.handedBack ? source.collectNote : null,
+      route: source.route,
+      gatewayHelp: source.gatewayHelp,
     });
   }
 
@@ -151,7 +167,7 @@ export class SourceService {
     }
   }
 
-  async update(id: string, body: UpdateSourceBody): Promise<SourceDto> {
+  async update(id: string, body: GatewayUpdateSourceBody): Promise<SourceDto> {
     if (!(await findSourceById(this.prisma, id))) throw notFound('Source');
     const source = await updateSource(this.prisma, id, {
       ...(body.name !== undefined ? { name: body.name } : {}),
@@ -160,15 +176,38 @@ export class SourceService {
       ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
       ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
       ...(body.sweepEveryHours !== undefined ? { sweepEveryHours: body.sweepEveryHours } : {}),
+      ...(body.gatewayHelp !== undefined ? { gatewayHelp: body.gatewayHelp } : {}),
     });
     return toSourceDto(source);
   }
 
-  /** An agent searched this source: when, and what it found or why it could not. */
-  async recordCheck(id: string, note: string, needsOwner = false, at = new Date()): Promise<SourceDto> {
-    if (!(await findSourceById(this.prisma, id))) throw notFound('Source');
+  /** Whether the owner lets the gateway help with this site (false: "Your agent only"). 404 for an unknown one. */
+  async gatewayHelps(id: string): Promise<boolean> {
+    const source = await findSourceById(this.prisma, id);
+    if (!source) throw notFound('Source');
+    return source.gatewayHelp;
+  }
+
+  /**
+   * An agent searched this source: when, and what it found or why it could not. route: undefined keeps the saved
+   * one, null or "" clears it. passedOver: how many listings it passed over, when it said. The jobs it reported are
+   * counted from the jobs saved for this source since its last check (or within one interval, the first time).
+   */
+  async recordCheck(id: string, note: string, needsOwner = false, at = new Date(), route?: string | null, passedOver?: number): Promise<SourceDto> {
+    const before = await findSourceById(this.prisma, id);
+    if (!before) throw notFound('Source');
+    const since = before.lastCheckedAt ?? new Date(at.getTime() - before.sweepEveryHours * 3_600_000);
+    const reported = await this.prisma.jobPost.count({ where: { sourceId: id, createdAt: { gt: since, lte: at } } });
     return toSourceDto(
-      await updateSource(this.prisma, id, { lastCheckedAt: at, lastCheckNote: note, needsOwner, sweepRequestedAt: null }),
+      await updateSource(this.prisma, id, {
+        lastCheckedAt: at,
+        lastCheckNote: note,
+        needsOwner,
+        sweepRequestedAt: null,
+        lastReportedCount: reported,
+        lastPassedOverCount: passedOver ?? null,
+        ...(route !== undefined ? { sweepRoute: route?.trim() || null } : {}),
+      }),
     );
   }
 

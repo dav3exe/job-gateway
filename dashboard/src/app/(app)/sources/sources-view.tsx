@@ -23,6 +23,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { emailServiceOf } from '@/lib/email-service';
 import { browserGateway } from '@/lib/gateway-browser';
 import { gatewayKeys } from '@/lib/query-keys';
+import { cn } from '@/lib/utils';
 import type { Chat, EmailInbox, Health, JobSite } from '@/schemas/gateway.schema';
 import { AddSourcePanel } from './add-source-panel';
 import { ChatAppSwitch } from './chat-app-switch';
@@ -110,12 +111,12 @@ function tabHref(tab: TabKey, keep: { q?: string | undefined; app?: string | und
  * What waits on the owner under a source's row, in red words with the 4 px red bar of the Needs you
  * bar (DESIGN.md, The Countable Red Rule): a site that asked for a sign-in, an inbox that fails.
  */
-function RowAlert({ title, children }: { title: string; children: React.ReactNode }) {
+function RowAlert({ title, tone = 'red', children }: { title: string; tone?: 'red' | 'ink'; children: React.ReactNode }) {
   return (
     <p className="flex items-start gap-2 text-[0.8125rem]">
-      <span aria-hidden className="mt-0.5 h-3.5 w-1 shrink-0 bg-red" />
+      <span aria-hidden className={cn('mt-0.5 h-3.5 w-1 shrink-0', tone === 'red' ? 'bg-red' : 'bg-ink')} />
       <span className="min-w-0 [overflow-wrap:anywhere]">
-        <span className="font-bold text-red">{title}</span> {children}
+        <span className={cn('font-bold', tone === 'red' && 'text-red')}>{title}</span> {children}
       </span>
     </p>
   );
@@ -662,6 +663,7 @@ function SitesTab({
   keep: { q?: string | undefined; app?: string | undefined };
   hosted?: boolean;
 }) {
+  const source = useDataSource();
   const counts = {
     all: allSites.length,
     attention: allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length,
@@ -723,6 +725,18 @@ function SitesTab({
                   alert={
                     site.sweep.state === 'needs_you' ? (
                       <RowAlert title="Needs you:">{site.lastCheckNote ?? `Your agent could not search this site. It may need you to sign in to it in your browser; then press ${hosted ? 'Sweep next' : 'Sweep now'}.`}</RowAlert>
+                    ) : site.handedBack ? (
+                      // Black, not red (Tolu, 19 Dec 2026): nothing is missed, the agent sweeps it, but the owner sees why.
+                      <RowAlert title="Handed back:" tone="ink">
+                        {site.collectNote ?? 'The gateway could not read this site.'} Your agent sweeps it this round
+                        {site.collectedAt ? (
+                          <>
+                            {' '}
+                            (<TimeAgo iso={site.collectedAt} />)
+                          </>
+                        ) : null}
+                        ; the gateway tries again next round.
+                      </RowAlert>
                     ) : null
                   }
                 />
@@ -733,6 +747,9 @@ function SitesTab({
       )}
       <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">
         Your agent sweeps each site that is on, as often as you set, and reports the jobs it finds here.{' '}
+        {source === 'gateway' && allSites.some((site) => site.gatewayHelp !== null)
+          ? 'Where a site allows it, the gateway helps: it reads the site\u2019s jobs feed or pages and wakes your agent only for new listings. To keep the gateway off a site, choose Your agent only under its More menu, in Who reads it. '
+          : ''}
         {hosted
           ? 'It runs once a day, or twice while a site is set to every 12 hours; a site its run missed turns red.'
           : 'When a sweep falls due the gateway wakes your agent; a site it has not swept within an hour turns red.'}{' '}

@@ -225,10 +225,21 @@ model Source {
   collectedAt      DateTime?
   collectFailed    Boolean   @default(false)
   collectNote      String?
+  /// How the agent searched the site last time (search address, filters, pages), set with report_source_check (W1-3),
+  /// so the next sweep goes straight there.
+  sweepRoute       String?
+  /// The owner's choice (W1-4): false is "Your agent only", where the gateway never opens the site, never reads its
+  /// feed and gives the agent no help with it (no read_page, no check_listing_urls). True is "Gateway helps".
+  gatewayHelp      Boolean   @default(true)
+  /// What the agent's last check said it did: jobs reported since the check before it, and listings it passed over
+  /// (null when it did not say).
+  lastReportedCount   Int?
+  lastPassedOverCount Int?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   jobs          JobPost[]
   listings      SourceListing[]
+  seenListings  SeenListing[]
 
   @@index([enabled, createdAt, id])
 }
@@ -250,6 +261,12 @@ model SourceListing {
   /// Plain text, from the feed's HTML.
   description String
   postedAt    DateTime?
+  /// When the site stops listing it. Expired listings are not offered and are removed (Himalayas' terms ask for it).
+  expiresAt   DateTime?
+  /// JSON: salary, job type, tags, category, seniority, timezones, apply link, in the shape of a job's extracted.
+  details     String?
+  /// Company and title without case or punctuation, to show the same job seen on another site (alsoOn).
+  sameJobKey  String?
   /// Hash of the cleaned fields, to notice a changed listing (W1-2).
   contentHash String
   /// new | reported | dismissed
@@ -261,6 +278,24 @@ model SourceListing {
 
   @@unique([sourceId, urlKey])
   @@index([state, firstSeenAt])
+  @@index([sameJobKey])
+  @@index([expiresAt])
+}
+
+/// A listing the agent saw on a site it sweeps itself and passed over (W1-3), so check_listing_urls does not offer it
+/// again. Reported ones need no row: they are jobs. Rows older than 90 days are removed.
+model SeenListing {
+  id       String   @id @default(cuid())
+  sourceId String
+  source   Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  url      String
+  /// The same address normalised (normalizeWebUrl).
+  urlKey   String
+  title    String?
+  seenAt   DateTime @default(now())
+
+  @@unique([sourceId, urlKey])
+  @@index([seenAt])
 }
 
 /// Standing instructions for the agent, set by the owner: "general" (applies to everything, read first) or one

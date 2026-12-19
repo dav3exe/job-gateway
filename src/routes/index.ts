@@ -109,6 +109,9 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.get('/sources/:id/logo', ownerOnly, sources.logo);
   router.patch('/sources/:id', sources.update);
   router.post('/sources/:id/checks', sources.recordCheck);
+  // Help for sweeps the agent does itself (W1-3): which links are new, and a page read as short text.
+  router.post('/sources/:id/seen', sources.checkUrls);
+  router.get('/sources/:id/page', sources.readPage);
   router.post('/sources/:id/sweep', ownerOnly, sources.sweepNow);
   router.delete('/sources/:id', ownerOnly, sources.remove);
 
