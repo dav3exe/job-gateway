@@ -333,6 +333,15 @@ function ConnectSkeleton({ title }: { title: string }) {
   return (
     <SkelPage label={title} className="is-narrow flex flex-col">
       <Head title={title} intro={3} />
+      <div aria-hidden="true" className="module">
+        <div className="flex flex-col gap-3 px-4 py-4">
+          <SkelLines lines={2} />
+          <div className="flex items-center justify-between gap-3 border-t border-line-soft pt-3">
+            <Skel className="h-4 w-40" />
+            <Skel className="h-9 w-36" />
+          </div>
+        </div>
+      </div>
       <SkelModule title="Your gateway">
         <div className="flex flex-col gap-4 px-4 py-4">
           <SkelLines lines={2} />
