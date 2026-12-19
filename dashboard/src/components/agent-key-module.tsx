@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Copy } from 'lucide-react';
 import { useState } from 'react';
 import { Module } from '@/components/module';
+import { Skel } from '@/components/skeleton';
 import { RetryButton } from '@/components/retry-button';
 import { Button } from '@/components/ui/button';
 import { formatFull } from '@/lib/format';
@@ -48,7 +49,12 @@ export function AgentKeyModule({ away = false, className }: { away?: boolean; cl
         ) : null}
         <p className="max-w-[70ch] text-muted">The agent has to run somewhere: on a computer that is on, or as a scheduled task in an AI app that runs online.</p>
         {current.isPending ? (
-          <p className="text-muted">Loading…</p>
+          <div role="status" aria-busy="true" className="flex flex-col gap-3">
+            <span className="sr-only">Loading your agent key</span>
+            <Skel className="h-3.5 w-48" />
+            <Skel className="h-3.5 w-56" />
+            <Skel className="h-9 w-28" />
+          </div>
         ) : current.isError ? (
           <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted">
             <p>Your agent key could not be checked.</p>
