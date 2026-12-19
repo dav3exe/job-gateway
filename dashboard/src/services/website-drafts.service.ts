@@ -4,6 +4,8 @@ import { inTransaction, type DbClient } from '@/lib/db';
 import { secretFieldMessage, stageMismatchMessage } from '@/shared/capture-rules';
 import type { ApproveDraftBody, CaptureBody, SaveDraftBody } from '@/shared/website.schema';
 import { checkWriting, hasMustFix, mustFixMessage } from '@/shared/writing-checks';
+import { deleteBlobs } from '@/lib/blob-store';
+import { NO_SCREENSHOT, screenshotPaths } from './screenshots.service';
 import { findJob, getJob, type WebsiteJobDto, type WebsiteJobRow } from './website-jobs.service';
 
 /** One draft per job and the owner's approval of it: the same steps and refusals as the gateway's DraftService. */
@@ -13,6 +15,7 @@ const conflict = (message: string) => new ApiError(409, 'CONFLICT', message);
 /** Saves or replaces the draft. It starts unapproved, and the form attached to the old one goes with it. */
 export async function saveDraft(db: DbClient, userId: string, id: string, body: SaveDraftBody): Promise<WebsiteJobDto> {
   const now = new Date();
+  const forget: string[] = [];
   // The job first, as attachCapture does, so the two wait for each other instead of deadlocking.
   const updated = await inTransaction(db, async (tx) => {
     const result = await tx.websiteJob.updateMany({
@@ -31,10 +34,12 @@ export async function saveDraft(db: DbClient, userId: string, id: string, body: 
         draftSentAt: body.status === 'sent' ? now : null,
       },
     });
+    forget.push(...(await screenshotPaths(tx, { job: { id, userId } })));
     await tx.websiteCapture.deleteMany({ where: { job: { id, userId } } });
     return result;
   });
   if (updated.count === 0) throw new ApiError(404, 'NOT_FOUND', 'Job not found.');
+  await deleteBlobs(forget);
   return getJob(db, userId, id);
 }
 
@@ -107,6 +112,7 @@ export async function markDraftSent(db: DbClient, userId: string, id: string, ve
 /** What the agent entered in a website's form, for the draft version it read. One per stage; sending it again replaces it. */
 export async function attachCapture(db: DbClient, userId: string, id: string, body: CaptureBody): Promise<WebsiteJobDto> {
   const refused = secretFieldMessage(body.fields);
+  const forget: string[] = [];
   await inTransaction(db, async (tx) => {
     // Writing the version back locks the job, so a draft saved at the same moment cannot end up with the old form.
     const { count } = await tx.websiteJob.updateMany({ where: { id, userId, draftVersion: body.version }, data: { draftVersion: body.version } });
@@ -117,12 +123,15 @@ export async function attachCapture(db: DbClient, userId: string, id: string, bo
     const wrong = stageMismatchMessage(body.stage, job.draftStatus);
     if (wrong) throw conflict(wrong);
     if (refused) throw new ApiError(400, 'VALIDATION_ERROR', refused);
-    const data = { draftVersion: body.version, pageUrl: body.pageUrl, fields: body.fields };
+    // New fields need a new screenshot: the one sent with the old fields is deleted, as on the gateway.
+    const data = { draftVersion: body.version, pageUrl: body.pageUrl, fields: body.fields, ...NO_SCREENSHOT };
+    forget.push(...(await screenshotPaths(tx, { jobId: id, stage: body.stage })));
     await tx.websiteCapture.upsert({
       where: { jobId_stage: { jobId: id, stage: body.stage } },
       create: { jobId: id, stage: body.stage, ...data },
       update: data,
     });
   });
+  await deleteBlobs(forget);
   return getJob(db, userId, id);
 }

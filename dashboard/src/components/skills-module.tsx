@@ -5,6 +5,7 @@ import { ChevronDown } from 'lucide-react';
 import { Module } from '@/components/module';
 import { RetryButton } from '@/components/retry-button';
 import { SkillCredit } from '@/components/skill-credit';
+import { SkillSuggestions } from '@/components/skill-suggestions';
 import { Button } from '@/components/ui/button';
 import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway, type SkillState } from '@/lib/gateway-browser';
@@ -79,6 +80,7 @@ export function SkillsModule({ gateway }: { gateway: boolean }) {
           <SkillGroups skills={skills.data} states={adding.can ? adding.states : null} />
         </>
       )}
+      <SkillSuggestions />
     </Module>
   );
 }

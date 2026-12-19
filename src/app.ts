@@ -6,7 +6,9 @@ import { createWebsiteSyncController } from './controllers/website-sync.controll
 import { createChatController } from './controllers/chat.controller.js';
 import { createMessageController } from './controllers/message.controller.js';
 import { createSessionController } from './controllers/session.controller.js';
+import { createNoticeController } from './controllers/notice.controller.js';
 import { createSkillController } from './controllers/skill.controller.js';
+import { NoticeService } from './services/notice.service.js';
 import { SkillOfferService } from './services/skill-offer.service.js';
 import { AppError, sendError } from './lib/errors.js';
 import type { PrismaClient } from './lib/prisma.js';
@@ -15,6 +17,7 @@ import { callerOf, requireApiKey } from './middleware/api-key.js';
 import { dashboardCors, LOOPBACK_HOSTNAMES, requireLocalHost } from './middleware/local-access.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
+import { createListingController } from './controllers/listing.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
@@ -42,7 +45,9 @@ import { DraftService } from './services/draft.service.js';
 import { CaptureService } from './services/capture.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
+import { ListingService } from './services/listing.service.js';
 import { SourceService } from './services/source.service.js';
+import { SweepHelpService } from './services/sweep-help.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService, type OptionalSources } from './services/session.service.js';
 import type { ChatAppService } from './services/chat-app.service.js';
@@ -108,7 +113,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const fileLinkController = createFileLinkController(fileLinks, logger);
   const chatController = createChatController(new ChatService(prisma), messages, logger, pictures);
   const messageController = createMessageController(messages, logger, search, jobQueries);
-  const sourceController = createSourceController(new SourceService(prisma, events), logger, pictures);
+  const sourceController = createSourceController(new SourceService(prisma, events), new SweepHelpService(prisma), logger, pictures);
   const router = createRouter({
     accountLink: createAccountLinkController(accountLink, logger),
     chats: chatController,
@@ -117,8 +122,10 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     events: createEventsController(events, logger, presence),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: jobController,
+    listings: createListingController(new ListingService(prisma, jobQueries), logger),
     fileLinks: fileLinkController,
     messages: messageController,
+    notices: createNoticeController(new NoticeService(prisma, events), logger),
     pairing: pairingController,
     retention: createRetentionController(
       retention ?? new RetentionSettingsService(prisma, new RetentionService(prisma, mediaDir, logger), 0, logger),
@@ -181,9 +188,12 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 const jsonBody = express.json({ limit: '64kb' });
 /** A skill can be 300,000 bytes of text, more once written as JSON: only the owner's offer route reads that much. */
 const skillOfferBody = express.json({ limit: '1mb' });
-/** The JSON body parser for each route: the skill offer route reads up to 1 MB, every other one 64 KB. */
+/** Up to 200 listing addresses of up to 1000 characters, with titles: a sweep's links or its passed-over listings. */
+const sweepListBody = express.json({ limit: '512kb' });
+/** The JSON body parser for each route: the skill offer route reads up to 1 MB, sweep lists 512 KB, every other one 64 KB. */
 const parseJson = Router();
 parseJson.post('/skills/offers', skillOfferBody);
+parseJson.post(['/sources/:id/checks', '/sources/:id/seen'], sweepListBody);
 parseJson.use(jsonBody);
 
 /**

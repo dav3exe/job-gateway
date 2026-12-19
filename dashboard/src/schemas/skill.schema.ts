@@ -17,14 +17,14 @@ const fileSchema = z.object({
 const HIDDEN_MESSAGE = 'This has a hidden or unreadable character. Type it again instead of pasting it.';
 
 /** One short line of plain words. */
-const line = (max: number) =>
+export const line = (max: number) =>
   z
     .string()
     .trim()
     .max(max, `Keep this under ${String(max)} characters.`)
     .refine((value) => !/[\r\n]/.test(value), 'Keep this to one line.')
     .refine((value) => !hasHiddenCharacters(value), HIDDEN_MESSAGE);
-const words = (max: number) =>
+export const words = (max: number) =>
   z
     .string()
     .trim()
@@ -32,7 +32,7 @@ const words = (max: number) =>
     .max(max, `Keep this under ${String(max)} characters.`)
     .refine((value) => !hasHiddenCharacters(value), HIDDEN_MESSAGE);
 
-const httpsUrl = line(2000).refine((value) => {
+export const httpsUrl = line(2000).refine((value) => {
   if (value === '') return true;
   const url = URL.parse(value);
   return url?.protocol === 'https:' && url.username === '' && url.password === '';

@@ -8,10 +8,12 @@ import type { createEventsController } from '../controllers/events.controller.js
 import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
+import type { createListingController } from '../controllers/listing.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createPairingController } from '../controllers/pairing.controller.js';
 import type { createRetentionController } from '../controllers/retention.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
+import type { createNoticeController } from '../controllers/notice.controller.js';
 import type { createSkillController } from '../controllers/skill.controller.js';
 import type { createSourceController } from '../controllers/source.controller.js';
 import { ownerOnly } from '../middleware/api-key.js';
@@ -26,6 +28,8 @@ export interface Controllers {
   fileLinks: ReturnType<typeof createFileLinkController>;
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
+  listings: ReturnType<typeof createListingController>;
+  notices: ReturnType<typeof createNoticeController>;
   messages: ReturnType<typeof createMessageController>;
   pairing: ReturnType<typeof createPairingController>;
   retention: ReturnType<typeof createRetentionController>;
@@ -38,7 +42,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, messages, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -92,6 +96,12 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   // The writing checks on text an agent is about to send (send setting "send"), without saving a draft.
   router.post('/writing/check', jobs.checkWriting);
 
+  // Listings the gateway read from job sites' feeds (W1). Before /listings/:id, so "dismiss" is not read as an id.
+  router.get('/listings', listings.list);
+  router.post('/listings/dismiss', listings.dismiss);
+  router.get('/listings/:id', listings.get);
+  router.post('/listings/:id/report', listings.report);
+
   router.get('/sources', sources.list);
   router.get('/sources/sweeps', sources.sweepSummary);
   router.post('/sources', sources.create);
@@ -99,6 +109,9 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.get('/sources/:id/logo', ownerOnly, sources.logo);
   router.patch('/sources/:id', sources.update);
   router.post('/sources/:id/checks', sources.recordCheck);
+  // Help for sweeps the agent does itself (W1-3): which links are new, and a page read as short text.
+  router.post('/sources/:id/seen', sources.checkUrls);
+  router.get('/sources/:id/page', sources.readPage);
   router.post('/sources/:id/sweep', ownerOnly, sources.sweepNow);
   router.delete('/sources/:id', ownerOnly, sources.remove);
 
@@ -133,6 +146,10 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.post('/skills/offers', ownerOnly, skills.offer);
   router.put('/skills/offers/:id', skills.report);
   router.post('/skills/:slug/removal', ownerOnly, skills.requestRemoval);
+
+  // Notices from the Job Gateway team (milestone A2), which the gateway reads from the website.
+  router.get('/notices', notices.list);
+  router.post('/notices/:id/read', notices.markRead);
 
   // Dashboard dictation: raw 16 kHz mono 16-bit audio, about 90 seconds at most.
   router.post('/transcribe', ownerOnly, express.raw({ type: 'application/octet-stream', limit: '3mb' }), dictation.transcribe);

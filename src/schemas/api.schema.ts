@@ -12,6 +12,8 @@ import {
   paginationSchema,
   platformList,
   sendPolicySchema,
+  sourceCheckBodySchema,
+  updateSourceBodySchema,
   webUrlSchema,
 } from './website.schema.js';
 
@@ -275,3 +277,69 @@ export const retentionPreviewQuerySchema = z.strictObject({
 });
 
 export const retentionBodySchema = z.strictObject({ days: retentionDaysSchema });
+
+/** Listings the gateway read from job sites' feeds (W1). "new" by default: the ones waiting for the agent. */
+export const listListingsQuerySchema = z.object({
+  state: z.enum(['new', 'reported', 'dismissed']).default('new'),
+  sourceId: z.string().min(1).max(64).optional(),
+  cursor: z.string().min(1).max(300).optional(),
+  /** Default 20 rows; with brief, default and most 100. */
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** true: rows without the description text, to skim titles and details cheaply. */
+  brief: booleanString.default(false),
+})
+  .refine((query) => query.brief || (query.limit ?? 20) <= 50, { error: 'limit is at most 50, or 100 with brief=true.', path: ['limit'] })
+  .transform((query) => ({ ...query, limit: query.limit ?? (query.brief ? 100 : 20) }));
+export type ListListingsQuery = z.infer<typeof listListingsQuerySchema>;
+
+/** Making a job from a listing: its address, title and text come from the listing; the agent adds its judgement. */
+export const reportListingBodySchema = z.strictObject({
+  status: listingFields.status,
+  note: listingFields.note,
+  extracted: listingFields.extracted,
+});
+export type ReportListingBody = z.infer<typeof reportListingBodySchema>;
+
+export const dismissListingsBodySchema = z.strictObject({
+  ids: z.array(z.string().min(1).max(64)).min(1).max(100, { error: 'Dismiss at most 100 listings at once.' }),
+});
+export type DismissListingsBody = z.infer<typeof dismissListingsBodySchema>;
+
+/** Up to 200 listing addresses from one list page or sweep, each at most 1000 characters. */
+const listingUrls = z.array(z.string().trim().min(1).max(1000)).min(1).max(200, { error: 'Send at most 200 addresses at once.' });
+
+/**
+ * report_source_check on the gateway: the shared check (note, needsOwner) plus what makes the next sweep cheaper
+ * (W1-3). The shared schema stays as it is: the hosted server's copy of a check carries only note and needsOwner.
+ */
+export const gatewaySourceCheckBodySchema = sourceCheckBodySchema.extend({
+  /** How you searched the site (search address, filters, pages), for next time; null or "" clears it. */
+  route: z.string().trim().max(1000).nullable().optional(),
+  /** Listings you looked at and passed over, so check_listing_urls does not offer them again. */
+  passedOver: z
+    .array(z.strictObject({ url: z.string().trim().min(1).max(1000), title: z.string().trim().min(1).max(200).optional() }))
+    .max(200, { error: 'Send at most 200 passed-over listings at once.' })
+    .optional(),
+});
+export type GatewaySourceCheckBody = z.infer<typeof gatewaySourceCheckBodySchema>;
+
+/**
+ * PATCH /api/sources/:id on the gateway: the shared fields plus the owner's choice of who reads the site (W1-4).
+ * The shared schema stays as it is, because the hosted server has no gateway to help.
+ */
+export const gatewayUpdateSourceBodySchema = z
+  .strictObject({
+    ...updateSourceBodySchema.shape,
+    /** Owner key only. false is "Your agent only": the gateway never opens the site and gives no help with it. */
+    gatewayHelp: z.boolean().optional(),
+  })
+  .refine((body) => [body.name, body.searchFor, body.enabled, body.instructions, body.sendPolicy, body.sweepEveryHours, body.gatewayHelp].some((value) => value !== undefined), {
+    error: 'Send at least one of: name, searchFor, enabled, instructions, sendPolicy, sweepEveryHours, gatewayHelp.',
+  });
+export type GatewayUpdateSourceBody = z.infer<typeof gatewayUpdateSourceBodySchema>;
+
+/** check_listing_urls: the addresses seen on a site this sweep. */
+export const checkListingUrlsBodySchema = z.strictObject({ urls: listingUrls });
+
+/** read_page: one page of the source's own site. */
+export const readPageQuerySchema = z.object({ url: z.string().trim().min(1).max(2000) });

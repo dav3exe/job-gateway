@@ -30,14 +30,14 @@ const OWNER_ONLY = [
   'PUT instructions/[platform]',
 ];
 const FOR_AGENTS = [
-  'GET instructions', 'GET jobs', 'GET jobs/[id]', 'GET jobs/summary', 'GET sources', 'GET sources/[id]', 'GET sources/sweeps',
-  'PATCH jobs/[id]', 'PATCH sources/[id]', 'POST jobs', 'POST jobs/[id]/draft/sent', 'POST sources', 'POST sources/[id]/checks', 'POST writing/check',
-  'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture',
+  'GET instructions', 'GET jobs', 'GET jobs/[id]', 'GET jobs/summary', 'GET notices', 'GET sources', 'GET sources/[id]', 'GET sources/sweeps',
+  'PATCH jobs/[id]', 'PATCH sources/[id]', 'POST jobs', 'POST jobs/[id]/draft/sent', 'POST notices/[id]/read', 'POST sources', 'POST sources/[id]/checks', 'POST writing/check',
+  'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot',
 ];
-/** Recording what was already done works outside a run. */
-const ALWAYS = ['PATCH jobs/[id]', 'POST jobs/[id]/draft/sent', 'POST writing/check', 'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture'];
+/** Recording what was already done, and reading our notices, work outside a run. */
+const ALWAYS = ['GET notices', 'POST notices/[id]/read', 'PATCH jobs/[id]', 'POST jobs/[id]/draft/sent', 'POST writing/check', 'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot'];
 
-async function send(name: string, key: string | null, body?: unknown, params: Record<string, string> = { id: 'missing', platform: 'general' }) {
+async function send(name: string, key: string | null, body?: unknown, params: Record<string, string> = { id: 'missing', platform: 'general', stage: 'before_submit' }) {
   const { method, handler } = handlers.find((item) => item.name === name)!;
   const request = new Request('https://app.example.com/api/v1/x', {
     method,
@@ -260,11 +260,23 @@ describe('MCP', () => {
     expect(hello.body.result?.instructions).toContain('one a day, or two');
     const names = (await mcp(key, 'tools/list')).body.result!.tools!.map((item) => item.name).sort();
     expect(names).toEqual([
-      'add_source', 'attach_application', 'check_writing', 'get_guide', 'get_instructions', 'get_job', 'list_jobs', 'list_sources',
-      'mark_draft_sent', 'report_job', 'report_source_check', 'save_draft', 'update_job',
+      'add_source', 'attach_application', 'check_writing', 'get_guide', 'get_instructions', 'get_job', 'list_jobs', 'list_notices', 'list_sources',
+      'mark_draft_sent', 'mark_notice_read', 'report_job', 'report_source_check', 'save_draft', 'update_job',
     ]);
     for (const name of names) expect(HOSTED_GUIDE).toContain(`\`${name}\``);
     expect((await tool(key, 'get_guide')).text).toBe(HOSTED_GUIDE);
+    expect((await test.db.agentKey.findUniqueOrThrow({ where: { userId: dave } })).runStartedAt).toBeNull();
+  });
+
+  it('reads our notices and marks them read, for the key’s account only, without starting a run', async () => {
+    const key = await makeKey();
+    const { id } = await test.db.notice.create({ data: { title: 'A new tool', body: 'Agents can read notices here too.', createdBy: chloe }, select: { id: true } });
+    expect(JSON.parse((await tool(key, 'list_notices')).text)).toMatchObject([{ id, title: 'A new tool', readAt: null }]);
+    expect(JSON.parse((await tool(key, 'mark_notice_read', { noticeId: id })).text)).toMatchObject({ id, readAt: expect.any(String) as string });
+    expect(JSON.parse((await tool(key, 'list_notices')).text)).toEqual([]);
+    expect(JSON.parse((await tool(key, 'list_notices', { unread: false })).text)).toMatchObject([{ id }]);
+    expect((await tool(key, 'mark_notice_read', { noticeId: 'not-an-id' })).failed).toBe(true);
+    expect(await test.db.noticeRead.findMany({ select: { userId: true } })).toEqual([{ userId: dave }]);
     expect((await test.db.agentKey.findUniqueOrThrow({ where: { userId: dave } })).runStartedAt).toBeNull();
   });
 

@@ -33,6 +33,8 @@ import { createSpeechTranscriber, TranscriptionService } from './services/transc
 import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
 import { CaptureService, removeOrphanScreenshots } from './services/capture.service.js';
+import { CollectService } from './services/collect.service.js';
+import { NoticeService } from './services/notice.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
 import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
@@ -361,16 +363,24 @@ async function main(): Promise<void> {
   const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);
   emailTimer.unref();
 
-  // Website sweeps: once a minute, tell listeners (the agent's watcher) about each site that has fallen due,
-  // once per due time and state, so a due site wakes the agent once and again if it goes overdue.
+  // Website sweeps: once a minute. First the gateway reads the due sites that have a jobs feed (W1), and only new
+  // listings wake the agent. Then listeners (the agent's watcher) hear of each other site that has fallen due,
+  // once per due time and state, so a due site wakes the agent once and again if it goes overdue. A site whose
+  // feed could not be read is one of those for this round.
   const sweeps = new SourceService(prisma, events);
+  const collect = new CollectService(prisma, logger, events);
   const announced = new Set<string>();
+  let sweeping = false;
   const checkSweeps = () => {
-    sweeps
-      .sweepStates()
+    // A slow feed can take longer than a minute: never two rounds at once.
+    if (sweeping) return;
+    sweeping = true;
+    collect
+      .collectDue()
+      .then(() => sweeps.sweepStates())
       .then((sources) => {
         for (const source of sources) {
-          if (!wantsSweep(source.sweep.state)) continue;
+          if (!wantsSweep(source.sweep.state) || source.sweptBy === 'gateway') continue;
           const key = `${source.id}|${source.sweep.nextDueAt ?? ''}|${source.sweep.state}`;
           if (announced.has(key)) continue;
           announced.add(key);
@@ -379,6 +389,9 @@ async function main(): Promise<void> {
       })
       .catch((error: unknown) => {
         logger.error({ err: error }, 'Sweep check failed');
+      })
+      .finally(() => {
+        sweeping = false;
       });
   };
   setTimeout(checkSweeps, 10_000).unref();
@@ -397,6 +410,18 @@ async function main(): Promise<void> {
   const renewLink = () => void accountLink?.renewIfDue();
   setTimeout(renewLink, 60_000).unref();
   setInterval(renewLink, 60 * 60_000).unref();
+
+  // Notices from the Job Gateway team: soon after the start, then every half hour, as often as the website's copy changes.
+  if (env.NOTICES_URL) {
+    const notices = new NoticeService(prisma, events);
+    const readNotices = () => {
+      notices.refresh(env.NOTICES_URL, logger).catch((error: unknown) => {
+        logger.error({ err: error }, 'Saving the notices failed');
+      });
+    };
+    setTimeout(readNotices, 5_000).unref();
+    setInterval(readNotices, 30 * 60_000).unref();
+  }
 
   // Website jobs sync about twice a day. The check each minute reads this computer's database, and asks the website
   // only every few minutes while a draft waits for the owner, else once an hour.

@@ -79,6 +79,7 @@ export class GatewayProcess {
       AUTH_ENCRYPTION_KEY: keys.encryptionKey,
       DASHBOARD_ORIGINS: this.options.dashboardOrigins.join(','),
       ACCOUNT_LINK_URL: this.options.accountUrl,
+      NOTICES_URL: this.options.accountUrl,
       LOG_FORMAT: 'json',
       // Telegram is on once the owner has given its API ID and hash; it reads nothing until linked.
       TELEGRAM_ENABLED: telegram ? 'true' : 'false',
