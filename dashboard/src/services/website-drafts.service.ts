@@ -5,8 +5,10 @@ import { secretFieldMessage, stageMismatchMessage } from '@/shared/capture-rules
 import type { ApproveDraftBody, CaptureBody, SaveDraftBody } from '@/shared/website.schema';
 import { checkWriting, hasMustFix, mustFixMessage } from '@/shared/writing-checks';
 import { deleteBlobs } from '@/lib/blob-store';
+import { resolveSendPolicy } from '@/shared/send-policy';
 import { NO_SCREENSHOT, screenshotPaths } from './screenshots.service';
 import { findJob, getJob, type WebsiteJobDto, type WebsiteJobRow } from './website-jobs.service';
+import { sendPolicies } from './website-instructions.service';
 
 /** One draft per job and the owner's approval of it: the same steps and refusals as the gateway's DraftService. */
 
@@ -14,6 +16,15 @@ const conflict = (message: string) => new ApiError(409, 'CONFLICT', message);
 
 /** Saves or replaces the draft. It starts unapproved, and the form attached to the old one goes with it. */
 export async function saveDraft(db: DbClient, userId: string, id: string, body: SaveDraftBody): Promise<WebsiteJobDto> {
+  // Recording a message as already sent is allowed only where the owner's setting is send: otherwise it is sent
+  // after the owner approved it (markDraftSent), so text a listing talked an agent into cannot skip the approval.
+  if (body.status === 'sent') {
+    const job = await db.websiteJob.findFirst({ where: { id, userId }, select: { source: { select: { sendPolicy: true } } } });
+    if (!job) throw new ApiError(404, 'NOT_FOUND', 'Job not found.');
+    if (resolveSendPolicy(await sendPolicies(db, userId), 'web', job.source?.sendPolicy) !== 'send') {
+      throw new ApiError(409, 'CONFLICT', 'The owner has not allowed you to send this one yourself. Save it as pending, wait for their approval, then mark that version sent.');
+    }
+  }
   const now = new Date();
   const forget: string[] = [];
   // The job first, as attachCapture does, so the two wait for each other instead of deadlocking.

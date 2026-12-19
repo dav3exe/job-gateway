@@ -27,10 +27,15 @@ export class DraftService {
   /**
    * Saves (or replaces) the draft, with what the writing checks find in it. A new draft is never approved,
    * whatever was approved before, and the filled form attached to the old draft goes with it. A draft recorded
-   * as already sent is kept with its findings, never refused.
+   * as already sent is kept with its findings, never refused for them. It is refused, though, unless the owner's
+   * setting for the job is send: where it is draft, a message counts as sent only after the owner approved it
+   * (markSent), so text a listing talked an agent into cannot be recorded as sent behind the owner's back.
    */
   async save(id: string, body: SaveDraftBody): Promise<JobDto> {
     if (!(await findJobById(this.prisma, id))) throw notFound('Job');
+    if (body.status === 'sent' && (await this.jobs.get(id)).effectiveSendPolicy !== 'send') {
+      throw new AppError(409, 'CONFLICT', 'The owner has not allowed you to send this one yourself. Save it as pending, wait for their approval, then mark that version sent.');
+    }
     const now = new Date();
     const checks = checkWriting({ text: body.text, subject: body.subject ?? null, channel: body.channel });
     const job = await updateJob(this.prisma, id, {
