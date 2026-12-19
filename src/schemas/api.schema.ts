@@ -12,6 +12,7 @@ import {
   paginationSchema,
   platformList,
   sendPolicySchema,
+  sourceCheckBodySchema,
   webUrlSchema,
 } from './website.schema.js';
 
@@ -302,3 +303,27 @@ export const dismissListingsBodySchema = z.strictObject({
   ids: z.array(z.string().min(1).max(64)).min(1).max(100, { error: 'Dismiss at most 100 listings at once.' }),
 });
 export type DismissListingsBody = z.infer<typeof dismissListingsBodySchema>;
+
+/** Up to 200 listing addresses from one list page or sweep, each at most 1000 characters. */
+const listingUrls = z.array(z.string().trim().min(1).max(1000)).min(1).max(200, { error: 'Send at most 200 addresses at once.' });
+
+/**
+ * report_source_check on the gateway: the shared check (note, needsOwner) plus what makes the next sweep cheaper
+ * (W1-3). The shared schema stays as it is: the hosted server's copy of a check carries only note and needsOwner.
+ */
+export const gatewaySourceCheckBodySchema = sourceCheckBodySchema.extend({
+  /** How you searched the site (search address, filters, pages), for next time; null or "" clears it. */
+  route: z.string().trim().max(1000).nullable().optional(),
+  /** Listings you looked at and passed over, so check_listing_urls does not offer them again. */
+  passedOver: z
+    .array(z.strictObject({ url: z.string().trim().min(1).max(1000), title: z.string().trim().min(1).max(200).optional() }))
+    .max(200, { error: 'Send at most 200 passed-over listings at once.' })
+    .optional(),
+});
+export type GatewaySourceCheckBody = z.infer<typeof gatewaySourceCheckBodySchema>;
+
+/** check_listing_urls: the addresses seen on a site this sweep. */
+export const checkListingUrlsBodySchema = z.strictObject({ urls: listingUrls });
+
+/** read_page: one page of the source's own site. */
+export const readPageQuerySchema = z.object({ url: z.string().trim().min(1).max(2000) });

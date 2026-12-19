@@ -74,7 +74,7 @@ const dictationEvent = z.object({ dictationId: z.string() });
 const jobEvent = z.object({ jobId: z.string(), source: z.string().nullable() });
 const skillEvent = z.object({ offerId: z.string(), slug: z.string(), action: z.enum(['install', 'remove']) });
 const offersBody = z.object({ data: z.object({ items: skillEvent.extend({ name: z.string() }).array() }) });
-const sweepEvent = z.object({ sourceId: z.string(), name: z.string(), state: z.string(), everyHours: z.number(), lastCheckedAt: z.string().nullable(), reason: z.string().nullish() });
+const sweepEvent = z.object({ sourceId: z.string(), name: z.string(), state: z.string(), everyHours: z.number(), lastCheckedAt: z.string().nullable(), reason: z.string().nullish(), route: z.string().nullish() });
 const listingsEvent = z.object({ sourceId: z.string(), name: z.string(), count: z.number() });
 const listingsBody = z.object({ data: z.object({ total: z.number() }) });
 const sourcesBody = z.object({
@@ -83,6 +83,7 @@ const sourcesBody = z.object({
       sweepEvent
         .omit({ sourceId: true, state: true, everyHours: true, reason: true })
         // sweptBy and collectNote are new in W1: a watcher may talk to an older gateway without them.
+        // route (kept from sweepEvent) is new in W1-3 and optional there too.
         .extend({ id: z.string(), sweep: z.object({ state: z.string(), everyHours: z.number() }), sweptBy: z.string().optional(), collectNote: z.string().nullish() }),
     ),
   }),
@@ -121,15 +122,20 @@ const WORK = 'Work them with list_jobs status "new" (HTTP: GET /api/jobs?status=
 const SEND = 'Send exactly its draft.text, then mark_draft_sent with its draft.version and update_job (HTTP: POST /api/jobs/<id>/draft/sent).';
 const REWRITE = 'Read draft.note, rewrite it and save_draft again (HTTP: PUT /api/jobs/<id>/draft).';
 const ASK = 'Tell the owner what it does (whatItDoes) and ask them first; only with their yes set it up (or remove it), then report_skill (HTTP: GET /api/skills/offers, PUT /api/skills/offers/<id>).';
-const SWEEP = 'Search it as list_sources and its instructions say, report_job each fitting listing, then report_source_check (HTTP: POST /api/sources/<id>/checks).';
+const SWEEP =
+  'Search it as list_sources and its instructions say; check_listing_urls the listings you see and open only the new ones (read_page reads a ' +
+  'page cheaply where the site allows); report_job each fitting listing, then report_source_check with your route and passedOver ' +
+  '(HTTP: POST /api/sources/<id>/seen, GET /api/sources/<id>/page?url=, POST /api/sources/<id>/checks).';
 const JUDGE =
   'Read them with list_new_listings, report_listing each one that fits the owner\'s instructions, dismiss_listings the rest ' +
   '(HTTP: GET /api/listings, POST /api/listings/<id>/report, POST /api/listings/dismiss).';
 
 /** One line for a site that should be swept now; with the reason when the gateway could not read its feed. */
-function sweepLine(id: string, name: string, state: string, everyHours: number, lastCheckedAt: string | null, reason?: string | null): string {
+function sweepLine(id: string, name: string, state: string, everyHours: number, lastCheckedAt: string | null, reason?: string | null, route?: string | null): string {
   const when = state === 'never' ? 'never swept' : lastCheckedAt ? `last swept ${new Date(lastCheckedAt).toLocaleString()}` : 'sweep requested';
-  return `sweep ${name} (${id}): ${state === 'overdue' ? 'overdue' : 'due'}, every ${String(everyHours)} h, ${when}.${reason ? ` ${reason}` : ''} ${SWEEP}`;
+  // The saved route, on one line: where to start, so the sweep does not explore the site again.
+  const start = route ? ` Route last time: ${route.replace(/\s+/g, ' ').slice(0, 400)}` : '';
+  return `sweep ${name} (${id}): ${state === 'overdue' ? 'overdue' : 'due'}, every ${String(everyHours)} h, ${when}.${reason ? ` ${reason}` : ''}${start} ${SWEEP}`;
 }
 
 /** One line for listings the gateway read from a site's feed. */
@@ -203,7 +209,7 @@ async function announceWaiting(cameBack: boolean): Promise<void> {
     // Sites the gateway reads itself are not the agent's; their listings are counted below.
     for (const site of sites) {
       if (site.sweptBy === 'gateway' || !['due', 'overdue', 'never'].includes(site.sweep.state)) continue;
-      work(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt, site.sweptBy === 'agent' ? site.collectNote : null));
+      work(sweepLine(site.id, site.name, site.sweep.state, site.sweep.everyHours, site.lastCheckedAt, site.sweptBy === 'agent' ? site.collectNote : null, site.route));
     }
     // Listings the gateway read while nobody was listening. An older gateway has no listings: not an error.
     const listings = listingsBody.safeParse(await getJson('/api/listings?limit=1').catch(() => null));
@@ -238,7 +244,7 @@ function handleBlock(block: string): void {
     if (parsed.success) work(skillLine(parsed.data.slug, parsed.data.action));
   } else if (name === 'source.due' && watchJobs) {
     const parsed = sweepEvent.safeParse(payload);
-    if (parsed.success) work(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt, parsed.data.reason));
+    if (parsed.success) work(sweepLine(parsed.data.sourceId, parsed.data.name, parsed.data.state, parsed.data.everyHours, parsed.data.lastCheckedAt, parsed.data.reason, parsed.data.route));
   } else if (name === 'listings.new' && watchJobs) {
     const parsed = listingsEvent.safeParse(payload);
     if (parsed.success) work(listingsLine(parsed.data.count, `from ${parsed.data.name} (${parsed.data.sourceId})`));

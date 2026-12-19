@@ -104,7 +104,7 @@ function list(value: unknown): string[] | null {
   return clean.length > 0 ? clean.slice(0, 50) : null;
 }
 
-const PERIODS: Record<string, string> = { hourly: 'an hour', weekly: 'a week', fortnightly: 'a fortnight', monthly: 'a month', annual: 'a year', yearly: 'a year' };
+const PERIODS: Record<string, string> = { hourly: 'an hour', daily: 'a day', weekly: 'a week', fortnightly: 'a fortnight', monthly: 'a month', annual: 'a year', yearly: 'a year' };
 
 /** "USD 80,000 to 120,000 a year", from a feed's numbers; null when it gives none. */
 export function salaryText(min: unknown, max: unknown, currency: unknown, period: unknown): string | null {

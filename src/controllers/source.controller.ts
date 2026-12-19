@@ -6,14 +6,17 @@ import {
   createSourceBodySchema,
   idParamSchema,
   listSourcesQuerySchema,
-  sourceCheckBodySchema,
+  checkListingUrlsBodySchema,
+  gatewaySourceCheckBodySchema,
+  readPageQuerySchema,
   updateSourceBodySchema,
 } from '../schemas/api.schema.js';
 import type { PictureService } from '../services/picture.service.js';
 import type { SourceService } from '../services/source.service.js';
+import type { SweepHelpService } from '../services/sweep-help.service.js';
 import { sendPicture } from './picture-response.js';
 
-export function createSourceController(sources: SourceService, logger: Logger, pictures?: Pick<PictureService, 'siteLogo'>) {
+export function createSourceController(sources: SourceService, help: SweepHelpService, logger: Logger, pictures?: Pick<PictureService, 'siteLogo'>) {
   return {
     /** Owner only. 404 when the site has no saved logo. */
     logo: async (req: Request, res: Response): Promise<void> => {
@@ -65,8 +68,29 @@ export function createSourceController(sources: SourceService, logger: Logger, p
     recordCheck: async (req: Request, res: Response): Promise<void> => {
       try {
         const { id } = idParamSchema.parse(req.params);
-        const { note, needsOwner } = sourceCheckBodySchema.parse(req.body);
-        res.json({ data: await sources.recordCheck(id, note, needsOwner) });
+        const { note, needsOwner, route, passedOver } = gatewaySourceCheckBodySchema.parse(req.body);
+        if (passedOver && passedOver.length > 0) await help.recordPassedOver(id, passedOver);
+        res.json({ data: await sources.recordCheck(id, note, needsOwner, new Date(), route) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    checkUrls: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id } = idParamSchema.parse(req.params);
+        const { urls } = checkListingUrlsBodySchema.parse(req.body);
+        res.json({ data: await help.checkUrls(id, urls) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    readPage: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id } = idParamSchema.parse(req.params);
+        const { url } = readPageQuerySchema.parse(req.query);
+        res.json({ data: await help.readPage(id, url) });
       } catch (error) {
         sendError(res, error, logger);
       }
