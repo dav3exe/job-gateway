@@ -38,7 +38,8 @@ async function addJobSite(api: GatewayApi, input: JobSiteFormInput): Promise<Job
   if (!url) return { ok: false, field: 'url', message: 'Enter a web address, like indeed.com.' };
   try {
     const site = await api.addJobSite({ url, ...(parsed.data.searchFor ? { searchFor: parsed.data.searchFor } : {}) });
-    return { ok: true, message: `Added ${site.name}. Your agent searches it the next time it looks for jobs.` };
+    const reader = site.sweptBy === 'gateway' && site.gatewayHelp !== false ? 'The gateway reads its job feed itself and wakes your agent only for new listings.' : 'Your agent searches it the next time it looks for jobs.';
+    return { ok: true, message: `Added ${site.name}. ${reader}` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'url', message: 'That site is already on the list.' };
     if (error instanceof GatewayError && error.code === 'VALIDATION_ERROR') return { ok: false, field: 'url', message: 'That address could not be used.' };
@@ -93,6 +94,7 @@ async function sweepSiteNow(api: GatewayApi, id: string, source: DataSource): Pr
     const site = await api.sweepJobSite(parsed.data);
     if (source === 'hosted') return { ok: true, message: `${site.name} is searched in your agent’s next run.` };
     if (source === 'copy') return { ok: true, message: `Your gateway asks your agent to sweep ${site.name} within the hour.` };
+    if (site.sweptBy === 'gateway' && !site.handedBack) return { ok: true, message: `The gateway reads ${site.name} within a minute.` };
     return { ok: true, message: `Asked your agent to sweep ${site.name} now.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not ask for a sweep.') };

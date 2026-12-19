@@ -128,3 +128,20 @@ describe("the agent's last check keeps its counts", () => {
     expect(third.body).toMatchObject({ data: { lastReportedCount: 0, lastPassedOverCount: 0 } });
   });
 });
+
+describe("a site the gateway reads shows its listings, and Sweep now is the gateway's own", () => {
+  it('counts the listings it holds, apart from the jobs reported from them', async () => {
+    const site = await addSite();
+    const before = await request(app).get(`/api/sources/${site.id}`).set(OWNER).expect(200);
+    expect(before.body).toMatchObject({ data: { listingCount: 0, jobCount: 0 } });
+    await new CollectService(db.prisma, silentLogger, events, fetcher, () => Promise.resolve()).collect(site.id);
+    const after = await request(app).get(`/api/sources/${site.id}`).set(OWNER).expect(200);
+    expect(after.body).toMatchObject({ data: { listingCount: 1, jobCount: 0, sweptBy: 'gateway' } });
+  });
+
+  it('answers Sweep now with a site the gateway reads itself, so the dashboard can say so', async () => {
+    const site = await addSite();
+    const asked = await request(app).post(`/api/sources/${site.id}/sweep`).set(OWNER).expect(200);
+    expect(asked.body).toMatchObject({ data: { sweptBy: 'gateway', handedBack: false } });
+  });
+});

@@ -214,6 +214,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 ) : null}
                 <span className="num">
                   {href ? ' · ' : ''}
+                  {site.listingCount ? `${String(site.listingCount)} ${site.listingCount === 1 ? 'listing' : 'listings'} · ` : ''}
                   {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'}
                 </span>
                 {site.createdBy === 'agent' ? ' · added by agent' : ''}
