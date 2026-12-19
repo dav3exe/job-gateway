@@ -27,6 +27,7 @@ import { DoneLine } from './done-line';
 import { RetryButton } from '@/components/retry-button';
 import { NoticesModule } from '@/components/notices-module';
 import { NotificationsModule } from '@/components/notifications-module';
+import { RouteSkeleton } from '@/components/page-skeletons';
 import { SkillsModule } from '@/components/skills-module';
 import { UndoDecision } from './undo-decision';
 
@@ -339,14 +340,7 @@ function Follows({ instructions }: { instructions: Instructions }) {
   );
 }
 
-/** Agent-shaped skeleton: header, then the three blocks, so the page does not jump when data lands. */
+/** The Agent page's loading shape, for the gateway and for website-only accounts (RouteSkeleton picks it). */
 export function AgentLoading() {
-  return (
-    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
-      <div className="h-20" />
-      <div className="module h-28" />
-      <div className="module h-40" />
-      <div className="module h-[24rem]" />
-    </div>
-  );
+  return <RouteSkeleton />;
 }

@@ -3,7 +3,7 @@
 import { QueryClientProvider } from '@tanstack/react-query';
 import { usePathname } from 'next/navigation';
 import { useState, type ReactNode } from 'react';
-import Loading from '@/app/(app)/loading';
+import { RouteSkeleton } from '@/components/page-skeletons';
 import { ConnectGateway } from '@/components/connect-gateway';
 import { CopyNotice } from '@/components/copy-notice';
 import { makeQueryClient, useDataSource, usePaired, useSavedGateways } from '@/components/data-source';
@@ -41,7 +41,7 @@ export function GatewayGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const paired = usePaired();
   const saved = useSavedGateways(source === 'failed');
-  if (source === 'unknown') return <Loading />;
+  if (source === 'unknown') return <RouteSkeleton />;
   if (source === 'failed') return <LoadFailed error={saved.error} onRetry={() => saved.refetch()} />;
   if (source === 'connect') return <ConnectGateway />;
   const title = TITLES[pathname] ?? 'Job gateway';
