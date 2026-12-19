@@ -78,7 +78,7 @@ Not used:
 | W1-1 | `SourceListing`, the origin fix, the new-listings tool and event, and the first API sites | A second sweep with nothing new does not wake the agent |
 | W1-2 | More feed sites (We Work Remotely, Himalayas search) and richer, cheaper listings; a failed site goes to the agent with the reason (done in W1-1) | Built 19 Dec. Change detection (a changed listing shown once) moved to W1-5 |
 | W1-3 | Cheaper sweeps on sites the agent reads itself: which links are new, listings passed over, a saved route, pages read by the gateway as short text where robots.txt allows | On a second sweep, nothing already reported or passed over is offered again |
-| W1-4 | Dashboard: who collects each site, the last result, failures | The owner can see why a site went back to the agent |
+| W1-4 | **Done 19 Dec 2026.** Dashboard: who collects each site, the last result, failures; the owner chooses per site whether the gateway helps | The owner can see why a site went back to the agent |
 | W1-5 | Later, if wanted: change detection; company job boards (Greenhouse's read API needs no login) | Its own go-ahead |
 
 ### As built (W1-1, 18 Dec 2026)
@@ -102,6 +102,13 @@ Not used:
 - `check_listing_urls` (`POST /api/sources/<id>/seen`): the agent sends the listing addresses it sees on a site (up to 200) and gets back only the new ones. Seen means a job with that address (from anywhere), a listing the gateway read from the site's feed, or a listing the agent passed over before. Addresses are compared normalised (tracking parameters and fragments dropped).
 - `report_source_check` takes `passedOver` (kept 90 days in `SeenListing`) and `route` (how the agent searched: shown in `list_sources` as `route` and in the watcher's sweep line, so the next sweep starts there). The shared check schema is unchanged: these are a gateway-only extension. **Open:** sweeps the agent does through the hosted server while the gateway is away do not get these savings.
 - `read_page` (`GET /api/sources/<id>/page?url=`): the gateway reads one page of the source's own site (its host or a subdomain, nothing else) and gives the page's schema.org JobPosting data when it has any (a real job page: about 85 KB of HTML, under 2 KB of job data), else the main text (at most 8,000 characters) and the page's links marked seen or not. robots.txt is followed (RFC 9309, `*` group, cached a day), more strictly than the RFC: a robots.txt the site refuses (401, 403, 429), fails to serve (5xx) or that does not arrive means read nothing. A bot check, a sign-in redirect or a refusal comes back as a status telling the agent to use its browser or ask the owner; the gateway never retries or gets past one. Where a site's robots.txt refuses its job pages, those stay with the agent's browser.
+
+### As built (W1-4, 19 Dec 2026)
+
+- The owner chooses per site, under its More menu in **Who reads it**: **Gateway helps** (the default: the gateway reads the site's feed or pages where allowed and wakes the agent only for new listings) or **Your agent only** (`Source.gatewayHelp` false: the gateway never reads its feed, `read_page` and `check_listing_urls` answer 409, passed-over listings are counted but not kept, and the watcher's sweep line tells the agent to use its own browser). Owner key only; the shared schema the hosted server uses is unchanged.
+- Under each site's name the Sources page says who reads it this round (Gateway or Your agent), with a Your agent only or Handed back label. A handed-back round gets a black note under the row, never red (Tolu): the gateway's reason, and that the agent sweeps it this round.
+- `report_source_check` now keeps two counts on the site: jobs reported since the check before, and listings passed over (when the agent sent `passedOver`). They show only inside the note popover, small and muted (Tolu).
+- The gateway's failure note no longer ends with an instruction to the agent (the owner reads it too); the watcher adds "Sweep the site yourself this time."
 
 ## Tokens
 

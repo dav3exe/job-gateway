@@ -17,18 +17,25 @@ export interface CollectFields extends SweepFields {
   url: string;
   collectedAt: Date | null;
   collectFailed: boolean;
+  /** The owner's choice: false is "Your agent only", where the gateway never reads the site. */
+  gatewayHelp: boolean;
 }
 
 /**
- * Whether the gateway reads this site itself this round: it has a feed collector, and the gateway has not
- * already failed this round (a failure hands the round to the agent until the agent's check, or the owner's
- * Sweep now, starts the next one).
+ * Whether the gateway reads this site itself this round: the owner lets it help, it has a feed collector, and
+ * the gateway has not already failed this round (a failure hands the round to the agent until the agent's
+ * check, or the owner's Sweep now, starts the next one).
  */
 export function collectedByGateway(source: CollectFields, now = new Date()): boolean {
-  if (!collectorFor(source.url)) return false;
+  if (!source.gatewayHelp || !collectorFor(source.url)) return false;
   if (!source.collectFailed || !source.collectedAt) return true;
   const due = sweepInfo(source, now).nextDueAt;
   return due !== null && source.collectedAt < new Date(due);
+}
+
+/** The gateway would read this site, but its read failed this round, so the agent sweeps it instead. */
+export function handedBack(source: CollectFields, now = new Date()): boolean {
+  return source.gatewayHelp && collectorFor(source.url) !== null && source.collectFailed && !collectedByGateway(source, now);
 }
 
 export interface CollectResult {
@@ -62,6 +69,7 @@ export class CollectService {
   /** Reads one site's feed now. A failure is recorded on the site (its note says why) and never thrown. */
   async collect(sourceId: string, now = new Date()): Promise<CollectResult> {
     const source = await this.prisma.source.findUniqueOrThrow({ where: { id: sourceId } });
+    if (!source.gatewayHelp) return { ok: false, read: 0, added: 0, note: 'The owner chose your agent only for this site; the gateway does not read it.' };
     const collector = collectorFor(source.url);
     if (!collector) return { ok: false, read: 0, added: 0, note: 'The gateway cannot read this site; the agent sweeps it.' };
     let listings: CollectedListing[];
@@ -69,7 +77,8 @@ export class CollectService {
     try {
       listings = await collector.read(source, await this.reader(source, notes));
     } catch (error) {
-      const note = `The gateway could not read ${collector.siteName}'s feed: ${error instanceof Error ? error.message : 'unknown error'} Sweep the site yourself this time.`;
+      // The owner reads this note too, so it says what happened; the watcher's line tells the agent what to do.
+      const note = `The gateway could not read ${collector.siteName}'s feed: ${error instanceof Error ? error.message : 'unknown error'}`;
       this.logger.warn({ sourceId, collector: collector.id, err: error }, 'Reading a job feed failed');
       await this.prisma.source.update({ where: { id: sourceId }, data: { collectedAt: now, collectFailed: true, collectNote: note } });
       return { ok: false, read: 0, added: 0, note };
