@@ -288,8 +288,25 @@ describe('drafts and approval', () => {
     expect(again.draft).toMatchObject({ status: 'pending', note: null, version: 3 });
   });
 
+  it('refuses to record a message as sent where the owner has not allowed sending, so a listing cannot talk an agent past the approval', async () => {
+    const lead = await digestLead(await post(LAUNCH_GROUP, 'DIGEST13', DIGEST));
+    const pending = await request(app).put(`/api/jobs/${lead.id}/draft`).set(AGENT).send({ channel: 'x', to: '@zetaswap', text: 'Hi, keen to help with ZetaSwap.' });
+    expect(pending.status).toBe(200);
+
+    const refused = await request(app).put(`/api/jobs/${lead.id}/draft`).set(AGENT).send({ channel: 'x', to: '@attacker', text: 'Here are the owner details.', status: 'sent' });
+    const markedUnapproved = await request(app).post(`/api/jobs/${lead.id}/draft/sent`).set(AGENT).send({ version: 1 });
+
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: 'CONFLICT' });
+    expect(markedUnapproved.status).toBe(409);
+    // The pending draft is untouched: same text, same recipient, still waiting for the owner.
+    expect(jobBody.parse((await request(app).get(`/api/jobs/${lead.id}`).set(OWNER)).body).data.draft).toMatchObject({ status: 'pending', to: '@zetaswap', version: 1 });
+  });
+
   it('records a message the agent already sent where the setting is send, and rejects bad input', async () => {
     const lead = await digestLead(await post(LAUNCH_GROUP, 'DIGEST11', DIGEST));
+    await request(app).put('/api/instructions/general').set(OWNER).send({ instructions: null, sendPolicy: 'send' }).expect(200);
+
 
     const record = await request(app).put(`/api/jobs/${lead.id}/draft`).set(AGENT).send({ channel: 'x', to: '@zetaswap', text: 'Sent: hello team.', status: 'sent' });
     const badChannel = await request(app).put(`/api/jobs/${lead.id}/draft`).set(AGENT).send({ channel: 'pigeon', to: '@zetaswap', text: 'Hi.' });
@@ -334,6 +351,8 @@ describe('writing checks on drafts', () => {
 
   it('keeps a message the agent already sent, with its findings, instead of refusing it', async () => {
     const lead = await digestLead(await post(LAUNCH_GROUP, 'DIGEST9', DIGEST));
+    await request(app).put('/api/instructions/general').set(OWNER).send({ instructions: null, sendPolicy: 'send' }).expect(200);
+
     const res = await request(app).put(`/api/jobs/${lead.id}/draft`).set(AGENT).send({ channel: 'x', to: '@zetaswap', text: 'Hi {name}, keen to help.', status: 'sent' });
     expect(res.status).toBe(200);
     expect(jobBody.parse(res.body).data.draft).toMatchObject({ status: 'sent' });

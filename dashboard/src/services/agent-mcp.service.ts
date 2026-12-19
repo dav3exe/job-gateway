@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { describeError } from '@/lib/api-response';
 import type { Db } from '@/lib/db';
 import { change, changeJob, changeSite, reportJob } from '@/lib/owner-change';
-import { HOSTED_GUIDE, HOSTED_SUMMARY } from '@/lib/hosted-agent-guide';
+import { HOSTED_GUIDE, HOSTED_SUMMARY, UNTRUSTED_TEXT_NOTE } from '@/lib/hosted-agent-guide';
 import { createWebsiteJobSchema, createWebsiteSourceSchema, listWebsiteJobsSchema } from '@/schemas/website-store.schema';
 import {
   captureBodySchema,
@@ -152,6 +152,7 @@ export function createAgentServer(
     {
       title: 'List jobs',
       description:
+        `${UNTRUSTED_TEXT_NOTE} ` +
         'The jobs found on the owner’s websites, newest first. Without a status, every job except duplicates; "new" for jobs not handled yet. draft "approved" ' +
         'for drafts the owner approved that you have not sent, "changes_requested" for ones to rewrite. Each has effectiveSendPolicy, and draft with its version.',
       inputSchema: listWebsiteJobsSchema.omit({ platform: true }).strict(),
@@ -162,7 +163,7 @@ export function createAgentServer(
 
   server.registerTool(
     'get_job',
-    { title: 'Get one job', description: 'One job by id, with its full text and draft.', inputSchema: z.strictObject(jobId), annotations: READ },
+    { title: 'Get one job', description: `${UNTRUSTED_TEXT_NOTE} One job by id, with its full text and draft.`, inputSchema: z.strictObject(jobId), annotations: READ },
     (args) => inRun('get_job', () => getJob(db, userId, args.id)),
   );
 

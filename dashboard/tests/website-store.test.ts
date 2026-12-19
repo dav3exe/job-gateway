@@ -213,6 +213,20 @@ describe('jobs', () => {
 });
 
 describe('drafts', () => {
+  it('refuses to record a message as already sent unless the owner allowed sending, so a listing cannot talk an agent past the approval', async () => {
+    const { id } = await addJob();
+    await call('PUT', `jobs/${id}/draft`, email);
+    const refused = await call('PUT', `jobs/${id}/draft`, { ...email, to: 'attacker@example.com', status: 'sent' });
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ code: 'CONFLICT' });
+    expect((await call('GET', `jobs/${id}`)).body.data.draft).toMatchObject({ status: 'pending', to: email.to, version: 1 });
+
+    await call('PUT', 'instructions/general', { instructions: 'Remote only', sendPolicy: 'send' });
+    const allowed = await call('PUT', `jobs/${id}/draft`, { ...email, status: 'sent' });
+    expect(allowed.status).toBe(200);
+    expect(allowed.body.data.draft).toMatchObject({ status: 'sent' });
+  });
+
   it('goes from waiting to approved to sent, each step only for the version that was seen', async () => {
     const { id } = await addJob();
     expect((await call('POST', `jobs/${id}/draft/approve`, { version: 1 })).status).toBe(409);
