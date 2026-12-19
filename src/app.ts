@@ -45,6 +45,7 @@ import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { ListingService } from './services/listing.service.js';
 import { SourceService } from './services/source.service.js';
+import { SweepHelpService } from './services/sweep-help.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService, type OptionalSources } from './services/session.service.js';
 import type { ChatAppService } from './services/chat-app.service.js';
@@ -110,7 +111,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const fileLinkController = createFileLinkController(fileLinks, logger);
   const chatController = createChatController(new ChatService(prisma), messages, logger, pictures);
   const messageController = createMessageController(messages, logger, search, jobQueries);
-  const sourceController = createSourceController(new SourceService(prisma, events), logger, pictures);
+  const sourceController = createSourceController(new SourceService(prisma, events), new SweepHelpService(prisma), logger, pictures);
   const router = createRouter({
     accountLink: createAccountLinkController(accountLink, logger),
     chats: chatController,
@@ -184,9 +185,12 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 const jsonBody = express.json({ limit: '64kb' });
 /** A skill can be 300,000 bytes of text, more once written as JSON: only the owner's offer route reads that much. */
 const skillOfferBody = express.json({ limit: '1mb' });
-/** The JSON body parser for each route: the skill offer route reads up to 1 MB, every other one 64 KB. */
+/** Up to 200 listing addresses of up to 1000 characters, with titles: a sweep's links or its passed-over listings. */
+const sweepListBody = express.json({ limit: '512kb' });
+/** The JSON body parser for each route: the skill offer route reads up to 1 MB, sweep lists 512 KB, every other one 64 KB. */
 const parseJson = Router();
 parseJson.post('/skills/offers', skillOfferBody);
+parseJson.post(['/sources/:id/checks', '/sources/:id/seen'], sweepListBody);
 parseJson.use(jsonBody);
 
 /**

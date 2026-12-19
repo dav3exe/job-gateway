@@ -33,6 +33,8 @@ export interface SourceDto {
   createdBy: string;
   lastCheckedAt: string | null;
   lastCheckNote: string | null;
+  /** How the agent searched it last time (search address, filters, pages), from report_source_check: start there. */
+  route: string | null;
   /** How often it should be swept, when next, and how it stands (scheduled, due, overdue, never, needs_you, paused). */
   sweep: SweepInfo;
   /**
@@ -66,6 +68,7 @@ function toSourceDto(source: SourceWithCount): SourceDto {
     createdBy: source.createdBy,
     lastCheckedAt: source.lastCheckedAt?.toISOString() ?? null,
     lastCheckNote: source.lastCheckNote,
+    route: source.sweepRoute,
     sweep: sweepInfo(source),
     sweptBy: collectedByGateway(source) ? 'gateway' : 'agent',
     collectNote: source.collectNote,
@@ -116,6 +119,7 @@ export class SourceService {
       lastCheckedAt: source.lastCheckedAt,
       // Why the gateway handed this round back, when its read of the site's feed failed.
       reason: source.collectNote && source.sweptBy === 'agent' && source.collectedAt ? source.collectNote : null,
+      route: source.route,
     });
   }
 
@@ -165,10 +169,17 @@ export class SourceService {
   }
 
   /** An agent searched this source: when, and what it found or why it could not. */
-  async recordCheck(id: string, note: string, needsOwner = false, at = new Date()): Promise<SourceDto> {
+  /** route: undefined keeps the saved one, null or "" clears it. */
+  async recordCheck(id: string, note: string, needsOwner = false, at = new Date(), route?: string | null): Promise<SourceDto> {
     if (!(await findSourceById(this.prisma, id))) throw notFound('Source');
     return toSourceDto(
-      await updateSource(this.prisma, id, { lastCheckedAt: at, lastCheckNote: note, needsOwner, sweepRequestedAt: null }),
+      await updateSource(this.prisma, id, {
+        lastCheckedAt: at,
+        lastCheckNote: note,
+        needsOwner,
+        sweepRequestedAt: null,
+        ...(route !== undefined ? { sweepRoute: route?.trim() || null } : {}),
+      }),
     );
   }
 
