@@ -6,7 +6,9 @@ import { createWebsiteSyncController } from './controllers/website-sync.controll
 import { createChatController } from './controllers/chat.controller.js';
 import { createMessageController } from './controllers/message.controller.js';
 import { createSessionController } from './controllers/session.controller.js';
+import { createNoticeController } from './controllers/notice.controller.js';
 import { createSkillController } from './controllers/skill.controller.js';
+import { NoticeService } from './services/notice.service.js';
 import { SkillOfferService } from './services/skill-offer.service.js';
 import { AppError, sendError } from './lib/errors.js';
 import type { PrismaClient } from './lib/prisma.js';
@@ -122,6 +124,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     listings: createListingController(new ListingService(prisma, jobQueries), logger),
     fileLinks: fileLinkController,
     messages: messageController,
+    notices: createNoticeController(new NoticeService(prisma, events), logger),
     pairing: pairingController,
     retention: createRetentionController(
       retention ?? new RetentionSettingsService(prisma, new RetentionService(prisma, mediaDir, logger), 0, logger),

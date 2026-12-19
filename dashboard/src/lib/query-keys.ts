@@ -25,6 +25,8 @@ export const gatewayKeys = {
   instructions: () => [...gatewayKeys.all, 'instructions'] as const,
   /** Where each skill offered to the agent stands (S2). Under all, so the agent's report refreshes it. */
   skillStates: () => [...gatewayKeys.all, 'skill-states'] as const,
+  /** What our team told the agent (A2). Under all, so a new one, or the agent reading it, refreshes the page. */
+  notices: () => [...gatewayKeys.all, 'notices'] as const,
   onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
   /** Whether this gateway keeps a copy of its website jobs in the account. */
   websiteSync: () => [...gatewayKeys.all, 'website-sync'] as const,

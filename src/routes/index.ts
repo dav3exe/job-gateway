@@ -13,6 +13,7 @@ import type { createMessageController } from '../controllers/message.controller.
 import type { createPairingController } from '../controllers/pairing.controller.js';
 import type { createRetentionController } from '../controllers/retention.controller.js';
 import type { createSessionController } from '../controllers/session.controller.js';
+import type { createNoticeController } from '../controllers/notice.controller.js';
 import type { createSkillController } from '../controllers/skill.controller.js';
 import type { createSourceController } from '../controllers/source.controller.js';
 import { ownerOnly } from '../middleware/api-key.js';
@@ -28,6 +29,7 @@ export interface Controllers {
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   listings: ReturnType<typeof createListingController>;
+  notices: ReturnType<typeof createNoticeController>;
   messages: ReturnType<typeof createMessageController>;
   pairing: ReturnType<typeof createPairingController>;
   retention: ReturnType<typeof createRetentionController>;
@@ -40,7 +42,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -141,6 +143,10 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.post('/skills/offers', ownerOnly, skills.offer);
   router.put('/skills/offers/:id', skills.report);
   router.post('/skills/:slug/removal', ownerOnly, skills.requestRemoval);
+
+  // Notices from the Job Gateway team (milestone A2), which the gateway reads from the website.
+  router.get('/notices', notices.list);
+  router.post('/notices/:id/read', notices.markRead);
 
   // Dashboard dictation: raw 16 kHz mono 16-bit audio, about 90 seconds at most.
   router.post('/transcribe', ownerOnly, express.raw({ type: 'application/octet-stream', limit: '3mb' }), dictation.transcribe);

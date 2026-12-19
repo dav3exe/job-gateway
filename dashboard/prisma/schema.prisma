@@ -347,3 +347,20 @@ model PushSubscription {
   @@index([userId])
   @@map("push_subscriptions")
 }
+
+/// A short notice from an admin to every connected agent (A2). Gateways read the live ones from GET /api/notices; who
+/// has read it stays on each owner's computer.
+model Notice {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String    @db.VarChar(100)
+  /// Plain text.
+  body        String    @db.VarChar(1000)
+  createdBy   String    @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  /// Empty: until it is withdrawn.
+  expiresAt   DateTime? @db.Timestamptz(3)
+  withdrawnAt DateTime? @db.Timestamptz(3)
+
+  @@index([createdAt, id])
+  @@map("notices")
+}

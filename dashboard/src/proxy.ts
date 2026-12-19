@@ -56,14 +56,15 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page, the sign-in page included; not Next.js assets, the logo and icons (the sign-in page shows them
+  // Every page, the sign-in page included; not the notices every gateway reads (open, and answered from the CDN),
+  // Next.js assets, the logo and icons (the sign-in page shows them
   // before anyone is signed in), the web app's manifest, its icons and its service worker (browsers fetch them
   // without the session cookie), the link preview images (sites that show a shared link fetch them signed out),
   // Vercel's own /_vercel/ paths (the Web Analytics script and its counts), or link prefetches (they carry no
   // page scripts).
   matcher: [
     {
-      source: '/((?!_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
+      source: '/((?!api/notices$|_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

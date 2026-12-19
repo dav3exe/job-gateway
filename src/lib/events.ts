@@ -19,6 +19,10 @@ export interface GatewayEventMap {
   'skill.offered': { offerId: string; slug: string; action: 'install' | 'remove' };
   /** The agent reported what happened to an offer (the dashboard refreshes the skill's state). */
   'skill.reported': { offerId: string; slug: string; status: string };
+  /** The Job Gateway team posted a notice to every agent: read it with list_notices, then mark_notice_read. */
+  'notice.posted': { noticeId: string };
+  /** The agent read a notice (the dashboard refreshes it). */
+  'notice.read': { noticeId: string };
 }
 
 export type GatewayEventName = keyof GatewayEventMap;
