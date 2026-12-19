@@ -25,6 +25,17 @@ Status: planned 14 Dec 2026, waiting for Tolu's review. Kept separate from auto-
 | 5 | A tester page: what the app reads, that everything stays on their computer, the WhatsApp risk (unofficial client, use a spare number), how to uninstall and remove the data, where to report problems. Linked from the download section. | dashboard + `docs/testers.md` |
 | 6 | Docs: how to cut a release (bump, tag, check the draft, publish). | `README.md` |
 
+## Release-day email to every user (Tolu, 19 Dec 2026)
+
+On release day, once the new desktop version is published and the hosted site is live, every user gets one email that welcomes them to the app, highlights what is new in this release, and tells them to update their gateway.
+
+- **How:** the Admin page's News email tab already does this (`docs/plans/mobile.md`, "News and updates"). The admin writes the headline, a line under it, the New and Fixed lists, the desktop version and a notes link, sends themselves a test, then sends it to everyone. Only people with a gateway see the update box, which links to the newest release; the rest read it as a welcome and a tour of what is new.
+- **The words:** open with the welcome, then the few changes people will notice (website jobs on the phone with no gateway, the phone bar and notifications, the gateway reading job sites itself, writing checks on drafts and filled forms shown before approval, the Agent page's skills and notices), then one line each for who must act: owners with a gateway update it from the notes link; everyone else needs nothing. Plain words, no hype, no dashes as punctuation, only changes that shipped.
+- **Who gets it:** accounts with "News and updates" on (it is on by default; anyone who turned it off is not emailed, which keeps it inside what they agreed to). Tolu decides before the day whether people who switched news off should still get a one-time service notice about the update; the default is no.
+- **When it arrives:** it goes out with the daily run, not at the moment the admin presses Send, and a run sends at most 250 emails (Brevo's free plan is 300 a day). With more users than that, the rest follow on the next days' runs. Send it after the release is live, never before: the update link must work.
+- **Order on the day:** (1) Production keys and `db:deploy` on the live database, (2) `dev` into `main`, (3) check sign-in and website jobs live, (4) desktop release published, (5) send the test email to Tolu and read it on a phone and a computer, (6) send it to everyone, (7) remove the test gateway from Tolu's account.
+- **Not yet decided:** the final wording (Tolu reads the draft first), and a second reminder for gateway owners who have not updated after a week.
+
 ## What Chloe found (14 Dec 2026)
 
 On her Mac a downloaded build shows "Job Gateway Not Opened: Apple could not verify..." with only Done and Move to Bin, and right-click then Open no longer gets past it (macOS 15 removed that). That dialog is the unnotarized-app one, not "damaged", so it should pass with **System Settings, Privacy & Security, Open Anyway** (shown after one failed open), then the Mac password. **Confirmed by Chloe the same day: Open Anyway works and the app opens.** It is a long first open, accepted for the test (Tolu, 14 Dec). The download section shows these steps in order, with a picture of where Open Anyway sits, so testers get through it without help. Signing with an Apple Developer account, which removes the steps, stays out of R1.
