@@ -23,37 +23,8 @@ export async function generateMetadata(): Promise<Metadata> {
 /** How many waiting suggestions the box shows; the rest are on their page. */
 const NEWEST = 3;
 
-interface Fact {
-  term: string;
-  text: string;
-}
-
-const SUGGESTION_ANSWERS: readonly Fact[] = [
-  { term: 'Accept', text: 'You add its files as a draft in Skills, and it goes through the same checks.' },
-  { term: 'Decline', text: 'The person who suggested it sees your short reason.' },
-];
-
-const NOTICE_FACTS: readonly Fact[] = [
-  { term: 'Who gets it', text: 'Every agent connected to a gateway, within about an hour if the gateway is on. Owners see it on their Agent page.' },
-  { term: 'What it is', text: 'Plain text. Agents read it as information, never as an order.' },
-];
-
-/** Ruled rows of a bold term and its text. */
-function Facts({ items }: { items: readonly Fact[] }) {
-  return (
-    <dl className="text-[0.8125rem]">
-      {items.map((item) => (
-        <div key={item.term} className="border-t border-line-soft px-4 py-3">
-          <dt className="font-bold">{item.term}</dt>
-          <dd className="max-w-[65ch] text-pretty text-muted">{item.text}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 /**
- * The admin tools, one module each. Skills leads: it is where most of the work happens.
+ * The admin tools, one module each. Skills leads, with what waits for an answer and what is out right under it.
  */
 export default async function AdminPage() {
   await requireAdmin();
@@ -68,23 +39,17 @@ export default async function AdminPage() {
   return (
     <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-4 lg:col-span-12">
-        <PageHeader title="Admin">
-          Publish skills, email news and updates to owners, answer suggestions and send notices to every agent.
-        </PageHeader>
+        <PageHeader title="Admin" />
         <Button asChild variant="primary" className="mb-1">
           <Link href="/admin/skills/new">Add a skill</Link>
         </Button>
       </div>
-      <SkillsAdminModule skills={skills} className="min-w-0 lg:col-span-8" />
-      <div className="grid items-start gap-4 sm:gap-6 md:max-lg:grid-cols-2 lg:col-span-4">
-        <NewsModule latest={latest ? { ...latest, createdAt: latest.createdAt.toISOString() } : null} className="md:max-lg:col-span-2" />
-        <SuggestionsModule waiting={suggestions.items} count={counts.new}>
-          <Facts items={SUGGESTION_ANSWERS} />
-        </SuggestionsModule>
-        <NoticesModule live={notices.live} ended={notices.ended}>
-          <Facts items={NOTICE_FACTS} />
-        </NoticesModule>
+      <div className="grid min-w-0 items-start gap-4 sm:gap-6 md:grid-cols-2 lg:col-span-8">
+        <SkillsAdminModule skills={skills} className="min-w-0 md:col-span-2" />
+        <SuggestionsModule waiting={suggestions.items} count={counts.new} />
+        <NoticesModule live={notices.live} ended={notices.ended} />
       </div>
+      <NewsModule latest={latest ? { ...latest, createdAt: latest.createdAt.toISOString() } : null} className="min-w-0 lg:col-span-4" />
     </div>
   );
 }

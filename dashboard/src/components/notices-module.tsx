@@ -8,8 +8,8 @@ import { gatewayKeys } from '@/lib/query-keys';
 
 /**
  * What our team told this owner's agent (A2), from the owner's own gateway. It is there only while a notice is live:
- * an owner with none, or with an older gateway that has no notices, needs no empty box. Whether the agent has read it
- * is a quiet sentence, not a label.
+ * an owner with none, or with an older gateway that has no notices, needs no empty box. That the agent has read it is a
+ * few quiet words beside the time, not a label.
  */
 export function NoticesModule() {
   const notices = useQuery({ queryKey: gatewayKeys.notices(), queryFn: () => browserGateway.notices(), retry: false });
@@ -22,7 +22,8 @@ export function NoticesModule() {
             <p className="font-bold break-words">{notice.title}</p>
             <p className="max-w-[70ch] text-pretty break-words whitespace-pre-line">{notice.body}</p>
             <p className="num mt-1 text-xs text-muted">
-              Sent <TimeAgo iso={notice.postedAt} />. {notice.readAt ? 'Your agent has read this.' : 'Your agent reads this at its next run.'}
+              <TimeAgo iso={notice.postedAt} />
+              {notice.readAt ? ' · Your agent has read it' : null}
             </p>
           </li>
         ))}
