@@ -4,7 +4,7 @@ import { SESSION_COOKIE, signSession } from '@/lib/session-token';
 import { config } from '@/proxy';
 import { EMPTY_NOTICE, type NoticeForm } from '@/schemas/notice.schema';
 import { signInWithGoogle } from '@/services/account.service';
-import { listNotices, liveNotices, MAX_LIVE_NOTICES, postNotice, withdrawNotice, type PublicNotice } from '@/services/notice.service';
+import { listNotices, liveNotices, markNoticeRead, MAX_LIVE_NOTICES, noticesForAgent, postNotice, withdrawNotice, type PublicNotice } from '@/services/notice.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
 const SECRET = 'a-test-session-secret-of-more-than-32-characters';
@@ -113,6 +113,42 @@ describe('notices', () => {
   it('are limited to what a gateway reads at once', async () => {
     for (let n = 0; n < MAX_LIVE_NOTICES; n += 1) await postNotice(test.db, ADMIN_ID, NOTICE, NOW);
     await expect(postNotice(test.db, ADMIN_ID, NOTICE, NOW)).rejects.toThrow('Withdraw an old one first');
+  });
+});
+
+describe('notices for an agent without a gateway', () => {
+  it('lists the unread ones, keeps who read what per account, and keeps the first time it was read', async () => {
+    const first = await postNotice(test.db, ADMIN_ID, NOTICE, NOW);
+    const second = await postNotice(test.db, ADMIN_ID, { ...NOTICE, title: 'Second' }, daysOn(1));
+    const ada = (await signInWithGoogle(test.db, { sub: 'google-ada', email: 'ada@example.com' })).userId;
+    const bo = (await signInWithGoogle(test.db, { sub: 'google-bo', email: 'bo@example.com' })).userId;
+    const at = daysOn(2);
+    const ids = async (userId: string, unread = true) => (await noticesForAgent(test.db, userId, { unread }, at)).map((notice) => notice.id);
+    expect(await ids(ada)).toEqual([second, first]);
+
+    expect((await markNoticeRead(test.db, ada, first, at)).readAt).toBe(at.toISOString());
+    expect((await markNoticeRead(test.db, ada, first, daysOn(3))).readAt).toBe(at.toISOString());
+    expect(await ids(ada)).toEqual([second]);
+    expect(await ids(bo)).toEqual([second, first]);
+    const all = await noticesForAgent(test.db, ada, { unread: false }, at);
+    expect(all.map((notice) => [notice.id, notice.readAt])).toEqual([[second, null], [first, at.toISOString()]]);
+  });
+
+  it('cannot mark one that has ended or never was', async () => {
+    const id = await postNotice(test.db, ADMIN_ID, NOTICE, NOW);
+    const ada = (await signInWithGoogle(test.db, { sub: 'google-ada', email: 'ada@example.com' })).userId;
+    await withdrawNotice(test.db, id, NOW);
+    await expect(markNoticeRead(test.db, ada, id, NOW)).rejects.toMatchObject({ status: 404 });
+    await expect(markNoticeRead(test.db, ada, '00000000-0000-4000-8000-000000000009', NOW)).rejects.toMatchObject({ status: 404 });
+    expect(await noticesForAgent(test.db, ada, { unread: false }, NOW)).toEqual([]);
+  });
+
+  it('go with the account', async () => {
+    const id = await postNotice(test.db, ADMIN_ID, NOTICE, NOW);
+    const ada = (await signInWithGoogle(test.db, { sub: 'google-ada', email: 'ada@example.com' })).userId;
+    await markNoticeRead(test.db, ada, id, NOW);
+    await test.db.user.delete({ where: { id: ada } });
+    expect(await test.db.noticeRead.count()).toBe(0);
   });
 });
 

@@ -81,6 +81,7 @@ function SuggestionRow({ item }: { item: SuggestionItem }) {
           <TimeAgo iso={item.createdAt} />
         </p>
       </div>
+      <p className="text-xs break-all text-muted">From {item.suggestedBy}</p>
       <p className="mt-1 max-w-[70ch] text-pretty break-words whitespace-pre-line">{item.reason}</p>
       <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-block max-w-full break-all text-ink underline underline-offset-2">
         {item.sourceUrl}

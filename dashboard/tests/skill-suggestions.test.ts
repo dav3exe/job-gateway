@@ -222,6 +222,12 @@ describe('answering', () => {
     expect(await mine()).toMatchObject([{ status: 'accepted', skillName: null }]);
   });
 
+  it('tells admins who suggested it, by their sign-in email', async () => {
+    await signIn('ada');
+    await suggest();
+    expect((await listSuggestions(test.db, 'new')).items.map((item) => item.suggestedBy)).toEqual(['ada@example.com']);
+  });
+
   it('lists a state newest first, page by page', async () => {
     const userId = await signIn('ada');
     const at = new Date('2026-12-18T10:00:00Z');
