@@ -250,6 +250,12 @@ model SourceListing {
   /// Plain text, from the feed's HTML.
   description String
   postedAt    DateTime?
+  /// When the site stops listing it. Expired listings are not offered and are removed (Himalayas' terms ask for it).
+  expiresAt   DateTime?
+  /// JSON: salary, job type, tags, category, seniority, timezones, apply link, in the shape of a job's extracted.
+  details     String?
+  /// Company and title without case or punctuation, to show the same job seen on another site (alsoOn).
+  sameJobKey  String?
   /// Hash of the cleaned fields, to notice a changed listing (W1-2).
   contentHash String
   /// new | reported | dismissed
@@ -261,6 +267,8 @@ model SourceListing {
 
   @@unique([sourceId, urlKey])
   @@index([state, firstSeenAt])
+  @@index([sameJobKey])
+  @@index([expiresAt])
 }
 
 /// Standing instructions for the agent, set by the owner: "general" (applies to everything, read first) or one

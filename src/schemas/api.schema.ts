@@ -281,8 +281,13 @@ export const listListingsQuerySchema = z.object({
   state: z.enum(['new', 'reported', 'dismissed']).default('new'),
   sourceId: z.string().min(1).max(64).optional(),
   cursor: z.string().min(1).max(300).optional(),
-  limit: z.coerce.number().int().min(1).max(50).default(20),
-});
+  /** Default 20 rows; with brief, default and most 100. */
+  limit: z.coerce.number().int().min(1).max(100).optional(),
+  /** true: rows without the description text, to skim titles and details cheaply. */
+  brief: booleanString.default(false),
+})
+  .refine((query) => query.brief || (query.limit ?? 20) <= 50, { error: 'limit is at most 50, or 100 with brief=true.', path: ['limit'] })
+  .transform((query) => ({ ...query, limit: query.limit ?? (query.brief ? 100 : 20) }));
 export type ListListingsQuery = z.infer<typeof listListingsQuerySchema>;
 
 /** Making a job from a listing: its address, title and text come from the listing; the agent adds its judgement. */

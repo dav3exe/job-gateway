@@ -63,7 +63,7 @@ afterEach(async () => {
 });
 
 const addSite = (url = 'https://remoteok.com/remote-dev-jobs') => db.prisma.source.create({ data: { url, name: new URL(url).hostname, createdBy: 'owner', sweepEveryHours: 48 } });
-const collector = () => new CollectService(db.prisma, silentLogger, events, fetcher);
+const collector = () => new CollectService(db.prisma, silentLogger, events, fetcher, () => Promise.resolve());
 const listingPage = z.object({ data: z.object({ items: z.array(z.object({ id: z.string(), url: z.string(), title: z.string(), company: z.string().nullable(), location: z.string().nullable(), sourceName: z.string(), description: z.string(), truncated: z.boolean(), state: z.string() })), nextCursor: z.string().nullable(), total: z.number() }) });
 
 describe('reading the feeds', () => {

@@ -1,12 +1,12 @@
 import type { Logger } from 'pino';
-import { collectorFor, listingHash, type CollectedListing, type Collector } from '../lib/collectors.js';
+import { collectorFor, listingHash, sameJobKey, type CollectedListing, type FeedReader, type FeedSource } from '../lib/collectors.js';
 import type { GatewayEvents } from '../lib/events.js';
 import { guardedFetch, type GuardedFetchOptions, type GuardedResponse } from '../lib/guarded-fetch.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { sweepInfo, wantsSweep, type SweepFields } from '../lib/sweep.js';
 import { normalizeWebUrl } from '../lib/url.js';
 
-/** A feed is one request per due site; the biggest seen (RemoteOK, about 100 jobs) is under 1 MB. */
+/** The biggest feed seen is We Work Remotely's full-stack category, about 4 MB of RSS. */
 const FEED_MAX_BYTES = 8 * 1_048_576;
 const FEED_TIMEOUT_MS = 30_000;
 
@@ -45,6 +45,7 @@ export class CollectService {
     private readonly logger: Logger,
     private readonly events?: GatewayEvents,
     private readonly fetcher: Fetcher = guardedFetch,
+    private readonly wait: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   ) {}
 
   /** Every enabled site the gateway reads that is due now, one after another. Called once a minute. */
@@ -64,8 +65,9 @@ export class CollectService {
     const collector = collectorFor(source.url);
     if (!collector) return { ok: false, read: 0, added: 0, note: 'The gateway cannot read this site; the agent sweeps it.' };
     let listings: CollectedListing[];
+    const notes: string[] = [];
     try {
-      listings = await this.read(collector);
+      listings = await collector.read(source, await this.reader(source, notes));
     } catch (error) {
       const note = `The gateway could not read ${collector.siteName}'s feed: ${error instanceof Error ? error.message : 'unknown error'} Sweep the site yourself this time.`;
       this.logger.warn({ sourceId, collector: collector.id, err: error }, 'Reading a job feed failed');
@@ -73,34 +75,43 @@ export class CollectService {
       return { ok: false, read: 0, added: 0, note };
     }
     const added = await this.save(sourceId, listings, now);
-    const note = `Read ${String(listings.length)} listings from ${collector.siteName}'s feed; ${String(added)} new.`;
+    const note =
+      listings.length === 0
+        ? `${collector.siteName}'s search found no listings for what this site is set to look for.`
+        : `Read ${String(listings.length)} listings from ${collector.siteName}'s feed; ${String(added)} new.`;
+    const fullNote = [note, ...notes].join(' ').slice(0, 1000);
     await this.prisma.source.update({
       where: { id: sourceId },
-      data: { collectedAt: now, collectFailed: false, collectNote: note, lastCheckedAt: now, lastCheckNote: note, needsOwner: false, sweepRequestedAt: null },
+      data: { collectedAt: now, collectFailed: false, collectNote: fullNote, lastCheckedAt: now, lastCheckNote: fullNote, needsOwner: false, sweepRequestedAt: null },
     });
     // Nothing new: the agent is not woken at all, which is the point of reading the feed here.
     if (added > 0) this.events?.emit('listings.new', { sourceId, name: source.name, count: added });
-    return { ok: true, read: listings.length, added, note };
+    return { ok: true, read: listings.length, added, note: fullNote };
   }
 
-  private async read(collector: Collector): Promise<CollectedListing[]> {
-    const response = await this.fetcher(collector.feedUrl, { accept: 'application/json', maxBytes: FEED_MAX_BYTES, timeoutMs: FEED_TIMEOUT_MS });
-    if (response.status !== 200) throw new Error(`the feed answered ${String(response.status)}.`);
-    let body: unknown;
-    try {
-      body = JSON.parse(response.body.toString('utf8'));
-    } catch {
-      throw new Error('the feed was not JSON.');
-    }
-    const listings = collector.parse(body);
-    // A feed with no jobs at all means it changed or broke, not that the site has none.
-    if (listings.length === 0) throw new Error('the feed had no listings the gateway could read.');
-    return listings;
+  /** The collector's way to the site: guarded fetches, and the listings this source already has (to stop paging). */
+  private async reader(source: FeedSource & { id: string }, notes: string[]): Promise<FeedReader> {
+    const known = new Set((await this.prisma.sourceListing.findMany({ where: { sourceId: source.id }, select: { urlKey: true } })).map((row) => row.urlKey));
+    return {
+      firstRead: known.size === 0,
+      wait: this.wait,
+      note: (text) => notes.push(text),
+      getText: async (url, accept) => {
+        const response = await this.fetcher(url, { accept, maxBytes: FEED_MAX_BYTES, timeoutMs: FEED_TIMEOUT_MS });
+        if (response.status !== 200) throw new Error(`the feed answered ${String(response.status)}.`);
+        return response.body.toString('utf8');
+      },
+      isKnown: (url) => {
+        const key = normalizeWebUrl(url);
+        return key !== null && known.has(key);
+      },
+    };
   }
 
   /**
    * Saves the listings: new ones as "new", ones already reported as jobs (before W1, by the agent) as
-   * "reported", and seen ones only get lastSeenAt and their latest text. Returns how many are new.
+   * "reported", and seen ones only get lastSeenAt and their latest text. Expired ones are never offered and are
+   * removed. Returns how many are new.
    */
   private async save(sourceId: string, listings: CollectedListing[], now: Date): Promise<number> {
     let added = 0;
@@ -113,7 +124,18 @@ export class CollectService {
       const urlKey = normalizeWebUrl(listing.url);
       if (!urlKey || seen.has(urlKey)) continue;
       seen.add(urlKey);
-      const fields = { url: listing.url, title: listing.title, company: listing.company, location: listing.location, description: listing.description, postedAt: listing.postedAt, contentHash: listingHash(listing) };
+      const fields = {
+        url: listing.url,
+        title: listing.title,
+        company: listing.company,
+        location: listing.location,
+        description: listing.description,
+        postedAt: listing.postedAt,
+        expiresAt: listing.expiresAt,
+        details: Object.keys(listing.details).length > 0 ? JSON.stringify(listing.details) : null,
+        sameJobKey: sameJobKey(listing),
+        contentHash: listingHash(listing),
+      };
       const existing = known.get(urlKey);
       if (existing) {
         // Most of a feed is the same as last time: those only get lastSeenAt, in one update below.
@@ -121,6 +143,8 @@ export class CollectService {
         else await this.prisma.sourceListing.update({ where: { id: existing.id }, data: { ...fields, lastSeenAt: now } });
         continue;
       }
+      // Already over: never offered (and Himalayas asks for expired jobs to be removed).
+      if (listing.expiresAt && listing.expiresAt <= now) continue;
       const job = await this.prisma.jobPost.findUnique({ where: { url: urlKey }, select: { id: true } });
       await this.prisma.sourceListing.create({
         data: { sourceId, urlKey, ...fields, firstSeenAt: now, lastSeenAt: now, ...(job ? { state: 'reported', jobId: job.id, decidedAt: now } : {}) },
@@ -128,6 +152,8 @@ export class CollectService {
       if (!job) added += 1;
     }
     if (unchanged.length > 0) await this.prisma.sourceListing.updateMany({ where: { id: { in: unchanged } }, data: { lastSeenAt: now } });
+    // Expired listings go, except reported ones: their row links the job, which keeps its own copy.
+    await this.prisma.sourceListing.deleteMany({ where: { sourceId, expiresAt: { lte: now }, state: { not: 'reported' } } });
     return added;
   }
 }
