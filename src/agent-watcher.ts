@@ -247,8 +247,9 @@ async function announceWaiting(cameBack: boolean): Promise<void> {
     // Listings the gateway read while nobody was listening. An older gateway has no listings: not an error.
     const listings = listingsBody.safeParse(await getJson('/api/listings?limit=1').catch(() => null));
     if (listings.success && listings.data.data.total > 0) work(listingsLine(listings.data.data.total, 'are waiting'));
-    // Skills the owner offered while nobody was listening.
-    for (const offer of offersBody.parse(await getJson('/api/skills/offers')).data.items) work(skillLine(offer.slug, offer.action, offer.name));
+    // Skills the owner offered while nobody was listening. An older gateway has no skills: not an error.
+    const offers = offersBody.safeParse(await getJson('/api/skills/offers').catch(() => null));
+    if (offers.success) for (const offer of offers.data.data.items) work(skillLine(offer.slug, offer.action, offer.name));
     // Notices that came while nobody was listening. An older gateway has none: not an error.
     const notices = noticesBody.safeParse(await getJson('/api/notices?unread=true').catch(() => null));
     const unread = notices.success ? notices.data.data.items.length : 0;
