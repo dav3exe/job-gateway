@@ -1,4 +1,5 @@
-import { join } from 'node:path';
+// The macOS and Linux files below are POSIX paths, built the same on any computer (tests run on Windows too).
+import { posix } from 'node:path';
 
 /**
  * What `npm run autostart:install` sets up so the gateway starts when the person logs in and restarts
@@ -62,7 +63,7 @@ export function macPlist(projectRoot: string, nodePath: string): string {
   <key>ProgramArguments</key>
   <array>
     <string>/bin/sh</string>
-    <string>${xml(join(projectRoot, 'scripts', 'run-gateway.sh'))}</string>
+    <string>${xml(posix.join(projectRoot, 'scripts', 'run-gateway.sh'))}</string>
   </array>
   <key>WorkingDirectory</key>
   <string>${xml(projectRoot)}</string>
@@ -88,7 +89,7 @@ After=network-online.target
 Type=simple
 WorkingDirectory=${unitText(projectRoot)}
 Environment=${unitQuote(`NODE=${nodePath}`)}
-ExecStart=/bin/sh ${unitQuote(join(projectRoot, 'scripts', 'run-gateway.sh'))}
+ExecStart=/bin/sh ${unitQuote(posix.join(projectRoot, 'scripts', 'run-gateway.sh'))}
 Restart=no
 
 [Install]
