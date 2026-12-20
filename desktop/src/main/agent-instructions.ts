@@ -55,5 +55,6 @@ export function fillAgentInstructions(template: string, { key, port, exe, appDir
       : ['```bash', shellLine, '```'].join('\n');
 
   const values: Record<string, string> = { BASE: base, KEY: key, MCP_JSON: mcp, CLIENT_EXAMPLE: clientExample, WATCH: watch };
-  return template.replace(/\{\{([A-Z_]+)\}\}/g, (match, name: string) => values[name] ?? match);
+  // A Windows checkout can give the template CRLF line ends; the filled-in parts use LF, so use LF throughout.
+  return template.replace(/\r\n/g, '\n').replace(/\{\{([A-Z_]+)\}\}/g, (match, name: string) => values[name] ?? match);
 }
