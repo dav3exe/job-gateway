@@ -420,11 +420,14 @@ describe('news and updates', () => {
     expect(withGateway.email.preheader).toBe('Desktop app 0.3.0 is ready. Here is what changed.');
   });
 
-  it('end with how to reach the owner', () => {
+  it('end with how to reach the owner, and send nobody to GitHub', () => {
     const { email } = announcementNotice(announcementFromForm(announcementFormSchema.parse(form)), { hasGateway: false });
     const html = renderEmail(email, { site: 'https://app.example.com', unsubscribe: 'https://app.example.com/unsubscribe', settings: 'https://app.example.com/agent' });
     expect(html).toContain('href="mailto:dav3onchain@gmail.com?subject=Job%20Gateway%20help"');
     expect(html).toContain('href="https://x.com/dav3onX"');
+    const owner = renderEmail(announcementNotice(announcementFromForm(announcementFormSchema.parse(form)), { hasGateway: true }).email, { site: 'https://app.example.com', unsubscribe: 'https://app.example.com/unsubscribe', settings: 'https://app.example.com/agent' });
+    expect(owner).toMatch(/href="[^"]+\/versions"[^>]*>Get the app</);
+    expect(owner).not.toContain('github.com');
     expect(html).toContain('src="https://app.example.com/logo.png" width="56" height="56"');
   });
 

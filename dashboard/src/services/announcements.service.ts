@@ -6,9 +6,6 @@ import { emailConfig, siteUrl } from '@/lib/notify-config';
 import { toLines, type AnnouncementForm } from '@/schemas/announcement.schema';
 import { tell, type Notice } from '@/services/notifications.service';
 
-/** Where gateway owners get the newest desktop app (the same releases the app's own updater reads). */
-export const DESKTOP_DOWNLOAD_URL = 'https://github.com/dav3exe/job-gateway/releases/latest';
-
 /** What an announcement says, as stored. */
 export interface AnnouncementText {
   headline: string;
@@ -74,8 +71,9 @@ export function announcementNotice(text: AnnouncementText, { hasGateway }: { has
               {
                 kind: 'box' as const,
                 title: `Desktop app ${desktop} is ready`,
-                text: 'Open Job Gateway on your computer. On Windows it offers the update by itself within a few hours; press Restart to update. On a Mac, download the new version and replace the old one.',
-                button: { label: `Download ${desktop}`, url: DESKTOP_DOWNLOAD_URL },
+                text: 'Open Job Gateway on your computer. Under On this computer, find Updates and press Check now. On Windows, press Restart to update once it has downloaded. On a Mac, press Download update and follow the steps it shows. If that does not work, get the app from our website.',
+                // The page anyone can open: the Gateway page needs a sign-in and a connected browser, which an owner who has not updated may not have.
+                button: { label: 'Get the app', url: `${siteUrl()}/versions` },
               },
             ]
           : []),
