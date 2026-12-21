@@ -28,8 +28,11 @@ export async function proxy(request: NextRequest) {
   // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
   // email's link (its token is checked by the route), Vercel's daily cron (the route checks CRON_SECRET), and a
   // screenshot sent through attach_application's one-time link (the route checks its signature).
+  // The two reading pages linked from the sign-in page (notes for testers, versions) are open too.
   const open =
     path === '/login' ||
+    path === '/testers' ||
+    path === '/versions' ||
     path === '/api/auth/google/start' ||
     path === '/api/auth/google/callback' ||
     path === '/api/account-links/renew' ||
@@ -57,14 +60,14 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Every page, the sign-in page included; not the notices every gateway reads (open, and answered from the CDN),
-  // Next.js assets, the logo and icons (the sign-in page shows them
+  // Next.js assets, the logo, the brand mark and icons (the sign-in page shows them
   // before anyone is signed in), the web app's manifest, its icons and its service worker (browsers fetch them
   // without the session cookie), the link preview images (sites that show a shared link fetch them signed out),
   // Vercel's own /_vercel/ paths (the Web Analytics script and its counts), or link prefetches (they carry no
   // page scripts).
   matcher: [
     {
-      source: '/((?!api/notices$|_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
+      source: '/((?!api/notices$|_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|brand/|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

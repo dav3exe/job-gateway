@@ -9,8 +9,6 @@ export const APP_DOWNLOADS = {
   windows: `${RELEASES}/latest/download/Job-Gateway-Setup.exe`,
   macArm: `${RELEASES}/latest/download/Job-Gateway-mac-arm64.dmg`,
   macIntel: `${RELEASES}/latest/download/Job-Gateway-mac-x64.dmg`,
-  allVersions: RELEASES,
-  testerNotes: 'https://github.com/dav3exe/job-gateway/blob/dev/docs/testers.md',
 } as const;
 
 export type DesktopSystem = 'windows' | 'mac' | 'other';
