@@ -56,7 +56,7 @@ const envSchema = z.object({
   NOTICES_URL: z
     .string()
     .trim()
-    .default('https://job-gateway-one.vercel.app')
+    .default('https://jobgateway.dav3exe.dev')
     .refine((value) => value === '' || isDashboardOrigin(value), { error: 'NOTICES_URL takes an exact origin such as https://app.example.com, with no path.' }),
   /** Pages of 50 older messages to request per job-source chat after connecting. 0 = off. */
   BACKFILL_PAGES: z.coerce.number().int().min(0).max(100).default(0),

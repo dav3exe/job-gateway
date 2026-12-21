@@ -44,8 +44,4 @@ export function pushConfig(): PushConfig | null {
   return parsed.success ? parsed.data : null;
 }
 
-/** Where links in emails and notifications point: the live site, or PUBLIC_SITE_URL (a preview, or local testing). */
-export function siteUrl(): string {
-  const override = process.env.PUBLIC_SITE_URL?.trim().replace(/\/+$/, '');
-  return override || `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'job-gateway-one.vercel.app'}`;
-}
+export { siteUrl } from './site-address';
