@@ -457,6 +457,8 @@ async function takeScreenshots(): Promise<void> {
     target.setContentSize(width, Math.min(Math.max(height, 600), 4000));
     await new Promise((resolve) => setTimeout(resolve, 800));
     const overflow = Boolean(await target.webContents.executeJavaScript('document.documentElement.scrollWidth > window.innerWidth'));
+    // A window cannot be taller than the screen: start the picture at the top of the page.
+    await target.webContents.executeJavaScript('window.scrollTo(0, 0)');
     const image = await target.webContents.capturePage();
     writeFileSync(join(out, `panel-${String(width)}.png`), image.toPNG());
     console.log(`SCREENSHOT ${String(width)} overflowX=${String(overflow)} height=${String(height)}`);
