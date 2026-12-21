@@ -32,7 +32,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
             Job gateway
           </h1>
           <div className="flex flex-col gap-4 p-4">
-            <p className="text-sm text-muted">Local dashboard for your WhatsApp job posts. Only this computer can open it.</p>
+            <p className="text-sm text-muted">The dashboard for the jobs your gateway collects. Only this computer can open it.</p>
             <LoginForm />
           </div>
         </section>

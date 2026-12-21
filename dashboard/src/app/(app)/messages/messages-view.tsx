@@ -148,7 +148,7 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
           readers but gives its room to the messages, so Back is the first thing at the top. */}
       <div className={chosen ? 'max-lg:sr-only' : undefined}>
         <PageHeader title="Messages">
-          <p>What came in from the chats you watch, with flyer text and voice notes read for you.</p>
+          <p>Messages from the chats you watch, with the text on flyers and in voice notes written out for you.</p>
         </PageHeader>
       </div>
       <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
@@ -217,9 +217,9 @@ function ChatList({ chats, total, selectedId, place }: { chats: Chat[]; total: n
         {place.q ? (
           <>No watched chat has &ldquo;{place.q}&rdquo; in its name. </>
         ) : place.filter === 'yours' ? (
-          <>No chat of your own yet. Mark your second WhatsApp number or Telegram Saved Messages as yours on Sources, and what you send there shows here. </>
+          <>None of your own chats are set up yet. On Sources, mark your second WhatsApp number or your Telegram Saved Messages as yours, and what you send there shows here. </>
         ) : (
-          <>No messages in this view yet. Messages from the WhatsApp and Telegram chats you watch appear here, with flyer text and voice notes read for you. </>
+          <>No messages here yet. Messages from the WhatsApp and Telegram chats you watch appear here, with the text on flyers and in voice notes written out for you. </>
         )}
         <Link href="/sources#chats" className="underline underline-offset-2">
           Choose chats to watch

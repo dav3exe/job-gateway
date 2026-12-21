@@ -98,7 +98,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
       <div className="lg:col-span-12">
-        <PageHeader title="Gateway">What&apos;s connected, and what your agent should do.</PageHeader>
+        <PageHeader title="Gateway">What is connected, and how to get your AI agent working.</PageHeader>
       </div>
       <ScrollToHash />
       {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} /> : null}
@@ -310,14 +310,14 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
 
       <FoldingModule id="good-to-know" title="Good to know" className="lg:col-span-12">
         <ul className="list-disc space-y-1.5 py-4 pr-4 pl-9 text-[0.8125rem]">
-          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your agent does the applying and the outreach; unless you choose otherwise, it drafts each message for you to approve first.</li>
+          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your AI agent applies and contacts people for you. Unless you choose otherwise, it drafts each message and waits for your approval.</li>
           <li>
-            Alert emails come from the inboxes on the <Link href="/sources?tab=inboxes" className="underline">Sources</Link> page, checked every 30 minutes unless set otherwise: only mail from each inbox&apos;s
-            senders is read. LinkedIn, Indeed and The HR Hub alerts become jobs. App passwords stay encrypted on this computer and agents never see them.
+            Job alert emails come from the inboxes you add on the <Link href="/sources?tab=inboxes" className="underline">Sources</Link> page. The gateway checks them every 30 minutes unless you
+            change it, reads only mail from the senders set for each inbox, and turns the job alerts into jobs. App passwords stay encrypted on this computer, and agents never see them.
           </li>
-          <li>On Telegram, only groups and channels you choose plus your own Saved Messages are stored. Other people&apos;s DMs never are.</li>
-          <li>Text read from flyers and voice note transcripts are made on this computer and can contain mistakes. Check names, emails and links against the original.</li>
-          <li>It uses an unofficial WhatsApp Web library, not a Meta product, and is not affiliated with WhatsApp.</li>
+          <li>On Telegram, the gateway saves only the groups and channels you choose and your own Saved Messages. It never saves other people&apos;s private messages.</li>
+          <li>Text read from flyers and voice notes is made on this computer and can have mistakes. Check names, emails and links against the original.</li>
+          <li>It connects through an unofficial WhatsApp Web library. Job Gateway is not made by Meta or affiliated with WhatsApp.</li>
         </ul>
       </FoldingModule>
     </div>

@@ -301,7 +301,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
           ) : null}
           {blocked ? (
             <p id={`${idBase}-blocked`} className="basis-full text-xs text-muted">
-              {formMissing ? 'Approve opens once your agent attaches the filled form.' : 'Approve opens once the items marked in red are gone: edit them out yourself, or send it back.'}
+              {formMissing ? 'You can approve once your agent attaches the filled-in form.' : 'You can approve once the parts marked in red are gone. Remove them yourself, or send the draft back.'}
             </p>
           ) : null}
         </div>

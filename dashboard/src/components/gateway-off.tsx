@@ -31,7 +31,7 @@ export function GatewayOff({ title }: { title: string }) {
   const client = useQueryClient();
   return (
     <div className="page-shell flex flex-col">
-      <PageHeader title={title}>{paired ? 'This page reads your gateway, and it is off.' : 'This page works on the computer that runs your gateway.'}</PageHeader>
+      <PageHeader title={title}>{paired ? 'This page needs your gateway, and it is off.' : 'This page works on the computer that runs your gateway.'}</PageHeader>
       <Module title={paired ? 'Your gateway is off' : 'Your gateway'}>
         <div className="flex flex-col items-start gap-3 px-4 py-3 text-[0.8125rem]">
           <LastSeen />

@@ -173,7 +173,7 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
       key: `inbox-failing:${inbox.id}:${shortHash(inbox.lastCheckedAt ?? 'never')}`,
       message: (
         <>
-          The alert inbox <b>{inbox.address}</b> failed its last check, so new jobs from it may be missed.
+          The alert inbox <b>{inbox.address}</b> could not be checked last time, so you may miss new jobs from it.
         </>
       ),
       action: { href: '/sources?tab=inboxes', label: 'See alert emails' },
@@ -200,7 +200,7 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
     if (whatsapp) {
       items.push({
         key: `step:whatsapp.${whatsapp.state}`,
-        message: <>WhatsApp is not linked, so jobs posted in your WhatsApp chats are missed.</>,
+        message: <>WhatsApp is not linked, so you are missing jobs posted in your WhatsApp chats.</>,
         action: { href: '/gateway#setup', label: 'Link WhatsApp' },
       });
     }
@@ -216,7 +216,7 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
     if (agent) {
       items.push({
         key: `step:agent.${agent.state}`,
-        message: source === 'hosted' ? <>Your agent is not searching your websites. {agent.detail}</> : <>No agent is running, so new jobs and due website sweeps wait.</>,
+        message: source === 'hosted' ? <>Your agent is not searching your websites. {agent.detail}</> : <>No AI agent is running, so new jobs and website searches are waiting for it.</>,
         action: { href: links.startAgent, label: source === 'hosted' ? 'See the agent key' : 'Start one' },
       });
     }
@@ -402,7 +402,7 @@ function FirstVisit({ onboarding }: { onboarding: Onboarding }) {
         {chats.length > 0 ? (
           <div className="border-t border-line">
             <h3 className="px-3 pt-3 pb-1 text-[0.8125rem] font-bold">Chats to start with</h3>
-            <p className="px-3 text-xs text-muted">Picked because their names mention jobs, hiring or talent. Only the chats you watch are read.</p>
+            <p className="px-3 text-xs text-muted">Suggested because their names mention jobs, hiring or talent. The gateway reads only the chats you choose to watch.</p>
             <ul className="mt-1">
               {chats.map((chat) => (
                 <UnwatchedChatRow key={chat.id} chat={chat} />

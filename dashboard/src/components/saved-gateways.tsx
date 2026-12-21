@@ -48,7 +48,7 @@ function SavedGateway({ gateway }: { gateway: SavedGatewayDto }) {
           <p className="w-full max-w-[70ch]">
             Remove this gateway from your account? Its agent stops within about a day while that computer is online (8 days at most), and nothing there is deleted.{' '}
             {gateway.copy?.syncedAt
-              ? 'The website jobs it copied here stay, and with no gateway left this dashboard carries on with them.'
+              ? 'The website jobs it copied here stay. With no gateway left, the dashboard keeps working with those.'
               : 'With no gateway left, this dashboard searches job websites only.'}
           </p>
           <Button type="button" autoFocus disabled={remove.isPending} aria-busy={remove.isPending} onClick={() => remove.mutate()}>

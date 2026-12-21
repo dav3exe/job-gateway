@@ -49,7 +49,7 @@ export function MessageHistoryModule({ className = '' }: { className?: string })
     return (
       <Module id="message-history" title="Message history" className={className}>
         <p className="max-w-prose p-4 text-[0.8125rem] text-muted">
-          This gateway is older than this setting. Update the Job Gateway app (or pull the latest code and restart it) to choose how long messages are kept.
+          Your gateway is too old for this setting. Update the Job Gateway app (or pull the latest code and restart it) to choose how long messages are kept.
         </p>
       </Module>
     );
@@ -125,7 +125,7 @@ export function MessageHistoryModule({ className = '' }: { className?: string })
                 : preview?.isPending
                   ? 'Checking what this would delete…'
                   : preview?.isError
-                    ? 'Could not check what this would delete. Saving still applies it.'
+                    ? 'Could not check what this would delete. If you save, the setting still applies.'
                     : toDelete
                       ? `Saving deletes ${count(toDelete.messages, 'message', 'messages')} and ${count(toDelete.files, 'file', 'files')} now. They cannot be brought back.`
                       : 'Nothing is old enough to delete yet.'}

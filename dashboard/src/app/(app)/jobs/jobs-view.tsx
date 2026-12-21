@@ -51,7 +51,7 @@ const COUNTS: Record<View, Count[]> = {
 
 const INTRO: Record<View, string> = {
   jobs: 'Every job found in your chats, websites and alert emails. Open one to read the full post, then shortlist, mark applied or skip.',
-  opportunities: 'Not job posts: teams that might need you, recorded by your agent. Reach out, then mark each one contacted or replied.',
+  opportunities: 'Teams your agent found that might need someone like you, even without a job post. Reach out, then mark each one contacted or replied.',
 };
 
 
@@ -243,7 +243,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
                   ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
                   : view === 'opportunities'
                     ? status === 'new'
-                      ? 'No leads to contact. Leads are teams worth reaching out to rather than job posts, such as a new project. Your agent records them when your instructions ask it to.'
+                      ? 'No leads to contact. A lead is a team worth reaching out to, such as a new project, even if it posted no job. Your agent records leads when your instructions ask it to.'
                       : 'No opportunities with this status yet.'
                     : 'No jobs with this status yet.'}
                 {draft ? null : noSources ? (

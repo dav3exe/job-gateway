@@ -140,7 +140,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Your agent">
-        <p>What your agent is waiting on you for, the instructions it follows, and every decision it made.</p>
+        <p>Drafts waiting for your approval, the instructions your agent follows, and every decision it has made.</p>
         {drafts?.items.length === 0 ? (
           <p id="approval" className="scroll-mt-2">
             Nothing is waiting for your approval.
@@ -164,7 +164,7 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
               <DraftPanel key={job.id} jobId={job.id} draft={job.draft} variant="approval" quiet={index > 0} forJob={{ title: jobTitle(job), href: jobHref(job) }} />
             ) : null,
           )}
-          {moreDrafts ? <p className="border-t border-line-soft px-4 py-2 text-xs text-muted">More wait after these. Approve or send back some to see them.</p> : null}
+          {moreDrafts ? <p className="border-t border-line-soft px-4 py-2 text-xs text-muted">More drafts are waiting. Approve or send back some of these to see the rest.</p> : null}
         </Module>
       ) : null}
 
@@ -314,7 +314,7 @@ function Follows({ instructions }: { instructions: Instructions }) {
         {instructions.general.instructions ? (
           <ExpandableText>{instructions.general.instructions}</ExpandableText>
         ) : (
-          <span className="text-muted">None yet. Your agent uses its own judgement.</span>
+          <span className="text-muted">No instructions yet, so your agent uses its own judgement.</span>
         )}
       </dd>
       <dt className="text-muted">Sending</dt>
@@ -322,7 +322,7 @@ function Follows({ instructions }: { instructions: Instructions }) {
       <dt className="text-muted">Their own instructions</dt>
       <dd>
         {ownPlatforms.length === 0 && extra.length === 0 ? (
-          <span className="text-muted">None. Every place follows the general instructions.</span>
+          <span className="text-muted">No chat or website has its own instructions, so they all follow the general ones.</span>
         ) : (
           <ul className="flex flex-col gap-0.5">
             {ownPlatforms.map((level) => (

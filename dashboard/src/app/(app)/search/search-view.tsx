@@ -127,7 +127,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Search">
-        <p>Find an old post by what it means, even when it used other words.</p>
+        <p>Find an old post by what it is about, even if it used different words.</p>
       </PageHeader>
       <div className="flex flex-col gap-2">
         <form action="/search" role="search" className="flex gap-1.5">
@@ -166,7 +166,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
         <Module title="What you can find">
           <div className="flex flex-col gap-2 p-3 text-[0.8125rem]">
             <p className="max-w-2xl">
-              Posts from the chats you watch, text read from flyers, what was said in voice notes, and jobs from websites and alert emails. Search goes by meaning, so other words for the same thing still match.
+              Posts from the chats you watch, text read from flyers, what was said in voice notes, and jobs from websites and alert emails. Search matches meaning, so a post still turns up when it uses different words for the same thing.
             </p>
             <p className="text-xs font-bold text-muted">Try one of these</p>
             <ul className="flex flex-wrap gap-1.5">
@@ -183,7 +183,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
       ) : off === 'computer' ? (
         <Module title="Search by meaning cannot run here">
           <p className="p-3 text-[0.8125rem]">
-            The computer your gateway runs on cannot search by meaning (Intel Macs cannot). Everything else works, and your agent can still find posts by their words.
+            The computer your gateway runs on cannot search by meaning (Intel Macs cannot). Everything else works, and your agent can still find posts by the words in them.
           </p>
         </Module>
       ) : off === 'models' ? (
