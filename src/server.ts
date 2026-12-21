@@ -306,7 +306,7 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info('Shutting down');
-    processing.stop();
+    const processingStopped = processing.stop();
     const closed = new Promise<void>((done) => server.close(() => { done(); }));
     // Open event streams (SSE) never end on their own, so close them or the server waits for ever.
     server.closeAllConnections();
@@ -314,6 +314,7 @@ async function main(): Promise<void> {
     await adapter.stop();
     await telegram?.stop();
     await ocrEngine?.close();
+    await processingStopped;
     await transcriber?.close();
     await embedder?.close();
     await prisma.$disconnect();

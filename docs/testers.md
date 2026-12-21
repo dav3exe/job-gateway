@@ -10,7 +10,7 @@ Job Gateway runs on your computer. It reads the WhatsApp groups, Telegram chats,
 
 - It reads only the chats, websites and inboxes you choose on the dashboard.
 - Everything it reads is kept on **your computer**: on Windows in `%APPDATA%\Job Gateway`, on a Mac in `~/Library/Application Support/Job Gateway`. It is not uploaded anywhere.
-- The dashboard website stores only your sign-in (your Google account's email) and the name of each computer you paired, so it can find them again. It reads your jobs straight from the app on your computer, in your browser.
+- The dashboard website stores your sign-in (your Google account's email), the name of each computer you paired, and the job websites you add with the jobs, drafts and application forms from them. Jobs from your chats and emails are never sent to it: it reads those straight from the app on your computer, in your browser. The privacy policy on the website (`/privacy`) lists everything it keeps.
 - It never sends a message and never applies to anything by itself. Your AI agent works through the jobs the way you tell it, and by default asks you to approve anything before it is sent.
 
 ## The WhatsApp risk

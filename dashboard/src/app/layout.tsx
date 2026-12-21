@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Noto_Sans_JP } from 'next/font/google';
 import { connection } from 'next/server';
 import { WebAnalytics } from '@/components/web-analytics';
+import { siteUrl as liveSiteUrl } from '@/lib/site-address';
 import './globals.css';
 
 const notoSansJp = Noto_Sans_JP({
@@ -11,8 +12,8 @@ const notoSansJp = Noto_Sans_JP({
   display: 'swap',
 });
 
-// Vercel sets the production host; shared links and their preview image use it, on every deployment.
-const siteUrl = `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL ?? 'job-gateway-one.vercel.app'}`;
+// Shared links and their preview image point at the live site (lib/site-address.ts), on every deployment.
+const siteUrl = liveSiteUrl();
 const shareTitle = 'Job Gateway';
 const shareDescription =
   'Jobs from your WhatsApp and Telegram chats, job sites and alert emails, in one list for your AI agent. Test release for Windows and Mac.';

@@ -56,7 +56,7 @@ const envSchema = z.object({
   NOTICES_URL: z
     .string()
     .trim()
-    .default('https://job-gateway-one.vercel.app')
+    .default('https://jobgateway.dav3exe.dev')
     .refine((value) => value === '' || isDashboardOrigin(value), { error: 'NOTICES_URL takes an exact origin such as https://app.example.com, with no path.' }),
   /** Pages of 50 older messages to request per job-source chat after connecting. 0 = off. */
   BACKFILL_PAGES: z.coerce.number().int().min(0).max(100).default(0),
@@ -94,6 +94,10 @@ const envSchema = z.object({
   /** pretty: readable lines with local time (default). json: raw pino JSON, for log tools. */
   LOG_FORMAT: z.enum(['pretty', 'json']).default('pretty'),
   BAILEYS_LOG_LEVEL: logLevel.default('silent'),
+}).refine((env) => env.AGENT_API_KEY !== env.API_KEY, {
+  // The key says who is calling: with one key for both, an agent would have the owner's rights.
+  path: ['AGENT_API_KEY'],
+  error: 'AGENT_API_KEY must differ from API_KEY. Generate a new one for the agent; see .env.example.',
 });
 
 export type Env = z.infer<typeof envSchema>;

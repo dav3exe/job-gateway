@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { contentSecurityPolicy } from './lib/csp';
+import { publicOrigin } from './lib/oauth-state';
 import { isValidSession, SESSION_COOKIE } from './lib/session-token';
+import { isCrossSiteWrite, oldAddressRedirect } from './lib/site-address';
 
 /** An agent's or a gateway's call with its key, on the only places that take one. The routes check the key itself. */
 function isKeyCall(path: string, headers: Headers): boolean {
@@ -16,11 +18,15 @@ function loginFor(request: NextRequest): URL {
 }
 
 /**
- * Sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it to its
- * own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API routes
- * still verify the session.
+ * Moves pages on the old address to the main one, refuses API changes another site's page asks for with this
+ * site's cookie, sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it
+ * to its own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API
+ * routes still verify the session.
  */
 export async function proxy(request: NextRequest) {
+  // A page on the old address moves to the main one (lib/site-address.ts); its /api/ routes keep answering there.
+  const moveTo = oldAddressRedirect(request.nextUrl, request.headers.get('x-forwarded-host') ?? request.headers.get('host'), request.method);
+  if (moveTo) return NextResponse.redirect(moveTo, 308);
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
   const path = request.nextUrl.pathname;
@@ -28,8 +34,12 @@ export async function proxy(request: NextRequest) {
   // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
   // email's link (its token is checked by the route), Vercel's daily cron (the route checks CRON_SECRET), and a
   // screenshot sent through attach_application's one-time link (the route checks its signature).
+  // The three reading pages linked from the sign-in page (notes for testers, versions, privacy) are open too.
   const open =
     path === '/login' ||
+    path === '/testers' ||
+    path === '/versions' ||
+    path === '/privacy' ||
     path === '/api/auth/google/start' ||
     path === '/api/auth/google/callback' ||
     path === '/api/account-links/renew' ||
@@ -40,7 +50,9 @@ export async function proxy(request: NextRequest) {
     isKeyCall(path, request.headers);
 
   let response: NextResponse;
-  if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
+  if (!isKeyCall(path, request.headers) && isCrossSiteWrite(request.method, path, request.headers.get('origin'), publicOrigin(request))) {
+    response = NextResponse.json({ message: 'This request came from another site, so it was refused.', code: 'FORBIDDEN' }, { status: 403 });
+  } else if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
     // API callers get the error shape, not a sign-in page.
     response = path.startsWith('/api/')
       ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
@@ -57,14 +69,14 @@ export async function proxy(request: NextRequest) {
 
 export const config = {
   // Every page, the sign-in page included; not the notices every gateway reads (open, and answered from the CDN),
-  // Next.js assets, the logo and icons (the sign-in page shows them
+  // Next.js assets, the logo, the brand mark and icons (the sign-in page shows them
   // before anyone is signed in), the web app's manifest, its icons and its service worker (browsers fetch them
   // without the session cookie), the link preview images (sites that show a shared link fetch them signed out),
   // Vercel's own /_vercel/ paths (the Web Analytics script and its counts), or link prefetches (they carry no
   // page scripts).
   matcher: [
     {
-      source: '/((?!api/notices$|_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
+      source: '/((?!api/notices$|_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|brand/|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

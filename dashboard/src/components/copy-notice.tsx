@@ -75,7 +75,7 @@ export function CopyNotice() {
             {paired ? 'Your gateway is off, so these are the website jobs it last copied to your account. Everything comes back by itself once it answers. ' : null}
             {waiting > 0 ? (
               <>
-                <b className="num">{waiting === 1 ? '1 change waits' : `${String(waiting)} changes wait`}</b> for your gateway. While its computer is on, it takes in approvals within a few minutes and the rest within the hour.
+                <b className="num">{waiting === 1 ? '1 change waits' : `${String(waiting)} changes wait`}</b> for your gateway. While its computer is on, it picks up approvals within a few minutes and other changes within an hour.
               </>
             ) : null}
           </p>

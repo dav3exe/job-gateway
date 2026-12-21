@@ -128,6 +128,47 @@ describe('voice note transcription', () => {
     expect((await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'VN2' } })).transcriptStatus).toBe('failed');
   });
 
+  it('takes a voice note off the queue before transcribing it, so an interrupted one is not tried again', async () => {
+    const note = await storeDownloadedVoiceNote('VN4', false);
+    let during: string | undefined;
+    const watching: Transcriber = {
+      transcribe: async () => {
+        during = (await db.prisma.message.findUniqueOrThrow({ where: { id: note.id } })).transcriptStatus;
+        return { text: 'hello' };
+      },
+      close: () => Promise.resolve(),
+    };
+
+    await new TranscriptionService(db.prisma, watching, mediaDir, silentLogger).processPending();
+
+    expect(during).toBe('failed');
+    expect((await db.prisma.message.findUniqueOrThrow({ where: { id: note.id } })).transcriptStatus).toBe('done');
+  });
+
+  it('finishes the voice note it is on when stopped, and leaves the others waiting', async () => {
+    await storeDownloadedVoiceNote('VN5', false);
+    await storeDownloadedVoiceNote('VN6', false);
+    let stopped: Promise<void> | undefined;
+    const service: TranscriptionService = new TranscriptionService(
+      db.prisma,
+      {
+        transcribe: () => {
+          stopped = service.stop();
+          return Promise.resolve({ text: 'hello' });
+        },
+        close: () => Promise.resolve(),
+      },
+      mediaDir,
+      silentLogger,
+    );
+
+    await service.processPending();
+    await stopped;
+
+    const rows = await db.prisma.message.findMany({ where: { waMessageId: { in: ['VN5', 'VN6'] } } });
+    expect(rows.map((row) => row.transcriptStatus).sort()).toEqual(['done', 'pending']);
+  });
+
   it('does not transcribe a voice note in another language, and records the language', async () => {
     await storeDownloadedVoiceNote('VN3', true);
     const french: Transcriber = { transcribe: () => Promise.resolve({ language: 'fr' }), close: () => Promise.resolve() };

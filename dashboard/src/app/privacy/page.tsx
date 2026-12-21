@@ -1,0 +1,145 @@
+import type { Metadata } from 'next';
+import { ReadingPage } from '@/components/reading-page';
+
+export const metadata: Metadata = { title: 'Privacy policy · Job Gateway' };
+
+const CONTACT_EMAIL = 'dav3onchain@gmail.com';
+const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
+
+/** What the desktop app and the website keep, who else handles it, and how to reach the person who runs Job Gateway. */
+export default function PrivacyPage() {
+  return (
+    <ReadingPage title="Privacy policy" intro="Last updated 21 December 2026." current="/privacy">
+      <h2>The short version</h2>
+      <ul>
+        <li>
+          <strong>Your chats and emails stay on your computer.</strong> The Job Gateway desktop app reads the WhatsApp groups, Telegram chats and job alert emails you choose,
+          and keeps everything it reads on your computer. None of it is sent to us.
+        </li>
+        <li>
+          <strong>The website keeps what it needs to work from any device:</strong> your sign-in, the job websites you add, and the jobs, drafts and application forms from
+          those websites.
+        </li>
+        <li>
+          <strong>We do not sell your data, show ads or use tracking cookies.</strong>
+        </li>
+      </ul>
+
+      <h2>Who runs Job Gateway</h2>
+      <p>
+        Job Gateway is run by Dav3, an independent developer. Questions about this policy or your data go to {mail}. You can also reach Dav3 on X at{' '}
+        <a href="https://x.com/dav3onX">@dav3onX</a>, but please send requests about your data by email, so there is a record of them.
+      </p>
+
+      <h2>What stays on your computer</h2>
+      <p>The desktop app (the &ldquo;gateway&rdquo;) keeps these in your computer&rsquo;s app data folder, and never sends them to us:</p>
+      <ul>
+        <li>messages, voice notes, pictures and files from the chats you watch, and their transcripts;</li>
+        <li>job alert emails, and the inboxes you add with what is needed to sign in to them;</li>
+        <li>your WhatsApp and Telegram sign-ins;</li>
+        <li>the jobs and leads found in your chats and emails, and the drafts your agent writes for them.</li>
+      </ul>
+      <p>The app contacts our website only to:</p>
+      <ul>
+        <li>renew the link between your computer and your account;</li>
+        <li>fetch short notices from the Job Gateway team for your agent;</li>
+        <li>keep the website jobs in step with your phone, if you link the app to your account (see below).</li>
+      </ul>
+      <p>It also checks GitHub for new versions of the app and downloads the speech and search models it needs.</p>
+
+      <h2>What the website stores</h2>
+      <p>When you sign up, the website stores the following, in a database run for us by Neon:</p>
+      <ul>
+        <li>
+          <strong>Your account:</strong> the email address of your Google account and Google&rsquo;s id for it. Google shares only your email address with us: no name, no
+          photo, no contacts. We never see your Google password.
+        </li>
+        <li>
+          <strong>Computers you connect:</strong> a name for each computer and when it was last connected.
+        </li>
+        <li>
+          <strong>Job websites you add:</strong> their addresses, what to search for, your instructions for your agent, and whether it may send messages without asking you.
+        </li>
+        <li>
+          <strong>Jobs and leads from job websites:</strong> the page address, the text of the post, any contact in it, the status you or your agent set, your notes, and the
+          drafts your agent writes (who it goes to, the subject and the text), with when you approved and sent them.
+        </li>
+        <li>
+          <strong>Application forms:</strong> when your agent fills in a form on a job website, what it typed (each field&rsquo;s label and value) and a screenshot of the
+          page, before and after it submits, so you can see the form before you approve it. Screenshots are kept by Vercel and deleted 30 days after the
+          application is sent, or 60 days after they arrive if it never is.
+        </li>
+        <li>
+          <strong>Your agent key,</strong> if you make one, stored so it cannot be read back.
+        </li>
+        <li>
+          <strong>Notification settings:</strong> which emails you want, and for each browser you allow, what is needed to send it notifications.
+        </li>
+        <li>
+          <strong>Skills you suggest:</strong> the name, link and reason you give. The Job Gateway team sees your email address next to each suggestion.
+        </li>
+      </ul>
+
+      <h2>Cookies and your browser</h2>
+      <ul>
+        <li>One cookie keeps you signed in.</li>
+        <li>When you connect a browser to the desktop app, that connection stays between the two. It is never sent to us.</li>
+        <li>We count visits with Vercel Web Analytics, which uses no cookies. Only the page visited is sent.</li>
+        <li>There are no advertising or tracking cookies.</li>
+      </ul>
+
+      <h2>Who else handles your data</h2>
+      <p>We use these services to run Job Gateway. Each handles only what its job needs:</p>
+      <ul>
+        <li>
+          <strong>Vercel:</strong> hosts the website, keeps the screenshots, and counts visits.
+        </li>
+        <li>
+          <strong>Neon:</strong> runs the database.
+        </li>
+        <li>
+          <strong>Google:</strong> lets you sign in.
+        </li>
+        <li>
+          <strong>Brevo:</strong> sends our emails, so it receives your email address and the email&rsquo;s content.
+        </li>
+        <li>
+          <strong>Your browser&rsquo;s push service</strong> (for example Google, Apple, Mozilla or Microsoft): delivers notifications. What we send is encrypted, so it
+          cannot read them.
+        </li>
+      </ul>
+      <p>Your AI agent is yours, not ours. What it reads through Job Gateway goes to whichever AI provider you use, under your agreement with them.</p>
+
+      <h2>Emails we send</h2>
+      <ul>
+        <li>An email when a draft is waiting for your approval, a daily summary, and news about new versions. All three are on when you sign up.</li>
+        <li>
+          Turn any of them off on the <strong>Agent</strong> page, or with the link at the bottom of each email.
+        </li>
+      </ul>
+
+      <h2>How long we keep it</h2>
+      <ul>
+        <li>Your data is kept while your account exists, except screenshots, which are deleted as described above.</li>
+        <li>
+          To remove the website jobs copy from your account, use the <strong>Gateway</strong> page. Nothing on your computer is deleted.
+        </li>
+        <li>To delete your account and everything stored with it, email {mail}. We delete it within 30 days.</li>
+      </ul>
+
+      <h2>Your choices</h2>
+      <p>You can ask to see, correct, download or delete the data we hold about you by emailing {mail}.</p>
+
+      <h2>Keeping it safe</h2>
+      <p>
+        The website only works over HTTPS, and each account&rsquo;s data is kept apart from every other account&rsquo;s.
+      </p>
+
+      <h2>Children</h2>
+      <p>Job Gateway is for people looking for work and is not meant for anyone under 16.</p>
+
+      <h2>Changes to this policy</h2>
+      <p>When we change this policy, we update the date at the top. If a change affects what we store or who handles it, we email you first.</p>
+    </ReadingPage>
+  );
+}

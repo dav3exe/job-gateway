@@ -1,7 +1,10 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { describe, expect, it, vi } from 'vitest';
-import { createSpeechTranscriber, splitForSpeech, SPEECH_RATE, type SpeechEngine } from '../../src/services/transcription.service.js';
+import { afterAll, describe, expect, it, vi } from 'vitest';
+import { createSpeechTranscriber, MAX_VOICE_NOTE_SECONDS, splitForSpeech, SPEECH_RATE, type SpeechEngine } from '../../src/services/transcription.service.js';
 import { silentLogger } from '../helpers/fixtures.js';
+import { silentOgg } from '../helpers/ogg.js';
 
 /** A 2 s, 440 Hz tone made with ffmpeg (Ogg/Opus, 48 kHz mono): real voice notes cannot be committed. */
 const TONE = join(import.meta.dirname, '..', 'fixtures', 'tone-2s.ogg');
@@ -120,5 +123,41 @@ describe('createSpeechTranscriber', () => {
 
     expect(result).toHaveProperty('text');
     expect(engine.recognize).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('voice note length limit', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'wag-voice-'));
+  afterAll(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  function transcribeFile(bytes: Buffer) {
+    const file = join(dir, 'note.ogg');
+    writeFileSync(file, bytes);
+    const decode = vi.fn(() => Promise.resolve({ channelData: [new Float32Array(48_000)], sampleRate: 48_000 }));
+    const speech = createSpeechTranscriber(() => Promise.resolve(fakeEngine()), silentLogger, decode);
+    return { decode, result: speech.transcribe(file) };
+  }
+
+  it('decodes a voice note as long as the limit', async () => {
+    const { decode, result } = transcribeFile(silentOgg(MAX_VOICE_NOTE_SECONDS));
+
+    await expect(result).resolves.toHaveProperty('text');
+    expect(decode).toHaveBeenCalledTimes(1);
+  });
+
+  it('refuses a voice note over the limit without decoding it', async () => {
+    const { decode, result } = transcribeFile(silentOgg(MAX_VOICE_NOTE_SECONDS + 1));
+
+    await expect(result).rejects.toThrow('longer than 10 minutes');
+    expect(decode).not.toHaveBeenCalled();
+  });
+
+  it('goes by the audio in the file, not the length the file states', async () => {
+    const { decode, result } = transcribeFile(silentOgg(MAX_VOICE_NOTE_SECONDS + 1, { granule: 48_000 }));
+
+    await expect(result).rejects.toThrow('longer than 10 minutes');
+    expect(decode).not.toHaveBeenCalled();
   });
 });

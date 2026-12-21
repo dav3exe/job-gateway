@@ -166,7 +166,7 @@ function statusModule(state: PanelState): HTMLElement {
         'p',
         { class: 'muted' },
         running
-          ? 'While it runs it reads the chats, websites and inboxes listed on this page, and nothing else. Stopping it stops all reading at once.'
+          ? 'While it is running, it reads only the chats, websites and inboxes listed on this page. Stop it and all reading stops straight away.'
           : 'Nothing is being read. Your saved jobs and settings stay on this computer.',
       ),
       h(
@@ -199,27 +199,27 @@ function appRow(app: ChatApp, state: PanelState): HTMLElement {
   const key = `pause-${app}`;
   let note: string;
   let control: HTMLElement | null = null;
-  if (!connection) note = 'Not reading while the gateway is stopped';
+  if (!connection) note = 'Not reading, because the gateway is stopped';
   else if (status === 'paused') {
-    note = `Paused ${ago(connection.pausedAt)} · not reading new messages`;
+    note = `Paused ${ago(connection.pausedAt)}. New messages are not being read`;
     control = switchControl(`Read ${name}`, key, false, async (next) => {
       const result = await panel.setPaused(app, !next);
       ui.results.set(key, { text: result.message, error: !result.ok });
     });
   } else if (status === 'open') {
-    note = `On · watching ${String(connection.watching)} chat${connection.watching === 1 ? '' : 's'}`;
+    note = `On and watching ${String(connection.watching)} chat${connection.watching === 1 ? '' : 's'}`;
     control = switchControl(`Read ${name}`, key, true, async (next) => {
       const result = await panel.setPaused(app, !next);
       ui.results.set(key, { text: result.message, error: !result.ok });
     });
   } else if (status === 'off' && app === 'telegram') {
-    note = state.telegram.appSaved ? 'Not linked to your Telegram yet' : 'Not set up';
+    note = state.telegram.appSaved ? 'Not linked to your Telegram account yet' : 'Not set up';
     control = ui.telegramOpen
       ? button('Close', 'telegram-open', toggleTelegram, { small: true })
       : button('Link Telegram', 'telegram-open', toggleTelegram, { small: true, icon: 'link' });
   } else if (status === 'off') note = 'Turned off';
   else if (app === 'whatsapp' && (connection.linkWaiting || status === 'closed' || status === 'logged_out')) {
-    note = connection.linkWaiting ? 'Waiting for your phone · link it with a QR code' : 'Not linked to your phone';
+    note = connection.linkWaiting ? 'Not linked yet. Link it by scanning a QR code with your phone' : 'Not linked to your phone';
     control = button(ui.linking ? 'Hide code' : 'Link WhatsApp', 'link', toggleLinking, { small: true, icon: 'link' });
   } else if (status === 'connecting' || status === 'starting') note = 'Connecting…';
   else if (status === 'closed' || status === 'logged_out') note = 'Not connected';
@@ -284,13 +284,13 @@ function modelsModule(state: PanelState): HTMLElement {
         { class: 'meter', role: 'progressbar', 'aria-label': 'Model download', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(percent) },
         fill,
       ),
-      h('p', { class: 'muted' }, 'You can close this window; the download carries on. The gateway restarts by itself when it is done.'),
+      h('p', { class: 'muted' }, 'You can close this window and the download keeps going. The gateway restarts by itself when it finishes.'),
     );
   } else if (present && !ready) {
     body = h(
       'div',
       { class: 'module-body' },
-      h('p', {}, 'About 790 MB, downloaded once from Hugging Face and checked file by file. After that they run on this computer, offline: your voice notes never leave it.'),
+      h('p', {}, 'A one-time download of about 790 MB from Hugging Face, with every file checked. After that they run offline on this computer, so your voice notes never leave it.'),
       error ? h('p', { class: 'alarm-text', role: 'alert' }, error) : null,
       h('div', { class: 'actions' }, button(error ? 'Try again' : 'Download models', 'models', () => panel.downloadModels())),
     );
@@ -301,10 +301,10 @@ function modelsModule(state: PanelState): HTMLElement {
     h(
       'ul',
       {},
-      row('Voice notes to text', present?.speech, 'English voice notes become text; other languages are marked, not guessed'),
+      row('Voice notes to text', present?.speech, 'Turns English voice notes into text. Notes in other languages are labelled instead of guessed at'),
       noSearch
         ? row('Search by meaning', false, 'This computer cannot run it. Everything else works.', 'Not available')
-        : row('Search by meaning', present?.search, 'Finds jobs by what they say, not only by exact words'),
+        : row('Search by meaning', present?.search, 'Finds jobs that match what you search for, even when they use different words'),
     ),
     body,
   );
@@ -372,7 +372,7 @@ function telegramPanel(state: PanelState): HTMLElement {
           }
         },
         field('apiId', 'API ID', { name: 'apiId', inputmode: 'numeric', autocomplete: 'off', spellcheck: 'false' }),
-        field('apiHash', 'API hash', { name: 'apiHash', autocomplete: 'off', spellcheck: 'false' }, 'Kept on this computer, encrypted. Never sent anywhere but Telegram.'),
+        field('apiHash', 'API hash', { name: 'apiHash', autocomplete: 'off', spellcheck: 'false' }, 'Kept encrypted on this computer and only ever sent to Telegram.'),
         resultLine('telegram-app'),
         h('div', { class: 'actions' }, submit('Save and link', 'telegram-app')),
       ),
@@ -380,7 +380,7 @@ function telegramPanel(state: PanelState): HTMLElement {
   }
   if (!login) {
     return body(
-      h('p', {}, 'You will scan a QR code with Telegram on your phone. Only the link is kept, encrypted; your password is never stored.'),
+      h('p', {}, 'You will scan a QR code with Telegram on your phone. Only the link is kept, encrypted, and your password is never saved.'),
       h(
         'div',
         { class: 'actions' },
@@ -407,7 +407,7 @@ function telegramPanel(state: PanelState): HTMLElement {
           async (data) => {
             await panel.sendTelegramPassword(formText(data, 'password'));
           },
-          field('password', 'Password', { name: 'password', type: 'password', autocomplete: 'current-password' }, login.hint ? `Your hint: ${login.hint}` : 'Sent to Telegram only, never stored.'),
+          field('password', 'Password', { name: 'password', type: 'password', autocomplete: 'current-password' }, login.hint ? `Your hint: ${login.hint}` : 'Only sent to Telegram, and never saved.'),
           h('div', { class: 'actions' }, submit('Continue', 'telegram-password'), cancel),
         ),
       );
@@ -437,8 +437,8 @@ function websiteCopyRow(live: PanelState['live']): HTMLElement | null {
     copy.state === 'on'
       ? `Updated ${ago(copy.syncedAt)}`
       : copy.state === 'starting'
-        ? 'Copying for the first time'
-        : 'Off. To turn it on, open the Gateway page on the website';
+        ? 'Copying your website jobs for the first time'
+        : 'Off. You can turn it on from the Gateway page on the website';
   return h(
     'li',
     { class: 'row' },
@@ -447,7 +447,7 @@ function websiteCopyRow(live: PanelState['live']): HTMLElement | null {
       'div',
       { class: 'row-main' },
       h('p', { class: 'row-title' }, 'Website jobs on your phone'),
-      h('p', { class: 'row-note' }, copy.problem ? `${note} · the last try did not work, trying again` : note),
+      h('p', { class: 'row-note' }, copy.problem ? `${note}. The last try did not work, so it is trying again` : note),
     ),
   );
 }
@@ -455,7 +455,7 @@ function websiteCopyRow(live: PanelState['live']): HTMLElement | null {
 function connectionsModule(state: PanelState): HTMLElement {
   const live = state.live;
   const email = live?.emailAlerts;
-  const agentNote = !live ? '–' : live.agentListening ? 'An agent is listening for new jobs' : 'No agent is listening';
+  const agentNote = !live ? '–' : live.agentListening ? 'An agent is listening for new jobs' : 'No agent is listening for new jobs';
   return module(
     'Connections',
     { id: 'connections' },
@@ -590,7 +590,7 @@ function browsersModule(state: PanelState): HTMLElement {
     'Paired browsers',
     { id: 'browsers', aside: state.live ? String(browsers.length) : undefined },
     browsers.length === 0
-      ? h('p', { class: 'empty' }, 'No browser is paired. A browser pairs from the dashboard website with a code shown here.')
+      ? h('p', { class: 'empty' }, 'No browser is paired yet. To pair one, open the dashboard website and type the code this window shows you.')
       : h(
           'ul',
           {},
@@ -724,7 +724,7 @@ function updateRow(state: PanelState): HTMLElement {
   } else if (update.stage === 'up-to-date') {
     note = `Up to date${checked}.`;
   } else {
-    note = update.mode === 'install' ? 'Checks a minute after starting and every 6 hours, and installs new versions when you quit.' : 'Checks a minute after starting and every 6 hours.';
+    note = update.mode === 'install' ? 'Checks for a new version a minute after it starts and every 6 hours after that, and installs it when you quit.' : 'Checks for a new version a minute after it starts and every 6 hours after that.';
   }
 
   return h(
@@ -750,7 +750,7 @@ function settingsModule(state: PanelState): HTMLElement {
           'div',
           { class: 'row-main' },
           h('p', { class: 'row-title' }, 'Start when I sign in'),
-          h('p', { class: 'row-note' }, state.startAtLogin ? 'On · starts in the tray, without a window' : 'Off · start it yourself'),
+          h('p', { class: 'row-note' }, state.startAtLogin ? 'On. It starts in the tray when you sign in to this computer, without opening this window' : 'Off. You start the gateway yourself'),
         ),
         switchControl('Start when I sign in', 'login', state.startAtLogin, (next) => panel.setStartAtLogin(next)),
       ),
@@ -761,7 +761,7 @@ function settingsModule(state: PanelState): HTMLElement {
           'div',
           { class: 'row-main' },
           h('p', { class: 'row-title' }, 'Import an existing gateway'),
-          h('p', { class: 'row-note' }, 'Ran the gateway from its project folder before? Bring its jobs, messages, links and keys here. Stop the old one first.'),
+          h('p', { class: 'row-note' }, 'If you ran the gateway from its project folder before, bring its jobs, messages, links and keys here. Stop that copy first.'),
           resultLine('import'),
         ),
         h(
@@ -785,7 +785,7 @@ function settingsModule(state: PanelState): HTMLElement {
           'div',
           { class: 'row-main' },
           h('p', { class: 'row-title' }, 'Delete all data'),
-          h('p', { class: 'row-note' }, 'Removes everything the gateway saved on this computer, including the WhatsApp link. You confirm first.'),
+          h('p', { class: 'row-note' }, 'Removes everything the gateway saved on this computer, including the WhatsApp link. You will be asked to confirm first.'),
           resultLine('delete'),
         ),
         h(
@@ -822,14 +822,17 @@ function draw(): void {
       'header',
       { class: 'page-header' },
       h('h1', {}, 'Your gateway'),
-      h('p', {}, 'It runs on this computer and reads only what is listed here. What it reads stays on this computer.'),
+      h('p', {}, 'It runs on this computer, reads only what is listed here, and keeps what it reads on this computer.'),
     ),
     pairingModule(state) ?? '',
     h(
       'div',
       { class: 'mosaic' },
-      h('div', { class: 'stack span-5' }, statusModule(state), modelsModule(state), browsersModule(state), agentModule(state)),
-      h('div', { class: 'stack span-7' }, connectionsModule(state), readsModule(state), activityModule(state), settingsModule(state)),
+      // Left, in the order a new owner goes: is it running, start the agent (sign in), link the apps, the browsers that
+      // paired. Right, what to keep an eye on: what it reads, what happened, the optional models, this computer's
+      // settings. On a narrow window the left column comes first, so the steps stay in that order.
+      h('div', { class: 'stack span-5' }, statusModule(state), agentModule(state), connectionsModule(state), browsersModule(state)),
+      h('div', { class: 'stack span-7' }, readsModule(state), activityModule(state), modelsModule(state), settingsModule(state)),
     ),
   );
   page.setAttribute('aria-busy', 'false');
