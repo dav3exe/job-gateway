@@ -9,14 +9,14 @@ import { isAdmin } from '@/lib/session';
 export const metadata: Metadata = { title: 'Under maintenance · Job Gateway' };
 
 /**
- * Shown in place of every page while maintenance mode is on (proxy.ts, lib/maintenance.ts). Nothing on it does anything
- * but take an admin to /admin: signed in as one, a link straight there; signed out, Google sign-in that lands there
- * (anyone else who signs in gets the 404 every non-admin gets). Off, it sends visitors on to Home.
+ * Shown in place of every page while maintenance mode is on (proxy.ts, lib/maintenance.ts). Nothing on it does anything.
+ * Only a signed-in admin sees a link, straight to /admin; everyone else, signed out included, sees no link at all. A
+ * signed-out admin goes to /admin themselves, which proxy.ts sends to Google sign-in while maintenance is on.
+ * Off, it sends visitors on to Home.
  */
 export default async function MaintenancePage() {
   if (!(await isUnderMaintenance())) redirect('/');
-  const accounts = authMode() === 'accounts';
-  const admin = accounts && (await isAdmin());
+  const admin = authMode() === 'accounts' && (await isAdmin());
   return (
     <main id="main" className="grid min-h-dvh place-items-center bg-paper px-4 py-10">
       <div className="flex w-full max-w-md flex-col items-center gap-6">
@@ -36,11 +36,6 @@ export default async function MaintenancePage() {
           <Link href="/admin" className="text-sm font-bold underline underline-offset-4">
             Open the admin page
           </Link>
-        ) : accounts ? (
-          // A full page load: sign-in starts with a redirect to Google, not a page Next.js can show.
-          <a href="/api/auth/google/start?next=%2Fadmin" className="text-xs text-muted underline underline-offset-4">
-            Admin sign-in
-          </a>
         ) : null}
       </div>
     </main>
