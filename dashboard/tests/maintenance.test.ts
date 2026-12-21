@@ -1,7 +1,7 @@
 import { NextRequest } from 'next/server';
 import { unstable_doesMiddlewareMatch } from 'next/experimental/testing/server';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
-import { forgetMaintenanceAnswer, maintenanceFromSite, maintenanceOn, openDuringMaintenance } from '@/lib/maintenance';
+import { forgetMaintenanceAnswer, isAdminArea, maintenanceFromSite, maintenanceOn, openDuringMaintenance } from '@/lib/maintenance';
 import { config, proxy } from '@/proxy';
 import { readMaintenance, setMaintenance } from '@/services/maintenance.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
@@ -21,6 +21,8 @@ describe('the maintenance switch from the host', () => {
 
 describe('what stays open during maintenance', () => {
   it('keeps the maintenance page, the admin area and Google sign-in', () => {
+    expect(isAdminArea('/admin/skills')).toBe(true);
+    expect(isAdminArea('/administrator')).toBe(false);
     for (const path of ['/maintenance', '/admin', '/admin/skills/new', '/api/auth/google/start', '/api/auth/google/callback']) expect(openDuringMaintenance(path)).toBe(true);
   });
 
@@ -51,6 +53,23 @@ describe('asking the site whether it is on', () => {
   });
 });
 
+describe('proxy.ts when maintenance is off', () => {
+  beforeEach(() => {
+    forgetMaintenanceAnswer();
+    vi.stubEnv('SESSION_SECRET', 'a-test-session-secret-of-more-than-32-characters');
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(Response.json({ on: false }))));
+  });
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  });
+
+  it('sends a signed-out visit to the admin area to the sign-in page as before', async () => {
+    const admin = await proxy(new NextRequest(`${SITE}/admin`));
+    expect(admin.headers.get('location')).toBe(`${SITE}/login?next=%2Fadmin`);
+  });
+});
+
 describe('proxy.ts during maintenance', () => {
   beforeEach(() => {
     vi.stubEnv('MAINTENANCE_MODE', '1');
@@ -77,10 +96,13 @@ describe('proxy.ts during maintenance', () => {
     }
   });
 
-  it('lets the admin area and sign-in through to the usual checks', async () => {
-    const admin = await proxy(new NextRequest(`${SITE}/admin`));
+  it('sends a signed-out visit to the admin area straight to Google sign-in, coming back there', async () => {
+    const admin = await proxy(new NextRequest(`${SITE}/admin?tab=maintenance`));
     expect(admin.headers.get('x-middleware-rewrite')).toBeNull();
-    expect(admin.headers.get('location')).toBe(`${SITE}/login?next=%2Fadmin`);
+    expect(admin.headers.get('location')).toBe(`${SITE}/api/auth/google/start?next=%2Fadmin%3Ftab%3Dmaintenance`);
+  });
+
+  it('lets Google sign-in through to the usual checks', async () => {
     const signIn = await proxy(new NextRequest(`${SITE}/api/auth/google/start?next=%2Fadmin`));
     expect(signIn.status).toBe(200);
     expect(signIn.headers.get('x-middleware-next')).toBe('1');
