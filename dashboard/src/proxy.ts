@@ -34,11 +34,12 @@ export async function proxy(request: NextRequest) {
   // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
   // email's link (its token is checked by the route), Vercel's daily cron (the route checks CRON_SECRET), and a
   // screenshot sent through attach_application's one-time link (the route checks its signature).
-  // The two reading pages linked from the sign-in page (notes for testers, versions) are open too.
+  // The three reading pages linked from the sign-in page (notes for testers, versions, privacy) are open too.
   const open =
     path === '/login' ||
     path === '/testers' ||
     path === '/versions' ||
+    path === '/privacy' ||
     path === '/api/auth/google/start' ||
     path === '/api/auth/google/callback' ||
     path === '/api/account-links/renew' ||

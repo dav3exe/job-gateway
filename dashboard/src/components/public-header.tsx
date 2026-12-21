@@ -4,6 +4,7 @@ import Link from 'next/link';
 const LINKS = [
   { href: '/testers', label: 'Notes for testers' },
   { href: '/versions', label: 'Versions' },
+  { href: '/privacy', label: 'Privacy' },
 ] as const;
 
 const linkClass = 'underline-offset-4 transition-colors duration-200 ease-out hover:underline aria-[current=page]:font-bold aria-[current=page]:underline';
@@ -17,8 +18,8 @@ function PageLinks({ current }: { current?: string }) {
 }
 
 /**
- * The top bar of the pages anyone can open (the sign-in page, notes for testers, versions): the brand, then the
- * two reading pages and Sign in. From 768 px it is one 56 px line; below, the reading pages move to a second row.
+ * The top bar of the pages anyone can open (the sign-in page, notes for testers, versions, privacy): the brand, then the
+ * three reading pages and Sign in. From 768 px it is one 56 px line; below, the reading pages move to a second row.
  * `signIn` is where Sign in goes: Google sign-in on the hosted dashboard, the sign-in page elsewhere.
  */
 export function PublicHeader({ signIn, current }: { signIn: string; current?: string }) {

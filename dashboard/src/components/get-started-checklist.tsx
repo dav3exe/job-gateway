@@ -1,6 +1,7 @@
 'use client';
 
 import { Check } from 'lucide-react';
+import Link from 'next/link';
 import { useState } from 'react';
 import { ConnectStepBody, useGatewayConnection, type ConnectStatus } from '@/components/connect-step';
 import { AppleMark, MacDownload, useDesktopSystem, WindowsDownload, WindowsMark } from '@/components/download-app';
@@ -178,7 +179,10 @@ export function GetStartedChecklist({ signUp, error }: { signUp: string | 'done'
                 ) : null}
                 <p className="text-muted">
                   Only looking for jobs on job websites? Signing up is all you need: your agent searches the sites you add, from any browser or phone. Google shares only your
-                  email address with us.
+                  email address with us.{' '}
+                  <Link href="/privacy" className="font-medium underline underline-offset-2">
+                    How we handle your data
+                  </Link>
                 </p>
               </Step>
             );
