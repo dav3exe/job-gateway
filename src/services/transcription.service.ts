@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { OggOpusDecoder } from 'ogg-opus-decoder';
 import type { Logger } from 'pino';
 import { safeReason } from '../lib/errors.js';
+import { opusSeconds } from '../lib/ogg-opus.js';
 import type { PrismaClient } from '../lib/prisma.js';
 
 /** What a voice note became: its English text, or the other language it was spoken in (not transcribed). */
@@ -14,6 +15,9 @@ export interface Transcriber {
 }
 
 export const SPEECH_RATE = 16_000;
+
+/** Voice notes longer than this are not transcribed. */
+export const MAX_VOICE_NOTE_SECONDS = 10 * 60;
 
 /** Mono 48 kHz (Opus) to 16 kHz (the speech models): average each group of samples, a simple low-pass. */
 export function resampleTo16k(samples: Float32Array, fromRate: number): Float32Array {
@@ -95,14 +99,33 @@ export interface SpeechEngine {
   language(samples: Float32Array): string;
 }
 
+export interface DecodedAudio {
+  channelData: Float32Array[];
+  sampleRate: number;
+}
+
+async function decodeOggOpus(bytes: Uint8Array): Promise<DecodedAudio> {
+  const decoder = new OggOpusDecoder();
+  await decoder.ready;
+  try {
+    return await decoder.decodeFile(bytes);
+  } finally {
+    decoder.free();
+  }
+}
+
 /**
  * Local speech to text with Parakeet (English). Voice notes arrive as Ogg/Opus files (other formats are rejected)
  * and get a language check first: a note in another language is not transcribed, and its language is returned
- * instead. If the check itself fails the note is transcribed anyway. Dictation arrives already decoded and skips
+ * instead. A note over MAX_VOICE_NOTE_SECONDS is refused before it is decoded. If the check itself fails the note is transcribed anyway. Dictation arrives already decoded and skips
  * the check (the owner speaks English into the dashboard). The engine is loaded on first use, and one clip runs
  * at a time, so a dictation and a voice note never load the models twice or compete for them.
  */
-export function createSpeechTranscriber(loadEngine: () => Promise<SpeechEngine>, logger: Logger): Transcriber & SpeechToText {
+export function createSpeechTranscriber(
+  loadEngine: () => Promise<SpeechEngine>,
+  logger: Logger,
+  decode: (bytes: Uint8Array) => Promise<DecodedAudio> = decodeOggOpus,
+): Transcriber & SpeechToText {
   let engine: Promise<SpeechEngine> | undefined;
   let queue: Promise<unknown> = Promise.resolve();
 
@@ -139,15 +162,12 @@ export function createSpeechTranscriber(loadEngine: () => Promise<SpeechEngine>,
 
   return {
     async transcribe(filePath) {
-      const decoder = new OggOpusDecoder();
-      await decoder.ready;
-      let samples: Float32Array;
-      try {
-        const decoded = await decoder.decodeFile(new Uint8Array(await readFile(filePath)));
-        samples = resampleTo16k(toMono(decoded.channelData), decoded.sampleRate);
-      } finally {
-        decoder.free();
+      const bytes = new Uint8Array(await readFile(filePath));
+      if (opusSeconds(bytes) > MAX_VOICE_NOTE_SECONDS) {
+        throw new Error(`The voice note is longer than ${String(MAX_VOICE_NOTE_SECONDS / 60)} minutes, so it was not transcribed.`);
       }
+      const decoded = await decode(bytes);
+      const samples = resampleTo16k(toMono(decoded.channelData), decoded.sampleRate);
       return enqueue(async (speech) => {
         const language = languageOf(speech, samples);
         if (language !== null && language !== 'en') return { language };
@@ -164,6 +184,9 @@ export function createSpeechTranscriber(loadEngine: () => Promise<SpeechEngine>,
 
 /** Transcribes downloaded voice notes, one at a time. */
 export class TranscriptionService {
+  private stopping = false;
+  private current: Promise<unknown> = Promise.resolve();
+
   constructor(
     private readonly prisma: PrismaClient,
     private readonly transcriber: Transcriber,
@@ -171,8 +194,20 @@ export class TranscriptionService {
     private readonly logger: Logger,
   ) {}
 
+  /** Starts no more voice notes, and waits for the one being transcribed. */
+  async stop(): Promise<void> {
+    this.stopping = true;
+    await this.current.catch(() => undefined);
+  }
+
   /** done: transcribed; otherLanguage: not transcribed because it is not in English; failed: could not be read. */
-  async processPending(limit = 3): Promise<{ done: number; otherLanguage: number; failed: number }> {
+  processPending(limit = 3): Promise<{ done: number; otherLanguage: number; failed: number }> {
+    const run = this.transcribePending(limit);
+    this.current = run;
+    return run;
+  }
+
+  private async transcribePending(limit: number): Promise<{ done: number; otherLanguage: number; failed: number }> {
     const rows = await this.prisma.message.findMany({
       where: { transcriptStatus: 'pending', mediaPath: { not: null }, chat: { monitored: true } },
       orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
@@ -183,7 +218,10 @@ export class TranscriptionService {
     let otherLanguage = 0;
     let failed = 0;
     for (const row of rows) {
+      if (this.stopping) break;
       if (!row.mediaPath) continue;
+      // Failed until it succeeds: if the gateway stops part way through, this note is not tried again on every start.
+      await this.prisma.message.update({ where: { id: row.id }, data: { transcriptStatus: 'failed' } });
       try {
         const result = await this.transcriber.transcribe(join(this.mediaDir, row.mediaPath));
         if ('language' in result) {
@@ -202,7 +240,6 @@ export class TranscriptionService {
         done += 1;
       } catch (error) {
         failed += 1;
-        await this.prisma.message.update({ where: { id: row.id }, data: { transcriptStatus: 'failed' } });
         this.logger.warn({ messageId: row.id, reason: safeReason(error) }, 'Transcription failed');
       }
     }

@@ -37,9 +37,11 @@ export class ProcessingService {
     this.schedule();
   }
 
-  stop(): void {
+  /** Stops the timers and waits for a voice note being transcribed, so its text is saved. */
+  async stop(): Promise<void> {
     clearInterval(this.timer);
     clearTimeout(this.debounce);
+    await this.steps.transcription?.stop();
   }
 
   /** Coalesces bursts (a history batch arrives as many events) into one run. */
