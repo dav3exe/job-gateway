@@ -41,7 +41,7 @@ export async function createTestDb(): Promise<TestDb> {
       return result.rows[0]?.count ?? 0;
     },
     reset: async () => {
-      await pglite.exec('TRUNCATE "users", "skills", "notices" CASCADE');
+      await pglite.exec('TRUNCATE "users", "skills", "notices", "site_settings" CASCADE');
       // If the last test ended on an expected SQL error, the pool's connection is gone: this first query finds
       // that out (and fails), so the pool opens a fresh connection before the next test's first query.
       await db.$queryRaw`SELECT 1`.catch(() => undefined);

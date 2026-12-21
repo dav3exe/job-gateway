@@ -380,3 +380,14 @@ model NoticeRead {
   @@index([noticeId])
   @@map("notice_reads")
 }
+
+/// Switches for the whole site, one row each, changed by admins on /admin. `maintenance` is "on" or "off".
+model SiteSetting {
+  key       String   @id @db.VarChar(50)
+  value     String   @db.VarChar(200)
+  /// The admin who last changed it.
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("site_settings")
+}
