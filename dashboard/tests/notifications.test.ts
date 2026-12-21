@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/lib/db';
+import { renderEmail } from '@/lib/email-template';
 import { unsubscribeToken } from '@/lib/unsubscribe-token';
 import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
@@ -413,9 +414,18 @@ describe('news and updates', () => {
     const text = announcementFromForm(announcementFormSchema.parse(form));
     const withGateway = announcementNotice(text, { hasGateway: true });
     const without = announcementNotice(text, { hasGateway: false });
-    expect(withGateway.email.blocks.some((block) => block.kind === 'box')).toBe(true);
-    expect(without.email.blocks.some((block) => block.kind === 'box')).toBe(false);
+    const boxes = (notice: typeof without) => notice.email.blocks.flatMap((block) => (block.kind === 'box' ? [block.title] : []));
+    expect(boxes(withGateway)).toEqual(['Desktop app 0.3.0 is ready', 'Need help?']);
+    expect(boxes(without)).toEqual(['Need help?']);
     expect(withGateway.email.preheader).toBe('Desktop app 0.3.0 is ready. Here is what changed.');
+  });
+
+  it('end with how to reach the owner', () => {
+    const { email } = announcementNotice(announcementFromForm(announcementFormSchema.parse(form)), { hasGateway: false });
+    const html = renderEmail(email, { site: 'https://app.example.com', unsubscribe: 'https://app.example.com/unsubscribe', settings: 'https://app.example.com/agent' });
+    expect(html).toContain('href="mailto:dav3onchain@gmail.com?subject=Job%20Gateway%20help"');
+    expect(html).toContain('href="https://x.com/dav3onX"');
+    expect(html).toContain('src="https://app.example.com/logo.png" width="56" height="56"');
   });
 
   it('go out with the daily run within the day’s budget, once each, by email only, and skip who turned them off', async () => {

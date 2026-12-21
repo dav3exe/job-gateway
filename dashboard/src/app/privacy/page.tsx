@@ -1,9 +1,9 @@
 import type { Metadata } from 'next';
 import { ReadingPage } from '@/components/reading-page';
+import { CONTACT_EMAIL, CONTACT_X, CONTACT_X_URL } from '@/lib/contact';
 
 export const metadata: Metadata = { title: 'Privacy policy · Job Gateway' };
 
-const CONTACT_EMAIL = 'dav3onchain@gmail.com';
 const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 
 /** What the desktop app and the website keep, who else handles it, and how to reach the person who runs Job Gateway. */
@@ -28,7 +28,7 @@ export default function PrivacyPage() {
       <h2>Who runs Job Gateway</h2>
       <p>
         Job Gateway is run by Dav3, an independent developer. Questions about this policy or your data go to {mail}. You can also reach Dav3 on X at{' '}
-        <a href="https://x.com/dav3onX">@dav3onX</a>, but please send requests about your data by email, so there is a record of them.
+        <a href={CONTACT_X_URL}>{CONTACT_X}</a>, but please send requests about your data by email, so there is a record of them.
       </p>
 
       <h2>What stays on your computer</h2>

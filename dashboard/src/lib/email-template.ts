@@ -119,7 +119,7 @@ export function renderEmail(content: EmailContent, links: { site: string; unsubs
     '<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="max-width:600px;border-collapse:collapse">',
     // The top bar.
     `<tr><td bgcolor="${INK}" style="background:${INK};padding:10px 16px"><table role="presentation" width="100%" cellpadding="0" cellspacing="0"><tr>`,
-    `<td valign="middle"><img src="${escapeHtml(links.site)}/logo.png" width="28" height="28" alt="" style="display:inline-block;vertical-align:middle;border:0;border-radius:2px">&nbsp;&nbsp;<span style="font-family:${FONT};font-size:15px;font-weight:700;color:#ffffff;vertical-align:middle">Job Gateway</span></td>`,
+    `<td valign="middle"><img src="${escapeHtml(links.site)}/logo.png" width="56" height="56" alt="" style="display:inline-block;vertical-align:middle;border:1px solid ${MUTED};border-radius:4px">&nbsp;&nbsp;<span style="font-family:${FONT};font-size:19px;font-weight:700;color:#ffffff;vertical-align:middle">Job Gateway</span></td>`,
     `<td align="right" valign="middle" style="font-family:${FONT};font-size:12px;color:${BAR_TEXT}">${escapeHtml(content.label)}</td>`,
     '</tr></table></td></tr>',
     // The module.
