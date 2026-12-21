@@ -42,10 +42,12 @@ function AppState({
   const chats = `${String(watching)} chat${watching === 1 ? '' : 's'}`;
   const words =
     state === 'open'
-      ? `${name} connected, watching ${chats}`
+      ? `${name} is connected and watching ${chats}`
       : state === 'paused'
-        ? `${name} paused: not reading new messages until you turn it on again on the Sources page.`
-        : `${name} ${state === 'logged_out' ? 'logged out' : state === 'closed' ? 'disconnected' : state}`;
+        ? `${name} is paused and not reading new messages. Turn it back on from the Sources page.`
+        : state === 'logged_out'
+          ? `${name} was unlinked from your phone. Link it again from the Sources page.`
+          : `${name} is ${state === 'closed' ? 'disconnected' : state}`;
   // A 1 px ink edge around the white mark, drawn as text shadows so there is no box behind it.
   // The count is placed by its left edge, so one digit and two start the same distance from the icon.
   const edge = '[text-shadow:1px_0_0_var(--color-ink),-1px_0_0_var(--color-ink),0_1px_0_var(--color-ink),0_-1px_0_var(--color-ink)]';
@@ -88,10 +90,10 @@ function AppState({
  */
 function AgentState({ listening, since, working, lastActivityAt }: { listening: number; since: string | null; working: boolean; lastActivityAt: string | null }) {
   const on = listening > 0 || working;
-  const listeningWords = `${String(listening)} agent${listening === 1 ? '' : 's'} listening`;
+  const listeningWords = `${String(listening)} AI agent${listening === 1 ? ' is' : 's are'} listening for new jobs`;
   // Working: the count only when more than one agent is listening (the gear has no room for it; Tolu, 15 Dec 2026).
   const words = working
-    ? `Your agent is working${listening > 1 ? `; ${listeningWords}` : ''}.`
+    ? `Your AI agent is working.${listening > 1 ? ` ${listeningWords}.` : ''}`
     : listening > 0
       ? listeningWords
       : 'No AI agent is listening, so new jobs and website searches are waiting. The Gateway page shows how to start one.';
@@ -142,7 +144,7 @@ function CopyAge() {
           <span className="sr-only">{`, ${formatFull(syncedAt)}, when your gateway last updated these website jobs`}</span>
         </Link>
       </TooltipTrigger>
-      <TooltipContent>Website jobs, last updated by your gateway {formatFull(syncedAt)}</TooltipContent>
+      <TooltipContent>Your gateway last updated your website jobs on {formatFull(syncedAt)}</TooltipContent>
     </Tooltip>
   );
 }

@@ -176,7 +176,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
                               Failing: {inbox.lastError}
                             </span>
                           </TooltipTrigger>
-                          <TooltipContent>{`Failing: ${inbox.lastError}`}</TooltipContent>
+                          <TooltipContent>{`Could not check this inbox: ${inbox.lastError}`}</TooltipContent>
                         </Tooltip>
                       ) : !inbox.enabled ? (
                         <span className="shrink-0 whitespace-nowrap text-muted">Off</span>

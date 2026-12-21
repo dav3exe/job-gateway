@@ -208,7 +208,7 @@ function updateTray(): void {
     starting: 'starting',
     running: 'running',
     stopped: 'stopped',
-    failed: 'stopped (needs you)',
+    failed: 'stopped. Open it to see why.',
   };
   tray.setToolTip(`Job Gateway: ${words[gateway.run]}`);
   tray.setContextMenu(
