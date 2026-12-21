@@ -1,5 +1,17 @@
 Job Gateway reads the WhatsApp and Telegram chats, websites and job alert emails you choose, on your own computer, and gives your AI agent one list of jobs. This is a test version.
 
+## New in 0.2.2
+
+**After you update, do this once:** open https://jobgateway.dav3exe.dev in Chrome or Edge, sign in with Google and connect the browser to the app again (the website has moved to this address). Your AI agent waits until you have signed in there.
+
+- The app reads some job websites itself, so your agent spends less time searching. You choose who reads each site on the Sources page.
+- You can see your website jobs and approve their drafts on your phone: turn on "Website jobs on your phone" on the Gateway page. This keeps a copy of them in your account. Jobs from your chats and emails stay on your computer.
+- Your agent's drafts are checked for writing mistakes, and you can see a filled-in application form before you approve it.
+- You choose how long messages are kept (Gateway page, Message history).
+- You can add skills to your agent from the Agent page.
+- The app window is in a clearer order, with plainer wording.
+- **Mac:** checking for updates is more reliable, and the app warns you when it is not running from Applications.
+
 ## Which file
 
 - **Windows:** `Job-Gateway-Setup.exe`

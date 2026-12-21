@@ -385,7 +385,7 @@ npm.cmd run prepare-app
 npm.cmd start
 ```
 
-`prepare-app` compiles the gateway from `src/` into `desktop/app/` (it leaves the repository's own `dist/` alone). `npm.cmd run screenshots` starts the app, saves pictures of the window at 480 to 1920 px wide in the data folder, and quits. For a test run beside a gateway already on port 4100, set `JOB_GATEWAY_PORT` and `JOB_GATEWAY_DATA_DIR` first. Websites allowed to pair: the hosted dashboard (`HOSTED_DASHBOARD_ORIGINS` in `desktop/src/main/origins.ts`: https://job-gateway-one.vercel.app), the dashboard dev server `http://127.0.0.1:4200` when the app runs from source (`npm.cmd start`, never in an installer), and any extra ones in `settings.json` in the data folder as `{ "dashboardOrigins": ["https://..."] }`. The list is read when the app starts.
+`prepare-app` compiles the gateway from `src/` into `desktop/app/` (it leaves the repository's own `dist/` alone). `npm.cmd run screenshots` starts the app, saves pictures of the window at 480 to 1920 px wide in the data folder, and quits. For a test run beside a gateway already on port 4100, set `JOB_GATEWAY_PORT` and `JOB_GATEWAY_DATA_DIR` first. Websites allowed to pair: the hosted dashboard (`HOSTED_DASHBOARD_ORIGINS` in `desktop/src/main/origins.ts`: https://jobgateway.dav3exe.dev, and the older https://job-gateway-one.vercel.app), the dashboard dev server `http://127.0.0.1:4200` when the app runs from source (`npm.cmd start`, never in an installer), and any extra ones in `settings.json` in the data folder as `{ "dashboardOrigins": ["https://..."] }`. The list is read when the app starts.
 
 **Voice notes and search** has a Download models button: the same pinned, hash-checked files as `npm.cmd run models:download` (about 790 MB, from `src/lib/model-download.ts`), fetched by `src/model-worker.ts` in its own process with progress, into the data folder. The gateway restarts to use them. Delete all data keeps them, since they hold none of the user's data. Under the app the WhatsApp QR code is shown only in the window, never printed to the log.
 
@@ -394,7 +394,7 @@ npm.cmd start
 **Releasing a version** (`.github/workflows/desktop-release.yml`):
 
 1. Raise `version` in `desktop/package.json` (and its lockfile: `npm.cmd install --package-lock-only` in `desktop/`) in a pull request into `dev`, and merge it.
-2. Tag that commit and push the tag: `git tag desktop-v0.2.1` then `git push origin desktop-v0.2.1`. The tag must match the version, or the workflow stops.
+2. Tag that commit and push the tag: `git tag desktop-v0.2.2` then `git push origin desktop-v0.2.2`. The tag must match the version, or the workflow stops.
 3. The workflow builds `Job-Gateway-Setup.exe` on Windows, `Job-Gateway-mac-arm64.dmg` on an Apple Silicon Mac and `Job-Gateway-mac-x64.dmg` on an Intel Mac, and puts them in a **draft** release with `docs/release-notes.md` as its notes.
 4. Check the draft (install the Windows file over the installed app; a Mac tester opens the Mac files), then press **Publish**. Only then do the dashboard's download buttons (`dashboard/src/lib/app-downloads.ts`, which link to the newest published release) give the new version.
 
