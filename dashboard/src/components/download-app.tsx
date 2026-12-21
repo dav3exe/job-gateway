@@ -1,6 +1,7 @@
 'use client';
 
-import { ArrowUpRight, Download, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
+import Link from 'next/link';
 import { useState, useSyncExternalStore } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
@@ -9,7 +10,7 @@ import { APP_DOWNLOADS, desktopSystemOf, type DesktopSystem } from '@/lib/app-do
 const noSubscribe = () => () => undefined;
 
 /** The visitor's system, read after hydration so the server and the first client render agree. */
-function useDesktopSystem(): DesktopSystem | null {
+export function useDesktopSystem(): DesktopSystem | null {
   return useSyncExternalStore(
     noSubscribe,
     () => desktopSystemOf(navigator.userAgent),
@@ -21,7 +22,7 @@ function useDesktopSystem(): DesktopSystem | null {
  * The two systems' own marks, as labels on their download buttons only. Apple is Simple Icons 16.39.0 (CC0,
  * simpleicons.org); Simple Icons has no Windows mark, so it is drawn here as its four panes.
  */
-function AppleMark() {
+export function AppleMark() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0 fill-current">
       <path d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" />
@@ -29,7 +30,7 @@ function AppleMark() {
   );
 }
 
-function WindowsMark() {
+export function WindowsMark() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden className="size-4 shrink-0 fill-current">
       <path d="M1 1h10.5v10.5H1zM12.5 1H23v10.5H12.5zM1 12.5h10.5V23H1zM12.5 12.5H23V23H12.5z" />
@@ -37,10 +38,10 @@ function WindowsMark() {
   );
 }
 
-function WindowsDownload({ primary }: { primary: boolean }) {
+export function WindowsDownload({ primary, onPick }: { primary: boolean; onPick?: () => void }) {
   return (
     <Button asChild variant={primary ? 'primary' : 'default'}>
-      <a href={APP_DOWNLOADS.windows}>
+      <a href={APP_DOWNLOADS.windows} onClick={onPick}>
         <WindowsMark />
         Download for Windows
       </a>
@@ -54,7 +55,7 @@ const CHIPS = [
 ] as const;
 
 /** A browser cannot tell the two kinds of Mac apart, so the Mac button asks which one before the download starts. */
-function MacDownload({ primary }: { primary: boolean }) {
+export function MacDownload({ primary, onPick }: { primary: boolean; onPick?: () => void }) {
   const [open, setOpen] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
@@ -82,7 +83,10 @@ function MacDownload({ primary }: { primary: boolean }) {
               <li key={chip.href} className="border-b border-line-soft last:border-b-0">
                 <a
                   href={chip.href}
-                  onClick={() => setOpen(false)}
+                  onClick={() => {
+                    setOpen(false);
+                    onPick?.();
+                  }}
                   className="flex items-center gap-3 px-3 py-2.5 transition-colors duration-200 ease-out hover:bg-paper focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ink"
                 >
                   <Download aria-hidden size={16} strokeWidth={1.5} className="shrink-0" />
@@ -100,7 +104,7 @@ function MacDownload({ primary }: { primary: boolean }) {
   );
 }
 
-function WindowsSteps() {
+export function WindowsSteps() {
   return (
     <div className="flex flex-col gap-1.5">
       <h3 className="font-bold">On Windows</h3>
@@ -114,7 +118,7 @@ function WindowsSteps() {
   );
 }
 
-function MacSteps() {
+export function MacSteps() {
   return (
     <div className="flex flex-col gap-1.5">
       <h3 className="font-bold">On a Mac</h3>
@@ -176,16 +180,12 @@ export function DownloadAppBody({ primary = false, intro }: { primary?: boolean;
         )}
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1">
-        <a href={APP_DOWNLOADS.testerNotes} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
+        <Link href="/testers" className="font-medium underline underline-offset-2">
           Notes for testers
-          <ArrowUpRight aria-hidden size={14} strokeWidth={1.5} />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
-        <a href={APP_DOWNLOADS.allVersions} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 font-medium underline underline-offset-2">
-          All versions
-          <ArrowUpRight aria-hidden size={14} strokeWidth={1.5} />
-          <span className="sr-only">(opens in a new tab)</span>
-        </a>
+        </Link>
+        <Link href="/versions" className="font-medium underline underline-offset-2">
+          Versions and updates
+        </Link>
       </p>
     </div>
   );

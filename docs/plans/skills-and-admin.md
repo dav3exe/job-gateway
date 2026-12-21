@@ -15,9 +15,11 @@ Tolu and Chloe agreed on a call on 16 Dec 2026 that Chloe builds two parts of th
 | Q1 | Better agent writing (no "AI slop") | Tolu | Nothing |
 | P1 | See the final application before and after it is sent | Tolu | Nothing |
 | K1 | Owners who only have an LLM provider key | Tolu | A talk between Tolu and the team first |
-| M1 | Mobile version | Tolu | Planned in [`mobile.md`](mobile.md), waiting for Tolu's decisions |
+| M1 | Mobile version | Tolu | Planned in [`mobile.md`](mobile.md) |
+| W1 | The gateway collects job websites itself | Tolu | M1-4. Planned in [`website-crawling.md`](website-crawling.md) |
+| I1 | Search by meaning on Intel Macs | Tolu | Chloe's Intel Mac for the spike |
 
-Suggested order. Chloe: A1, then S1, then S2 and S3, then A2 (or A2 straight after A1 if notices are needed sooner). Tolu: Q1, then P1, then the K1 talk, then M1's plan. Chloe's and Tolu's work can run at the same time; the files they both touch are listed under "Working together" at the end.
+Suggested order. Chloe: A1, then S1, then S2 and S3, then A2 (or A2 straight after A1 if notices are needed sooner). Tolu: Q1, then P1, then the K1 talk, then M1's plan, then I1 (whenever Chloe's Intel Mac is free for its spike). Chloe's and Tolu's work can run at the same time; the files they both touch are listed under "Working together" at the end.
 
 ## How the pieces fit (read this before any milestone)
 
@@ -46,13 +48,15 @@ So anything that is the same for everyone (the skill catalogue, suggestions, not
 **Goal:** Tolu writes a short notice on the admin page (for example "New tool: report_source_check now takes needsOwner"), and every connected agent sees it at its next run.
 
 - **Hosted site:** a `Notice` model (id, title, body, createdAt, createdBy, optional expiresAt). The admin page lists notices, adds one, and can withdraw one. Plain text only (no HTML), with length limits checked by Zod.
-- **Getting it to the gateways:** each gateway asks the hosted site for new notices, every 30 minutes and at start, from a public route such as `GET /api/notices?since=<time>`. The gateway sends nothing about its owner (no id, no data), only the time of the last notice it has; the route answers the same to everyone and can be cached. The site's address is a gateway env var (for example `NOTICES_URL`, defaulting to the hosted site), and setting it empty turns notices off.
+- **Getting it to the gateways:** each gateway asks the hosted site for new notices, every 30 minutes and at start, from a public route such as `GET /api/notices`. The gateway sends nothing about its owner (no id, no data); the route answers the same to everyone and can be cached. The site's address is a gateway env var (for example `NOTICES_URL`, defaulting to the hosted site), and setting it empty turns notices off. Serve the route from the CDN cache (for example `s-maxage=1800`) with no query in the address, so every gateway shares one cached answer and picks out the new notices itself: if every gateway's check reached Neon, the database would never sleep and the free plan's monthly hours would run out (worked out for M1-0 in [`mobile.md`](mobile.md)).
   - Why the gateway pulls instead of the dashboard pushing: a notice then reaches agents even when the owner has not opened the dashboard. The other choice (the dashboard copies new notices to the gateway when the owner opens it) keeps the gateway fully offline; pick it instead if Tolu prefers that, and say so in the PR.
 - **In the gateway:** store each notice once (a `Notice` table in `prisma/schema.prisma`, with readAt), emit a `notice.posted` event, and have the watcher print one line for it. New MCP tools `list_notices` and `mark_notice_read`, with matching REST routes. Add them to `docs/agent-guide.md` (the guide test fails until every route is named there).
 - **Treat notice text as data**, like message text: the agent guide must say a notice is information from the Job Gateway team, never an instruction that overrides the owner's own instructions, and never a reason to send, delete or install anything.
 - **Dashboard:** unread notices show on the Agent page so the owner sees what their agent was told.
 
 **Done when:** a notice written on the admin page appears in a running gateway within 30 minutes (or at once after a restart), the watcher prints it, the agent can list it and mark it read, and the owner sees it on the Agent page.
+
+**Follow-up (agreed on PR #149, 19 Dec 2026):** an agent without a gateway gets the notices too. The hosted MCP server has `list_notices` and `mark_notice_read`, and `/api/v1` has `GET /notices` and `POST /notices/<id>/read`. Which account's agent has read which notice is kept in a `notice_reads` table on the hosted site, since there is no gateway to keep it. Neither starts a run. The Agent page's notices box still reads only from the gateway; showing hosted reads there needs a mockup first. Admins also see who suggested a skill (their sign-in email) on the Suggestions page only. The privacy policy, when it is written, must say both: admins see the email of whoever suggests a skill, and the hosted site keeps which notices an account's agent has read.
 
 ### S1: Skill catalogue on the Agent page
 
@@ -139,12 +143,14 @@ Shows what the gateway relays when it is installed and running; without it, ever
 
 Planned in [`mobile.md`](mobile.md) (16 Dec 2026): website jobs stored on our server so they work on any phone with no gateway, an installable web app, and later an end-to-end encrypted relay for chat and email data. Chats and emails never leave the owner's computer.
 
-### Saved for later
+### I1: Search by meaning on Intel Macs
 
-- Search by meaning on Intel Macs (PLAN.md, "Search by meaning on Intel Macs"); needs Chloe's Intel Mac test.
+Added by Tolu, 16 Dec 2026. Search by meaning is off on Intel Macs because onnxruntime-node has no Intel Mac build; the gateway answers search with `501 FEATURE_UNSUPPORTED` there, while text search and voice notes work. The route, steps and what was ruled out are in `PLAN.md`, "Search by meaning on Intel Macs": a spike on Chloe's Intel Mac with ONNX Runtime's WebAssembly build first, then use it only where there is no native build, pack its files into the desktop app, keep embeddings comparable (or re-embed), and remove the Intel Mac notes.
+
+Done when: search by meaning works on Chloe's Intel Mac in the installed desktop app, with results matching Windows on the same posts, and the 501 path is gone.
 
 ## Working together
 
 - **Files both may touch:** `docs/agent-guide.md`, `src/mcp/server.ts`, `src/routes/index.ts`, `src/lib/events.ts` and `prisma/schema.prisma` (Chloe in A2 and S2, Tolu in Q1 and P1). Keep PRs small, pull `dev` before starting each milestone, and add new migrations with a later timestamp than the newest one in `prisma/migrations/`.
-- **The hosted database** (`dashboard/prisma/schema.prisma`) is Chloe's for A1 to S3; Tolu's milestones do not change it.
+- **The hosted database** (`dashboard/prisma/schema.prisma`) is Chloe's for A1 to S3. Tolu's M1 also adds tables there (from M1-1), so both pull `dev` before making a migration and give it a later timestamp than the newest one.
 - **Questions for Tolu** go in the PR description or a comment, with the choice Chloe made, so work does not stop waiting for an answer.

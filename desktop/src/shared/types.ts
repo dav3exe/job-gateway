@@ -47,6 +47,13 @@ export interface PairedBrowser {
   lastUsedAt: string | null;
 }
 
+/** Whether the owner signed in on the website, which the agent waits for (M1-A). */
+export interface AccountState {
+  /** The agent may work: signed in, or this gateway needs no account. */
+  agentAllowed: boolean;
+  reason: 'linked' | 'never' | 'expired' | 'removed';
+}
+
 export interface PairingCode {
   code: string;
   origin: string;
@@ -91,6 +98,13 @@ export interface UpdateState {
   checkedAt: string | null;
 }
 
+/** The copy of website jobs the gateway keeps in the owner's account, which a phone reads. */
+export interface WebsiteCopy {
+  state: 'off' | 'removed' | 'starting' | 'on';
+  syncedAt: string | null;
+  /** Why the last sync did not work; null when it did. */
+  problem: string | null;
+}
 export interface PanelState {
   run: GatewayRun;
   /** Why it stopped or failed, in plain words. */
@@ -110,6 +124,9 @@ export interface PanelState {
     sites: JobSite[];
     inboxes: AlertInbox[];
     browsers: PairedBrowser[];
+    account: AccountState;
+    /** Null when this gateway cannot keep one. */
+    websiteCopy: WebsiteCopy | null;
   } | null;
   pairing: PairingCode | null;
   models: ModelsState;
@@ -140,8 +157,10 @@ export interface PanelApi {
   removeBrowser(id: string): Promise<{ ok: boolean; message: string }>;
   setStartAtLogin(on: boolean): Promise<void>;
   openDataFolder(): Promise<void>;
-  /** Puts the full instructions for the owner's AI agent, with the agent key, on the clipboard. */
-  copyAgentInstructions(): Promise<void>;
+  /** Puts the full instructions for the owner's AI agent, with the agent key, on the clipboard, once the owner has signed in. */
+  copyAgentInstructions(): Promise<{ ok: boolean; message: string }>;
+  /** Opens the website in the owner's browser, to sign in. */
+  openWebsite(): Promise<void>;
   copyPairingCode(): Promise<void>;
   /** Picks a gateway project folder and brings in its data and keys; message is empty when cancelled. */
   importGateway(): Promise<{ ok: boolean; message: string }>;

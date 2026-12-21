@@ -1,5 +1,6 @@
 // The hosted dashboard's own data (AUTH_MODE=accounts), on Neon Postgres: Google accounts and which gateways
-// each one paired with. The user's jobs and chats never come here; they stay on their gateway.
+// each one paired with, and website job data (docs/plans/mobile.md, M1). Chats, emails and the jobs found in them
+// never come here; they stay on the owner's gateway.
 
 generator client {
   provider     = "prisma-client"
@@ -13,14 +14,34 @@ datasource db {
 }
 
 model User {
-  id        String         @id @default(uuid()) @db.Uuid
+  id                  String               @id @default(uuid()) @db.Uuid
   /// Google's id for the person (the ID token's `sub`): the account is found by it, never by email.
-  googleSub String         @unique @db.VarChar(255)
+  googleSub           String               @unique @db.VarChar(255)
   /// The Google account's verified email, lowercased, kept up to date at each sign-in.
-  email     String         @unique @db.VarChar(254)
-  createdAt DateTime       @default(now()) @db.Timestamptz(3)
-  updatedAt DateTime       @updatedAt @db.Timestamptz(3)
-  gateways  SavedGateway[]
+  email               String               @unique @db.VarChar(254)
+  createdAt           DateTime             @default(now()) @db.Timestamptz(3)
+  updatedAt           DateTime             @updatedAt @db.Timestamptz(3)
+  gateways            SavedGateway[]
+  websiteSources      WebsiteSource[]
+  websiteJobs         WebsiteJob[]
+  websiteInstructions WebsiteInstruction[]
+  agentKey            AgentKey?
+  websiteChanges      WebsiteChange[]
+  skillSuggestions    SkillSuggestion[]
+  pushSubscriptions   PushSubscription[]
+  noticeReads         NoticeRead[]
+  /// Email when a website draft waits for approval, the daily summary, and news and updates (M1-5). All on until the
+  /// owner turns them off.
+  emailDrafts         Boolean              @default(true)
+  emailDaily          Boolean              @default(true)
+  emailNews           Boolean              @default(true)
+  /// The last news email this account was sent or skipped (announcements.id).
+  newsSentId          String?              @db.Uuid
+  /// Drafts saved up to this time have been told about; the last daily summary; the last test.
+  draftsToldUpTo      DateTime?            @db.Timestamptz(3)
+  dailySentAt         DateTime?            @db.Timestamptz(3)
+  testNoticeAt        DateTime?            @db.Timestamptz(3)
+  screenshotDays      ScreenshotDay[]
 
   @@map("users")
 }
@@ -28,15 +49,334 @@ model User {
 /// A gateway one of the user's browsers paired with: its id (gw_..., from the gateway), the name the browser gave
 /// itself, and when it was paired and last reached, as the browser reports it. No secret is stored here.
 model SavedGateway {
-  id         String   @id @default(uuid()) @db.Uuid
-  userId     String   @db.Uuid
-  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  gatewayId  String   @db.VarChar(64)
-  name       String   @db.VarChar(100)
-  pairedAt   DateTime @db.Timestamptz(3)
-  lastSeenAt DateTime @db.Timestamptz(3)
+  id            String    @id @default(uuid()) @db.Uuid
+  userId        String    @db.Uuid
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  gatewayId     String    @db.VarChar(64)
+  name          String    @db.VarChar(100)
+  pairedAt      DateTime  @db.Timestamptz(3)
+  lastSeenAt    DateTime  @db.Timestamptz(3)
+  /// SHA-256 of the key this gateway syncs website jobs with (M1-4). Null: it keeps no copy here. At most one of an
+  /// account's gateways has one (a partial unique index in the migration).
+  syncKeyHash   String?   @unique @db.VarChar(64)
+  /// When its first sync last went on, and when the latest sync finished. Null syncedAt: the first one never did.
+  syncStartedAt DateTime? @db.Timestamptz(3)
+  syncedAt      DateTime? @db.Timestamptz(3)
 
   @@unique([userId, gatewayId])
   @@index([userId, lastSeenAt(sort: Desc)])
   @@map("saved_gateways")
+}
+
+/// A website the owner's agent searches for jobs. Field names match the gateway's Source, and ids are the gateway's
+/// kind of text id, so a record keeps its id when the two sync (M1-4).
+model WebsiteSource {
+  id               String       @id @default(cuid()) @db.VarChar(64)
+  userId           String       @db.Uuid
+  user             User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String       @db.VarChar(255)
+  /// Normalised site or search page address.
+  url              String       @db.VarChar(2000)
+  searchFor        String?      @db.VarChar(1000)
+  instructions     String?
+  /// draft | send | null (follow the websites setting, then general).
+  sendPolicy       String?      @db.VarChar(10)
+  enabled          Boolean      @default(true)
+  /// owner | agent
+  createdBy        String       @db.VarChar(10)
+  lastCheckedAt    DateTime?    @db.Timestamptz(3)
+  lastCheckNote    String?      @db.VarChar(1000)
+  /// 12 or 24: the limit for owners without a gateway (docs/plans/website-sweeps-and-storage.md).
+  sweepEveryHours  Int          @default(24)
+  sweepRequestedAt DateTime?    @db.Timestamptz(3)
+  needsOwner       Boolean      @default(false)
+  createdAt        DateTime     @default(now()) @db.Timestamptz(3)
+  updatedAt        DateTime     @updatedAt @db.Timestamptz(3)
+  jobs             WebsiteJob[]
+
+  @@unique([userId, url])
+  @@index([userId, createdAt, id])
+  @@map("website_sources")
+}
+
+/// A job or lead found on a website. Field names match the gateway's JobPost.
+model WebsiteJob {
+  id              String           @id @default(cuid()) @db.VarChar(64)
+  userId          String           @db.Uuid
+  user            User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// Removing the website keeps its jobs.
+  sourceId        String?          @db.VarChar(64)
+  source          WebsiteSource?   @relation(fields: [sourceId], references: [id], onDelete: SetNull)
+  /// owner | agent
+  createdBy       String           @db.VarChar(10)
+  /// job | opportunity
+  kind            String           @default("job") @db.VarChar(20)
+  contact         String?          @db.VarChar(500)
+  url             String           @db.VarChar(2000)
+  text            String
+  postedAt        DateTime?        @db.Timestamptz(3)
+  /// new | shortlisted | skipped | applied | duplicate | contacted | replied
+  status          String           @default("new") @db.VarChar(20)
+  dedupeKey       String           @db.VarChar(64)
+  duplicateOfId   String?          @db.VarChar(64)
+  note            String?          @db.VarChar(2000)
+  extracted       Json?
+  statusChangedAt DateTime?        @db.Timestamptz(3)
+  draftChannel    String?          @db.VarChar(20)
+  draftTo         String?          @db.VarChar(500)
+  draftSubject    String?          @db.VarChar(300)
+  draftText       String?
+  /// pending | approved | changes_requested | sent
+  draftStatus     String?          @db.VarChar(20)
+  draftNote       String?          @db.VarChar(2000)
+  draftChecks     Json?
+  /// Goes up on every change, so an approval only applies to the version the owner saw.
+  draftVersion    Int              @default(0)
+  draftUpdatedAt  DateTime?        @db.Timestamptz(3)
+  draftApprovedAt DateTime?        @db.Timestamptz(3)
+  draftSentAt     DateTime?        @db.Timestamptz(3)
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime         @updatedAt @db.Timestamptz(3)
+  captures        WebsiteCapture[]
+
+  @@unique([userId, url])
+  @@index([userId, createdAt, id])
+  @@index([userId, statusChangedAt, id])
+  @@index([userId, draftStatus])
+  @@index([userId, dedupeKey])
+  @@index([sourceId])
+  @@map("website_jobs")
+}
+
+/// What the agent entered in a website's application form, for the job's current draft. One per stage.
+model WebsiteCapture {
+  id              String     @id @default(cuid()) @db.VarChar(64)
+  jobId           String     @db.VarChar(64)
+  job             WebsiteJob @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  /// before_submit | after_submit
+  stage           String     @db.VarChar(20)
+  draftVersion    Int
+  pageUrl         String
+  /// [{ label, value }] in the order on the page.
+  fields          Json
+  /// The page's screenshot in the private Vercel Blob store (its pathname), its type and size, and when it came.
+  /// Deleted 30 days after the application was sent, or 60 days after it came if it never was.
+  screenshotPath  String?    @db.VarChar(300)
+  screenshotType  String?    @db.VarChar(20)
+  screenshotBytes Int?
+  screenshotAt    DateTime?  @db.Timestamptz(3)
+  createdAt       DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt       DateTime   @updatedAt @db.Timestamptz(3)
+
+  @@unique([jobId, stage])
+  @@index([screenshotAt])
+  @@map("website_captures")
+}
+
+/// Screenshot uploads to the Blob store in one month ("2026-12"), for all accounts together: Vercel's free plan
+/// allows 2,000 uploads and lists a month and cuts the store off for 30 days past that.
+model BlobUsage {
+  month   String @id @db.VarChar(7)
+  uploads Int    @default(0)
+
+  @@map("blob_usage")
+}
+
+/// One account's screenshot uploads in one UTC day ("2026-12-18"): its share, counted per upload, so sending to
+/// the same form again and again cannot spend the whole month's allowance.
+model ScreenshotDay {
+  userId  String @db.Uuid
+  user    User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  day     String @db.VarChar(10)
+  uploads Int    @default(0)
+
+  @@id([userId, day])
+  @@map("screenshot_days")
+}
+
+/// Something the owner did on the copy, waiting for their gateway to do it too (M1-4). Gone once the gateway did it.
+model WebsiteChange {
+  id      String   @id @default(cuid()) @db.VarChar(64)
+  userId  String   @db.Uuid
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  at      DateTime @default(now()) @db.Timestamptz(3)
+  /// owner | agent
+  by      String   @default("owner") @db.VarChar(10)
+  /// syncActionSchema (src/schemas/sync.schema.ts in the gateway).
+  action  Json
+  /// Why the gateway refused it, for the owner to read; null while it waits.
+  refused String?  @db.VarChar(500)
+
+  @@index([userId, at, id])
+  @@map("website_changes")
+}
+
+/// The account's one agent key, for an agent with no gateway. The row stays when the key is removed, so making a new
+/// key does not give the day's runs back.
+model AgentKey {
+  userId               String    @id @db.Uuid
+  user                 User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  /// SHA-256 of the key, which is random and shown once. Null: removed.
+  keyHash              String?   @unique @db.VarChar(64)
+  madeAt               DateTime  @db.Timestamptz(3)
+  /// When the agent's last two runs began (services/agent-key.service.ts).
+  runStartedAt         DateTime? @db.Timestamptz(3)
+  previousRunStartedAt DateTime? @db.Timestamptz(3)
+
+  @@map("agent_keys")
+}
+
+/// The owner's standing instructions for the agent: "general" (everything) or "web" (all websites).
+model WebsiteInstruction {
+  userId       String   @db.Uuid
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  target       String   @db.VarChar(20)
+  instructions String?
+  sendPolicy   String?  @db.VarChar(10)
+  updatedAt    DateTime @updatedAt @db.Timestamptz(3)
+
+  @@id([userId, target])
+  @@map("website_instructions")
+}
+
+/// A skill of the catalogue (docs/plans/skills-and-admin.md, S1). Agents install it by its slug, so that never changes.
+model Skill {
+  id        String         @id @default(uuid()) @db.Uuid
+  slug      String         @unique @db.VarChar(64)
+  createdAt DateTime       @default(now()) @db.Timestamptz(3)
+  versions  SkillVersion[]
+  suggestions SkillSuggestion[]
+
+  @@map("skills")
+}
+
+/// One vetted (or still to be vetted) copy of a skill's files and description. Only drafts change: a published
+/// version is replaced by the next one. The migration also allows one draft and one published version per skill.
+model SkillVersion {
+  id             String    @id @default(uuid()) @db.Uuid
+  skillId        String    @db.Uuid
+  skill          Skill     @relation(fields: [skillId], references: [id], onDelete: Cascade)
+  version        Int
+  /// draft | published | retired
+  status         String    @default("draft") @db.VarChar(20)
+  name           String    @db.VarChar(80)
+  summary        String    @db.VarChar(160)
+  /// Plain words for owners who do not know much about AI.
+  whatItDoes     String    @db.VarChar(1000)
+  /// [{ path, text }]: our cleaned copy. Nothing is ever fetched from the original.
+  files          Json
+  /// lib/skill-hash.ts
+  contentHash    String    @db.VarChar(64)
+  /// The original's address; null for a skill the team wrote.
+  sourceUrl      String?   @db.VarChar(2000)
+  /// The exact version copied (for GitHub, the commit).
+  sourceRef      String?   @db.VarChar(200)
+  author         String?   @db.VarChar(120)
+  licence        String?   @db.VarChar(80)
+  changes        String?   @db.VarChar(500)
+  /// The author's written permission, where the licence is not enough. Admins only.
+  permissionNote String?   @db.VarChar(1000)
+  /// The admin's account. No relation: a skill outlives the account of whoever checked it.
+  vettedBy       String?   @db.Uuid
+  vettedAt       DateTime? @db.Timestamptz(3)
+  createdAt      DateTime  @default(now()) @db.Timestamptz(3)
+  updatedAt      DateTime  @updatedAt @db.Timestamptz(3)
+
+  @@unique([skillId, version])
+  @@index([status])
+  @@map("skill_versions")
+}
+
+/// A skill someone asked us to add (S3). Only data: the link is never fetched, and the words are shown as plain text.
+model SkillSuggestion {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name      String   @db.VarChar(80)
+  /// Normalised (shared/url.ts), so one page has one spelling.
+  sourceUrl String   @db.VarChar(2000)
+  /// What it should help with, and why.
+  reason    String   @db.VarChar(500)
+  /// new | accepted | declined | added (published)
+  status    String   @default("new") @db.VarChar(20)
+  /// Why it was declined. The person who suggested it reads this.
+  adminNote String?  @db.VarChar(300)
+  /// The skill made from it. Deleting that skill's only draft leaves the suggestion accepted, to be done again.
+  skillId   String?  @db.Uuid
+  skill     Skill?   @relation(fields: [skillId], references: [id], onDelete: SetNull)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@unique([userId, sourceUrl])
+  @@index([userId, createdAt])
+  @@index([status, createdAt, id])
+  @@index([skillId])
+  @@map("skill_suggestions")
+}
+
+/// A news and updates email an admin wrote (M1-5): a release, its new and fixed things, and a desktop version to
+/// update to. Kept so the daily run can send it a few hundred people at a time (Brevo's free plan sends about 300 a
+/// day); only the newest one goes out.
+model Announcement {
+  id             String   @id @default(uuid()) @db.Uuid
+  headline       String   @db.VarChar(150)
+  intro          String   @db.VarChar(600)
+  /// Lines of plain text, at most 10 each.
+  added          Json
+  fixed          Json
+  /// A desktop version ("0.3.0") to tell gateway owners to update to.
+  desktopVersion String?  @db.VarChar(20)
+  notesUrl       String?  @db.VarChar(500)
+  createdBy      String   @db.Uuid
+  createdAt      DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([createdAt])
+  @@map("announcements")
+}
+
+/// A browser that agreed to notifications (Web Push, M1-5). The endpoint is the push service's address for it; the two
+/// keys encrypt what is sent, so the push service cannot read it. Removed when the push service says it is gone.
+model PushSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  endpoint  String   @unique @db.VarChar(2000)
+  p256dh    String   @db.VarChar(200)
+  auth      String   @db.VarChar(100)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([userId])
+  @@map("push_subscriptions")
+}
+
+/// A short notice from an admin to every connected agent (A2). Gateways read the live ones from GET /api/notices; who
+/// has read it stays on each owner's computer. Agents without a gateway read them here, and NoticeRead keeps who has.
+model Notice {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String    @db.VarChar(100)
+  /// Plain text.
+  body        String    @db.VarChar(1000)
+  createdBy   String    @db.Uuid
+  createdAt   DateTime  @default(now()) @db.Timestamptz(3)
+  /// Empty: until it is withdrawn.
+  expiresAt   DateTime? @db.Timestamptz(3)
+  withdrawnAt DateTime? @db.Timestamptz(3)
+
+  reads       NoticeRead[]
+
+  @@index([createdAt, id])
+  @@map("notices")
+}
+
+/// An account's agent, working without a gateway, read this notice (mark_notice_read). Gone with the account or the notice.
+model NoticeRead {
+  userId   String   @db.Uuid
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  noticeId String   @db.Uuid
+  notice   Notice   @relation(fields: [noticeId], references: [id], onDelete: Cascade)
+  readAt   DateTime @default(now()) @db.Timestamptz(3)
+
+  @@id([userId, noticeId])
+  @@index([noticeId])
+  @@map("notice_reads")
 }

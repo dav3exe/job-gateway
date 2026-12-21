@@ -48,6 +48,10 @@ export interface InstructionsFormProps {
   onLockChange?: (locked: boolean) => void;
   /** Move focus into the box when the form appears. */
   autoFocus?: boolean;
+  /** Speak and Polish, which need the gateway; without one you type, or use the keyboard's own voice typing. */
+  canSpeak?: boolean;
+  /** False where "Agent sends" cannot be turned on from here (a gateway's copy, General). Already on, it can stay or be turned off. */
+  canSend?: boolean;
   /** False while the form is hidden: any recording or polishing in progress is stopped. */
   active?: boolean;
 }
@@ -59,7 +63,7 @@ const clock = (seconds: number) => `${String(Math.floor(seconds / 60))}:${String
  * or press Speak and your AI agent polishes the whole text before you save. Only the dashboard (owner key)
  * can save them; the agent reads them and cannot change them.
  */
-export function InstructionsForm({ id, subject, instructions, sendPolicy, inherits, save, onSaved, onCancel, onLockChange, autoFocus = false, active = true }: InstructionsFormProps) {
+export function InstructionsForm({ id, subject, instructions, sendPolicy, inherits, save, onSaved, onCancel, onLockChange, autoFocus = false, canSpeak = true, canSend = true, active = true }: InstructionsFormProps) {
   const savedPolicy: InstructionsFormInput['sendPolicy'] = sendPolicy ?? (inherits ? 'inherit' : 'draft');
   const savedValues: InstructionsFormInput = { instructions: instructions ?? '', sendPolicy: savedPolicy };
   /**
@@ -75,6 +79,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
   const [status, setStatus] = useState<SaveResult | null>(null);
   const [pending, startTransition] = useTransition();
   const policyId = `${id}-policy`;
+  const sendLocked = !canSend && savedPolicy !== 'send';
   const {
     register,
     handleSubmit,
@@ -111,13 +116,13 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
           return;
         }
         setValue('instructions', better, { shouldDirty: true });
-        setStatus({ ok: true, message: 'Your AI agent polished your words. Read them, change anything you like, then save.' });
+        setStatus({ ok: true, message: 'Your AI agent tidied up your words. Read them, change anything you like, then save.' });
         setFocus('instructions');
       });
       // No answer: the box is yours again and Save keeps your own words.
       if (outcome === 'failed') {
         setPhase('edit');
-        setStatus({ ok: true, message: 'Save is open again with your own words.' });
+        setStatus({ ok: true, message: 'You can save your own words now.' });
       }
     })();
   };
@@ -221,7 +226,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 <span className="agent-shimmer" aria-hidden="true">
                   <span className="agent-shimmer-label">
                     <WandSparkles size={14} strokeWidth={2} aria-hidden="true" />
-                    Your AI agent is polishing your words
+                    Your AI agent is tidying up your words
                   </span>
                 </span>
               ) : null}
@@ -281,12 +286,17 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 {SENDING_WORDS.draft}
               </Label>
               <Label htmlFor={`${policyId}-send`} className="flex items-center gap-1.5 font-normal">
-                <RadioGroupItem id={`${policyId}-send`} value="send" />
+                <RadioGroupItem id={`${policyId}-send`} value="send" disabled={sendLocked} aria-describedby={sendLocked ? `${policyId}-locked` : undefined} />
                 {SENDING_WORDS.send}
               </Label>
             </RadioGroup>
           )}
         />
+        {sendLocked ? (
+          <p id={`${policyId}-locked`} className="col-start-2 text-xs text-muted">
+            Turn on &ldquo;{SENDING_WORDS.send}&rdquo; on the computer that runs your gateway: for everything, it covers your chats and emails too.
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         <Button type="submit" disabled={busy} aria-busy={pending}>
@@ -294,15 +304,15 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
         </Button>
         {agentWorking ? (
           // Where Speak was: what happens next.
-          <span className="inline-flex min-h-9 items-center px-1 text-[0.8125rem] font-bold text-muted">Save unlocks when it&apos;s done</span>
-        ) : (
+          <span className="inline-flex min-h-9 items-center px-1 text-[0.8125rem] font-bold text-muted">You can save when it&apos;s done</span>
+        ) : canSpeak ? (
           <>
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
                   type="button"
                   aria-pressed={recording}
-                  aria-label={recording ? 'Stop recording; your AI agent then polishes the whole text' : 'Speak your instructions'}
+                  aria-label={recording ? 'Stop recording. Your AI agent then tidies the whole text' : 'Speak your instructions'}
                   disabled={pending || dictation.status === 'finishing'}
                   onClick={() => {
                     if (recording) dictation.stop();
@@ -315,8 +325,8 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
               </TooltipTrigger>
               <TooltipContent>
                 {dictation.engine === 'google'
-                  ? 'Talk for up to 10 minutes. Chrome sends your voice to Google to turn it into text; your AI agent then polishes it.'
-                  : 'Talk for up to 10 minutes, in English, turned into text on this computer; your AI agent then polishes it.'}
+                  ? 'Talk for up to 10 minutes. Chrome sends your voice to Google to turn it into text, then your AI agent tidies it up.'
+                  : 'Talk in English for up to 10 minutes. It is turned into text on this computer, then your AI agent tidies it up.'}
               </TooltipContent>
             </Tooltip>
             {/* For typed or voice-typed (Win+H) text you want polished too. The span carries the hint: a disabled button gets no pointer events. */}
@@ -327,7 +337,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Polish this text with your AI agent"
+                    aria-label="Have your AI agent tidy up this text"
                     disabled={!canTidy}
                     onClick={() => {
                       askAgent(typed.trim());
@@ -337,10 +347,10 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>Polish this text with your AI agent</TooltipContent>
+              <TooltipContent>Have your AI agent tidy up this text</TooltipContent>
             </Tooltip>
           </>
-        )}
+        ) : null}
         {agentWorking ? (
           <Button
             type="button"

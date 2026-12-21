@@ -4,6 +4,8 @@
  */
 export const gatewayKeys = {
   all: ['gateway'] as const,
+  /** Whether the paired gateway answers at all (useGatewayAnswers). */
+  answering: () => [...gatewayKeys.all, 'answering'] as const,
   health: () => [...gatewayKeys.all, 'health'] as const,
   /** Everything built from jobs: lists, decisions, drafts, counts. Job mutations invalidate this. */
   jobs: () => [...gatewayKeys.all, 'jobs'] as const,
@@ -14,12 +16,20 @@ export const gatewayKeys = {
   /** Home's latest few decisions and every waiting draft (each read page by page). */
   latestDecisions: () => [...gatewayKeys.jobs(), 'latest-decisions'] as const,
   pendingDrafts: () => [...gatewayKeys.jobs(), 'pending-drafts'] as const,
+  /** What waits on the copy for its gateway (M1-4). With the jobs, because what the owner does to them adds to it. */
+  copyChanges: () => [...gatewayKeys.jobs(), 'copy-changes'] as const,
   /** Counts per status; `since` is a named window ("last-24h") worked out when it is read. */
   summary: (kind: string | undefined, since: string | undefined) => [...gatewayKeys.jobs(), 'summary', { kind, since }] as const,
   capabilities: () => [...gatewayKeys.all, 'capabilities'] as const,
   sweepSummary: () => [...gatewayKeys.all, 'sweep-summary'] as const,
   instructions: () => [...gatewayKeys.all, 'instructions'] as const,
+  /** Where each skill offered to the agent stands (S2). Under all, so the agent's report refreshes it. */
+  skillStates: () => [...gatewayKeys.all, 'skill-states'] as const,
+  /** What our team told the agent (A2). Under all, so a new one, or the agent reading it, refreshes the page. */
+  notices: () => [...gatewayKeys.all, 'notices'] as const,
   onboarding: () => [...gatewayKeys.all, 'onboarding'] as const,
+  /** Whether this gateway keeps a copy of its website jobs in the account. */
+  websiteSync: () => [...gatewayKeys.all, 'website-sync'] as const,
   jobSites: () => [...gatewayKeys.all, 'job-sites'] as const,
   emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
   /** How long messages are kept; the preview for a window the owner is choosing sits under it. */
@@ -36,4 +46,13 @@ export const gatewayKeys = {
   search: (params: Record<string, string | undefined>) => [...gatewayKeys.all, 'search', params] as const,
   searchContext: (messageId: string) => [...gatewayKeys.all, 'search', 'context', messageId] as const,
   messageList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.all, 'messages', params] as const,
+};
+
+/** Kept on our server for the signed-in account, outside the gateway's family so its minute refresh leaves them alone. */
+export const accountKeys = {
+  gateways: () => ['account', 'gateways'] as const,
+  agentKey: () => ['account', 'agent-key'] as const,
+  /** The skills this person suggested, and what became of each (S3). */
+  skillSuggestions: () => ['account', 'skill-suggestions'] as const,
+  notifications: () => ['account', 'notifications'] as const,
 };

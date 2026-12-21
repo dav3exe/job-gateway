@@ -11,11 +11,15 @@
     "test": "vitest run",
     "setup-env": "node scripts/setup-env.mjs",
     "set-password": "node scripts/set-password.mjs",
+    "make-link-key": "node scripts/make-link-key.mjs",
+    "make-push-keys": "node scripts/make-push-keys.mjs",
+    "copy-shared": "node scripts/copy-shared.mjs",
     "postinstall": "prisma generate",
     "db:deploy": "prisma migrate deploy"
   },
   "dependencies": {
     "@hookform/resolvers": "7.0.13",
+    "@modelcontextprotocol/sdk": "1.32.2",
     "@neondatabase/serverless": "1.2.2",
     "@prisma/adapter-neon": "7.10.1",
     "@prisma/client": "7.10.1",
@@ -29,6 +33,7 @@
     "@radix-ui/react-tooltip": "1.4.4",
     "@tanstack/react-query": "5.108.7",
     "@vercel/analytics": "2.0.1",
+    "@vercel/blob": "2.9.0",
     "bcryptjs": "3.0.3",
     "class-variance-authority": "0.7.1",
     "clsx": "2.1.1",
@@ -40,6 +45,7 @@
     "react-hook-form": "7.93.0",
     "server-only": "0.0.1",
     "tailwind-merge": "3.7.3",
+    "web-push": "4.0.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
@@ -50,6 +56,7 @@
     "@types/node": "24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/web-push": "3.6.4",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "pg": "8.23.1",
@@ -57,5 +64,10 @@
     "tailwindcss": "4.3.5",
     "typescript": "^5",
     "vitest": "5.1.2"
+  },
+  "overrides": {
+    "@vercel/cli-config": {
+      "zod": "4.6.7"
+    }
   }
 }

@@ -4,7 +4,7 @@ import type { JobWithMessage } from '../models/job.model.js';
 import { isTelegramJid } from '../telegram/normalize.js';
 import { z } from 'zod';
 import { captureStageSchema } from '../schemas/api.schema.js';
-import { combinedText } from './job.service.js';
+import { combinedText } from '../lib/job-text.js';
 import { checkWriting, storedWritingChecksSchema, type WritingCheck } from '../lib/writing-checks.js';
 
 export interface DraftDto {

@@ -39,6 +39,25 @@ const envSchema = z.object({
     .default('')
     .transform((value) => value.split(',').map((item) => item.trim()).filter((item) => item.length > 0))
     .pipe(z.array(z.string().refine(isDashboardOrigin, { error: 'DASHBOARD_ORIGINS takes exact origins such as https://app.example.com: https, or http only for 127.0.0.1 or localhost, with no path.' }))),
+  /**
+   * The website whose signed-in accounts this gateway's agent works for, for example https://app.example.com. Set by
+   * the desktop app: the agent key is then refused until the owner signs in there. Empty (running from the code): no
+   * account is needed.
+   */
+  ACCOUNT_LINK_URL: z
+    .string()
+    .trim()
+    .default('')
+    .refine((value) => value === '' || isDashboardOrigin(value), { error: 'ACCOUNT_LINK_URL takes an exact origin such as https://app.example.com, with no path.' }),
+  /**
+   * The website whose notices from the Job Gateway team are passed on to the agent, read every half hour. Only its
+   * public list is read: nothing about this gateway or its owner is sent. Empty: no notices, and the website is never asked.
+   */
+  NOTICES_URL: z
+    .string()
+    .trim()
+    .default('https://jobgateway.dav3exe.dev')
+    .refine((value) => value === '' || isDashboardOrigin(value), { error: 'NOTICES_URL takes an exact origin such as https://app.example.com, with no path.' }),
   /** Pages of 50 older messages to request per job-source chat after connecting. 0 = off. */
   BACKFILL_PAGES: z.coerce.number().int().min(0).max(100).default(0),
   /** Where downloaded images and documents from monitored chats are kept. */
@@ -75,6 +94,10 @@ const envSchema = z.object({
   /** pretty: readable lines with local time (default). json: raw pino JSON, for log tools. */
   LOG_FORMAT: z.enum(['pretty', 'json']).default('pretty'),
   BAILEYS_LOG_LEVEL: logLevel.default('silent'),
+}).refine((env) => env.AGENT_API_KEY !== env.API_KEY, {
+  // The key says who is calling: with one key for both, an agent would have the owner's rights.
+  path: ['AGENT_API_KEY'],
+  error: 'AGENT_API_KEY must differ from API_KEY. Generate a new one for the agent; see .env.example.',
 });
 
 export type Env = z.infer<typeof envSchema>;

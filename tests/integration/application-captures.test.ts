@@ -160,6 +160,7 @@ describe('attaching the filled form', () => {
 
   it('records what an agent that sends itself entered, after the fact', async () => {
     const id = await formJob();
+    await request(app).put('/api/instructions/general').set(OWNER).send({ instructions: null, sendPolicy: 'send' }).expect(200);
     await saveFormDraft(id, 'sent');
     await attach(id, 1).expect(200);
     await attach(id, 1, 'after_submit').expect(200);

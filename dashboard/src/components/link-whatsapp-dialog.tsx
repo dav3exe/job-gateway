@@ -82,7 +82,7 @@ export function LinkWhatsAppDialog() {
             ) : (
               <>
                 <p>On your phone, open WhatsApp, then Settings, Linked devices, Link a device, and point the camera at this code.</p>
-                <p className="text-xs text-muted">The code changes every 20 seconds or so; the newest one always shows here. A second WhatsApp number is best, so your own chats stay out of it. The gateway only reads messages; it never sends any.</p>
+                <p className="text-xs text-muted">The code changes about every 20 seconds, and the newest one always shows here. A second WhatsApp number is best, so your own chats stay out of it. The gateway only reads messages. It never sends any.</p>
               </>
             )}
           </div>

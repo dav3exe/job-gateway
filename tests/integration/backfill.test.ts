@@ -7,7 +7,8 @@ import { silentLogger, syntheticMessage } from '../helpers/fixtures.js';
 import { createTestDb, type TestDb } from '../helpers/test-db.js';
 
 const GROUP = '934ac5b5@g.us';
-const FAST: BackfillOptions = { maxPages: 10, pageSize: 2, waitMs: 300, pollMs: 10, pauseMs: 0 };
+// waitMs is only used up when the phone has nothing older; 300 ms was too short for a busy CI runner to store a page.
+const FAST: BackfillOptions = { maxPages: 10, pageSize: 2, waitMs: 2_000, pollMs: 10, pauseMs: 0 };
 
 let db: TestDb;
 let ingest: IngestService;

@@ -112,7 +112,7 @@ describe('POST /api/transcribe (dashboard dictation)', () => {
       .send(Buffer.alloc(3 * 1_048_576 + 2));
 
     expect(res.status).toBe(413);
-    expect(errorBody.parse(res.body).message).toBe('Request body is too large (64 KB for JSON, 3 MB for dictation audio, 5 MB for a screenshot).');
+    expect(errorBody.parse(res.body).message).toBe('Request body is too large (64 KB for JSON, 1 MB for a skill offer, 3 MB for dictation audio, 5 MB for a screenshot).');
     expect(received).toHaveLength(0);
   });
 });

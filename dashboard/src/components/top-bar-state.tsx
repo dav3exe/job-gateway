@@ -3,9 +3,11 @@
 import { useQuery } from '@tanstack/react-query';
 import { Bot, Settings } from 'lucide-react';
 import Link from 'next/link';
+import { onOurServer, useCopySyncedAt, useDataSource, useJobsApi } from '@/components/data-source';
 import { SourceIcon } from '@/components/source-icon';
 import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { formatFull, formatWhen } from '@/lib/format';
 import { browserGateway } from '@/lib/gateway-browser';
 import { usePairedDevice } from '@/lib/gateway-pairing';
 import { gatewayKeys } from '@/lib/query-keys';
@@ -40,10 +42,12 @@ function AppState({
   const chats = `${String(watching)} chat${watching === 1 ? '' : 's'}`;
   const words =
     state === 'open'
-      ? `${name} connected, watching ${chats}`
+      ? `${name} is connected and watching ${chats}`
       : state === 'paused'
-        ? `${name} paused: not reading new messages until you turn it on again on the Sources page.`
-        : `${name} ${state === 'logged_out' ? 'logged out' : state === 'closed' ? 'disconnected' : state}`;
+        ? `${name} is paused and not reading new messages. Turn it back on from the Sources page.`
+        : state === 'logged_out'
+          ? `${name} was unlinked from your phone. Link it again from the Sources page.`
+          : `${name} is ${state === 'closed' ? 'disconnected' : state}`;
   // A 1 px ink edge around the white mark, drawn as text shadows so there is no box behind it.
   // The count is placed by its left edge, so one digit and two start the same distance from the icon.
   const edge = '[text-shadow:1px_0_0_var(--color-ink),-1px_0_0_var(--color-ink),0_1px_0_var(--color-ink),0_-1px_0_var(--color-ink)]';
@@ -86,13 +90,13 @@ function AppState({
  */
 function AgentState({ listening, since, working, lastActivityAt }: { listening: number; since: string | null; working: boolean; lastActivityAt: string | null }) {
   const on = listening > 0 || working;
-  const listeningWords = `${String(listening)} agent${listening === 1 ? '' : 's'} listening`;
+  const listeningWords = `${String(listening)} AI agent${listening === 1 ? ' is' : 's are'} listening for new jobs`;
   // Working: the count only when more than one agent is listening (the gear has no room for it; Tolu, 15 Dec 2026).
   const words = working
-    ? `Your agent is working${listening > 1 ? `; ${listeningWords}` : ''}.`
+    ? `Your AI agent is working.${listening > 1 ? ` ${listeningWords}.` : ''}`
     : listening > 0
       ? listeningWords
-      : 'No agent listening: new jobs and due sweeps wait. See the Gateway page to start one.';
+      : 'No AI agent is listening, so new jobs and website searches are waiting. The Gateway page shows how to start one.';
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -128,14 +132,40 @@ function AgentState({ listening, since, working, lastActivityAt }: { listening: 
   );
 }
 
+/** On a copy: how old it is, always in sight, with the exact time read out and in the hint. */
+function CopyAge() {
+  const syncedAt = useCopySyncedAt();
+  if (!syncedAt) return null;
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link href="/gateway" className="num flex min-h-10 items-center text-white underline-offset-2 hover:underline">
+          As of {formatWhen(syncedAt)}
+          <span className="sr-only">{`, ${formatFull(syncedAt)}, when your gateway last updated these website jobs`}</span>
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent>Your gateway last updated your website jobs on {formatFull(syncedAt)}</TooltipContent>
+    </Tooltip>
+  );
+}
+
 /** Live connection state, read in the browser and kept fresh by the minute refresh and the gateway's events. */
 export function ConnectionState() {
   const device = usePairedDevice();
-  const query = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) });
+  const source = useDataSource();
+  const query = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health(), enabled: Boolean(device) && source === 'gateway' });
+  if (source === 'copy') return <CopyAge />;
+  if (source === 'hosted') {
+    return (
+      <Link href="/gateway" className="flex min-h-10 items-center text-white underline-offset-2 hover:underline">
+        Job websites only
+      </Link>
+    );
+  }
   // Before this browser is paired there is nothing to ask the gateway yet; the page shows Connect.
   if (!device) return null;
-  if (query.isPending) return <span className="text-faint">Checking connection…</span>;
-  const health = query.data;
+  if (source === 'gateway' && query.isPending) return <span className="text-faint">Checking connection…</span>;
+  const health = source === 'gateway' ? query.data : undefined;
   if (!health) {
     return (
       <span className="flex items-center gap-1.5" role="status">
@@ -164,8 +194,9 @@ export function ConnectionState() {
 
 /** A red count on the Sources tab when job sites are overdue, never swept or need you; nothing otherwise. */
 export function SweepBadge() {
-  const device = usePairedDevice();
-  const query = useQuery({ queryKey: gatewayKeys.sweepSummary(), queryFn: () => browserGateway.sweepSummary().catch(() => null), enabled: Boolean(device) });
+  const source = useDataSource();
+  const api = useJobsApi();
+  const query = useQuery({ queryKey: gatewayKeys.sweepSummary(), queryFn: () => api.sweepSummary().catch(() => null), enabled: source === 'gateway' || onOurServer(source) });
   const summary = query.data;
   if (!summary || summary.attention === 0) return null;
   const words = [
@@ -184,7 +215,8 @@ export function SweepBadge() {
 /** A count on the Gateway tab of the required setup steps still to do; it goes away once they are done (the layout leaves it out when the checklist is hidden). */
 export function SetupBadge() {
   const device = usePairedDevice();
-  const query = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => browserGateway.onboarding().catch(() => null), enabled: Boolean(device) });
+  const source = useDataSource();
+  const query = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => browserGateway.onboarding().catch(() => null), enabled: Boolean(device) && source === 'gateway' });
   const onboarding = query.data;
   const left = onboarding ? onboarding.required - onboarding.done : 0;
   if (left <= 0) return null;

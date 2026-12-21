@@ -16,6 +16,8 @@ import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ExpandableText } from '@/components/expandable-text';
+import { ConversationBody, RouteSkeleton } from '@/components/page-skeletons';
+import { SkelModule } from '@/components/skeleton';
 import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway } from '@/lib/gateway-browser';
 import { gatewayKeys } from '@/lib/query-keys';
@@ -125,7 +127,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Search">
-        <p>Find an old post by what it means, even when it used other words.</p>
+        <p>Find an old post by what it is about, even if it used different words.</p>
       </PageHeader>
       <div className="flex flex-col gap-2">
         <form action="/search" role="search" className="flex gap-1.5">
@@ -164,7 +166,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
         <Module title="What you can find">
           <div className="flex flex-col gap-2 p-3 text-[0.8125rem]">
             <p className="max-w-2xl">
-              Posts from the chats you watch, text read from flyers, what was said in voice notes, and jobs from websites and alert emails. Search goes by meaning, so other words for the same thing still match.
+              Posts from the chats you watch, text read from flyers, what was said in voice notes, and jobs from websites and alert emails. Search matches meaning, so a post still turns up when it uses different words for the same thing.
             </p>
             <p className="text-xs font-bold text-muted">Try one of these</p>
             <ul className="flex flex-wrap gap-1.5">
@@ -181,7 +183,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
       ) : off === 'computer' ? (
         <Module title="Search by meaning cannot run here">
           <p className="p-3 text-[0.8125rem]">
-            The computer your gateway runs on cannot search by meaning (Intel Macs cannot). Everything else works, and your agent can still find posts by their words.
+            The computer your gateway runs on cannot search by meaning (Intel Macs cannot). Everything else works, and your agent can still find posts by the words in them.
           </p>
         </Module>
       ) : off === 'models' ? (
@@ -298,7 +300,7 @@ async function contextOf(message: Message): Promise<Message[]> {
 function SelectedMessageRead({ message }: { message: Message }) {
   const read = useQuery({ queryKey: gatewayKeys.searchContext(message.id), queryFn: () => selectedContext(message) });
   if (read.isError) return <LoadFailed error={read.error} onRetry={() => read.refetch()} />;
-  if (!read.data) return <div className="module h-[24rem]" aria-busy="true" aria-label="Loading" />;
+  if (!read.data) return <SkelModule title="Selected"><ConversationBody /></SkelModule>;
   return <SelectedMessage message={message} chat={read.data.chat} context={read.data.context} />;
 }
 
@@ -364,16 +366,7 @@ function SelectedJob({ job, words }: { job: Job; words: string[] }) {
   );
 }
 
-/** In the shape of the page, so nothing jumps when the results arrive. */
+/** In the shape of the page, so nothing jumps when the results arrive (RouteSkeleton). */
 export function SearchLoading() {
-  return (
-    <div className="page-shell flex flex-col" aria-busy="true" aria-label="Loading">
-      <div className="h-[4.5rem]" />
-      <div className="module h-9" />
-      <div className="grid grid-cols-1 gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
-        <div className="module h-[28rem]" />
-        <div className="module hidden h-[28rem] lg:block" />
-      </div>
-    </div>
-  );
+  return <RouteSkeleton />;
 }

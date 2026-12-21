@@ -12,7 +12,17 @@ export interface GatewayEventMap {
   /** The owner sent a draft back with a note: the agent rewrites it and saves it again. */
   'draft.changes_requested': { jobId: string; draftVersion: number };
   /** A website source is due (or overdue) for a sweep, or the owner pressed Sweep now. */
-  'source.due': { sourceId: string; name: string; state: string; everyHours: number; lastCheckedAt: string | null };
+  'source.due': { sourceId: string; name: string; state: string; everyHours: number; lastCheckedAt: string | null; reason?: string | null; route?: string | null; gatewayHelp?: boolean };
+  /** The gateway read a site's jobs feed and found listings it had not seen (W1): the agent judges them. */
+  'listings.new': { sourceId: string; name: string; count: number };
+  /** The owner offered a skill to the agent, or asked for one to be removed: explain it, ask them, then report_skill. */
+  'skill.offered': { offerId: string; slug: string; action: 'install' | 'remove' };
+  /** The agent reported what happened to an offer (the dashboard refreshes the skill's state). */
+  'skill.reported': { offerId: string; slug: string; status: string };
+  /** The Job Gateway team posted a notice to every agent: read it with list_notices, then mark_notice_read. */
+  'notice.posted': { noticeId: string };
+  /** The agent read a notice (the dashboard refreshes it). */
+  'notice.read': { noticeId: string };
 }
 
 export type GatewayEventName = keyof GatewayEventMap;

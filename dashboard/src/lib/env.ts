@@ -1,5 +1,7 @@
 import 'server-only';
+import type { KeyObject } from 'node:crypto';
 import { z } from 'zod';
+import { readLinkKey } from './account-link-token';
 
 /**
  * Each part is checked only where it is used. The dashboard holds no gateway key: the browser reads the
@@ -45,6 +47,23 @@ const databaseUrlSchema = z
 /** Neon's pooled connection string, for the app. Migrations use DATABASE_URL_UNPOOLED (prisma.config.ts). */
 export function databaseUrl(): string {
   return databaseUrlSchema.parse(process.env.DATABASE_URL);
+}
+
+/**
+ * Who may open the admin page of the hosted dashboard (AUTH_MODE=accounts): ADMIN_EMAILS, separated by commas.
+ * Empty or not set means nobody. Read on every check, so removing an email takes effect at once.
+ */
+export function adminEmails(): ReadonlySet<string> {
+  return new Set((process.env.ADMIN_EMAILS ?? '').split(',').map(normalEmail).filter(Boolean));
+}
+
+/** One spelling for comparing emails: no spaces around it, lower case. */
+export const normalEmail = (email: string): string => email.trim().toLowerCase();
+
+/** Signs the notes that let a linked gateway's agent work (lib/account-link-token.ts); null until it is set. */
+export function accountLinkKey(): KeyObject | null {
+  const value = process.env.ACCOUNT_LINK_PRIVATE_KEY?.trim();
+  return value ? readLinkKey(value) : null;
 }
 
 const googleSchema = z.object({

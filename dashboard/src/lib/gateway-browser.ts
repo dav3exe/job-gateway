@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { createGatewayApi, dataFrom, errorFrom, GatewayError } from './gateway-core';
 import { clearPairing, readPairing } from './gateway-pairing';
 import { retentionStatusSchema } from '@/schemas/retention.schema';
+import type { SkillPackage } from '@/schemas/skill.schema';
 
 /**
  * The gateway called from the browser with this browser's paired secret, for pages whose data is fetched
@@ -46,6 +47,32 @@ async function remove(path: string): Promise<void> {
 const pairingStartSchema = z.object({ pairingId: z.string(), expiresAt: z.string() });
 /** `gatewayId` is the gateway's own id (older gateways do not send it). */
 const pairingConfirmSchema = z.object({ device: z.object({ id: z.string(), name: z.string() }), secret: z.string(), gatewayId: z.string().optional() });
+const accountLinkSchema = z.object({ required: z.boolean(), linked: z.boolean() });
+const websiteSyncSchema = z.object({
+  available: z.boolean(),
+  state: z.enum(['off', 'removed', 'starting', 'on']),
+  syncedAt: z.iso.datetime().nullable(),
+  problem: z.string().nullable(),
+});
+export type WebsiteSync = z.infer<typeof websiteSyncSchema>;
+/** Where one skill stands for this owner's agent (S2), as the gateway keeps it. */
+const skillStateSchema = z.object({
+  slug: z.string(),
+  offerId: z.string(),
+  action: z.enum(['install', 'remove']),
+  status: z.enum(['offered', 'installed', 'removed', 'declined', 'failed']),
+  version: z.number(),
+  installedVersion: z.number().nullable(),
+  name: z.string(),
+  note: z.string().nullable(),
+  offeredAt: z.string(),
+  reportedAt: z.string().nullable(),
+});
+export type SkillState = z.infer<typeof skillStateSchema>;
+/** A notice from our team (A2), as the gateway keeps it. */
+const noticeSchema = z.object({ id: z.string(), title: z.string(), body: z.string(), postedAt: z.string(), readAt: z.string().nullable() });
+/** A skill can be 300,000 bytes: offering one may take longer than an ordinary call on a busy computer. */
+const OFFER_TIMEOUT_MS = 30_000;
 const fileLinksSchema = z.object({ items: z.array(z.object({ kind: z.string(), id: z.string(), url: z.string(), expiresAt: z.string() })) });
 
 export type FileKind = 'message-media' | 'chat-picture' | 'source-logo' | 'application-capture';
@@ -116,6 +143,27 @@ export const browserGateway = {
   pairStart: (name: string) => call('/api/pair/start', pairingStartSchema, { method: 'POST', body: JSON.stringify({ name }) }),
   /** Trades the code the owner typed for this browser's secret. */
   pairConfirm: (pairingId: string, code: string) => call('/api/pair/confirm', pairingConfirmSchema, { method: 'POST', body: JSON.stringify({ pairingId, code }) }),
+
+  /** Whether this gateway needs an account before its agent may work, and has one (404 from gateways older than M1-A). */
+  accountLink: () => call('/api/account-link', accountLinkSchema),
+  /** Hands the gateway the signed note from POST /api/gateways. */
+  setAccountLink: (token: string) => call('/api/account-link', accountLinkSchema, { method: 'PUT', body: JSON.stringify({ token }) }),
+
+  /** The copy of website jobs this gateway keeps in the account (404 from gateways older than M1-4). */
+  websiteSync: () => call('/api/website-sync', websiteSyncSchema),
+  /** Hands the gateway the key from startCopy, which starts its first sync. */
+  startWebsiteSync: (key: string) => call('/api/website-sync', websiteSyncSchema, { method: 'PUT', body: JSON.stringify({ key }) }),
+  stopWebsiteSync: () => remove('/api/website-sync'),
+
+  /** Where each skill offered to the agent stands (404 from gateways older than S2). */
+  skillStates: () => call('/api/skills', z.object({ items: z.array(skillStateSchema) })).then((data) => data.items),
+  /** Offers a published skill to the owner's agent, which explains it and asks them before setting it up. */
+  offerSkill: (skill: SkillPackage) => call('/api/skills/offers', skillStateSchema, { method: 'POST', body: JSON.stringify(skill) }, OFFER_TIMEOUT_MS),
+  /** Asks the agent to remove a skill it has; it asks the owner again first. */
+  removeSkill: (slug: string) => call(`/api/skills/${encodeURIComponent(slug)}/removal`, skillStateSchema, { method: 'POST' }),
+
+  /** The live notices from our team, newest first (404 from gateways older than A2). */
+  notices: () => call('/api/notices', z.object({ items: z.array(noticeSchema) })).then((data) => data.items),
 
   /** 60-second links for files an <img> or <audio> shows, which cannot send the secret themselves. */
   async fileLinks(files: { kind: FileKind; id: string }[]): Promise<Map<string, string>> {

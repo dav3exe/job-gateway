@@ -1,15 +1,23 @@
 import { dirname, join } from 'node:path';
-import express, { type ErrorRequestHandler, type Express } from 'express';
+import express, { Router, type ErrorRequestHandler, type Express } from 'express';
 import type { Logger } from 'pino';
+import { createAccountLinkController } from './controllers/account-link.controller.js';
+import { createWebsiteSyncController } from './controllers/website-sync.controller.js';
 import { createChatController } from './controllers/chat.controller.js';
 import { createMessageController } from './controllers/message.controller.js';
 import { createSessionController } from './controllers/session.controller.js';
+import { createNoticeController } from './controllers/notice.controller.js';
+import { createSkillController } from './controllers/skill.controller.js';
+import { NoticeService } from './services/notice.service.js';
+import { SkillOfferService } from './services/skill-offer.service.js';
 import { AppError, sendError } from './lib/errors.js';
 import type { PrismaClient } from './lib/prisma.js';
+import { requireAccountLink } from './middleware/account-link.js';
 import { callerOf, requireApiKey } from './middleware/api-key.js';
 import { dashboardCors, LOOPBACK_HOSTNAMES, requireLocalHost } from './middleware/local-access.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
+import { createListingController } from './controllers/listing.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
@@ -19,6 +27,8 @@ import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
 import { createFileLinkController } from './controllers/file-link.controller.js';
 import { FileLinks } from './lib/file-links.js';
+import type { AccountLinkService } from './services/account-link.service.js';
+import type { WebsiteSyncService } from './services/website-sync.service.js';
 import type { PairingService } from './services/pairing.service.js';
 import { createDictationController } from './controllers/dictation.controller.js';
 import { createEmailAccountController } from './controllers/email-account.controller.js';
@@ -35,7 +45,9 @@ import { DraftService } from './services/draft.service.js';
 import { CaptureService } from './services/capture.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
+import { ListingService } from './services/listing.service.js';
 import { SourceService } from './services/source.service.js';
+import { SweepHelpService } from './services/sweep-help.service.js';
 import { MessageService } from './services/message.service.js';
 import { SessionService, type OptionalSources } from './services/session.service.js';
 import type { ChatAppService } from './services/chat-app.service.js';
@@ -74,6 +86,10 @@ export interface AppDeps {
   allowedHostnames?: readonly string[] | null;
   /** Pairing browsers for the hosted dashboard; without it the pairing routes answer 503 and only the keys work. */
   pairing?: PairingService;
+  /** The website account the agent works for (the desktop app); without it no account is needed. */
+  accountLink?: AccountLinkService;
+  /** Absent when the gateway runs from its code: there is then no account to keep a copy in. */
+  websiteSync?: WebsiteSyncService;
   /** Signs the short-lived file links; tests pass one with their own clock. */
   fileLinks?: FileLinks;
   /** How long messages are kept; the server passes the one its scheduler uses. Made here when absent (tests). */
@@ -81,7 +97,7 @@ export interface AppDeps {
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, applicationsDir = join(dirname(mediaDir), 'applications'), events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, fileLinks = new FileLinks(), retention }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, applicationsDir = join(dirname(mediaDir), 'applications'), events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, accountLink, websiteSync, fileLinks = new FileLinks(), retention }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
@@ -97,16 +113,19 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const fileLinkController = createFileLinkController(fileLinks, logger);
   const chatController = createChatController(new ChatService(prisma), messages, logger, pictures);
   const messageController = createMessageController(messages, logger, search, jobQueries);
-  const sourceController = createSourceController(new SourceService(prisma, events), logger, pictures);
+  const sourceController = createSourceController(new SourceService(prisma, events), new SweepHelpService(prisma), logger, pictures);
   const router = createRouter({
+    accountLink: createAccountLinkController(accountLink, logger),
     chats: chatController,
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
     emailAccounts: createEmailAccountController(emailAccounts, logger),
     events: createEventsController(events, logger, presence),
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: jobController,
+    listings: createListingController(new ListingService(prisma, jobQueries), logger),
     fileLinks: fileLinkController,
     messages: messageController,
+    notices: createNoticeController(new NoticeService(prisma, events), logger),
     pairing: pairingController,
     retention: createRetentionController(
       retention ?? new RetentionSettingsService(prisma, new RetentionService(prisma, mediaDir, logger), 0, logger),
@@ -118,7 +137,9 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
       new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram),
       chatApps,
     ),
+    skills: createSkillController(new SkillOfferService(prisma, events), logger),
     sources: sourceController,
+    websiteSync: createWebsiteSyncController(websiteSync, logger),
   });
 
   // The agent guides are open without a key: they explain how to get one and hold no secrets or data.
@@ -140,7 +161,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 
   // Auth runs before body parsing, so unauthenticated requests are rejected without reading the body.
   // 64 KB fits a full job listing an agent reports. Dictation audio is read by its own route (raw, up to 3 MB).
-  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }, pairing), noteAgentWork(presence), express.json({ limit: '64kb' }), router);
+  app.use('/api', requireApiKey({ owner: apiKey, agent: agentApiKey }, pairing), requireAccountLink(accountLink), noteAgentWork(presence), parseJson, router);
 
   app.use((_req, res) => {
     res.status(404).json({ message: 'Route not found.', code: 'NOT_FOUND' });
@@ -151,7 +172,9 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     const status = typeof error === 'object' && error !== null && 'status' in error ? error.status : undefined;
     if (status === 400 || status === 413) {
       const message =
-        status === 413 ? 'Request body is too large (64 KB for JSON, 3 MB for dictation audio, 5 MB for a screenshot).' : 'Request body must be valid JSON.';
+        status === 413
+          ? 'Request body is too large (64 KB for JSON, 1 MB for a skill offer, 3 MB for dictation audio, 5 MB for a screenshot).'
+          : 'Request body must be valid JSON.';
       sendError(res, new AppError(status, 'VALIDATION_ERROR', message), logger);
       return;
     }
@@ -161,6 +184,17 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
 
   return app;
 }
+
+const jsonBody = express.json({ limit: '64kb' });
+/** A skill can be 300,000 bytes of text, more once written as JSON: only the owner's offer route reads that much. */
+const skillOfferBody = express.json({ limit: '1mb' });
+/** Up to 200 listing addresses of up to 1000 characters, with titles: a sweep's links or its passed-over listings. */
+const sweepListBody = express.json({ limit: '512kb' });
+/** The JSON body parser for each route: the skill offer route reads up to 1 MB, sweep lists 512 KB, every other one 64 KB. */
+const parseJson = Router();
+parseJson.post('/skills/offers', skillOfferBody);
+parseJson.post(['/sources/:id/checks', '/sources/:id/seen'], sweepListBody);
+parseJson.use(jsonBody);
 
 /**
  * The dashboard shows an agent as working while it makes calls with the agent key. The event stream (that is

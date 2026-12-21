@@ -1,8 +1,11 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api-error';
 import { signInWithGoogle } from '@/services/account.service';
 import { listGateways, MAX_GATEWAYS, recordGateway, removeGateway } from '@/services/saved-gateways.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
+
+// The website services now delete screenshots through server-only modules; there is no Next.js server here.
+vi.mock('server-only', () => ({}));
 
 let test: TestDb;
 

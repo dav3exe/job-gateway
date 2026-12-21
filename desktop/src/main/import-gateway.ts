@@ -39,7 +39,7 @@ export function readImportSource(folder: string): ImportSource {
   const encryptionKey = env.AUTH_ENCRYPTION_KEY ?? '';
   if (apiKey.length < 32) throw new Error('Its .env has no API_KEY (at least 32 characters).');
   if (Buffer.from(encryptionKey, 'base64').length !== 32) throw new Error('Its .env has no valid AUTH_ENCRYPTION_KEY, so its WhatsApp, Telegram and inbox logins cannot be read.');
-  const agentApiKey = env.AGENT_API_KEY && env.AGENT_API_KEY.length >= 32 ? env.AGENT_API_KEY : null;
+  const agentApiKey = env.AGENT_API_KEY && env.AGENT_API_KEY.length >= 32 && env.AGENT_API_KEY !== apiKey ? env.AGENT_API_KEY : null;
   if (env.DATABASE_URL && env.DATABASE_URL !== 'file:./data/gateway.db') throw new Error('Its .env keeps the database somewhere other than data/gateway.db; move it there first.');
   if (env.MEDIA_DIR && env.MEDIA_DIR !== 'data/media') throw new Error('Its .env keeps media somewhere other than data/media; move it there first.');
   const apiId = Number(env.TELEGRAM_API_ID);
@@ -48,7 +48,7 @@ export function readImportSource(folder: string): ImportSource {
   const port = Number(env.PORT ?? 4100);
   return {
     folder,
-    // No agent key in the old .env: a new one, as on a first start.
+    // No agent key in the old .env, or the same as the owner key (the gateway refuses that): a new one, as on a first start.
     keys: { apiKey, agentApiKey: agentApiKey ?? randomBytes(32).toString('hex'), encryptionKey },
     telegram,
     port: Number.isInteger(port) && port > 0 && port < 65_536 ? port : 4100,

@@ -39,7 +39,7 @@ export function JobDetail({ job }: { job: Job }) {
       </div>
 
       {job.status === 'duplicate' ? (
-        <p className="text-xs text-muted">This is a repost of an earlier job, so it has no actions of its own.</p>
+        <p className="text-xs text-muted">This job was posted before. Shortlist, apply or skip it on the earlier post.</p>
       ) : (
         <JobActions key={job.id} jobId={job.id} status={job.status} kind={job.kind} quiet={draftWaiting} />
       )}
@@ -108,7 +108,7 @@ export function JobDetail({ job }: { job: Job }) {
         <Fact label="Posted">
           <span className="num">{formatFull(job.post.sentAt)}</span>
         </Fact>
-        <Fact label="Sending">{job.effectiveSendPolicy === 'send' ? 'Your agent may send its message itself' : 'Your agent drafts its message for you to approve'}</Fact>
+        <Fact label="Sending">{job.effectiveSendPolicy === 'send' ? 'Your agent can send its message without asking you' : 'Your agent drafts its message for you to approve'}</Fact>
       </dl>
 
       <div className="border-t border-line-soft pt-2">

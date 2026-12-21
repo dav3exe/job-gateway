@@ -12,6 +12,7 @@ import { DownloadAppBody } from '@/components/download-app';
 import { FoldingModule } from '@/components/folding-module';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
+import { PhoneCopyModule } from '@/components/phone-copy-module';
 import { ScrollToHash } from '@/components/scroll-to-hash';
 import { SetupChecklist } from '@/components/setup-checklist';
 import { SourceIcon, type SourcePlatform } from '@/components/source-icon';
@@ -19,7 +20,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatFull } from '@/lib/format';
 import { browserGateway } from '@/lib/gateway-browser';
-import { instructionsChoices, instructionsForSchema } from '@/lib/instructions-for';
+import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
 import { gatewayKeys } from '@/lib/query-keys';
 
 /** What it can capture, grouped by app: each capability's app and the words for its source. */
@@ -89,18 +90,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
   const email = health.emailAlerts;
 
   const choices = instructionsChoices(instructions, watched?.items ?? [], sites?.items ?? [], inboxes?.items ?? []);
-  const parsedFor = instructionsForSchema.safeParse(asked);
-  const initial = parsedFor.success && choices.some((choice) => choice.value === parsedFor.data) ? parsedFor.data : 'general';
-  // Why the asked-for source is not on the list: its list did not load (it may well still exist), or it
-  // loaded without it (no longer watched, or removed). Either way the editor waits for a choice.
-  const askedKind = parsedFor.success ? (parsedFor.data.split(':')[0] ?? '') : '';
-  const listFailed = (askedKind === 'chat' && watched === null) || (askedKind === 'site' && sites === null) || (askedKind === 'inbox' && inboxes === null);
-  const notice =
-    asked === undefined || initial !== 'general' || asked === 'general'
-      ? null
-      : listFailed
-        ? 'Could not load that source just now, so its instructions cannot be shown. Reload the page to try again.'
-        : 'That source is not watched any more, or was removed.';
+  const { initial, notice } = openingChoice(asked, choices, { chat: watched === null, site: sites === null, inbox: inboxes === null });
 
   const capabilityRows = Object.entries(capabilities).map(([source, capability]) => ({ source, capability, ...(CAPTURE_SOURCES[source] ?? { app: 'web' as const, label: source }) }));
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];
@@ -108,7 +98,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
       <div className="lg:col-span-12">
-        <PageHeader title="Gateway">What&apos;s connected, and what your agent should do.</PageHeader>
+        <PageHeader title="Gateway">What is connected, and how to get your AI agent working.</PageHeader>
       </div>
       <ScrollToHash />
       {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} /> : null}
@@ -186,7 +176,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
                               Failing: {inbox.lastError}
                             </span>
                           </TooltipTrigger>
-                          <TooltipContent>{`Failing: ${inbox.lastError}`}</TooltipContent>
+                          <TooltipContent>{`Could not check this inbox: ${inbox.lastError}`}</TooltipContent>
                         </Tooltip>
                       ) : !inbox.enabled ? (
                         <span className="shrink-0 whitespace-nowrap text-muted">Off</span>
@@ -250,6 +240,8 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
       </Module>
 
       <AgentInstructionsPanel choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
+
+      <PhoneCopyModule className="scroll-mt-2 lg:col-span-12" />
 
       <MessageHistoryModule className="scroll-mt-2 lg:col-span-12" />
 
@@ -318,14 +310,14 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
 
       <FoldingModule id="good-to-know" title="Good to know" className="lg:col-span-12">
         <ul className="list-disc space-y-1.5 py-4 pr-4 pl-9 text-[0.8125rem]">
-          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your agent does the applying and the outreach; unless you choose otherwise, it drafts each message for you to approve first.</li>
+          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your AI agent applies and contacts people for you. Unless you choose otherwise, it drafts each message and waits for your approval.</li>
           <li>
-            Alert emails come from the inboxes on the <Link href="/sources?tab=inboxes" className="underline">Sources</Link> page, checked every 30 minutes unless set otherwise: only mail from each inbox&apos;s
-            senders is read. LinkedIn, Indeed and The HR Hub alerts become jobs. App passwords stay encrypted on this computer and agents never see them.
+            Job alert emails come from the inboxes you add on the <Link href="/sources?tab=inboxes" className="underline">Sources</Link> page. The gateway checks them every 30 minutes unless you
+            change it, reads only mail from the senders set for each inbox, and turns the job alerts into jobs. App passwords stay encrypted on this computer, and agents never see them.
           </li>
-          <li>On Telegram, only groups and channels you choose plus your own Saved Messages are stored. Other people&apos;s DMs never are.</li>
-          <li>Text read from flyers and voice note transcripts are made on this computer and can contain mistakes. Check names, emails and links against the original.</li>
-          <li>It uses an unofficial WhatsApp Web library, not a Meta product, and is not affiliated with WhatsApp.</li>
+          <li>On Telegram, the gateway saves only the groups and channels you choose and your own Saved Messages. It never saves other people&apos;s private messages.</li>
+          <li>Text read from flyers and voice notes is made on this computer and can have mistakes. Check names, emails and links against the original.</li>
+          <li>It connects through an unofficial WhatsApp Web library. Job Gateway is not made by Meta or affiliated with WhatsApp.</li>
         </ul>
       </FoldingModule>
     </div>

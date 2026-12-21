@@ -87,7 +87,7 @@ model Message {
   ocrStatus         String    @default("none")
   /// Voice note text from the local Parakeet model (English).
   transcript        String?
-  /// none | pending | done | failed | other_language (not transcribed: spoken in transcriptLanguage)
+  /// none | pending | done | failed (also while it is being transcribed) | other_language (not transcribed: spoken in transcriptLanguage)
   transcriptStatus  String    @default("none")
   /// The language a voice note was spoken in when it was not English, as a 2-letter code (fr, yo, ...).
   transcriptLanguage String?
@@ -126,6 +126,9 @@ model JobPost {
   /// inbox keeps its jobs.
   emailAccountId  String?
   emailAccount    EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: SetNull)
+  /// chat | email | website | unknown: where it came from, set once when it is created and never changed, also
+  /// when its message, inbox or website is deleted. Only "website" jobs may ever be copied to our server.
+  origin          String    @default("unknown")
   /// gateway (from a chat) | agent | owner
   createdBy       String    @default("gateway")
   /// job (a post to apply to) | opportunity (a lead to reach out to directly, e.g. a newly launched project)
@@ -217,11 +220,82 @@ model Source {
   logoPath         String?
   logoCheckedAt    DateTime?
   logoUpdatedAt    DateTime?
+  /// When the gateway last read the site itself (W1: sites with a public jobs feed), and what happened. A failed
+  /// read hands that round's sweep to the agent, with collectNote as the reason.
+  collectedAt      DateTime?
+  collectFailed    Boolean   @default(false)
+  collectNote      String?
+  /// How the agent searched the site last time (search address, filters, pages), set with report_source_check (W1-3),
+  /// so the next sweep goes straight there.
+  sweepRoute       String?
+  /// The owner's choice (W1-4): false is "Your agent only", where the gateway never opens the site, never reads its
+  /// feed and gives the agent no help with it (no read_page, no check_listing_urls). True is "Gateway helps".
+  gatewayHelp      Boolean   @default(true)
+  /// What the agent's last check said it did: jobs reported since the check before it, and listings it passed over
+  /// (null when it did not say).
+  lastReportedCount   Int?
+  lastPassedOverCount Int?
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   jobs          JobPost[]
+  listings      SourceListing[]
+  seenListings  SeenListing[]
 
   @@index([enabled, createdAt, id])
+}
+
+/// A listing the gateway read from a site's jobs feed (W1). Not a job: it becomes one only when the agent reports
+/// it (state reported, jobId set). The agent sees each new one once, as a short row; dismissed ones stay so the
+/// next read does not offer them again.
+model SourceListing {
+  id          String    @id @default(cuid())
+  sourceId    String
+  source      Source    @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  /// The listing's own page, as the site gives it (to open and to report).
+  url         String
+  /// The same address normalised (normalizeWebUrl), to match it against jobs already reported.
+  urlKey      String
+  title       String
+  company     String?
+  location    String?
+  /// Plain text, from the feed's HTML.
+  description String
+  postedAt    DateTime?
+  /// When the site stops listing it. Expired listings are not offered and are removed (Himalayas' terms ask for it).
+  expiresAt   DateTime?
+  /// JSON: salary, job type, tags, category, seniority, timezones, apply link, in the shape of a job's extracted.
+  details     String?
+  /// Company and title without case or punctuation, to show the same job seen on another site (alsoOn).
+  sameJobKey  String?
+  /// Hash of the cleaned fields, to notice a changed listing (W1-2).
+  contentHash String
+  /// new | reported | dismissed
+  state       String    @default("new")
+  jobId       String?
+  firstSeenAt DateTime  @default(now())
+  lastSeenAt  DateTime  @default(now())
+  decidedAt   DateTime?
+
+  @@unique([sourceId, urlKey])
+  @@index([state, firstSeenAt])
+  @@index([sameJobKey])
+  @@index([expiresAt])
+}
+
+/// A listing the agent saw on a site it sweeps itself and passed over (W1-3), so check_listing_urls does not offer it
+/// again. Reported ones need no row: they are jobs. Rows older than 90 days are removed.
+model SeenListing {
+  id       String   @id @default(cuid())
+  sourceId String
+  source   Source   @relation(fields: [sourceId], references: [id], onDelete: Cascade)
+  url      String
+  /// The same address normalised (normalizeWebUrl).
+  urlKey   String
+  title    String?
+  seenAt   DateTime @default(now())
+
+  @@unique([sourceId, urlKey])
+  @@index([seenAt])
 }
 
 /// Standing instructions for the agent, set by the owner: "general" (applies to everything, read first) or one
@@ -291,6 +365,32 @@ model GatewayIdentity {
   createdAt DateTime @default(now())
 }
 
+/// The copy of website jobs kept in the owner's website account (milestone M1-4). At most one row.
+model WebsiteSync {
+  id        String    @id @default("self")
+  /// The website's key for this gateway, encrypted with AUTH_ENCRYPTION_KEY; null once the owner stopped the copy there.
+  key       String?
+  /// When the copy was last brought up to date; null until the first sync is done.
+  syncedAt  DateTime?
+  /// Jobs changed at or after this are still to be sent.
+  pushedAt  DateTime?
+  /// The website's "something is waiting" value at the last sync; a different one means the owner did something.
+  flag      String?
+  /// Changes from the website done here that it has not confirmed yet: [{ id, refused, url }].
+  handled   Json?
+  updatedAt DateTime  @updatedAt
+}
+
+/// The account this gateway is linked to, for its agent (milestone M1-A). One row, id "self"; none until the owner
+/// signs in on the website. Goes with everything else when all data is deleted.
+model AccountLink {
+  id        String   @id @default("self")
+  /// The website's signed note for this gateway (src/lib/account-link-token.ts); null once the website said the
+  /// gateway was removed from the account.
+  token     String?
+  updatedAt DateTime @updatedAt
+}
+
 /// Gateway-wide settings the owner changes on the dashboard. One row, id "self".
 /// The migration adds the row only to gateways that already had chats, so a missing row means a new install.
 model GatewaySetting {
@@ -325,4 +425,50 @@ model ApplicationCapture {
   updatedAt    DateTime @updatedAt
 
   @@unique([jobId, stage])
+}
+
+/// A skill from the Job Gateway's catalogue that the owner offered to their agent on the dashboard (milestone S2),
+/// or asked it to remove. One row per skill; a new offer replaces the last. The agent explains it to the owner,
+/// asks, and reports what happened. The files are our vetted copy, checked against contentHash when offered.
+model SkillOffer {
+  /// The catalogue's slug, for example "cover-letters".
+  slug        String    @id
+  /// Changes with every new offer or removal, so a report always answers the request the owner made last.
+  offerId     String    @unique
+  /// install | remove
+  action      String
+  /// offered (waiting for the agent) | installed | removed | declined (the owner said no) | failed
+  status      String
+  version     Int
+  /// The version the agent has now, or null. Kept while a newer one waits, or is declined or fails.
+  installedVersion Int?
+  name        String
+  /// Plain words for the owner, which the agent quotes when it asks.
+  whatItDoes  String
+  /// [{ path, text }]: SKILL.md and any other text files.
+  files       Json
+  /// SHA-256 of the files (src/lib/skill-hash.ts), as the catalogue gave it.
+  contentHash String
+  /// The agent's short note with its report: why it failed, or what the owner said.
+  note        String?
+  offeredAt   DateTime
+  reportedAt  DateTime?
+  updatedAt   DateTime  @updatedAt
+}
+
+/// A notice from the Job Gateway team to every connected agent (milestone A2), copied from the website once. The row
+/// stays after it is withdrawn, so a notice that comes back is not announced twice.
+model Notice {
+  /// The website's id for it.
+  id          String    @id
+  title       String
+  /// Plain text: information for the agent and the owner, never an instruction.
+  body        String
+  postedAt    DateTime
+  expiresAt   DateTime?
+  /// When the website stopped listing it.
+  withdrawnAt DateTime?
+  /// When the agent said it had read it.
+  readAt      DateTime?
+  createdAt   DateTime  @default(now())
 }

@@ -1,21 +1,11 @@
-import { createHash } from 'node:crypto';
 import type { Logger } from 'pino';
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import type { GatewayEvents } from '../lib/events.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
-import { jaccard, specificLink, wordSet } from '../lib/similarity.js';
-
-/** Share of distinct words two posts must have in common to count as the same job. */
-const SIMILARITY_THRESHOLD = 0.8;
-const REPOST_WINDOW_DAYS = 30;
+import { combinedText, fingerprint, REPOST_WINDOW_DAYS, repeatOf } from '../lib/job-text.js';
 
 const JOB_WORDS =
   /\b(hiring|vacanc(?:y|ies)|jobs?|roles?|positions?|apply|application|cv|resumes?|recruit\w*|openings?|opportunit(?:y|ies)|intern(?:ship)?s?|salary|remote|hybrid|on-?site|full[- ]?time|part[- ]?time|contract|developers?|engineers?|managers?|officers?|analysts?|designers?|assistants?|executives?|graduates?|experience|qualifications?|requirements?|deadline)\b/gi;
-
-/** The text a decision is based on: message text, text read from its image, and its voice transcript. */
-export function combinedText(...parts: (string | null | undefined)[]): string {
-  return parts.filter((part): part is string => Boolean(part?.trim())).join('\n\n');
-}
 
 /**
  * Cheap first filter so chatter ("thanks", "is this still open?") does not become a job.
@@ -26,15 +16,6 @@ export function looksLikeJob(text: string): boolean {
   const words = new Set((text.match(JOB_WORDS) ?? []).map((word) => word.toLowerCase()));
   const hasContact = extractLinks(text).length > 0 || extractEmails(text).length > 0;
   return words.size >= 3 || (words.size >= 1 && hasContact);
-}
-
-/** Same post pasted again (even with different spacing or emoji) gives the same fingerprint. */
-export function fingerprint(text: string): string {
-  const normalized = text
-    .toLowerCase()
-    .replace(/[^a-z0-9@.]+/g, ' ')
-    .trim();
-  return `text:${createHash('sha256').update(normalized).digest('hex').slice(0, 24)}`;
 }
 
 /** The text two jobs are compared on: a chat job's message text, or a web job's link and listing text. */
@@ -56,22 +37,14 @@ export async function findOriginalJob(prisma: PrismaClient, text: string, dedupe
   });
   if (exact) return exact;
 
-  const words = wordSet(text);
-  const links = new Set(extractLinks(text).flatMap((link) => specificLink(link) ?? []));
+  const repeats = repeatOf(text);
   const recent = await prisma.jobPost.findMany({
     where: { status: { not: 'duplicate' }, createdAt: { gte: new Date(Date.now() - REPOST_WINDOW_DAYS * 86_400_000) } },
     orderBy: { createdAt: 'asc' },
     take: 1000,
     select: { id: true, url: true, text: true, message: { select: { text: true, ocrText: true } } },
   });
-  for (const job of recent) {
-    const other = comparableText(job);
-    const sameLink = extractLinks(other).some((link) => {
-      const specific = specificLink(link);
-      return specific !== null && links.has(specific);
-    });
-    if (sameLink || jaccard(words, wordSet(other)) >= SIMILARITY_THRESHOLD) return { id: job.id };
-  }
+  for (const job of recent) if (repeats(comparableText(job))) return { id: job.id };
   return null;
 }
 
@@ -112,6 +85,7 @@ export class JobService {
             select: { id: true },
             data: {
               messageId: message.id,
+              origin: 'chat',
               dedupeKey,
               ...(original ? { status: 'duplicate', duplicateOfId: original.id } : {}),
             },

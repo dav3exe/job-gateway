@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { onOurServer, useDataSource } from '@/components/data-source';
 import { MediaDialog } from '@/components/media-dialog';
 import { useFileLink } from '@/hooks/use-file-link';
 import type { DraftCapture } from '@/schemas/gateway.schema';
@@ -19,14 +20,25 @@ function hostOf(url: string): string {
   }
 }
 
+/**
+ * Where the screenshot is read: our server's owner-only route for jobs kept there (the capture's updatedAt in the
+ * address, so a replaced screenshot is fetched again), or a short-lived link from the owner's gateway.
+ */
+function useScreenshotLink(capture: DraftCapture) {
+  const hosted = onOurServer(useDataSource());
+  const gateway = useFileLink('application-capture', hosted ? null : capture.id);
+  const [missing, setMissing] = useState(false);
+  if (!hosted) return { url: gateway.url, failed: gateway.failed, onError: () => void gateway.renew() };
+  const url = `/api/captures/${encodeURIComponent(capture.id)}/screenshot?v=${encodeURIComponent(capture.updatedAt)}`;
+  return { url: missing ? null : url, failed: missing, onError: () => { setMissing(true); } };
+}
+
 /** The screenshot as a thumbnail; pressing it shows the whole page over this one, scrolling on its own. */
 function CaptureScreenshot({ capture }: { capture: DraftCapture }) {
   const [open, setOpen] = useState(false);
-  const link = useFileLink('application-capture', capture.id);
+  const link = useScreenshotLink(capture);
   const title = `${TITLES[capture.stage]} on ${hostOf(capture.pageUrl)}`;
-  const onError = () => {
-    link.renew();
-  };
+  const { onError } = link;
   return (
     <>
       <button
@@ -37,7 +49,7 @@ function CaptureScreenshot({ capture }: { capture: DraftCapture }) {
           setOpen(true);
         }}
       >
-        {/* Comes from the owner's gateway through a short-lived link, so next/image optimisation is not used. */}
+        {/* Private: from the owner's gateway or our owner-only route, so next/image optimisation is not used. */}
         {link.url ? (
           // eslint-disable-next-line @next/next/no-img-element
           <img src={link.url} alt="" loading="lazy" onError={onError} className="h-36 w-full object-cover object-top" />

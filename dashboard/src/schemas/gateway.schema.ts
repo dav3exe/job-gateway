@@ -230,6 +230,24 @@ export const jobSiteSchema = z.object({
   /** Whether the gateway keeps the site's logo; older gateways do not send it. */
   hasLogo: z.boolean().catch(false),
   logoUpdatedAt: z.string().nullable().catch(null),
+  /**
+   * Who reads it (W1-1 to W1-4). Older gateways and our server do not send these, so each falls back to "not
+   * known": the page then shows no reader line and no choice.
+   */
+  /** "gateway": the gateway reads its jobs feed itself this round; "agent": the agent sweeps it. */
+  sweptBy: z.enum(['gateway', 'agent']).nullable().catch(null),
+  /** What the gateway's last read of the feed found, or why it failed. */
+  collectNote: z.string().nullable().catch(null),
+  collectedAt: z.string().nullable().catch(null),
+  /** The owner's choice: true "Gateway helps", false "Your agent only", null when the gateway does not have it. */
+  gatewayHelp: z.boolean().nullable().catch(null),
+  /** The gateway's read failed this round, so the agent sweeps it (collectNote says why). */
+  handedBack: z.boolean().catch(false),
+  /** From the agent's last check: jobs reported since the check before, and listings passed over (null: not said). */
+  lastReportedCount: z.number().int().nonnegative().nullable().catch(null),
+  lastPassedOverCount: z.number().int().nonnegative().nullable().catch(null),
+  /** Listings the gateway holds from the site's feed (not jobs until the agent reports them); older gateways and our server do not send it. */
+  listingCount: z.number().int().nonnegative().nullable().catch(null),
   createdAt: z.string(),
   updatedAt: z.string(),
 });

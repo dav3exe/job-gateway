@@ -20,6 +20,8 @@
     "agent:wait": "node --env-file-if-exists=.env --import tsx src/agent-watcher.ts --until-work",
     "dictation:wait": "node --env-file-if-exists=.env --import tsx src/agent-watcher.ts --only dictation --until-work",
     "jobs:wait": "node --env-file-if-exists=.env --import tsx src/agent-watcher.ts --only jobs --until-work",
+    "gateway:test": "node --import tsx scripts/test-gateway.ts",
+    "gateway:test:seed": "node --import tsx scripts/seed-test-gateway.ts",
     "servers:stop": "node --import tsx scripts/stop-servers.ts",
     "autostart:install": "node --env-file-if-exists=.env --import tsx scripts/autostart.ts install",
     "autostart:remove": "node --env-file-if-exists=.env --import tsx scripts/autostart.ts remove",

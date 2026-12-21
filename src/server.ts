@@ -8,6 +8,10 @@ import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient } from './lib/prisma.js';
+import { AccountLinkService } from './services/account-link.service.js';
+import { DraftService } from './services/draft.service.js';
+import { InstructionsService } from './services/instructions.service.js';
+import { WebsiteSyncService } from './services/website-sync.service.js';
 import { PairingService } from './services/pairing.service.js';
 import { desktopPort, type DesktopMessage } from './lib/desktop-port.js';
 import { BackfillService } from './services/backfill.service.js';
@@ -28,7 +32,9 @@ import { ProcessingService } from './services/processing.service.js';
 import { createSpeechTranscriber, TranscriptionService } from './services/transcription.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
-import { removeOrphanScreenshots } from './services/capture.service.js';
+import { CaptureService, removeOrphanScreenshots } from './services/capture.service.js';
+import { CollectService } from './services/collect.service.js';
+import { NoticeService } from './services/notice.service.js';
 import { SourceService } from './services/source.service.js';
 import { PictureService } from './services/picture.service.js';
 import { fetchSiteLogo, PICTURE_MAX_BYTES } from './lib/site-logo.js';
@@ -235,6 +241,30 @@ async function main(): Promise<void> {
     },
   });
 
+  // The agent waits for the owner to sign in on the website, where the desktop app asks for that (ACCOUNT_LINK_URL).
+  const accountLink = env.ACCOUNT_LINK_URL ? new AccountLinkService(prisma, logger, { websiteUrl: env.ACCOUNT_LINK_URL }) : undefined;
+  await accountLink?.init();
+
+  // The copy of website jobs in the owner's account, for their phone. What they approve there goes through the same
+  // services as on the dashboard, with the same events, so it wakes the agent's watcher.
+  const websiteJobs = new JobQueryService(prisma, events);
+  const applicationsDir = join(dirname(mediaDir), 'applications');
+  const websiteForms = new CaptureService(prisma, websiteJobs, applicationsDir, logger);
+  const websiteSync = env.ACCOUNT_LINK_URL
+    ? new WebsiteSyncService(
+        prisma,
+        {
+          jobs: websiteJobs,
+          drafts: new DraftService(prisma, websiteJobs, events, websiteForms),
+          captures: websiteForms,
+          sources: new SourceService(prisma, events),
+          instructions: new InstructionsService(prisma),
+        },
+        logger,
+        { websiteUrl: env.ACCOUNT_LINK_URL, encryptionKey },
+      )
+    : undefined;
+
   const chatApps = new ChatAppService(prisma, { ...(env.WHATSAPP_ENABLED ? { whatsapp: adapter } : {}), telegram }, logger);
 
   // How long messages are kept: chosen on the dashboard; RETENTION_DAYS only until the owner chooses.
@@ -259,6 +289,8 @@ async function main(): Promise<void> {
     ...(transcriber ? { speech: transcriber } : {}),
     dashboardOrigins: env.DASHBOARD_ORIGINS,
     pairing,
+    ...(accountLink ? { accountLink } : {}),
+    ...(websiteSync ? { websiteSync } : {}),
     // With ALLOW_REMOTE other devices use this machine's network name, which cannot be known here.
     allowedHostnames: env.ALLOW_REMOTE ? null : LOOPBACK_HOSTNAMES,
   });
@@ -274,7 +306,7 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     logger.info('Shutting down');
-    processing.stop();
+    const processingStopped = processing.stop();
     const closed = new Promise<void>((done) => server.close(() => { done(); }));
     // Open event streams (SSE) never end on their own, so close them or the server waits for ever.
     server.closeAllConnections();
@@ -282,6 +314,7 @@ async function main(): Promise<void> {
     await adapter.stop();
     await telegram?.stop();
     await ocrEngine?.close();
+    await processingStopped;
     await transcriber?.close();
     await embedder?.close();
     await prisma.$disconnect();
@@ -331,16 +364,24 @@ async function main(): Promise<void> {
   const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);
   emailTimer.unref();
 
-  // Website sweeps: once a minute, tell listeners (the agent's watcher) about each site that has fallen due,
-  // once per due time and state, so a due site wakes the agent once and again if it goes overdue.
+  // Website sweeps: once a minute. First the gateway reads the due sites that have a jobs feed (W1), and only new
+  // listings wake the agent. Then listeners (the agent's watcher) hear of each other site that has fallen due,
+  // once per due time and state, so a due site wakes the agent once and again if it goes overdue. A site whose
+  // feed could not be read is one of those for this round.
   const sweeps = new SourceService(prisma, events);
+  const collect = new CollectService(prisma, logger, events);
   const announced = new Set<string>();
+  let sweeping = false;
   const checkSweeps = () => {
-    sweeps
-      .sweepStates()
+    // A slow feed can take longer than a minute: never two rounds at once.
+    if (sweeping) return;
+    sweeping = true;
+    collect
+      .collectDue()
+      .then(() => sweeps.sweepStates())
       .then((sources) => {
         for (const source of sources) {
-          if (!wantsSweep(source.sweep.state)) continue;
+          if (!wantsSweep(source.sweep.state) || source.sweptBy === 'gateway') continue;
           const key = `${source.id}|${source.sweep.nextDueAt ?? ''}|${source.sweep.state}`;
           if (announced.has(key)) continue;
           announced.add(key);
@@ -349,6 +390,9 @@ async function main(): Promise<void> {
       })
       .catch((error: unknown) => {
         logger.error({ err: error }, 'Sweep check failed');
+      })
+      .finally(() => {
+        sweeping = false;
       });
   };
   setTimeout(checkSweeps, 10_000).unref();
@@ -363,9 +407,32 @@ async function main(): Promise<void> {
   setTimeout(refreshPictures, 2 * 60_000).unref();
   setInterval(refreshPictures, 15 * 60_000).unref();
 
+  // The account link is renewed about once a day; the hourly check only asks the website when that is due.
+  const renewLink = () => void accountLink?.renewIfDue();
+  setTimeout(renewLink, 60_000).unref();
+  setInterval(renewLink, 60 * 60_000).unref();
+
+  // Notices from the Job Gateway team: soon after the start, then every half hour, as often as the website's copy changes.
+  if (env.NOTICES_URL) {
+    const notices = new NoticeService(prisma, events);
+    const readNotices = () => {
+      notices.refresh(env.NOTICES_URL, logger).catch((error: unknown) => {
+        logger.error({ err: error }, 'Saving the notices failed');
+      });
+    };
+    setTimeout(readNotices, 5_000).unref();
+    setInterval(readNotices, 30 * 60_000).unref();
+  }
+
+  // Website jobs sync about twice a day. The check each minute reads this computer's database, and asks the website
+  // only every few minutes while a draft waits for the owner, else once an hour.
+  const syncWebsites = () => void websiteSync?.tick();
+  // Soon after the start: an agent may have worked on the copy while this computer was off, and the one here should know.
+  setTimeout(syncWebsites, 2_000).unref();
+  setInterval(syncWebsites, 60_000).unref();
+
   // Old messages: an hourly check runs the clean-up when it is due (about daily), with the owner's current setting.
   // Screenshots of application forms whose job has gone (with its chat or message): checked with the messages.
-  const applicationsDir = join(dirname(mediaDir), 'applications');
   const tidyApplications = () => {
     removeOrphanScreenshots(prisma, applicationsDir, logger).catch((error: unknown) => {
       logger.error({ err: error }, 'Application screenshot clean-up failed');

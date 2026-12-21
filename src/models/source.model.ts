@@ -1,7 +1,7 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
 
-const sourceInclude = { _count: { select: { jobs: true } } } satisfies Prisma.SourceInclude;
+const sourceInclude = { _count: { select: { jobs: true, listings: true } } } satisfies Prisma.SourceInclude;
 
 export type SourceWithCount = Prisma.SourceGetPayload<{ include: typeof sourceInclude }>;
 
