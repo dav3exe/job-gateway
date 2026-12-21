@@ -116,7 +116,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
           return;
         }
         setValue('instructions', better, { shouldDirty: true });
-        setStatus({ ok: true, message: 'Your AI agent polished your words. Read them, change anything you like, then save.' });
+        setStatus({ ok: true, message: 'Your AI agent tidied up your words. Read them, change anything you like, then save.' });
         setFocus('instructions');
       });
       // No answer: the box is yours again and Save keeps your own words.
@@ -226,7 +226,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 <span className="agent-shimmer" aria-hidden="true">
                   <span className="agent-shimmer-label">
                     <WandSparkles size={14} strokeWidth={2} aria-hidden="true" />
-                    Your AI agent is polishing your words
+                    Your AI agent is tidying up your words
                   </span>
                 </span>
               ) : null}
@@ -325,8 +325,8 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
               </TooltipTrigger>
               <TooltipContent>
                 {dictation.engine === 'google'
-                  ? 'Talk for up to 10 minutes. Chrome sends your voice to Google to turn it into text; your AI agent then polishes it.'
-                  : 'Talk for up to 10 minutes, in English, turned into text on this computer; your AI agent then polishes it.'}
+                  ? 'Talk for up to 10 minutes. Chrome sends your voice to Google to turn it into text, then your AI agent tidies it up.'
+                  : 'Talk in English for up to 10 minutes. It is turned into text on this computer, then your AI agent tidies it up.'}
               </TooltipContent>
             </Tooltip>
             {/* For typed or voice-typed (Win+H) text you want polished too. The span carries the hint: a disabled button gets no pointer events. */}
@@ -337,7 +337,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                     type="button"
                     variant="ghost"
                     size="icon"
-                    aria-label="Polish this text with your AI agent"
+                    aria-label="Have your AI agent tidy up this text"
                     disabled={!canTidy}
                     onClick={() => {
                       askAgent(typed.trim());
@@ -347,7 +347,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                   </Button>
                 </span>
               </TooltipTrigger>
-              <TooltipContent>Polish this text with your AI agent</TooltipContent>
+              <TooltipContent>Have your AI agent tidy up this text</TooltipContent>
             </Tooltip>
           </>
         ) : null}
