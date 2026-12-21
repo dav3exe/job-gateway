@@ -22,8 +22,9 @@ export default function TestersPage() {
           <code>~/Library/Application Support/Job Gateway</code>.
         </li>
         <li>
-          This website stores only your sign-in (your Google account&rsquo;s email address) and the name of each computer you connect, so it can find them again. It reads your jobs
-          straight from the app on your computer, in your browser.
+          This website stores your sign-in (your Google account&rsquo;s email address), the name of each computer you connect, and the job websites you add with the jobs,
+          drafts and application forms from them. Jobs from your chats and emails are never sent to it: it reads those straight from the app on your computer, in your
+          browser. The <Link href="/privacy">privacy policy</Link> lists everything it keeps.
         </li>
         <li>
           The app never sends a message and never applies for a job by itself. Your AI agent works through the jobs the way you tell it to, and by default asks you to approve
