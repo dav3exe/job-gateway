@@ -1,5 +1,7 @@
 import 'server-only';
+import { CONTACT_EMAIL, CONTACT_X, CONTACT_X_URL } from '@/lib/contact';
 import type { DbClient } from '@/lib/db';
+import type { EmailBlock } from '@/lib/email-template';
 import { emailConfig, siteUrl } from '@/lib/notify-config';
 import { toLines, type AnnouncementForm } from '@/schemas/announcement.schema';
 import { tell, type Notice } from '@/services/notifications.service';
@@ -40,6 +42,17 @@ export function announcementFromForm(form: AnnouncementForm): AnnouncementText {
 
 const stringList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
 
+/** How to reach the owner, at the end of every news email. */
+const HELP: EmailBlock[] = [
+  {
+    kind: 'box',
+    title: 'Need help?',
+    text: `If something isn't working, message me on X at ${CONTACT_X} or email ${CONTACT_EMAIL}. Tell me what you were doing and what happened. Please don't send keys, codes or passwords.`,
+    button: { label: 'Email me', url: `mailto:${CONTACT_EMAIL}?subject=Job%20Gateway%20help`, primary: false },
+  },
+  { kind: 'link', label: `Message ${CONTACT_X} on X`, url: CONTACT_X_URL },
+];
+
 /** The email. The desktop box goes only to people with a gateway, who are the ones with the desktop app. */
 export function announcementNotice(text: AnnouncementText, { hasGateway }: { hasGateway: boolean }): Notice {
   const desktop = text.desktopVersion && hasGateway ? text.desktopVersion : null;
@@ -70,6 +83,7 @@ export function announcementNotice(text: AnnouncementText, { hasGateway }: { has
         ...(text.fixed.length > 0 ? [{ kind: 'list' as const, title: 'Fixed', items: text.fixed }] : []),
         ...(text.notesUrl ? [{ kind: 'link' as const, label: 'Read everything in this release', url: text.notesUrl }] : []),
         ...(desktop ? [] : [{ kind: 'buttons' as const, buttons: [{ label: 'Open Job Gateway', url: siteUrl() }] }]),
+        ...HELP,
       ],
       why: 'You get this because news and updates are on for your account.',
     },
