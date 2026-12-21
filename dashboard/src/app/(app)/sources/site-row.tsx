@@ -53,11 +53,11 @@ type MenuView = 'list' | 'remove' | 'reader';
 const READERS = {
   gateway: {
     title: 'Gateway helps',
-    text: 'The gateway reads the site\u2019s jobs feed or pages where the site allows it, and wakes your agent only for new listings. Fewer tokens for your agent.',
+    text: 'Where the site allows it, the gateway reads its jobs feed or pages itself and calls your agent only for new listings, which uses less of your AI plan.',
   },
   agent: {
     title: 'Your agent only',
-    text: 'The gateway never opens this site. Your agent sweeps it in its own browser, as before, and uses more tokens each sweep.',
+    text: 'The gateway never opens this site. Your agent searches it in its own browser each time, which uses more of your AI plan.',
   },
 } as const;
 
@@ -434,7 +434,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                         );
                       })}
                     </RadioGroup>
-                    <p className="mt-1 border-t border-line-soft px-2 pt-2 pb-1 text-xs text-muted">Saved as soon as you choose. It applies from the next sweep.</p>
+                    <p className="mt-1 border-t border-line-soft px-2 pt-2 pb-1 text-xs text-muted">Saved as soon as you choose, and used from the next search.</p>
                   </div>
                 ) : view === 'remove' ? (
                   // Remove keeps its second click: the menu turns into the question, with Remove focused.

@@ -94,7 +94,7 @@ function AgentState({ listening, since, working, lastActivityAt }: { listening: 
     ? `Your agent is working${listening > 1 ? `; ${listeningWords}` : ''}.`
     : listening > 0
       ? listeningWords
-      : 'No agent listening: new jobs and due sweeps wait. See the Gateway page to start one.';
+      : 'No AI agent is listening, so new jobs and website searches are waiting. The Gateway page shows how to start one.';
   return (
     <Tooltip>
       <TooltipTrigger asChild>

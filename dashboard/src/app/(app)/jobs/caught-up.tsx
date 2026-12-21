@@ -61,7 +61,7 @@ export function CaughtUp({ summary, draftsPending, noSources, noInstructions, ag
       href: links.instructions,
       icon: NotebookPen,
       title: 'Tell your agent what you want',
-      detail: 'The roles, places and pay you want, and what to skip. It decides better in your own words.',
+      detail: 'Tell it the roles, places and pay you want, and what to skip. It makes better choices with your own words.',
     });
   }
   if (agentOn === false) {
@@ -70,7 +70,7 @@ export function CaughtUp({ summary, draftsPending, noSources, noInstructions, ag
       href: links.startAgent,
       icon: Bot,
       title: 'Start your agent',
-      detail: hosted ? 'Your websites are searched only when your agent runs.' : 'New jobs and due website sweeps wait until an agent is running.',
+      detail: hosted ? 'Your websites are searched only when your agent runs.' : 'New jobs and website searches wait until your AI agent is running.',
     });
   }
   if (summary.shortlisted > 0) {
@@ -123,7 +123,7 @@ export function CaughtUp({ summary, draftsPending, noSources, noInstructions, ag
   return (
     <Module title="Nothing new right now" className="lg:col-span-12">
       <p className="border-b border-line-soft px-3 py-2.5 text-[0.8125rem]">
-        {filtered ? 'No new jobs from the sources you picked.' : newestAt ? 'Every job that came in has been decided.' : 'No jobs have come in yet.'}{' '}
+        {filtered ? 'No new jobs from the sources you picked.' : newestAt ? 'Every job that came in has been shortlisted, applied to or skipped.' : 'No jobs have come in yet.'}{' '}
         {newestAt ? (
           <span className="text-muted">
             Last job found <TimeAgo iso={newestAt} />. New ones show here as they arrive.

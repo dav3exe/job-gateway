@@ -122,7 +122,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
       // No answer: the box is yours again and Save keeps your own words.
       if (outcome === 'failed') {
         setPhase('edit');
-        setStatus({ ok: true, message: 'Save is open again with your own words.' });
+        setStatus({ ok: true, message: 'You can save your own words now.' });
       }
     })();
   };
@@ -304,7 +304,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
         </Button>
         {agentWorking ? (
           // Where Speak was: what happens next.
-          <span className="inline-flex min-h-9 items-center px-1 text-[0.8125rem] font-bold text-muted">Save unlocks when it&apos;s done</span>
+          <span className="inline-flex min-h-9 items-center px-1 text-[0.8125rem] font-bold text-muted">You can save when it&apos;s done</span>
         ) : canSpeak ? (
           <>
             <Tooltip>
@@ -312,7 +312,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 <Button
                   type="button"
                   aria-pressed={recording}
-                  aria-label={recording ? 'Stop recording; your AI agent then polishes the whole text' : 'Speak your instructions'}
+                  aria-label={recording ? 'Stop recording. Your AI agent then tidies the whole text' : 'Speak your instructions'}
                   disabled={pending || dictation.status === 'finishing'}
                   onClick={() => {
                     if (recording) dictation.stop();

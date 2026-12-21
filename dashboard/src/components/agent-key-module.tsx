@@ -43,8 +43,8 @@ export function AgentKeyModule({ away = false, className }: { away?: boolean; cl
       <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
         {away ? (
           <p className="max-w-[70ch]">
-            <strong>Your gateway has not synced for a day.</strong> Until it is back, an agent can search your websites with this key. What it finds and drafts then goes to your gateway, and this key
-            stops working while that is on.
+            <strong>Your gateway has not been in touch for a day.</strong> Until it is back, an agent can search your websites with this key. Once the gateway is back, what the agent found and
+            drafted goes to it, and this key stops working while the gateway is on.
           </p>
         ) : null}
         <p className="max-w-[70ch] text-muted">The agent has to run somewhere: on a computer that is on, or as a scheduled task in an AI app that runs online.</p>
@@ -81,7 +81,7 @@ export function AgentKeyModule({ away = false, className }: { away?: boolean; cl
               <dd className="num mb-1.5 sm:mb-0">{current.data.lastRunAt ? formatFull(current.data.lastRunAt) : 'Not yet'}</dd>
               <dt className="text-muted">Runs</dt>
               <dd>
-                {current.data.runsPerDay === 1 ? 'One a day, up to an hour long. A website set to every 12 hours makes it two.' : 'Two a day, up to an hour each.'}
+                {current.data.runsPerDay === 1 ? 'Runs once a day for up to an hour, or twice a day if any website is set to every 12 hours.' : 'Two a day, up to an hour each.'}
                 {current.data.nextRunAt ? ` The next can start ${formatFull(current.data.nextRunAt)}.` : null}
               </dd>
             </dl>

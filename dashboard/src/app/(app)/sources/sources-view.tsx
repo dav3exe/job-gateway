@@ -163,7 +163,7 @@ function HostedSources({ filter }: { filter: SourcesAddress['sites'] }) {
     <div className="page-shell flex flex-col">
       <PageHeader title="Where your jobs come from">
         {copy
-          ? 'The job websites your gateway looks after. What you change here reaches it within the hour. Chats and alert emails are set on its own computer.'
+          ? 'The job websites your gateway watches. Changes you make here reach it within an hour. Chats and alert emails are set up on the computer that runs it.'
           : 'Add the job boards and search pages you use. Your agent searches them every day.'}
       </PageHeader>
       <ScrollToHash />
@@ -295,7 +295,7 @@ function ChatsTab({
       <div className="contents lg:col-span-8 lg:flex lg:min-w-0 lg:flex-col lg:gap-[inherit]">
         <Module id="chats" title={`Watching (${String(watchedChats.length)})`} className="order-1 scroll-mt-4 lg:order-none">
           {watchedChats.length === 0 ? (
-            <p className="px-4 py-3 text-[0.8125rem] text-muted">Not watching any chat yet. Watch a group or channel below and its job posts appear on Jobs from then on.</p>
+            <p className="px-4 py-3 text-[0.8125rem] text-muted">You are not watching any chats yet. Watch a group or channel below, and its new job posts appear on the Jobs page.</p>
           ) : (
             <ul>
               {watchedChats.slice((watchingAt - 1) * WATCHED_PER_PAGE, watchingAt * WATCHED_PER_PAGE).map((chat) => (
@@ -323,14 +323,14 @@ function ChatsTab({
         <Module title="Good to know">
           <ul className="flex flex-col gap-3 px-4 py-3 text-[0.8125rem]">
             <GoodToKnow icon={Eye}>
-              Only watched chats are saved: new messages in every other chat are dropped. Stop watching a chat and the messages already saved from it are hidden from you and your agent, but kept until they are purged.
+              Only chats you watch are saved; new messages in every other chat are ignored. If you stop watching a chat, its saved messages are hidden from you and your agent, then deleted when old messages are cleared out.
             </GoodToKnow>
-            <GoodToKnow icon={MessageSquareOff}>Watching starts now: earlier WhatsApp posts are not fetched.</GoodToKnow>
+            <GoodToKnow icon={MessageSquareOff}>Watching starts from now. Older WhatsApp posts are not brought in.</GoodToKnow>
             <GoodToKnow icon={Lock}>
-              Messages, flyers and voice notes are stored, read and transcribed on this computer. Your agent can read them through the gateway, so an agent that runs online sends what it reads to its service.
+              Messages, flyers and voice notes are saved and read on this computer. Your agent can read them through the gateway, so if it runs online, what it reads goes to that service.
             </GoodToKnow>
             <GoodToKnow icon={Smartphone}>
-              Your WhatsApp second number and your Telegram Saved Messages are always watched, as your forwards and notes. <strong>Use a second WhatsApp number if you can.</strong> The connection is unofficial, and WhatsApp may restrict the number.
+              Your second WhatsApp number and your Telegram Saved Messages are always watched, so anything you forward or note there is picked up. <strong>Use a second WhatsApp number if you can.</strong> The connection is unofficial, and WhatsApp may restrict the number.
             </GoodToKnow>
             <GoodToKnow icon={ShieldCheck}>Only you choose which chats are watched and what your agent&apos;s instructions say. Agents cannot change either.</GoodToKnow>
           </ul>
@@ -472,7 +472,7 @@ function ChatChoices({
           {truncated || laterBatch ? (
             <p className="flex flex-wrap gap-x-3 gap-y-1 border-b border-line-soft px-4 py-2 text-xs text-muted">
               <span>
-                {canAdvance ? `There are more chats than these ${String(otherChats.length)}. Find one by name, choose one app, or show the next ones.` : truncated ? `There are more chats than these ${String(otherChats.length)}; reload the page to load the rest.` : 'These are the last chats of the list.'}
+                {canAdvance ? `There are more chats than these ${String(otherChats.length)}. Find one by name, choose one app, or show the next ones.` : truncated ? `There are more chats than these ${String(otherChats.length)}; reload the page to load the rest.` : 'You have reached the end of the list.'}
               </span>
               {canAdvance ? (
                 <Link href={chatsHref({ q, app, page: 1, watching: watchingAt, from: nextBatch }, NOT_WATCHING_ID)} className="font-bold text-ink underline underline-offset-2">
@@ -554,7 +554,7 @@ function ChatAppRow({ app, name, health }: { app: 'whatsapp' | 'telegram'; name:
           ) : state === 'off' ? (
             app === 'whatsapp' ? 'Off in .env (WHATSAPP_ENABLED=false)' : 'Not connected'
           ) : state === 'logged_out' ? (
-            <span className="text-red">Unlinked: restart the gateway and scan a new code</span>
+            <span className="text-red">Unlinked from your phone. Restart the gateway and scan a new code</span>
           ) : (
             'Connecting…'
           )}
@@ -592,7 +592,7 @@ function ChatAppsBox({ health }: { health: Health | null }) {
             <ChatAppRow app="whatsapp" name="WhatsApp" health={health} />
             <ChatAppRow app="telegram" name="Telegram" health={health} />
           </ul>
-          <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted">Off pauses reading but keeps the app linked. Turn it on and it catches up on what arrived meanwhile.</p>
+          <p className="border-t border-line-soft px-4 py-2.5 text-xs text-muted">Turning it off pauses reading but keeps it linked. Turn it back on and it catches up on what arrived while it was off.</p>
         </>
       )}
       <ScrollToHash id="chat-apps" />
@@ -630,10 +630,10 @@ function WatchedChatRow({ chat }: { chat: Chat }) {
             <TooltipTrigger asChild>
               <span tabIndex={0} className="text-xs text-muted underline decoration-dotted underline-offset-2">
                 Waiting for its first message
-                <span className="sr-only">: WhatsApp only lets the gateway fetch older posts once the group has a new one.</span>
+                <span className="sr-only">: WhatsApp lets the gateway bring in older posts only after the group gets a new one.</span>
               </span>
             </TooltipTrigger>
-            <TooltipContent>WhatsApp only lets the gateway fetch older posts once the group has a new one, so a quiet group fills in after its next post.</TooltipContent>
+            <TooltipContent>WhatsApp lets the gateway bring in older posts only after the group gets a new one, so a quiet group fills in after its next post.</TooltipContent>
           </Tooltip>
         ) : (
           // Phones may wrap the counts onto two lines, so the button beside them stays on the row.
@@ -696,7 +696,7 @@ function SitesTab({
         />
       ) : null}
       {allSites.length === 0 ? (
-        <p className="px-4 py-3 text-[0.8125rem] text-muted">No job sites yet. Paste one above. The gateway reads it itself where the site has a jobs feed; otherwise your agent searches it.</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-muted">No job websites yet. Paste a link above. If the site has a jobs feed, the gateway reads it itself; if not, your agent searches it.</p>
       ) : (
         <div className="@container relative">
           {/* Its own breakpoint (56 rem of list width): a table from laptop width up, two lines a site below it. */}
@@ -748,11 +748,11 @@ function SitesTab({
       <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">
         Your agent sweeps each site that is on, as often as you set, and reports the jobs it finds here.{' '}
         {source === 'gateway' && allSites.some((site) => site.gatewayHelp !== null)
-          ? 'Where a site allows it, the gateway helps: it reads the site\u2019s jobs feed or pages and wakes your agent only for new listings. To keep the gateway off a site, choose Your agent only under its More menu, in Who reads it. '
+          ? 'Where a site allows it, the gateway reads its jobs feed or pages itself and calls your agent only when there are new listings. To leave a site to your agent alone, open its More menu and choose Your agent only under Who reads it. '
           : ''}
         {hosted
-          ? 'It runs once a day, or twice while a site is set to every 12 hours; a site its run missed turns red.'
-          : 'When a sweep falls due the gateway wakes your agent; a site it has not swept within an hour turns red.'}{' '}
+          ? 'Your agent searches once a day, or twice if a site is set to every 12 hours. A site it missed turns red.'
+          : 'When a site is due to be searched, the gateway wakes your agent. A site it has not searched within an hour turns red.'}{' '}
         It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, the site shows Needs you.
       </p>
     </Module>
@@ -763,7 +763,7 @@ function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaultSender
   if (!inboxes) {
     return (
       <Module id="alert-inboxes" title="Your job alert inboxes" className="scroll-mt-4">
-        <p className="px-4 py-3 text-[0.8125rem] text-red">Could not load inboxes. Restart the gateway so it has this feature, then reload this page.</p>
+        <p className="px-4 py-3 text-[0.8125rem] text-red">Your inboxes could not be loaded. Restart the gateway so it picks up this feature, then reload this page.</p>
       </Module>
     );
   }
@@ -802,7 +802,7 @@ function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaultSender
         </div>
       )}
       <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">
-        The gateway reads job alert emails (LinkedIn, Indeed, The HR Hub) from each inbox that is on, on its regular check (every 30 minutes unless set otherwise), and adds their jobs. Emails stay unread; nothing is sent, moved or deleted. The password is stored encrypted on this computer, never shown again, and never given to agents.
+        Every 30 minutes (unless you change it), the gateway checks each inbox that is on for job alert emails and adds their jobs. It leaves the emails unread and never sends, moves or deletes anything. The password is stored encrypted on this computer, never shown again and never given to agents.
       </p>
     </Module>
   );
