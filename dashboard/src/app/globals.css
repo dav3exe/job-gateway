@@ -481,6 +481,7 @@
 .reading li {
   font-size: 1rem;
   line-height: 1.6;
+  text-wrap: pretty;
 }
 .reading h2 + p,
 .reading h3 + p,
