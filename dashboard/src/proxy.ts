@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { contentSecurityPolicy } from './lib/csp';
+import { publicOrigin } from './lib/oauth-state';
 import { isValidSession, SESSION_COOKIE } from './lib/session-token';
+import { isCrossSiteWrite, oldAddressRedirect } from './lib/site-address';
 
 /** An agent's or a gateway's call with its key, on the only places that take one. The routes check the key itself. */
 function isKeyCall(path: string, headers: Headers): boolean {
@@ -16,11 +18,15 @@ function loginFor(request: NextRequest): URL {
 }
 
 /**
- * Sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it to its
- * own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API routes
- * still verify the session.
+ * Moves pages on the old address to the main one, refuses API changes another site's page asks for with this
+ * site's cookie, sets the Content Security Policy with a fresh nonce (Next.js reads it from the request and adds it
+ * to its own scripts), and sends signed-out visitors to /login early (API calls get 401). Pages, actions and API
+ * routes still verify the session.
  */
 export async function proxy(request: NextRequest) {
+  // A page on the old address moves to the main one (lib/site-address.ts); its /api/ routes keep answering there.
+  const moveTo = oldAddressRedirect(request.nextUrl, request.headers.get('x-forwarded-host') ?? request.headers.get('host'), request.method);
+  if (moveTo) return NextResponse.redirect(moveTo, 308);
   const nonce = Buffer.from(crypto.randomUUID()).toString('base64');
   const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
   const path = request.nextUrl.pathname;
@@ -43,7 +49,9 @@ export async function proxy(request: NextRequest) {
     isKeyCall(path, request.headers);
 
   let response: NextResponse;
-  if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
+  if (!isKeyCall(path, request.headers) && isCrossSiteWrite(request.method, path, request.headers.get('origin'), publicOrigin(request))) {
+    response = NextResponse.json({ message: 'This request came from another site, so it was refused.', code: 'FORBIDDEN' }, { status: 403 });
+  } else if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
     // API callers get the error shape, not a sign-in page.
     response = path.startsWith('/api/')
       ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
