@@ -1,7 +1,7 @@
 /**
  * Maintenance mode: while it is on, every page shows /maintenance and every API route proxy.ts covers answers 503,
- * so nobody downloads, signs up or saves anything while an update is half done. Admins still reach /admin, and
- * Google sign-in so they can get there. An admin turns it on and off on /admin (stored in the database, read through
+ * so nobody downloads, signs up or saves anything while an update is half done. Admins still reach /admin: signed
+ * out, /admin goes straight to Google sign-in. An admin turns it on and off on /admin (stored in the database, read through
  * GET /api/maintenance); MAINTENANCE_MODE=1 in the host's settings forces it on, for when the database cannot be reached.
  * No Node-only or server-only imports: proxy.ts uses this file.
  */
@@ -15,12 +15,14 @@ export const MAINTENANCE_STATE_PATH = '/api/maintenance';
 /** How long a caller is asked to wait before trying again, in seconds. */
 export const MAINTENANCE_RETRY_AFTER = '600';
 
-/** What still works while it is on: the maintenance page, the admin area (it checks for an admin itself) and Google sign-in. */
+/** The admin area's pages. They check for an admin themselves (requireAdmin). */
+export const isAdminArea = (path: string): boolean => path === '/admin' || path.startsWith('/admin/');
+
+/** What still works while it is on: the maintenance page, the admin area and Google sign-in. */
 export function openDuringMaintenance(path: string): boolean {
   return (
     path === MAINTENANCE_PATH ||
-    path === '/admin' ||
-    path.startsWith('/admin/') ||
+    isAdminArea(path) ||
     path === '/api/auth/google/start' ||
     path === '/api/auth/google/callback'
   );

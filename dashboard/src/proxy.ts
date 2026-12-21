@@ -3,7 +3,7 @@ import { contentSecurityPolicy } from './lib/csp';
 import { publicOrigin } from './lib/oauth-state';
 import { isValidSession, SESSION_COOKIE } from './lib/session-token';
 import { isCrossSiteWrite, oldAddressRedirect } from './lib/site-address';
-import { MAINTENANCE_PATH, MAINTENANCE_RETRY_AFTER, maintenanceFromSite, maintenanceOn, openDuringMaintenance } from './lib/maintenance';
+import { isAdminArea, MAINTENANCE_PATH, MAINTENANCE_RETRY_AFTER, maintenanceFromSite, maintenanceOn, openDuringMaintenance } from './lib/maintenance';
 
 /** An agent's or a gateway's call with its key, on the only places that take one. The routes check the key itself. */
 function isKeyCall(path: string, headers: Headers): boolean {
@@ -16,6 +16,13 @@ function loginFor(request: NextRequest): URL {
   const wanted = `${request.nextUrl.pathname}${request.nextUrl.search}`;
   if (wanted !== '/') login.searchParams.set('next', wanted);
   return login;
+}
+
+/** Google sign-in that comes back to the admin page that was asked for. */
+function adminSignIn(request: NextRequest): URL {
+  const start = new URL('/api/auth/google/start', request.url);
+  start.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
+  return start;
 }
 
 /**
@@ -72,10 +79,16 @@ export async function proxy(request: NextRequest) {
   } else if (!isKeyCall(path, request.headers) && isCrossSiteWrite(request.method, path, request.headers.get('origin'), publicOrigin(request))) {
     response = NextResponse.json({ message: 'This request came from another site, so it was refused.', code: 'FORBIDDEN' }, { status: 403 });
   } else if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
-    // API callers get the error shape, not a sign-in page.
-    response = path.startsWith('/api/')
-      ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
-      : NextResponse.redirect(loginFor(request));
+    // API callers get the error shape, not a sign-in page. A signed-out visit to the admin area during maintenance goes
+    // straight to Google sign-in, coming back to the same page: the sign-in page is the maintenance page then, and it
+    // offers no sign-in. Anyone who is not an admin still gets the admin area's 404 after signing in.
+    if (path.startsWith('/api/')) {
+      response = NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 });
+    } else if (isAdminArea(path) && (maintenanceOn() || (await maintenanceFromSite(request.nextUrl.origin)))) {
+      response = NextResponse.redirect(adminSignIn(request));
+    } else {
+      response = NextResponse.redirect(loginFor(request));
+    }
   } else {
     const headers = new Headers(request.headers);
     headers.set('x-nonce', nonce);
