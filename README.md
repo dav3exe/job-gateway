@@ -96,6 +96,8 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/jobs/summary` | Job counts per status, plus `drafts: { pending, approved }`; `?kind=job` or `?kind=opportunity` for one kind; `?since=<ISO time>` adds `since: { at, created, decided: { shortlisted, applied, skipped } }` (jobs found after that time, and jobs decided after it by their current status) |
 | GET | `/jobs/:id` | One job post |
 | PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new" \| "contacted" \| "replied", "note": string, "extracted": { ... }, "kind": "job" \| "opportunity", "contact": string \| null }`; `contacted` and `replied` only on opportunities (400 otherwise) |
+| PUT | `/jobs/:id/outcome` | How an application went: `{ outcome, at? }`, `outcome` one of `replied`, `interview`, `offer`, `not_selected`, or `null` to take it back; `at` is when you heard (default now). The status stays as it is. 409 unless the job is `applied`, `contacted` or `replied`; for an opportunity's reply set its status instead |
+| GET | `/jobs/:id/history` | What happened to a job, oldest first: `{ items: [{ type, from, to, by, at, backfilled }] }`, `type` one of `found`, `status`, `outcome` |
 | PUT | `/jobs/:id/draft` | Save the outreach or application message: `{ channel, to, subject?, text, status? }`, `channel` one of `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form`, `other`; `status` `pending` (default, for you to approve) or `sent` (a record). Saving resets any approval and raises `draft.version`. The draft comes back with `draft.checks`: what the writing checks found (`rule`, `level` `must_fix` or `worth_a_look`, `quote`, `hint`) |
 | POST | `/jobs/:id/draft/approve` | *Owner.* `{ version, text?, subject? }`: approve the version you saw, optionally with your edits; 409 if the draft changed meanwhile, or if the text still has a `must_fix` finding (a blank like `[Company]`, the assistant's own words) |
 | POST | `/jobs/:id/draft/changes` | *Owner.* `{ version, note }`: send it back to the agent |
@@ -238,6 +240,7 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 | `list_jobs` | Jobs by `status` / `source` / `platform` / `kind` / `draft`, paginated |
 | `get_job` | One job with its full text and image text |
 | `update_job` | Set `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, `kind`, `contact` |
+| `record_outcome` | How an application went: they replied, interview, offer or not selected |
 | `report_job` | Record a job or opportunity from a website (`url`), a stored message (`messageId`) or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
 | `save_draft` | Save the outreach or application message for a job, for you to approve (or as a record of what it sent) |
 | `mark_draft_sent` | After sending an approved draft word for word, mark that version sent |

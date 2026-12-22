@@ -28,17 +28,16 @@ interface JobDetailsPanelProps {
   jobId: string;
   /** True when the address names this job; false when it is shown only because it is first in the list. */
   chosen: boolean;
-  className?: string;
   children: ReactNode;
 }
 
 /**
- * The scrolling region around the selected job. When another job is shown it scrolls back to the
- * top, but it is never remounted, so keyboard focus survives. A job shown only because it was first
+ * The region around the selected job. When another job is picked from the list beside it while the page is
+ * scrolled down, the page goes back to the job's top; it is never remounted, so keyboard focus survives. A job shown only because it was first
  * in the list is written into the address (job=<id>), so the minute refresh keeps showing it even
  * when newer jobs arrive, and an open flyer dialog is not swapped or closed under the owner.
  */
-export function JobDetailsPanel({ jobId, chosen, className, children }: JobDetailsPanelProps) {
+export function JobDetailsPanel({ jobId, chosen, children }: JobDetailsPanelProps) {
   const panel = useRef<HTMLDivElement>(null);
   const shown = useRef(jobId);
   const router = useRouter();
@@ -48,7 +47,9 @@ export function JobDetailsPanel({ jobId, chosen, className, children }: JobDetai
   useEffect(() => {
     if (shown.current === jobId) return;
     shown.current = jobId;
-    panel.current?.scrollTo({ top: 0 });
+    const card = panel.current?.closest('section');
+    // Only when its top is above the window or behind the top bar (40 px). Below 1024 px RevealOnSmallScreens brings the job into view instead.
+    if (card && card.getBoundingClientRect().top < 40 && window.matchMedia('(min-width: 64rem)').matches) card.scrollIntoView();
   }, [jobId]);
 
   useEffect(() => {
@@ -61,7 +62,7 @@ export function JobDetailsPanel({ jobId, chosen, className, children }: JobDetai
   }, [chosen, jobId, pathname, router, searchParams]);
 
   return (
-    <div ref={panel} tabIndex={0} role="region" aria-label="Job details" className={className}>
+    <div ref={panel} role="region" aria-label="Job details">
       {children}
     </div>
   );

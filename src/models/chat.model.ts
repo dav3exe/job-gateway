@@ -159,6 +159,8 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
       where: { chatId: dropId, waMessageId: { in: kept.map((message) => message.waMessageId) } },
     });
     await tx.message.updateMany({ where: { chatId: dropId }, data: { chatId: keepId } });
+    // Job history keeps the chat's id without a link to it, so nothing else would move it.
+    await tx.jobEvent.updateMany({ where: { chatId: dropId }, data: { chatId: keepId } });
     await tx.chat.delete({ where: { id: dropId } });
     const otherIdentity = [drop.jid, drop.altJid].find((jid) => jid && jid !== keep.jid);
     return tx.chat.update({

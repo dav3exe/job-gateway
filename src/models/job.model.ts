@@ -1,6 +1,7 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere } from '../lib/platform.js';
-import type { PrismaClient } from '../lib/prisma.js';
+import { isRecordMissing, type PrismaClient } from '../lib/prisma.js';
+import type { JobEventBy, JobEventOrigin, NewJobEvent } from './job-event.model.js';
 
 const chatSelect = { id: true, role: true, name: true, jid: true, sendPolicy: true } satisfies Prisma.ChatSelect;
 
@@ -149,16 +150,105 @@ export function findJobByUrl(prisma: PrismaClient, url: string): Promise<JobWith
   return prisma.jobPost.findUnique({ where: { url }, include: jobInclude });
 }
 
-export function createJob(prisma: PrismaClient, data: Prisma.JobPostUncheckedCreateInput & { origin: JobOrigin }): Promise<JobWithMessage> {
-  return prisma.jobPost.create({ data, include: jobInclude });
+/**
+ * Adds a job with the start of its history: found, then the status it came with when someone had already acted on
+ * it. chatId is the chat it was posted in or picked out of. backfilled: it was decided somewhere that kept no history.
+ */
+export function createJob(
+  prisma: PrismaClient,
+  data: Omit<Prisma.JobPostUncheckedCreateInput, 'history'> & { origin: JobOrigin },
+  { chatId = null, backfilled = false }: { chatId?: string | null; backfilled?: boolean } = {},
+): Promise<JobWithMessage> {
+  const createdAt = data.createdAt ?? new Date();
+  const status = data.status ?? 'new';
+  const by = data.createdBy ?? 'gateway';
+  const from: JobEventOrigin = {
+    kind: data.kind ?? 'job',
+    origin: data.origin,
+    chatId,
+    sourceId: data.sourceId ?? null,
+    emailAccountId: data.emailAccountId ?? null,
+  };
+  const history: NewJobEvent[] = [{ ...from, type: 'found', to: status === 'duplicate' ? 'duplicate' : 'new', by, at: createdAt }];
+  if (status !== 'new' && status !== 'duplicate') {
+    history.push({ ...from, type: 'status', from: 'new', to: status, by: backfilled ? null : by, at: data.statusChangedAt ?? createdAt, backfilled });
+  }
+  return prisma.jobPost.create({ data: { ...data, createdAt, history: { create: history } }, include: jobInclude });
 }
 
+/** Changes anything but the status and outcome, which go through changeJob so their history is kept. */
 export function updateJob(
   prisma: PrismaClient,
   id: string,
-  data: Omit<Prisma.JobPostUpdateInput, 'origin'>,
+  data: Omit<Prisma.JobPostUpdateInput, 'origin' | 'status' | 'statusChangedAt' | 'outcome' | 'outcomeAt' | 'history'>,
 ): Promise<JobWithMessage> {
   return prisma.jobPost.update({ where: { id }, data, include: jobInclude });
+}
+
+/** A new status or outcome for a job. Leave out the one that stays. */
+export interface JobStep {
+  status?: string | undefined;
+  /** null takes the outcome back. */
+  outcome?: string | null | undefined;
+  at: Date;
+  by: JobEventBy;
+  backfilled?: boolean;
+  /** at was given on purpose: the same outcome again corrects its date instead of changing nothing. */
+  redate?: boolean;
+}
+
+/** Going back to one of these means the application was never made, so an outcome recorded for it goes too. */
+const BEFORE_APPLYING: readonly string[] = ['new', 'shortlisted'];
+const CHANGE_TRIES = 3;
+
+/**
+ * Changes a job's status or outcome and writes the step to its history in one statement. A step that changes nothing
+ * leaves no trace. The write applies only to the state that was read (and that `check` allowed): when another change
+ * lands in between, it reads again. Returns null when there is no such job.
+ */
+export async function changeJob(
+  prisma: PrismaClient,
+  id: string,
+  { status, outcome, at, by, backfilled = false, redate = false }: JobStep,
+  data: Omit<Prisma.JobPostUpdateInput, 'origin' | 'history'> = {},
+  check?: (job: JobWithMessage) => void,
+): Promise<JobWithMessage | null> {
+  for (let attempt = 1; ; attempt += 1) {
+    const job = await findJobById(prisma, id);
+    if (!job) return null;
+    check?.(job);
+    const from: JobEventOrigin = {
+      kind: typeof data.kind === 'string' ? data.kind : job.kind,
+      origin: job.origin,
+      chatId: job.message?.chat.id ?? job.originMessage?.chat.id ?? null,
+      sourceId: job.sourceId,
+      emailAccountId: job.emailAccountId,
+    };
+    const history: NewJobEvent[] = [];
+    const change: Prisma.JobPostUpdateInput = { ...data };
+    if (status !== undefined && status !== job.status) {
+      history.push({ ...from, type: 'status', from: job.status, to: status, by, at, backfilled });
+      change.status = status;
+      change.statusChangedAt = at;
+    }
+    const nextOutcome = status !== undefined && BEFORE_APPLYING.includes(status) ? null : outcome;
+    if (nextOutcome !== undefined && nextOutcome !== job.outcome) {
+      history.push({ ...from, type: 'outcome', from: job.outcome, to: nextOutcome, by, at, backfilled });
+      change.outcome = nextOutcome;
+      change.outcomeAt = nextOutcome === null ? null : at;
+    }
+    if (history.length > 0) change.history = { create: history };
+    else if (redate && outcome && outcome === job.outcome && job.outcomeAt) {
+      // A correction, not a new step: the step already in the history takes the right date.
+      change.outcomeAt = at;
+      change.history = { updateMany: { where: { type: 'outcome', to: outcome, at: job.outcomeAt }, data: { at } } };
+    }
+    try {
+      return await prisma.jobPost.update({ where: { id, status: job.status, outcome: job.outcome }, data: change, include: jobInclude });
+    } catch (error) {
+      if (!isRecordMissing(error) || attempt === CHANGE_TRIES) throw error;
+    }
+  }
 }
 
 /**

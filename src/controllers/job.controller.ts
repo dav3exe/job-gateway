@@ -17,6 +17,7 @@ import {
   markDraftSentBodySchema,
   requestDraftChangesBodySchema,
   saveDraftBodySchema,
+  setOutcomeBodySchema,
   summaryQuerySchema,
   updateJobBodySchema,
 } from '../schemas/api.schema.js';
@@ -67,7 +68,27 @@ export function createJobController(jobs: JobQueryService, drafts: DraftService,
       try {
         const { id } = idParamSchema.parse(req.params);
         const body = updateJobBodySchema.parse(req.body);
-        res.json({ data: await jobs.update(id, body) });
+        res.json({ data: await jobs.update(id, body, callerOf(res)) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    /** Both keys: the owner says how it went, or the agent records what the owner told it or a reply it saw. */
+    setOutcome: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id } = idParamSchema.parse(req.params);
+        const body = setOutcomeBodySchema.parse(req.body);
+        res.json({ data: await jobs.setOutcome(id, body, callerOf(res)) });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    history: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { id } = idParamSchema.parse(req.params);
+        res.json({ data: await jobs.history(id) });
       } catch (error) {
         sendError(res, error, logger);
       }

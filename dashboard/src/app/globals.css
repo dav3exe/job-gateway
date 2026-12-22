@@ -535,6 +535,23 @@ body:has(.page-shell) {
     padding: 2rem 1rem 0;
   }
 }
+/*
+ * A page whose modules fill the window at desktop width (Jobs): the header and tabs sit closer together, and the
+ * bottom keeps room for the voice note player only while one plays. 2.5 rem is the top bar, 0.5 rem main's top
+ * padding; main's own bottom padding is 4 rem.
+ */
+@media (min-width: 1024px) {
+  .page-shell.is-fitted {
+    --below: 1rem;
+    gap: 1rem;
+    padding-top: 1rem;
+    min-height: calc(100dvh - 3rem - var(--below));
+    margin-bottom: calc(var(--below) - 4rem);
+  }
+  body:has([aria-label="Now playing"]) .page-shell.is-fitted {
+    --below: 4rem;
+  }
+}
 /* A step that stands on its own (Get started, Connect this browser, adding a skill): 56 rem of content, centred, title included. */
 .page-shell.is-narrow {
   max-width: 58rem;

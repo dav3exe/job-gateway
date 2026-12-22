@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { changeJob, createJob } from '../models/job.model.js';
 import { upsertPlatformInstructions } from '../models/platform-setting.model.js';
 import type { SyncExport, SyncInstruction, SyncJob, SyncSite } from '../schemas/sync.schema.js';
 
@@ -73,11 +74,12 @@ export class WebsiteMerge {
     if (local && local.origin !== 'website') return;
     if (!local) {
       const site = job.siteUrl ? await this.prisma.source.findUnique({ where: { url: job.siteUrl }, select: { id: true } }) : null;
-      await this.prisma.jobPost.create({
-        data: {
+      await createJob(
+        this.prisma,
+        {
           origin: 'website',
           url: job.url,
-          ...(site ? { source: { connect: { id: site.id } } } : {}),
+          sourceId: site?.id ?? null,
           createdBy: job.createdBy,
           kind: job.kind,
           contact: job.contact,
@@ -91,19 +93,24 @@ export class WebsiteMerge {
           createdAt: new Date(job.createdAt),
           ...draftOf(job),
         },
-      });
+        { backfilled: true },
+      );
       return;
     }
-    await this.prisma.jobPost.update({
-      where: { id: local.id },
-      data: {
-        ...(isLater(job.statusChangedAt, local.statusChangedAt) ? { status: job.status, statusChangedAt: dateOf(job.statusChangedAt) } : {}),
+    // The account keeps the latest decision only, not who made it or what came before.
+    const decided = isLater(job.statusChangedAt, local.statusChangedAt) ? dateOf(job.statusChangedAt) : null;
+    await changeJob(
+      this.prisma,
+      local.id,
+      { status: decided ? job.status : undefined, at: decided ?? new Date(), by: null, backfilled: true },
+      {
+        ...(decided ? { statusChangedAt: decided } : {}),
         note: local.note ?? job.note,
         contact: local.contact ?? job.contact,
         // A draft here wins: it is the one the agent on this computer works with.
         ...(local.draftStatus === null ? draftOf(job) : {}),
       },
-    });
+    );
   }
 }
 
