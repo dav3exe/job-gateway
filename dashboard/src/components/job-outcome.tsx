@@ -7,7 +7,7 @@ import { Label } from '@/components/ui/label';
 import { useJobActions } from '@/hooks/use-job-actions';
 import type { ActionResult } from '@/lib/action-result';
 import { answerHint, dateValue, momentOf, outcomesFor, shortDay } from '@/lib/job-history';
-import { OUTCOME_LABELS } from '@/lib/job-outcomes';
+import { OUTCOME_DATE_WORDS, OUTCOME_LABELS } from '@/lib/job-outcomes';
 import type { Job, JobOutcome } from '@/schemas/gateway.schema';
 
 /**
@@ -48,7 +48,7 @@ export function JobOutcomePanel({ job }: { job: Job }) {
       <section ref={box} aria-label="How this application went" className="flex flex-wrap items-center gap-x-3.5 border-t border-line-soft pt-3">
         <p className="text-[0.8125rem]">
           <span className="font-bold">{OUTCOME_LABELS[job.outcome]}</span>
-          {job.outcomeAt ? <span className="text-muted"> · you heard on {shortDay(job.outcomeAt)}</span> : null}
+          {job.outcomeAt ? <span className="text-muted"> · {OUTCOME_DATE_WORDS[job.outcome]}{shortDay(job.outcomeAt)}</span> : null}
         </p>
         <Button type="button" variant="text" size="text" className="min-h-8" data-change-answer onClick={() => { open(true); }}>
           Change answer
@@ -129,7 +129,7 @@ function HeardOn({ outcome, at, pending, onSave, onDone }: HeardOnProps) {
   return (
     <div className="flex flex-col gap-1">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
-        <Label htmlFor={id} className="text-xs font-normal text-muted">When did you hear?</Label>
+        <Label htmlFor={id} className="text-xs font-normal text-muted">When did they tell you?</Label>
         <Input
           id={id}
           type="date"

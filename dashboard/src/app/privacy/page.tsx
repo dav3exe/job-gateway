@@ -61,7 +61,7 @@ export default function PrivacyPage() {
         </li>
         <li>
           When an email is an answer, the app keeps its sender, subject and date with the job, on your computer. It deletes the text once your agent has read the email and said
-          what it means, or after 14 days. For any other email it keeps only a code that stops it from showing the same email twice.
+          what it means, or after 14 days. For any other email, it keeps no sender, subject or text. It keeps only a code, the date it arrived, where it was in your inbox and whether it was about an application, so the same email isn&rsquo;t shown twice.
         </li>
         <li>We never receive any of these emails.</li>
       </ul>
