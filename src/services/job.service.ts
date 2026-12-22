@@ -3,6 +3,7 @@ import { extractEmails, extractLinks } from '../lib/extract.js';
 import type { GatewayEvents } from '../lib/events.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
 import { combinedText, fingerprint, REPOST_WINDOW_DAYS, repeatOf } from '../lib/job-text.js';
+import { createJob } from '../models/job.model.js';
 
 const JOB_WORDS =
   /\b(hiring|vacanc(?:y|ies)|jobs?|roles?|positions?|apply|application|cv|resumes?|recruit\w*|openings?|opportunit(?:y|ies)|intern(?:ship)?s?|salary|remote|hybrid|on-?site|full[- ]?time|part[- ]?time|contract|developers?|engineers?|managers?|officers?|analysts?|designers?|assistants?|executives?|graduates?|experience|qualifications?|requirements?|deadline)\b/gi;
@@ -71,7 +72,7 @@ export class JobService {
       },
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       take: limit,
-      select: { id: true, text: true, ocrText: true, transcript: true, sentAt: true, chat: { select: { role: true } } },
+      select: { id: true, text: true, ocrText: true, transcript: true, sentAt: true, chat: { select: { id: true, role: true } } },
     });
 
     const stats = { created: 0, duplicates: 0, notJobs: 0 };
@@ -80,21 +81,20 @@ export class JobService {
       if (looksLikeJob(text)) {
         const dedupeKey = fingerprint(text);
         const original = await findOriginalJob(this.prisma, text, dedupeKey);
-        const job = await this.prisma.jobPost
-          .create({
-            select: { id: true },
-            data: {
-              messageId: message.id,
-              origin: 'chat',
-              dedupeKey,
-              ...(original ? { status: 'duplicate', duplicateOfId: original.id } : {}),
-            },
-          })
+        const job = await createJob(
+          this.prisma,
+          {
+            messageId: message.id,
+            origin: 'chat',
+            dedupeKey,
+            ...(original ? { status: 'duplicate', duplicateOfId: original.id } : {}),
+          },
+          { chatId: message.chat.id },
+        ).catch((error: unknown) => {
           // The agent listed this message (POST /api/jobs with messageId) after the candidates were read: keep its job.
-          .catch((error: unknown) => {
-            if (isUniqueViolation(error)) return null;
-            throw error;
-          });
+          if (isUniqueViolation(error)) return null;
+          throw error;
+        });
         if (!job) {
           // Already listed by the agent; nothing new to count.
         } else if (original) {

@@ -361,7 +361,7 @@ describe('the first sync', () => {
     const { id: sourceId } = await addSite();
     const [decidedThere, decidedHere, privateHere] = [await addJob(sourceId), await addJob(sourceId), await addJob(sourceId)];
     await saveDraft(decidedThere.id);
-    await jobs.update(decidedHere.id, { status: 'applied', note: 'Here' });
+    await jobs.update(decidedHere.id, { status: 'applied', note: 'Here' }, 'owner');
     await db.prisma.jobPost.update({ where: { id: privateHere.id }, data: { origin: 'chat' } });
     site.pages = [
       page({
@@ -458,12 +458,27 @@ describe('what the owner did on the copy', () => {
     const { id: sourceId } = await addSite();
     const [here, there] = [await addJob(sourceId), await addJob(sourceId)];
     await on();
-    await jobs.update(here.id, { status: 'applied' });
+    await jobs.update(here.id, { status: 'applied' }, 'owner');
     owner({ kind: 'job.update', url: here.url, body: { status: 'skipped', note: 'From the phone' } }, new Date(now - HOUR));
     owner({ kind: 'job.update', url: there.url, body: { status: 'shortlisted' } });
     await sync.sync();
     expect(await rowOf(here.url)).toMatchObject({ status: 'applied', note: 'From the phone' });
     expect(await rowOf(there.url)).toMatchObject({ status: 'shortlisted' });
+  });
+
+  it('a decision keeps the time it was made on the phone, so a later one in the same sync counts too', async () => {
+    const { id: sourceId } = await addSite();
+    const job = await addJob(sourceId);
+    await on();
+    owner({ kind: 'job.update', url: job.url, body: { status: 'shortlisted' } }, new Date(now - 3 * HOUR));
+    owner({ kind: 'job.update', url: job.url, body: { status: 'applied' } }, new Date(now - 2 * HOUR), 'agent');
+    await sync.sync();
+    expect(await rowOf(job.url)).toMatchObject({ status: 'applied', statusChangedAt: new Date(now - 2 * HOUR) });
+    const steps = await db.prisma.jobEvent.findMany({ where: { jobId: job.id, type: 'status' }, orderBy: { at: 'asc' } });
+    expect(steps).toMatchObject([
+      { from: 'new', to: 'shortlisted', by: 'owner', at: new Date(now - 3 * HOUR), backfilled: false },
+      { from: 'shortlisted', to: 'applied', by: 'agent', at: new Date(now - 2 * HOUR), backfilled: false },
+    ]);
   });
 
   it('websites are added, changed, swept and removed, and their jobs stay', async () => {

@@ -1,5 +1,6 @@
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import { resolveSendPolicy, type PolicyPlatform, type SendPolicy, type SendPolicyTable } from '../lib/send-policy.js';
+import type { JobEvent } from '../generated/prisma/client.js';
 import type { JobWithMessage } from '../models/job.model.js';
 import { isTelegramJid } from '../telegram/normalize.js';
 import { z } from 'zod';
@@ -45,6 +46,24 @@ export interface CaptureDto {
   updatedAt: string;
 }
 
+/** One step in a job's life. */
+export interface JobEventDto {
+  /** found | status | outcome */
+  type: string;
+  from: string | null;
+  /** The new status or outcome; null when an outcome was taken back. */
+  to: string | null;
+  /** owner | agent | gateway, or null when it is not known. */
+  by: string | null;
+  at: string;
+  /** Worked out later from the job's state, so steps before it may be missing. */
+  backfilled: boolean;
+}
+
+export function toJobEventDto(event: JobEvent): JobEventDto {
+  return { type: event.type, from: event.from, to: event.to, by: event.by, at: event.at.toISOString(), backfilled: event.backfilled };
+}
+
 export interface JobDto {
   id: string;
   status: string;
@@ -69,6 +88,9 @@ export interface JobDto {
   createdAt: string;
   updatedAt: string;
   statusChangedAt: string | null;
+  /** How the application or outreach went, once the owner heard: replied | interview | offer | not_selected. */
+  outcome: string | null;
+  outcomeAt: string | null;
   post: {
     /** The chat message that is the post, for chat jobs; null otherwise. */
     messageId: string | null;
@@ -219,6 +241,8 @@ export function toJobDto(job: JobWithMessage, table: SendPolicyTable): JobDto {
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
     statusChangedAt: job.statusChangedAt?.toISOString() ?? null,
+    outcome: job.outcome,
+    outcomeAt: job.outcomeAt?.toISOString() ?? null,
     post,
   };
 }

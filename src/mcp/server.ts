@@ -304,6 +304,28 @@ server.registerTool(
   },
 );
 
+server.registerTool(
+  'record_outcome',
+  {
+    title: 'Record how an application went',
+    description:
+      'Record what came back after an application: replied (they answered, nothing decided yet), interview, offer or not_selected. ' +
+      'Only when the owner tells you, or you saw the reply yourself while working for them; never guess it from silence or from what a listing says. ' +
+      'The job must be applied, or for an opportunity contacted or replied (409 otherwise). When an opportunity answers, use update_job with status "replied" instead. ' +
+      'It does not change the status. To correct the date, send the same outcome with the right at. Send outcome null to take back a mistake.',
+    inputSchema: {
+      id: z.string().min(1),
+      outcome: z.enum(['replied', 'interview', 'offer', 'not_selected']).nullable(),
+      at: z.string().optional().describe('ISO 8601 time the owner heard, if not just now'),
+    },
+    annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+  },
+  async ({ id, ...body }) => {
+    const result = await callApi(`/api/jobs/${encodeURIComponent(id)}/outcome`, { method: 'PUT', body: JSON.stringify(body) });
+    return result.ok ? textResult(result.data) : result.result;
+  },
+);
+
 const extractedSchema = z
   .record(z.string(), z.union([z.string(), z.number(), z.boolean(), z.null(), z.array(z.string())]))
   .optional();
@@ -407,8 +429,9 @@ server.registerTool(
       'approve until you attach it, and you submit only after approval, exactly as attached. stage after_submit: the page after ' +
       'submitting (once approved, or after sending yourself). fields: every field in page order with its label and what you ' +
       'entered; a file upload\'s value is the file name. Never include passwords, card or bank numbers or ID numbers (refused). ' +
-      'screenshotPath (optional, recommended): the full path of a PNG, JPEG or WebP screenshot of the page on this computer, up ' +
-      'to 5 MB. Attaching a stage again replaces it; saving the draft again clears both, so attach again after save_draft.',
+      'screenshotPath: the full path of a PNG, JPEG or WebP screenshot of the page on this computer, up to 5 MB. Always send it with ' +
+      'before_submit (the whole filled form, as it goes out) unless you have no way to take one: the owner opens it later to see what ' +
+      'was sent. With after_submit it is optional. Attaching a stage again replaces it; saving the draft again clears both, so attach again after save_draft.',
     inputSchema: {
       id: z.string().min(1).describe('the job id'),
       version: z.number().int().min(1).describe('draft.version as you read it'),

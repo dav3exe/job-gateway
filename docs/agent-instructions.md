@@ -58,6 +58,8 @@ Without it, nothing wakes you. (By hand: `GET /api/events` is a server-sent even
 - The filter is generous on purpose: chatter, adverts and courses become jobs too. Mark them `skipped` with a short note.
 - Reposts with the same text or link are stored as `duplicate` and hidden. Before applying, still compare company and role with jobs already `applied`.
 
+When I tell you what came back from an application, or you see the reply yourself while working for me, record it with `record_outcome`: `replied`, `interview`, `offer` or `not_selected`. The status stays `applied`. Never guess it from silence. When we talk about older applications, ask me whether I have heard back.
+
 ### 2. Record opportunities
 
 Some chats are not job boards (for example a channel announcing newly launched projects, whose teams may be hiring). When my instructions for a chat say so, read it with `list_messages` and its `chatId`, and record each lead with `report_job`: `messageId`, a `title`, `kind: "opportunity"` and `contact` (an X handle, email or site). For one line of a digest, use `url` (the project's site or X profile), `fromMessageId` (the digest's id) and a `description` quoting the line. Statuses: `new`, `contacted` once you reached out, `replied` when they answer, `skipped` if not a fit. Ask me before reading months of history.
@@ -70,7 +72,7 @@ Every job has `effectiveSendPolicy`.
   - **Approved:** send exactly `draft.text` (and `draft.subject`), with no rewording. Then `mark_draft_sent` with that `draft.version`, and `update_job` with status `applied` (a job) or `contacted` (an opportunity).
   - **Sent back:** rewrite it following `draft.note` and save it again.
 - **`send`:** send it yourself, then record what you sent with `save_draft` and `status: "sent"`.
-- **Application forms on websites** (`channel: "form"`): fill the form but do not submit it until I approve. Save the draft, then `attach_application` with `stage: "before_submit"`, every field you filled and a screenshot of the page, so I see the form before approving. Submit exactly that form; if anything in it changed, save the draft and attach it again. After submitting, attach `stage: "after_submit"`, then `mark_draft_sent`.
+- **Application forms on websites** (`channel: "form"`): fill the form but do not submit it until I approve. Save the draft, then `attach_application` with `stage: "before_submit"`, every field you filled and a screenshot of the whole filled form (always, unless you have no way to take one), so I see the form before approving and can open it later. Submit exactly that form; if anything in it changed, save the draft and attach it again. After submitting, attach `stage: "after_submit"`, then `mark_draft_sent`. Whatever you send, by form, email or message, record exactly what went out: I open it on the job later.
 
 Check `list_jobs` with `draft: "approved"` and `draft: "changes_requested"` every session.
 
@@ -107,6 +109,7 @@ The team sometimes sends a short notice to every connected agent, such as a new 
 | `list_jobs` | `GET /api/jobs` | Jobs by `status`, `source`, `platform`, `sourceId`, `kind`, `draft`; paged with `cursor` |
 | `get_job` | `GET /api/jobs/<id>` | One job with its full text and image text |
 | `update_job` | `PATCH /api/jobs/<id>` | Record `status`, `note`, `extracted`, `kind`, `contact` |
+| `record_outcome` | `PUT /api/jobs/<id>/outcome` | How an application went: `replied`, `interview`, `offer`, `not_selected`, or `null` to take it back |
 | `report_job` | `POST /api/jobs` | Add a job or opportunity from a message (`messageId`), a website listing (`url`) or a digest line (`url` plus `fromMessageId`); safe to repeat |
 | `save_draft` | `PUT /api/jobs/<id>/draft` | Save the application or outreach message: `pending` for my approval, or `sent` as a record |
 | `mark_draft_sent` | `POST /api/jobs/<id>/draft/sent` | After sending an approved draft exactly: `{ version }` |

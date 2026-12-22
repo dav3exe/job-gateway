@@ -286,7 +286,7 @@ export class WebsiteSyncService {
     const { jobs, drafts, captures, sources, instructions } = this.services;
     switch (action.kind) {
       case 'job.report':
-        await this.report(action, by);
+        await this.report(action, by, at);
         return;
       case 'job.update': {
         const job = await this.websiteJob(action.url);
@@ -294,7 +294,7 @@ export class WebsiteSyncService {
         // The later decision wins: one made on this computer after the owner's on the phone stands.
         const decidedLater = job.statusChangedAt !== null && job.statusChangedAt > at;
         const body = { ...rest, ...(status && !decidedLater ? { status } : {}) };
-        if (Object.keys(body).length > 0) await jobs.update(job.id, body);
+        if (Object.keys(body).length > 0) await jobs.update(job.id, body, by, this.decidedAt(at));
         return;
       }
       case 'draft.approve':
@@ -351,8 +351,13 @@ export class WebsiteSyncService {
     }
   }
 
+  /** When a change was made on the copy, never later than now should the website's clock run ahead of this one. */
+  private decidedAt(at: Date): Date {
+    return new Date(Math.min(at.getTime(), this.now()));
+  }
+
   /** A job the agent found through the website. An address known here already stays one job. */
-  private async report({ url, siteUrl, body }: Extract<SyncAction, { kind: 'job.report' }>, by: Change['by']): Promise<void> {
+  private async report({ url, siteUrl, body }: Extract<SyncAction, { kind: 'job.report' }>, by: Change['by'], at: Date): Promise<void> {
     const { jobs } = this.services;
     const known = await this.prisma.jobPost.findUnique({ where: { url }, select: { id: true, origin: true, statusChangedAt: true } });
     if (!known) {
@@ -362,7 +367,7 @@ export class WebsiteSyncService {
     }
     // Reported as already acted on, and nothing was decided here: the decision counts, so no one applies twice.
     if (known.origin === 'website' && body.status !== 'new' && known.statusChangedAt === null) {
-      await jobs.update(known.id, { kind: body.kind, status: body.status, note: body.note });
+      await jobs.update(known.id, { kind: body.kind, status: body.status, note: body.note }, by, this.decidedAt(at));
     }
   }
 

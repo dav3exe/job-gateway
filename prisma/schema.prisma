@@ -151,6 +151,10 @@ model JobPost {
   /// Fields the job session worked out (role, company, deadline, ...). Stored as given.
   extracted       Json?
   statusChangedAt DateTime?
+  /// How the application or outreach went, once the owner heard: replied | interview | offer | not_selected.
+  /// Apart from status, so a job with an interview still counts as applied.
+  outcome         String?
+  outcomeAt       DateTime?
   /// Meaning vector (MiniLM, like Message.embedding) for jobs without a message: website and email jobs.
   embedding       Bytes?
   embeddedAt      DateTime?
@@ -176,6 +180,9 @@ model JobPost {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  /// Every step so far: found, each status, each outcome.
+  history         JobEvent[]
+
   @@index([status, createdAt, id])
   /// What the agent entered in a website application form for the current draft (milestone P1).
   captures        ApplicationCapture[]
@@ -186,6 +193,35 @@ model JobPost {
   @@index([sourceId])
   @@index([emailAccountId])
   @@index([embeddedAt])
+}
+
+/// One step in a job's life (milestone O1), written together with the change itself. Kept when the job is deleted
+/// with its message, so where jobs came from and what became of them can still be counted. It holds dates and ids
+/// only: never a job's text, title, contact or address.
+model JobEvent {
+  /// Counts up, so steps with the same time keep their order.
+  id             Int      @id @default(autoincrement())
+  jobId          String?
+  job            JobPost? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  /// found | status | outcome
+  type           String
+  /// The status or outcome before and after. For outcome, to is null when it was taken back.
+  from           String?
+  to             String?
+  /// owner | agent | gateway, or null when it is not known
+  by             String?
+  at             DateTime
+  /// Worked out from the state a job was in, not recorded as it happened, so steps before it may be missing.
+  backfilled     Boolean  @default(false)
+  /// Copied from the job. Plain ids: the chat, website or inbox may be gone by now.
+  kind           String
+  origin         String
+  chatId         String?
+  sourceId       String?
+  emailAccountId String?
+
+  @@index([jobId, at])
+  @@index([type, at])
 }
 
 /// A website agents search for jobs, added by the owner (pasted in the dashboard) or by an agent.

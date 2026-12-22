@@ -132,6 +132,23 @@ export const createJobBodySchema = z
   });
 export type CreateJobBody = z.infer<typeof createJobBodySchema>;
 
+/**
+ * How an application or outreach went, once the owner heard. No reply is never recorded: it is worked out from the
+ * dates. Kept here and not with the shared website schemas, since the hosted site does not take outcomes yet.
+ */
+export const jobOutcomeSchema = z.enum(['replied', 'interview', 'offer', 'not_selected']);
+
+/** PUT /api/jobs/:id/outcome. null takes it back. at: when the owner heard, if not just now. */
+export const setOutcomeBodySchema = z.strictObject({
+  outcome: jobOutcomeSchema.nullable(),
+  at: z.iso
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .refine((date) => date.getTime() <= Date.now(), { error: 'at cannot be in the future.' })
+    .optional(),
+});
+export type SetOutcomeBody = z.infer<typeof setOutcomeBodySchema>;
+
 /** Platforms that can carry standing instructions: the two chat apps, websites and job alert emails. */
 export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
 export type InstructionPlatform = z.infer<typeof instructionPlatformSchema>;

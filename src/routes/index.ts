@@ -80,6 +80,8 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.get('/jobs/summary', jobs.summary);
   router.get('/jobs/:id', jobs.get);
   router.patch('/jobs/:id', jobs.update);
+  router.put('/jobs/:id/outcome', jobs.setOutcome);
+  router.get('/jobs/:id/history', jobs.history);
   // One outreach or application draft per job. The agent saves and marks sent; only the owner approves.
   router.put('/jobs/:id/draft', jobs.saveDraft);
   router.post('/jobs/:id/draft/approve', ownerOnly, jobs.approveDraft);
