@@ -226,6 +226,8 @@ export const jobEventSchema = z.object({
   at: z.string(),
   /** Worked out later from the job's state, so steps before it may be missing. */
   backfilled: z.boolean(),
+  /** The company's email the agent read this in (older gateways do not send it). */
+  email: z.object({ from: z.string().nullable(), subject: z.string().nullable(), receivedAt: z.string() }).nullable().optional().catch(undefined),
 });
 export type JobEvent = z.infer<typeof jobEventSchema>;
 export const jobHistorySchema = z.object({ items: z.array(jobEventSchema) });
@@ -284,6 +286,10 @@ export const emailInboxSchema = z.object({
   passwordSet: z.literal(true),
   lastCheckedAt: z.string().nullable(),
   lastError: z.string().nullable(),
+  /** Whether it is searched for replies to applications; undefined from gateways that cannot do that. */
+  checkReplies: z.boolean().optional().catch(undefined),
+  repliesCheckedAt: z.string().nullable().catch(null),
+  repliesError: z.string().nullable().catch(null),
   /** How the agent should treat jobs from this inbox, in your words (older gateways do not send it). */
   instructions: z.string().nullable().catch(null),
   /** draft | send, or null to follow the Alert emails setting. */
@@ -297,6 +303,18 @@ export type EmailInbox = z.infer<typeof emailInboxSchema>;
 
 /** GET /api/email-accounts: every inbox, and the senders a new inbox gets when none are given. */
 export const emailInboxListSchema = z.object({ items: z.array(emailInboxSchema), defaultSenders: z.array(z.string()) });
+
+/** An application the owner may still hear back about; mirrors the gateway's ExpectedReplyDto. */
+export const expectedReplySchema = z.object({
+  jobId: z.string(),
+  company: z.string().nullable(),
+  title: z.string().nullable(),
+  appliedAt: z.string(),
+  appliedWith: z.string().nullable(),
+  search: z.enum(['applied_inbox', 'every_inbox', 'not_checked', 'not_added']).catch('every_inbox'),
+});
+export type ExpectedReply = z.infer<typeof expectedReplySchema>;
+export const expectedRepliesSchema = z.object({ items: z.array(expectedReplySchema) });
 
 export const chatSchema = z.object({
   id: z.string(),

@@ -9,6 +9,7 @@ import {
   emailInboxSchema,
   healthSchema,
   instructionsSchema,
+  expectedRepliesSchema,
   jobHistorySchema,
   jobSchema,
   jobSiteSchema,
@@ -164,11 +165,13 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
     removeJobSite: (id: string) => remove(`/api/sources/${encodeURIComponent(id)}`),
     /** Job alert inboxes (owner key only). Passwords go in, never come back. */
     emailInboxes: () => call('/api/email-accounts', emailInboxListSchema),
-    addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[] }) =>
+    /** Who the owner is waiting to hear from (owner key only). */
+    expectedReplies: () => call('/api/replies/expected', expectedRepliesSchema),
+    addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean }) =>
       call('/api/email-accounts', emailInboxSchema, { method: 'POST', body: JSON.stringify(body) }),
     updateEmailInbox: (
       id: string,
-      body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
+      body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
     ) => call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
     removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
     /** How long messages are kept, and the last and next clean-up (owner key only). */

@@ -13,7 +13,7 @@ import type { Onboarding, OnboardingStep } from '@/schemas/gateway.schema';
 const STEP_TITLE: Record<OnboardingStep['id'], string> = {
   whatsapp: 'Link WhatsApp',
   chats: 'Choose chats to watch',
-  inboxes: 'Add an alert email inbox',
+  inboxes: 'Add an email inbox for job alerts',
   sites: 'Add a job site',
   instructions: 'Tell your agent what you want',
   agent: 'Start your agent',
