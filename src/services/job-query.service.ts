@@ -22,7 +22,7 @@ import {
   type JobWithMessage,
 } from '../models/job.model.js';
 import { findPlatformSettings } from '../models/platform-setting.model.js';
-import { OUTREACH_STATUSES, type CreateJobBody, type JobStatus, type ListJobsQuery, type SetOutcomeBody, type UpdateJobBody } from '../schemas/api.schema.js';
+import { OUTREACH_STATUSES, type CreateJobBody, type JobOutcome, type JobStatus, type ListJobsQuery, type SetOutcomeBody, type UpdateJobBody } from '../schemas/api.schema.js';
 import { toJobDto, toJobEventDto, type JobDto, type JobEventDto } from './job-dto.js';
 import { combinedText, fingerprint } from '../lib/job-text.js';
 import { findOriginalJob } from './job.service.js';
@@ -322,6 +322,25 @@ export class JobQueryService {
     });
     if (!job) throw notFound('Job');
     return this.toDto(job);
+  }
+
+  /**
+   * What an employer's email said, dated when it arrived. It never replaces something newer (what the owner recorded
+   * after that email came), and a plain reply never replaces an interview or a decision. Says whether it changed anything.
+   */
+  async recordReply(id: string, { outcome, at, replyId }: { outcome: JobOutcome; at: Date; replyId: string }, by: JobEventBy): Promise<{ job: JobDto; changed: boolean }> {
+    const job = await findJobById(this.prisma, id);
+    if (!job) throw notFound('Job');
+    if (!ANSWERABLE.includes(job.status)) {
+      throw new AppError(409, 'CONFLICT', `This one is still "${job.status}", so it cannot have a reply. Check the job, or mark it applied first if it was.`);
+    }
+    const lead = outcome === 'replied' && job.kind === 'opportunity';
+    const newer = job.outcomeAt !== null && job.outcomeAt > at;
+    const changes = lead ? job.status === 'contacted' : outcome !== job.outcome && !newer && (outcome !== 'replied' || job.outcome === null);
+    if (!changes) return { job: await this.toDto(job), changed: false };
+    const changed = await changeJob(this.prisma, id, { ...(lead ? { status: 'replied' } : { outcome }), by, at, replyId });
+    if (!changed) throw notFound('Job');
+    return { job: await this.toDto(changed), changed: true };
   }
 
   /** What happened to a job, oldest first. */

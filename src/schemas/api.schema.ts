@@ -148,6 +148,29 @@ export const setOutcomeBodySchema = z.strictObject({
     .optional(),
 });
 export type SetOutcomeBody = z.infer<typeof setOutcomeBodySchema>;
+export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
+
+const emailText = z.string().trim().toLowerCase().max(320).pipe(z.email({ error: 'Send an email address, like name@example.com.' }));
+
+/** PUT /api/jobs/:id/reply-clues: leave out what stays as it is; null or an empty list clears it. */
+export const setReplyCluesBodySchema = z
+  .strictObject({
+    appliedWith: emailText.nullable().optional(),
+    /** Email addresses, the company's web domains, or other names it goes by. */
+    replyClues: z.array(z.string().trim().min(3, { error: 'A clue needs at least 3 characters.' }).max(200)).max(10, { error: 'Send at most 10 clues.' }).optional(),
+  })
+  .refine((body) => body.appliedWith !== undefined || body.replyClues !== undefined, { error: 'Nothing to change.' });
+export type SetReplyCluesBody = z.infer<typeof setReplyCluesBodySchema>;
+
+/** POST /api/replies/:id/report: what an email means. An outcome needs the job it is about. */
+const noOutcome = <T extends string>(result: T) => z.strictObject({ result: z.literal(result), jobId: z.string().min(1).max(64).optional() });
+export const reportReplyBodySchema = z.union([
+  z.strictObject({ result: jobOutcomeSchema, jobId: z.string().min(1).max(64) }),
+  noOutcome('receipt'),
+  noOutcome('not_related'),
+  noOutcome('unsure'),
+], { error: 'Send result (replied, interview, offer, not_selected, receipt, not_related or unsure), and jobId with the first four.' });
+export type ReportReplyBody = z.infer<typeof reportReplyBodySchema>;
 
 /** Platforms that can carry standing instructions: the two chat apps, websites and job alert emails. */
 export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
@@ -230,6 +253,7 @@ export const createEmailAccountBodySchema = z.strictObject({
   port: z.number().int().min(1).max(65_535).optional(),
   senders: sendersSchema.optional(),
   enabled: z.boolean().optional(),
+  checkReplies: z.boolean().optional(),
 });
 export type CreateEmailAccountBody = z.infer<typeof createEmailAccountBodySchema>;
 
@@ -241,12 +265,13 @@ export const updateEmailAccountBodySchema = z
     port: z.number().int().min(1).max(65_535).optional(),
     senders: sendersSchema.optional(),
     enabled: z.boolean().optional(),
+    checkReplies: z.boolean().optional(),
     instructions: instructionsSchema.optional(),
     sendPolicy: sendPolicySchema.nullable().optional(),
   })
   .refine(
     (body) =>
-      [body.password, body.host, body.port, body.senders, body.enabled, body.instructions, body.sendPolicy].some((value) => value !== undefined),
+      [body.password, body.host, body.port, body.senders, body.enabled, body.checkReplies, body.instructions, body.sendPolicy].some((value) => value !== undefined),
     { error: 'Nothing to change.' },
   );
 export type UpdateEmailAccountBody = z.infer<typeof updateEmailAccountBodySchema>;

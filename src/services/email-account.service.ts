@@ -15,6 +15,7 @@ import {
   updateEmailAccount,
   type EmailAccount,
 } from '../models/email-account.model.js';
+import { deleteOpenReplies } from '../models/email-reply.model.js';
 import { findPlatformSettings } from '../models/platform-setting.model.js';
 import type { CreateEmailAccountBody, UpdateEmailAccountBody } from '../schemas/api.schema.js';
 
@@ -31,10 +32,17 @@ export interface EmailAccountDto {
   host: string;
   port: number;
   senders: string[];
+  /** Whether its job alert emails are read for new jobs. */
   enabled: boolean;
+  /** Whether it is searched for replies to applications. */
+  checkReplies: boolean;
   passwordSet: true;
+  /** The last good read of job alerts, and why the last one failed. */
   lastCheckedAt: string | null;
   lastError: string | null;
+  /** The same for the search for replies. */
+  repliesCheckedAt: string | null;
+  repliesError: string | null;
   /** How the agent should treat jobs from this inbox, in the owner's words. */
   instructions: string | null;
   /** draft | send, or null to follow the Alert emails setting and then the general one. */
@@ -59,9 +67,12 @@ function toEmailAccountDto(account: EmailAccount, table: SendPolicyTable, jobCou
     port: account.port,
     senders: sendersFromText(account.senders),
     enabled: account.enabled,
+    checkReplies: account.checkReplies,
     passwordSet: true,
     lastCheckedAt: account.lastCheckedAt?.toISOString() ?? null,
     lastError: account.lastError,
+    repliesCheckedAt: account.repliesCheckedAt?.toISOString() ?? null,
+    repliesError: account.repliesError,
     instructions: account.instructions,
     sendPolicy: asPolicy(account.sendPolicy),
     effectiveSendPolicy: resolveSendPolicy(table, 'email', account.sendPolicy),
@@ -77,10 +88,12 @@ export interface EmailAccountOptions {
   defaultSenders: readonly string[];
   /** Called after an inbox is added, switched on, or given a new password or server, to check it soon. */
   onChange?: (id: string) => void;
+  /** The same for the search for replies. */
+  onRepliesChange?: (id: string) => void;
 }
 
 /**
- * The inboxes job alert emails are read from. Owner only: the routes refuse the agent key, and nothing
+ * The inboxes job alert emails are read from and replies are looked for in. Owner only: the routes refuse the agent key, and nothing
  * here is offered over MCP. Passwords are encrypted before they are stored and never returned.
  */
 export class EmailAccountService {
@@ -138,8 +151,10 @@ export class EmailAccountService {
         host,
         port,
         ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
+        ...(body.checkReplies !== undefined ? { checkReplies: body.checkReplies } : {}),
       });
       if (account.enabled) this.options.onChange?.(account.id);
+      if (account.checkReplies) this.options.onRepliesChange?.(account.id);
       return await this.toDto(account);
     } catch (error) {
       if (isUniqueViolation(error)) throw new AppError(409, 'CONFLICT', 'That inbox is already on the list.');
@@ -160,18 +175,23 @@ export class EmailAccountService {
       ...(body.port !== undefined ? { port: body.port } : {}),
       ...(body.senders !== undefined ? { senders: sendersToText(body.senders) } : {}),
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
+      ...(body.checkReplies !== undefined ? { checkReplies: body.checkReplies } : {}),
       ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
       ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
-      ...(reconnects ? { lastError: null } : {}),
+      ...(reconnects ? { lastError: null, repliesError: null } : {}),
     });
+    // Turned off: emails found and not answered yet are no longer the agent's to read.
+    if (!account.checkReplies) await deleteOpenReplies(this.prisma, id);
     const switchedOn = body.enabled === true && !current.enabled;
     if (account.enabled && (reconnects || switchedOn)) this.options.onChange?.(account.id);
+    if (account.checkReplies && (reconnects || !current.checkReplies)) this.options.onRepliesChange?.(account.id);
     return this.toDto(account);
   }
 
   /** Jobs already found through this inbox stay on the Jobs page. */
   async remove(id: string): Promise<void> {
     if (!(await findEmailAccountById(this.prisma, id))) throw notFound('Inbox');
+    await deleteOpenReplies(this.prisma, id);
     await deleteEmailAccount(this.prisma, id);
   }
 

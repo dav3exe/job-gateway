@@ -7,7 +7,7 @@ import { callerOf } from '../middleware/api-key.js';
 
 const MAX_STREAMS = 10;
 const HEARTBEAT_MS = 25_000;
-const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dictation.requested', 'draft.approved', 'draft.changes_requested', 'source.due', 'listings.new', 'skill.offered', 'skill.reported', 'notice.posted', 'notice.read'];
+const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dictation.requested', 'draft.approved', 'draft.changes_requested', 'source.due', 'listings.new', 'replies.new', 'skill.offered', 'skill.reported', 'notice.posted', 'notice.read'];
 
 /**
  * Server-sent events. There is no replay: after reconnecting, catch up with GET /api/jobs?status=new.

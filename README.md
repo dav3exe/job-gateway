@@ -97,7 +97,11 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/jobs/:id` | One job post |
 | PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new" \| "contacted" \| "replied", "note": string, "extracted": { ... }, "kind": "job" \| "opportunity", "contact": string \| null }`; `contacted` and `replied` only on opportunities (400 otherwise) |
 | PUT | `/jobs/:id/outcome` | How an application went: `{ outcome, at? }`, `outcome` one of `replied`, `interview`, `offer`, `not_selected`, or `null` to take it back; `at` is when you heard (default now). The status stays as it is. 409 unless the job is `applied`, `contacted` or `replied`; for an opportunity's reply set its status instead |
-| GET | `/jobs/:id/history` | What happened to a job, oldest first: `{ items: [{ type, from, to, by, at, backfilled }] }`, `type` one of `found`, `status`, `outcome` |
+| GET | `/jobs/:id/history` | What happened to a job, oldest first: `{ items: [{ type, from, to, by, at, backfilled, email }] }`, `type` one of `found`, `status`, `outcome`; `email` (`{ from, subject, receivedAt }`) when an employer's email said so |
+| PUT | `/jobs/:id/reply-clues` | `{ appliedWith?, replyClues? }`: the email address applied with, and up to 10 addresses, domains or names a reply may come from |
+| GET | `/replies` | Emails that may answer an application, for the agent: `{ items, total, needCompany }` |
+| POST | `/replies/:id/report` | What such an email means: `{ result, jobId? }`, `result` one of `replied`, `interview`, `offer`, `not_selected`, `receipt`, `not_related`, `unsure` |
+| GET | `/replies/expected` | Owner key. Applications you may still hear back about, with the address applied with and where a reply is looked for |
 | PUT | `/jobs/:id/draft` | Save the outreach or application message: `{ channel, to, subject?, text, status? }`, `channel` one of `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form`, `other`; `status` `pending` (default, for you to approve) or `sent` (a record). Saving resets any approval and raises `draft.version`. The draft comes back with `draft.checks`: what the writing checks found (`rule`, `level` `must_fix` or `worth_a_look`, `quote`, `hint`) |
 | POST | `/jobs/:id/draft/approve` | *Owner.* `{ version, text?, subject? }`: approve the version you saw, optionally with your edits; 409 if the draft changed meanwhile, or if the text still has a `must_fix` finding (a blank like `[Company]`, the assistant's own words) |
 | POST | `/jobs/:id/draft/changes` | *Owner.* `{ version, note }`: send it back to the agent |
@@ -220,6 +224,7 @@ If a model is missing, the gateway logs a warning and runs without that feature.
 | `draft.approved` | `{ jobId, draftVersion }` |
 | `draft.changes_requested` | `{ jobId, draftVersion }` |
 | `source.due` | `{ sourceId, name, state, everyHours, lastCheckedAt }` |
+| `replies.new` | `{ count }` |
 
 A heartbeat comment arrives every 25 s and at most 10 streams can be open. There is no replay: after reconnecting, catch up with `GET /api/dictation`, `GET /api/jobs?status=new`, `GET /api/jobs?draft=approved`, `GET /api/jobs?draft=changes_requested` and `GET /api/sources?enabled=true`.
 
@@ -241,6 +246,9 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 | `get_job` | One job with its full text and image text |
 | `update_job` | Set `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, `kind`, `contact` |
 | `record_outcome` | How an application went: they replied, interview, offer or not selected |
+| `list_replies` | Emails from companies you applied to, from the inboxes you allow |
+| `report_reply` | What such an email means for which application |
+| `set_reply_clues` | The address applied with, and who a reply will come from |
 | `report_job` | Record a job or opportunity from a website (`url`), a stored message (`messageId`) or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
 | `save_draft` | Save the outreach or application message for a job, for you to approve (or as a record of what it sent) |
 | `mark_draft_sent` | After sending an approved draft word for word, mark that version sent |
@@ -298,12 +306,20 @@ A post can be a **job** (apply to it) or an **opportunity** (a lead to reach out
 The gateway can read LinkedIn and Indeed job alert emails and The HR Hub's "New job in My Feed" emails, and add each listed job (code, no AI). In LinkedIn and Indeed alerts every link to a single job page becomes a job titled by its link text. An email from The HR Hub (sender `talent@thehrhub.com.ng`) holds one job, read from its plain text: the line after "New job" is the title, the paragraph under it the description, and its `careers.thehrhub.com.ng/feed?post=<id>` link the job's url. Its other mail (feed updates, messages, bootcamp news) gives no jobs. It reads **several inboxes**: each has its own address, app password, alert senders, mail server, on/off switch, read position and last error, and one failing inbox does not stop the others. In each inbox only mail from that inbox's senders is fetched, over IMAP with `BODY.PEEK`, so it stays unread; nothing is sent, moved or deleted. Jobs land like agent reports: safe to repeat per listing url, and reposts of jobs already listed become duplicates. Libraries: `imapflow` 2.12.2 and `mailparser` 3.15.0 (both by the Nodemailer author), pinned.
 
 1. Gmail: turn on 2-step verification, then create an app password (Google Account, Security, App passwords) for each inbox. Never use your normal password.
-2. On the dashboard's **Sources** page, under "Add an alert email inbox", enter the address, the app password and the alert senders (filled in from `EMAIL_ALERT_SENDERS`; one per line). The mail server comes from the address for Gmail and Yahoo (`src/lib/mail-servers.ts`); for any other address the server and port fields open (ask your email provider for its IMAP server), and Change opens them for a known one, for example a Google Workspace address. Outlook.com and Hotmail cannot be added: Microsoft requires OAuth for IMAP, which the gateway does not do. Add one inbox per address your alerts go to.
-3. The gateway checks a new inbox within a minute, then every `EMAIL_CHECK_MINUTES` (default 30). The first check reads alerts from the last 14 days; after that only newer mail. No restart is needed. "Last checked" on Sources (and the Gateway page) shows when it worked or why it failed. Edit changes the senders, server or password; Stop checking pauses an inbox; Remove deletes it with its saved password (its jobs stay).
+2. On the dashboard's **Sources** page, under "Add an inbox", enter the address, the app password, what the inbox is for and the alert senders (filled in from `EMAIL_ALERT_SENDERS`; one per line). The mail server comes from the address for Gmail and Yahoo (`src/lib/mail-servers.ts`); for any other address the server and port fields open (ask your email provider for its IMAP server), and Change opens them for a known one, for example a Google Workspace address. Outlook.com and Hotmail cannot be added: Microsoft requires OAuth for IMAP, which the gateway does not do. Add one inbox per address your alerts go to.
+3. The gateway checks a new inbox within a minute, then every `EMAIL_CHECK_MINUTES` (default 30). The first check reads alerts from the last 14 days; after that only newer mail. No restart is needed. Sources (and the Gateway page) shows when it was last checked or why that failed. Edit chooses what the inbox is used for, and changes the senders, server or password; with both choices off it is not checked; Remove inbox deletes it with its saved password (its jobs stay).
 
 Inboxes are stored in the `EmailAccount` table; the app password is encrypted with `AUTH_ENCRYPTION_KEY` and never returned or logged. The API is owner key only (`GET`, `POST /api/email-accounts`, `GET`, `PATCH`, `DELETE /api/email-accounts/:id`; up to 20 inboxes) and nothing about inboxes is offered to agents: `GET /api/health` gives agents only counts (`emailAlerts.inboxes`, `emailAlerts.failing`), and `GET /api/instructions` gives them only an inbox's id with its instructions and send setting. Each inbox can have its own `instructions` and `sendPolicy` (`PATCH /api/email-accounts/:id`), and shows its `effectiveSendPolicy` and `jobCount` (jobs read from it since inboxes were recorded on jobs; older email jobs have no inbox and follow the Alert emails level). If `.env` still sets `EMAIL_ALERTS_ENABLED=true` with `EMAIL_IMAP_USER` and `EMAIL_IMAP_PASSWORD` (the single-inbox setup), that inbox is copied into the table once on the next start, keeping its read position; after that it is managed on the dashboard and those two lines can be emptied.
 
-The parser has only been tested on synthetic emails so far (The HR Hub ones are shaped like a real email from 6 Dec 2026). If real alerts produce no jobs, the link format differs from `linkedin.com/jobs/view/<id>` or `indeed.com/...?jk=<id>`, or The HR Hub changed its email layout; see `src/email/alert-parser.ts`.
+### Replies to applications
+
+Each inbox also has `checkReplies`, off until you turn it on ("Check for replies to my applications"), apart from reading job alerts. Every `EMAIL_CHECK_MINUTES` the gateway asks the mail server to search the inbox and its spam folder for emails from companies you applied to in the last 120 days that have not made an offer or turned you down (`src/email/email-reply.service.ts`; the matching rules are in `src/lib/reply-match.ts`). Folders are opened read only, so emails stay unread and nothing is sent, moved or deleted, and an email that does not match is never downloaded. If the gateway knows which address you applied with, it looks only in that inbox. Sign-in codes and account emails are never passed on, and links are replaced by the name of the site they lead to.
+
+What may be a reply waits for your agent (`list_replies`), which says what it means (`report_reply`). The agent never sees the inbox, its address or its password. An outcome keeps the sender, subject and date of its email on this computer. The text is deleted once the agent has answered or after 14 days, and any other email leaves only a fingerprint, so it is not offered twice.
+
+### Tested so far
+
+The alert parser has only been tested on synthetic emails so far (The HR Hub ones are shaped like a real email from 6 Dec 2026). If real alerts produce no jobs, the link format differs from `linkedin.com/jobs/view/<id>` or `indeed.com/...?jk=<id>`, or The HR Hub changed its email layout; see `src/email/alert-parser.ts`.
 
 ## Running it
 

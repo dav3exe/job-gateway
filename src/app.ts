@@ -17,6 +17,7 @@ import { callerOf, requireApiKey } from './middleware/api-key.js';
 import { dashboardCors, LOOPBACK_HOSTNAMES, requireLocalHost } from './middleware/local-access.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
+import { createReplyController } from './controllers/reply.controller.js';
 import { createListingController } from './controllers/listing.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
@@ -45,6 +46,8 @@ import { DraftService } from './services/draft.service.js';
 import { CaptureService } from './services/capture.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
+import { ExpectedReplyService } from './services/expected-reply.service.js';
+import { ReplyService } from './services/reply.service.js';
 import { ListingService } from './services/listing.service.js';
 import { SourceService } from './services/source.service.js';
 import { SweepHelpService } from './services/sweep-help.service.js';
@@ -108,6 +111,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const jobQueries = new JobQueryService(prisma, events);
   const captures = new CaptureService(prisma, jobQueries, applicationsDir, logger);
   const jobController = createJobController(jobQueries, new DraftService(prisma, jobQueries, events, captures), captures, logger);
+  const expectedReplies = new ExpectedReplyService(prisma);
   const presence = new AgentPresence();
   const pairingController = createPairingController(pairing, logger);
   const fileLinkController = createFileLinkController(fileLinks, logger);
@@ -123,6 +127,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     instructions: createInstructionsController(new InstructionsService(prisma), logger),
     jobs: jobController,
     listings: createListingController(new ListingService(prisma, jobQueries), logger),
+    replies: createReplyController(new ReplyService(prisma, jobQueries, expectedReplies), expectedReplies, logger),
     fileLinks: fileLinkController,
     messages: messageController,
     notices: createNoticeController(new NoticeService(prisma, events), logger),

@@ -138,6 +138,26 @@ export function findJobsPage(
   });
 }
 
+/** The most applications looked for in the owner's email at once, newest first. */
+const MAX_AWAITING = 500;
+
+/**
+ * Applications and outreach that went out since then and have no final answer yet: visible jobs only, so a chat the
+ * owner stopped watching stops here too.
+ */
+export function findJobsAwaitingReply(prisma: PrismaClient, since: Date): Promise<JobWithMessage[]> {
+  return prisma.jobPost.findMany({
+    where: {
+      AND: [visibleJobs(), { OR: [{ outcome: null }, { outcome: { notIn: ['offer', 'not_selected'] } }] }],
+      status: { in: ['applied', 'contacted', 'replied'] },
+      statusChangedAt: { gte: since },
+    },
+    orderBy: [{ statusChangedAt: 'desc' }, { id: 'desc' }],
+    take: MAX_AWAITING,
+    include: jobInclude,
+  });
+}
+
 export function findJobById(prisma: PrismaClient, id: string): Promise<JobWithMessage | null> {
   return prisma.jobPost.findUnique({ where: { id }, include: jobInclude });
 }
@@ -195,6 +215,8 @@ export interface JobStep {
   backfilled?: boolean;
   /** at was given on purpose: the same outcome again corrects its date instead of changing nothing. */
   redate?: boolean;
+  /** The employer's email this was read from. */
+  replyId?: string | undefined;
 }
 
 /** Going back to one of these means the application was never made, so an outcome recorded for it goes too. */
@@ -209,7 +231,7 @@ const CHANGE_TRIES = 3;
 export async function changeJob(
   prisma: PrismaClient,
   id: string,
-  { status, outcome, at, by, backfilled = false, redate = false }: JobStep,
+  { status, outcome, at, by, backfilled = false, redate = false, replyId }: JobStep,
   data: Omit<Prisma.JobPostUpdateInput, 'origin' | 'history'> = {},
   check?: (job: JobWithMessage) => void,
 ): Promise<JobWithMessage | null> {
@@ -227,13 +249,13 @@ export async function changeJob(
     const history: NewJobEvent[] = [];
     const change: Prisma.JobPostUpdateInput = { ...data };
     if (status !== undefined && status !== job.status) {
-      history.push({ ...from, type: 'status', from: job.status, to: status, by, at, backfilled });
+      history.push({ ...from, type: 'status', from: job.status, to: status, by, at, backfilled, ...(replyId ? { replyId } : {}) });
       change.status = status;
       change.statusChangedAt = at;
     }
     const nextOutcome = status !== undefined && BEFORE_APPLYING.includes(status) ? null : outcome;
     if (nextOutcome !== undefined && nextOutcome !== job.outcome) {
-      history.push({ ...from, type: 'outcome', from: job.outcome, to: nextOutcome, by, at, backfilled });
+      history.push({ ...from, type: 'outcome', from: job.outcome, to: nextOutcome, by, at, backfilled, ...(replyId ? { replyId } : {}) });
       change.outcome = nextOutcome;
       change.outcomeAt = nextOutcome === null ? null : at;
     }

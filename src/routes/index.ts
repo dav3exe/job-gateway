@@ -8,6 +8,7 @@ import type { createEventsController } from '../controllers/events.controller.js
 import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
+import type { createReplyController } from '../controllers/reply.controller.js';
 import type { createListingController } from '../controllers/listing.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createPairingController } from '../controllers/pairing.controller.js';
@@ -29,6 +30,7 @@ export interface Controllers {
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   listings: ReturnType<typeof createListingController>;
+  replies: ReturnType<typeof createReplyController>;
   notices: ReturnType<typeof createNoticeController>;
   messages: ReturnType<typeof createMessageController>;
   pairing: ReturnType<typeof createPairingController>;
@@ -42,7 +44,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -82,6 +84,7 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.patch('/jobs/:id', jobs.update);
   router.put('/jobs/:id/outcome', jobs.setOutcome);
   router.get('/jobs/:id/history', jobs.history);
+  router.put('/jobs/:id/reply-clues', replies.setClues);
   // One outreach or application draft per job. The agent saves and marks sent; only the owner approves.
   router.put('/jobs/:id/draft', jobs.saveDraft);
   router.post('/jobs/:id/draft/approve', ownerOnly, jobs.approveDraft);
@@ -103,6 +106,12 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.post('/listings/dismiss', listings.dismiss);
   router.get('/listings/:id', listings.get);
   router.post('/listings/:id/report', listings.report);
+
+  // Employers' replies found in the inboxes the owner allows (O1-d): the emails only, never which inbox. Who they are
+  // waiting to hear from comes with the address they applied with, so that list is the owner's.
+  router.get('/replies', replies.list);
+  router.get('/replies/expected', ownerOnly, replies.expected);
+  router.post('/replies/:id/report', replies.report);
 
   router.get('/sources', sources.list);
   router.get('/sources/sweeps', sources.sweepSummary);

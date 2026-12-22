@@ -145,7 +145,7 @@ The dashboard's Gateway page starts with **Set up your gateway**: a checklist wi
 | --- | --- | --- |
 | Link WhatsApp | On the checklist, press **Link WhatsApp**. On the phone: WhatsApp > Settings > Linked devices > Link a device, then scan the code. | Person |
 | Choose chats to watch | On the Sources page, press "Watch for jobs" on each job group or channel. You can help them find candidates: `GET /api/chats?suggested=true` (your key) lists unwatched chats whose names mention jobs, hiring, careers and similar. Read out the names; they choose. Watching starts from that moment. A quiet group shows as waiting until its next message. | Person chooses, you can suggest |
-| Add an alert email inbox (optional) | On the Sources page, "Add an alert email inbox": the address, the app password and the alert senders (already filled in). | Person |
+| Add an alert email inbox (optional) | On the Sources page, "Add an inbox": the address, the app password and the alert senders (already filled in). | Person |
 | Add a job site (optional) | Paste a site on the Sources page with what to look for, or tell you and you add it with `add_source`. | Either |
 | Tell your agent what you want | On the Gateway page, write **General**: the roles they want, what to avoid, how you should work, and whether you may send applications yourself or draft them for approval ("I approve first" is the default). They can type it or press Speak. You can talk it through with them in the chat, but only they can save it: you cannot write instructions. | Person |
 | Start your agent | You: step 7 (the watcher). The step turns done once you are listening. | You |
