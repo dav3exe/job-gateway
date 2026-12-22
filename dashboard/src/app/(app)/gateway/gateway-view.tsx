@@ -21,6 +21,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { formatFull } from '@/lib/format';
 import { browserGateway } from '@/lib/gateway-browser';
 import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
+import { inboxCheckedAt, inboxIsOn, inboxProblem } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
 
 /** What it can capture, grouped by app: each capability's app and the words for its source. */
@@ -148,7 +149,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
               </div>
             )}
           </ConnectionRow>
-          <ConnectionRow label="Alert emails" icon={<SourceIcon platform="email" decorative />}>
+          <ConnectionRow label="Email inboxes" icon={<SourceIcon platform="email" decorative />}>
             {inboxes ? (
               inboxes.items.length === 0 ? (
                 <span className="text-muted">
@@ -156,9 +157,9 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
                 </span>
               ) : (
                 <ul className="flex w-full min-w-0 flex-col gap-0.5">
-                  {inboxes.items.map((inbox) => (
+                  {inboxes.items.map((inbox) => ({ inbox, problem: inboxProblem(inbox), on: inboxIsOn(inbox), checkedAt: inboxCheckedAt(inbox) })).map(({ inbox, problem, on, checkedAt }) => (
                     // One line per inbox: just the address (when it was last checked is in its hint), with Off or Failing when so.
-                    <li key={inbox.id} className={`flex min-w-0 justify-end gap-x-2 ${!inbox.enabled ? 'text-muted' : inbox.lastError ? 'text-red' : ''}`}>
+                    <li key={inbox.id} className={`flex min-w-0 justify-end gap-x-2 ${!on ? 'text-muted' : problem ? 'text-red' : ''}`}>
                       <Tooltip>
                         <TooltipTrigger asChild>
                           {/* Focusable so the full address can be read by keyboard too; screen readers read it in full anyway. */}
@@ -166,19 +167,19 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
                             {inbox.address}
                           </span>
                         </TooltipTrigger>
-                        <TooltipContent>{`${inbox.address}${inbox.lastCheckedAt ? `\nLast checked ${formatFull(inbox.lastCheckedAt)}` : ''}`}</TooltipContent>
+                        <TooltipContent>{`${inbox.address}${checkedAt ? `\nLast checked ${formatFull(checkedAt)}` : ''}`}</TooltipContent>
                       </Tooltip>
-                      {inbox.enabled && inbox.lastError ? (
+                      {problem ? (
                         // A failure says so in words at once; its reason, which can be long, shows in full on hover or focus.
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <span tabIndex={0} className="max-w-[55%] shrink-0 truncate font-bold">
-                              Failing: {inbox.lastError}
+                              Failing: {problem}
                             </span>
                           </TooltipTrigger>
-                          <TooltipContent>{`Could not check this inbox: ${inbox.lastError}`}</TooltipContent>
+                          <TooltipContent>{`Could not check this inbox: ${problem}`}</TooltipContent>
                         </Tooltip>
-                      ) : !inbox.enabled ? (
+                      ) : !on ? (
                         <span className="shrink-0 whitespace-nowrap text-muted">Off</span>
                       ) : null}
                     </li>
@@ -310,10 +311,10 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
 
       <FoldingModule id="good-to-know" title="Good to know" className="lg:col-span-12">
         <ul className="list-disc space-y-1.5 py-4 pr-4 pl-9 text-[0.8125rem]">
-          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves alert emails unread. Your AI agent applies and contacts people for you. Unless you choose otherwise, it drafts each message and waits for your approval.</li>
+          <li>The gateway only reads. It never sends WhatsApp or Telegram messages, and leaves your emails unread. Your AI agent applies and contacts people for you. Unless you choose otherwise, it drafts each message and waits for your approval.</li>
           <li>
             Job alert emails come from the inboxes you add on the <Link href="/sources?tab=inboxes" className="underline">Sources</Link> page. The gateway checks them every 30 minutes unless you
-            change it, reads only mail from the senders set for each inbox, and turns the job alerts into jobs. App passwords stay encrypted on this computer, and agents never see them.
+            change it, reads only the job alerts from the senders you set, and turns them into jobs. If you turn on &ldquo;Check for replies to my applications&rdquo; for an inbox, it also looks there for emails from companies you applied to, and your AI agent reads those. App passwords stay encrypted on this computer, and agents never see them.
           </li>
           <li>On Telegram, the gateway saves only the groups and channels you choose and your own Saved Messages. It never saves other people&apos;s private messages.</li>
           <li>Text read from flyers and voice notes is made on this computer and can have mistakes. Check names, emails and links against the original.</li>

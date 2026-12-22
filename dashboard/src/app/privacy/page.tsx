@@ -9,7 +9,7 @@ const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 /** What the desktop app and the website keep, who else handles it, and how to reach the person who runs Job Gateway. */
 export default function PrivacyPage() {
   return (
-    <ReadingPage title="Privacy policy" intro="Last updated 21 December 2026." current="/privacy">
+    <ReadingPage title="Privacy policy" intro="Last updated 22 December 2026." current="/privacy">
       <h2>The short version</h2>
       <ul>
         <li>
@@ -36,6 +36,7 @@ export default function PrivacyPage() {
       <ul>
         <li>messages, voice notes, pictures and files from the chats you watch, and their transcripts;</li>
         <li>job alert emails, and the inboxes you add with what is needed to sign in to them;</li>
+        <li>if you turn on &ldquo;Check for replies to my applications&rdquo;, the emails it finds from companies you applied to (see below);</li>
         <li>your WhatsApp and Telegram sign-ins;</li>
         <li>the jobs and leads found in your chats and emails, and the drafts your agent writes for them.</li>
       </ul>
@@ -46,6 +47,24 @@ export default function PrivacyPage() {
         <li>keep the website jobs in step with your phone, if you link the app to your account (see below).</li>
       </ul>
       <p>It also checks GitHub for new versions of the app and downloads the speech and search models it needs.</p>
+
+      <h2>If you let the app check for replies to your applications</h2>
+      <p>This is off for every inbox until you turn it on for that inbox on the Sources page. You can turn it off there at any time.</p>
+      <ul>
+        <li>
+          Your email provider searches the inbox and its spam folder for emails from the companies you applied to in the last 120 days, and emails that name them. The app downloads only the emails that
+          match. It leaves them unread, and never sends, moves or deletes anything.
+        </li>
+        <li>
+          Your AI agent reads the emails that may be replies: the sender, subject, date and text. That means they go to the company that runs your AI agent, under its own
+          privacy policy. Your agent never gets your email password or access to the inbox. The app holds back sign-in codes and password emails when it recognises them.
+        </li>
+        <li>
+          When an email is an answer, the app keeps its sender, subject and date with the job, on your computer. It deletes the text once your agent has read the email and said
+          what it means, or after 14 days. For any other email, it keeps no sender, subject or text. It keeps only a code, the date it arrived, where it was in your inbox and whether it was about an application, so the same email isn&rsquo;t shown twice.
+        </li>
+        <li>We never receive any of these emails.</li>
+      </ul>
 
       <h2>What the website stores</h2>
       <p>When you sign up, the website stores the following, in a database run for us by Neon:</p>

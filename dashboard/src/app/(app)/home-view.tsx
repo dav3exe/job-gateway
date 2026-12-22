@@ -16,6 +16,7 @@ import { TimeAgo } from '@/components/time-ago';
 import { LoadFailed } from '@/components/load-failed';
 import { formatWhen } from '@/lib/format';
 import type { GatewayApi } from '@/lib/gateway-core';
+import { inboxCheckedAt, inboxProblem } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
 import { jobCompany, jobTitle } from '@/lib/job-view';
 import { hasNoSources, openStep } from '@/lib/setup';
@@ -170,13 +171,13 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
       // One failure of one inbox: dismissing it never hides another inbox's. The gateway moves lastCheckedAt
       // only on a good check, so it stays put while an inbox keeps failing and changes once it recovers: a
       // later failure (even with the same error) gets a new key and shows the bar again.
-      key: `inbox-failing:${inbox.id}:${shortHash(inbox.lastCheckedAt ?? 'never')}`,
+      key: `inbox-failing:${inbox.id}:${shortHash(inboxCheckedAt(inbox) ?? 'never')}`,
       message: (
         <>
-          The alert inbox <b>{inbox.address}</b> could not be checked last time, so you may miss new jobs from it.
+          The email inbox <b>{inbox.address}</b> could not be checked last time, so you may miss {inbox.enabled ? (inbox.checkReplies ? 'new jobs and replies' : 'new jobs') : 'replies'} in it.
         </>
       ),
-      action: { href: '/sources?tab=inboxes', label: 'See alert emails' },
+      action: { href: '/sources?tab=inboxes', label: 'See your inboxes' },
     });
   }
   // "Setup is not finished" only while there is nowhere to read jobs from; anything else open is named as itself.
@@ -488,7 +489,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
   const show: JobStatus = fallBack ? 'shortlisted' : (asked ?? 'new');
   const shownJobs = fallBack && shortlistQuery.data ? shortlistQuery.data : firstJobs;
   const decisions = decided.items;
-  const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inbox.enabled && inbox.lastError);
+  const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inboxProblem(inbox) !== null);
   const needsYou = needsYouItems(drafts ?? [], failingInboxes, onboarding, source);
 
   return (

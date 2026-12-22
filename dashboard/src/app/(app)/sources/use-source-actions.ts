@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
 import { GatewayError, type GatewayApi } from '@/lib/gateway-core';
+import { inboxIsOn } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
 import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
 import {
@@ -151,7 +152,7 @@ async function removeJobSite(api: GatewayApi, id: string): Promise<ActionResult>
 
 
 /** The form fields an error can be put on. */
-const ADD_INBOX_FIELDS = ['address', 'password', 'senders', 'host', 'port'] as const satisfies readonly (keyof AddEmailInboxFormInput)[];
+const ADD_INBOX_FIELDS = ['address', 'password', 'use', 'senders', 'host', 'port'] as const satisfies readonly (keyof AddEmailInboxFormInput)[];
 const EDIT_INBOX_FIELDS = ['password', 'senders', 'host', 'port'] as const satisfies readonly (keyof EditEmailInboxFormInput)[];
 
 /** Adds a job alert inbox. The gateway checks it at its next check and shows the result under Last checked. */
@@ -162,12 +163,18 @@ async function addEmailInbox(api: GatewayApi, input: AddEmailInboxFormInput): Pr
     const field = ADD_INBOX_FIELDS.find((name) => name === issue?.path[0]);
     return { ok: false, message: issue?.message ?? 'Check the form.', ...(field ? { field } : {}) };
   }
-  const { address, password, senders, customServer, host, port } = parsed.data;
+  const { address, password, use, senders, customServer, host, port } = parsed.data;
   // With the fields hidden no server is sent: the gateway takes the one it knows for the address.
   const server = showsServerFields(address, customServer) ? { host: host.trim(), port: Number(port.trim()) } : {};
   try {
-    const inbox = await api.addEmailInbox({ address, password, senders: toSenderList(senders), ...server });
-    return { ok: true, message: inbox.enabled ? `Added ${inbox.address}. The gateway checks it at its next check; see Last checked.` : `Added ${inbox.address}.` };
+    const inbox = await api.addEmailInbox({
+      address,
+      password,
+      ...(use.alerts ? { senders: toSenderList(senders) } : { enabled: false }),
+      ...(use.replies ? { checkReplies: true } : {}),
+      ...server,
+    });
+    return { ok: true, message: `Added ${inbox.address}. The first check takes about a minute.` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'address', message: error.message };
     return { ok: false, message: failure(error, 'Could not add the inbox.') };
@@ -189,19 +196,19 @@ async function updateEmailInbox(api: GatewayApi, id: string, input: EditEmailInb
   const server = customServer ? { host: host.trim(), port: Number(port.trim()) } : {};
   try {
     const inbox = await api.updateEmailInbox(parsedId.data, { senders: toSenderList(senders), ...server, ...(password ? { password } : {}) });
-    return { ok: true, message: password && inbox.enabled ? 'Saved. The gateway uses the new password at its next check; see Last checked.' : 'Saved.' };
+    return { ok: true, message: password && inboxIsOn(inbox) ? 'Saved. Checking the inbox with the new password now.' : 'Saved.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the inbox.') };
   }
 }
 
-/** Turns checking an inbox on or off. Jobs already found through it stay. */
-async function setEmailInboxEnabled(api: GatewayApi, id: string, enabled: boolean): Promise<ActionResult> {
+/** Saves what an inbox is used for. Jobs already found through it stay, and so do recorded answers. */
+async function setEmailInboxUse(api: GatewayApi, id: string, use: { alerts: boolean; replies?: boolean }): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown inbox.' };
   try {
-    const inbox = await api.updateEmailInbox(parsed.data, { enabled });
-    return { ok: true, message: enabled ? `Checking ${inbox.address} again.` : `Stopped checking ${inbox.address}. It stays on the list.` };
+    const inbox = await api.updateEmailInbox(parsed.data, { enabled: use.alerts, ...(use.replies === undefined ? {} : { checkReplies: use.replies }) });
+    return { ok: true, message: inboxIsOn(inbox) ? 'Saved.' : 'Saved. Job Gateway no longer checks this inbox, and it stays on the list.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };
   }
@@ -251,7 +258,7 @@ export function useSourceActions() {
       setChatAppOn: thenRefresh(setChatAppOn),
       addEmailInbox: thenRefresh(addEmailInbox),
       updateEmailInbox: thenRefresh(updateEmailInbox),
-      setEmailInboxEnabled: thenRefresh(setEmailInboxEnabled),
+      setEmailInboxUse: thenRefresh(setEmailInboxUse),
       removeEmailInbox: thenRefresh(removeEmailInbox),
     };
   }, [api, client, router, source]);

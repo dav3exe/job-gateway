@@ -1,6 +1,6 @@
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import { resolveSendPolicy, type PolicyPlatform, type SendPolicy, type SendPolicyTable } from '../lib/send-policy.js';
-import type { JobEvent } from '../generated/prisma/client.js';
+import type { JobEventWithReply } from '../models/job-event.model.js';
 import type { JobWithMessage } from '../models/job.model.js';
 import { isTelegramJid } from '../telegram/normalize.js';
 import { z } from 'zod';
@@ -58,10 +58,21 @@ export interface JobEventDto {
   at: string;
   /** Worked out later from the job's state, so steps before it may be missing. */
   backfilled: boolean;
+  /** The employer's email the agent read this from, or null. */
+  email: { from: string | null; subject: string | null; receivedAt: string } | null;
 }
 
-export function toJobEventDto(event: JobEvent): JobEventDto {
-  return { type: event.type, from: event.from, to: event.to, by: event.by, at: event.at.toISOString(), backfilled: event.backfilled };
+export function toJobEventDto(event: JobEventWithReply): JobEventDto {
+  const { reply } = event;
+  return {
+    type: event.type,
+    from: event.from,
+    to: event.to,
+    by: event.by,
+    at: event.at.toISOString(),
+    backfilled: event.backfilled,
+    email: reply ? { from: reply.fromName ?? reply.fromAddress, subject: reply.subject, receivedAt: reply.receivedAt.toISOString() } : null,
+  };
 }
 
 export interface JobDto {

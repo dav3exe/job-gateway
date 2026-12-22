@@ -96,6 +96,8 @@ Owners forget to record outcomes, and the replies are already in an inbox many o
 
 **Settled by default, for Tolu to change:** the agent records outcomes from email without asking first, since each shows its email and can be removed. Inbox and Spam are both searched, because replies often land in Spam. It checks every 30 minutes with the alerts.
 
+**Built 22 Dec 2026 (O1-d), where it differs from the above:** every one-word company name needs a second clue, not only everyday words, since no word list can tell them apart. Sign-in codes, password emails and job adverts are never offered to the agent, and links in an email are replaced by the name of the site they lead to. When the owner applied with an address that is not one of their inboxes, no inbox is searched for that company, and the list says so. An archived email is not found: only the inbox and spam are searched.
+
 ### Steps
 
 | Step | What | Reaches owners |

@@ -73,7 +73,8 @@ function foundStep(job: Job): Omit<HistoryStep, 'at'> {
 export function historySteps(job: Job, events: JobEvent[]): HistoryStep[] {
   return events.map((event) => {
     if (event.type === 'found') return { ...foundStep(job), at: event.at };
-    const detail = event.by ? (BY[event.by] ?? '') : '';
+    const { email } = event;
+    const detail = email ? `Your agent found this in an email from ${email.from ?? 'the company'}${email.subject ? `: “${email.subject}”` : ''}` : event.by ? (BY[event.by] ?? '') : '';
     if (event.type === 'outcome') {
       const label = (value: string | null) => (value && value in OUTCOME_LABELS ? OUTCOME_LABELS[value as JobOutcome] : 'Answer');
       return { what: event.to === null ? `Removed the answer "${label(event.from)}"` : label(event.to), detail, at: event.at };

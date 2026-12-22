@@ -22,17 +22,16 @@ import { Label } from '@/components/ui/label';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { RouteSkeleton } from '@/components/page-skeletons';
 import { SkelModule, SkelRows } from '@/components/skeleton';
-import { emailServiceOf } from '@/lib/email-service';
 import { browserGateway } from '@/lib/gateway-browser';
+import { inboxProblem } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
-import type { Chat, EmailInbox, Health, JobSite } from '@/schemas/gateway.schema';
+import type { Chat, Health, JobSite } from '@/schemas/gateway.schema';
 import { AddSourcePanel } from './add-source-panel';
 import { ChatAppSwitch } from './chat-app-switch';
 import { ChatWatchButton } from './chat-watch-button';
 import { KIND_WORDS, platformOf, ROW, UnwatchedChatRow } from './chat-rows';
-import { EmailInboxControls } from './email-inbox-controls';
-import { EmailInboxForm } from './email-inbox-form';
+import { InboxesTab } from './inboxes-tab';
 import { InstructionsLink } from './instructions-link';
 import { JobSiteForm } from './job-site-form';
 import { SiteRow } from './site-row';
@@ -70,19 +69,6 @@ const NOT_WATCHING_ID = 'not-watching';
 /** Rows in the page shell: 12 by 16 px, a soft rule between them. */
 
 /**
- * The inbox list is a table only when its own area (a size container) is at least 64 rem wide: that is
- * what an address, its senders, a date and three buttons need side by side. Narrower, each row stacks as
- * a block (name, labelled detail, last checked, controls), so nothing sits off screen and it never scrolls
- * sideways. Its box is relative so the screen-reader-only labels inside cannot widen the page.
- */
-const STACK = {
-  table: 'w-full border-collapse text-[0.8125rem] @max-5xl:block @5xl:table-fixed',
-  body: '@max-5xl:block',
-  row: 'border-b border-line-soft align-top @max-5xl:block @max-5xl:px-4 @max-5xl:py-3',
-  cell: 'px-4 py-3 @max-5xl:block @max-5xl:px-0 @max-5xl:py-1',
-} as const;
-
-/**
  * The job sites list (Compact B, Tolu, 10 Dec 2026): one short row per site (SiteRow), so a long list stays
  * short. From 56 rem of list width it is a table with fixed columns, Site | Sweep | Every | Last sweep |
  * actions, so the buttons line up down the list; below that each site is two lines.
@@ -93,11 +79,6 @@ const SITE_TABLE = {
   /** Column widths: Sweep fits its longest one-line state, the actions fit Sweep now (96 px) and More (32 px). */
   cols: ['', 'w-[16.5rem]', 'w-[5.5rem]', 'w-[7.5rem]', 'w-[10rem]'],
 } as const;
-
-/** The column's name over a stacked cell; the table head says it once the list is a table. */
-function CellLabel({ children }: { children: string }) {
-  return <span className="block text-xs text-muted @5xl:hidden">{children}</span>;
-}
 
 /** The address of a tab, keeping the chat search and app filter so coming back to Chats finds them. */
 function tabHref(tab: TabKey, keep: { q?: string | undefined; app?: string | undefined }): string {
@@ -193,18 +174,18 @@ function GatewaySources({ address: parsed }: { address: SourcesAddress }) {
 
   const allSites = inSweepOrder(sites.items);
   const sitesNeedingYou = allSites.filter((site) => NEEDS_ATTENTION.has(site.sweep.state)).length;
-  const inboxesFailing = inboxes?.items.filter((inbox) => inbox.enabled && inbox.lastError !== null).length ?? 0;
+  const inboxesFailing = inboxes?.items.filter((inbox) => inboxProblem(inbox) !== null).length ?? 0;
 
   const tabs = [
     { key: 'chats', label: 'Chats', short: 'Chats', count: watched.items.length },
     { key: 'sites', label: 'Job websites', short: 'Websites', count: allSites.length, needsYou: sitesNeedingYou },
-    { key: 'inboxes', label: 'Job alert emails', short: 'Alert emails', count: inboxes?.items.length, needsYou: inboxesFailing },
+    { key: 'inboxes', label: 'Email inboxes', short: 'Email', count: inboxes?.items.length, needsYou: inboxesFailing },
   ] as const;
 
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Where your jobs come from" id="sources-title">
-        Choose the chats, websites and alert emails the gateway reads. Anything you don&apos;t choose is ignored, and no new messages from it are saved.
+        Choose the chats, websites and email inboxes the gateway reads. Anything you don&apos;t choose is ignored, and no new messages from it are saved.
       </PageHeader>
       <BackToTop headingId="sources-title" />
       <TabFromHash hasTab={parsed.tab !== undefined} />
@@ -756,110 +737,6 @@ function SitesTab({
         It does not create accounts or get past CAPTCHAs: if a site needs you to sign in, the site shows Needs you.
       </p>
     </Module>
-  );
-}
-
-function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaultSenders: string[] } | null }) {
-  if (!inboxes) {
-    return (
-      <Module id="alert-inboxes" title="Your job alert inboxes" className="scroll-mt-4">
-        <p className="px-4 py-3 text-[0.8125rem] text-red">Your inboxes could not be loaded. Restart the gateway so it picks up this feature, then reload this page.</p>
-      </Module>
-    );
-  }
-  return (
-    <Module id="alert-inboxes" title={`Your job alert inboxes (${String(inboxes.items.length)})`} className="scroll-mt-4">
-      <AddSourcePanel id="add-inbox" label="Add an inbox" defaultOpen={inboxes.items.length === 0}>
-        <EmailInboxForm defaultSenders={inboxes.defaultSenders} />
-      </AddSourcePanel>
-      {inboxes.items.length === 0 ? (
-        <p className="px-4 py-3 text-[0.8125rem] text-muted">No inboxes yet. Add the one your job alerts arrive in, and add more if alerts go to several addresses.</p>
-      ) : (
-        <div className="@container relative">
-          <table className={STACK.table}>
-            <colgroup className="@max-5xl:hidden">
-              <col />
-              <col />
-              <col className="w-36" />
-              <col className="w-[22rem]" />
-            </colgroup>
-            <thead className="@max-5xl:hidden">
-              <tr className="border-b border-line text-left text-xs text-muted">
-                <th scope="col" className="px-4 py-2 font-bold">Inbox</th>
-                <th scope="col" className="px-4 py-2 font-bold">Reads mail from</th>
-                <th scope="col" className="px-4 py-2 font-bold">Last checked</th>
-                <th scope="col" className="px-4 py-2 font-bold">
-                  <span className="sr-only">Controls</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className={STACK.body}>
-              {inboxes.items.map((inbox) => (
-                <InboxRows key={inbox.id} inbox={inbox} />
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="border-t border-line-soft px-4 py-3 text-xs text-muted">
-        Every 30 minutes (unless you change it), the gateway checks each inbox that is on for job alert emails and adds their jobs. It leaves the emails unread and never sends, moves or deletes anything. The password is stored encrypted on this computer, never shown again and never given to agents.
-      </p>
-    </Module>
-  );
-}
-
-/** An inbox's row, and under it, when it fails, the reason in words. */
-function InboxRows({ inbox }: { inbox: EmailInbox }) {
-  const failing = inbox.enabled && inbox.lastError !== null;
-  return (
-    <>
-      <tr className={`${STACK.row} ${failing ? 'border-b-0' : ''} ${inbox.enabled ? '' : 'text-muted'}`}>
-        <th scope="row" className={`${STACK.cell} text-left font-normal`}>
-          <div className="flex min-w-0 items-start gap-3">
-            <SourcePicture platform="email" emailService={emailServiceOf(inbox.host, inbox.address)} decorative />
-            <div className="min-w-0">
-              <p className="font-bold [overflow-wrap:anywhere]">{inbox.address}</p>
-              <p className="num text-xs text-muted">
-                {inbox.host}:{inbox.port}
-                {inbox.jobCount !== null ? ` · ${String(inbox.jobCount)} ${inbox.jobCount === 1 ? 'job' : 'jobs'}` : ''}
-              </p>
-              <p className="text-xs">
-                <InstructionsLink forValue={`inbox:${inbox.id}`} instructions={inbox.instructions} sendPolicy={inbox.sendPolicy} name={inbox.address} />
-              </p>
-            </div>
-          </div>
-        </th>
-        <td className={`${STACK.cell} @max-5xl:pl-11`}>
-          <CellLabel>Reads mail from</CellLabel>
-          <ul className="[overflow-wrap:anywhere]">
-            {inbox.senders.map((sender) => (
-              <li key={sender}>{sender}</li>
-            ))}
-          </ul>
-        </td>
-        <td className={`${STACK.cell} @max-5xl:pl-11`}>
-          <CellLabel>Last checked</CellLabel>
-          {inbox.lastCheckedAt ? (
-            <span className="num block">
-              {failing ? 'Last worked ' : null}
-              <TimeAgo iso={inbox.lastCheckedAt} />
-            </span>
-          ) : (
-            <span className="text-muted">{failing ? 'Never worked' : inbox.enabled ? 'Not yet' : 'Off'}</span>
-          )}
-        </td>
-        <td className={`${STACK.cell} @max-5xl:pt-1.5 @max-5xl:pl-11`}>
-          <EmailInboxControls inbox={inbox} />
-        </td>
-      </tr>
-      {failing ? (
-        <tr className={STACK.row}>
-          <td colSpan={4} className="px-4 pb-3 @max-5xl:block @max-5xl:p-0 @max-5xl:pl-11">
-            <RowAlert title="Failing:">{inbox.lastError}</RowAlert>
-          </td>
-        </tr>
-      ) : null}
-    </>
   );
 }
 

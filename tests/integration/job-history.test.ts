@@ -28,7 +28,7 @@ const jobBody = z.object({ data: z.object({ id: z.string(), status: z.string(), 
 const historyBody = z.object({
   data: z.object({
     items: z.array(
-      z.strictObject({ type: z.string(), from: z.string().nullable(), to: z.string().nullable(), by: z.string().nullable(), at: z.iso.datetime(), backfilled: z.boolean() }),
+      z.strictObject({ type: z.string(), from: z.string().nullable(), to: z.string().nullable(), by: z.string().nullable(), at: z.iso.datetime(), backfilled: z.boolean(), email: z.null() }),
     ),
   }),
 });
