@@ -9,6 +9,7 @@ import {
   emailInboxSchema,
   healthSchema,
   instructionsSchema,
+  jobHistorySchema,
   jobSchema,
   jobSiteSchema,
   linkCodeSchema,
@@ -21,6 +22,7 @@ import {
   sweepSummarySchema,
   type ChatApp,
   type InstructionTarget,
+  type JobOutcome,
   type SendPolicy,
   type SettableStatus,
 } from '@/schemas/gateway.schema';
@@ -111,6 +113,10 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
       call(`/api/jobs/${encodeURIComponent(id)}/draft/changes`, jobSchema, { method: 'POST', body: JSON.stringify(body) }),
     updateJob: (id: string, body: { status?: SettableStatus; note?: string | null }) =>
       call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema, { method: 'PATCH', body: JSON.stringify(body) }),
+    /** How the application went (null takes it back); the same outcome with `at` corrects its date. */
+    setJobOutcome: (id: string, body: { outcome: JobOutcome | null; at?: string }) =>
+      call(`/api/jobs/${encodeURIComponent(id)}/outcome`, jobSchema, { method: 'PUT', body: JSON.stringify(body) }),
+    jobHistory: (id: string) => call(`/api/jobs/${encodeURIComponent(id)}/history`, jobHistorySchema),
     messages: (params: { role?: string; platform?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
       call(`/api/messages${query(params)}`, pageOf(messageSchema)),
     search: (params: { q: string; role?: string; platform?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),

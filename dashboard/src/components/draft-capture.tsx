@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { onOurServer, useDataSource } from '@/components/data-source';
 import { MediaDialog } from '@/components/media-dialog';
 import { useFileLink } from '@/hooks/use-file-link';
+import { browserGateway } from '@/lib/gateway-browser';
 import type { DraftCapture } from '@/schemas/gateway.schema';
 
 const TITLES: Record<DraftCapture['stage'], string> = {
@@ -20,16 +21,23 @@ function hostOf(url: string): string {
   }
 }
 
+const hostedAddress = (capture: DraftCapture): string => `/api/captures/${encodeURIComponent(capture.id)}/screenshot?v=${encodeURIComponent(capture.updatedAt)}`;
+
+/** An address that works right now, for saving the screenshot; null when the gateway no longer has it. */
+export async function screenshotAddress(capture: DraftCapture, hosted: boolean): Promise<string | null> {
+  return hosted ? hostedAddress(capture) : browserGateway.fileLink('application-capture', capture.id);
+}
+
 /**
  * Where the screenshot is read: our server's owner-only route for jobs kept there (the capture's updatedAt in the
  * address, so a replaced screenshot is fetched again), or a short-lived link from the owner's gateway.
  */
-function useScreenshotLink(capture: DraftCapture) {
+export function useScreenshotLink(capture: DraftCapture) {
   const hosted = onOurServer(useDataSource());
   const gateway = useFileLink('application-capture', hosted ? null : capture.id);
   const [missing, setMissing] = useState(false);
   if (!hosted) return { url: gateway.url, failed: gateway.failed, onError: () => void gateway.renew() };
-  const url = `/api/captures/${encodeURIComponent(capture.id)}/screenshot?v=${encodeURIComponent(capture.updatedAt)}`;
+  const url = hostedAddress(capture);
   return { url: missing ? null : url, failed: missing, onError: () => { setMissing(true); } };
 }
 

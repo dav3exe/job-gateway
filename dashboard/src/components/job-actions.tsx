@@ -33,6 +33,8 @@ export function JobActions({ jobId, status, kind, quiet = false }: JobActionsPro
   const { setJobStatus } = useJobActions();
   const [pending, startTransition] = useTransition();
   const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  /** Red marks the next step; once the job is applied to, skipped or answered, that step is behind it. */
+  const decided = status !== 'new' && status !== 'shortlisted';
   const actions = kind === 'opportunity' ? OPPORTUNITY_ACTIONS : JOB_ACTIONS;
 
   const choose = (next: SettableStatus) => {
@@ -42,7 +44,7 @@ export function JobActions({ jobId, status, kind, quiet = false }: JobActionsPro
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div className="flex flex-wrap gap-1.5" aria-busy={pending}>
         {actions.map((action) => {
           const current = status === action.status;
@@ -50,7 +52,7 @@ export function JobActions({ jobId, status, kind, quiet = false }: JobActionsPro
             <Button
               key={action.status}
               type="button"
-              variant={action.primary && !current && !quiet ? 'primary' : 'default'}
+              variant={action.primary && !current && !quiet && !decided ? 'primary' : 'default'}
               aria-pressed={current}
               disabled={pending}
               onClick={() => {
@@ -67,7 +69,8 @@ export function JobActions({ jobId, status, kind, quiet = false }: JobActionsPro
           </Button>
         ) : null}
       </div>
-      <p role="status" className={`min-h-5 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
+      {/* Beside the buttons, so it needs no line of its own kept free. */}
+      <p role="status" className={`text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
         {pending ? 'Saving…' : result?.message}
       </p>
     </div>

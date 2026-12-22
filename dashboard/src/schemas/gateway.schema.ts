@@ -7,6 +7,9 @@ export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const settableStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'contacted', 'replied']);
 export type SettableStatus = z.infer<typeof settableStatusSchema>;
+/** How an application went. The gateway keeps it apart from the status: a job with an interview is still applied. */
+export const jobOutcomeSchema = z.enum(['replied', 'interview', 'offer', 'not_selected']);
+export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
 export const sourceSchema = z.enum(['job_source', 'self', 'website']);
 
 /** Hours between sweeps the owner can pick; mirrors SWEEP_HOURS in the gateway. */
@@ -186,6 +189,9 @@ export const jobSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   statusChangedAt: z.string().nullable(),
+  /** null: no answer yet. Missing from a gateway older than outcomes and from our server, which keep none. */
+  outcome: jobOutcomeSchema.nullish().catch(undefined),
+  outcomeAt: z.string().nullish(),
   post: z.object({
     /** null for jobs an agent reported from a website. */
     messageId: z.string().nullable(),
@@ -209,6 +215,20 @@ export const jobSchema = z.object({
   }),
 });
 export type Job = z.infer<typeof jobSchema>;
+
+/** One step in a job's life; mirrors the gateway's JobEventDto. */
+export const jobEventSchema = z.object({
+  type: z.enum(['found', 'status', 'outcome']),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  /** owner | agent | gateway, or null when nobody knows. */
+  by: z.string().nullable(),
+  at: z.string(),
+  /** Worked out later from the job's state, so steps before it may be missing. */
+  backfilled: z.boolean(),
+});
+export type JobEvent = z.infer<typeof jobEventSchema>;
+export const jobHistorySchema = z.object({ items: z.array(jobEventSchema) });
 
 export const jobSiteSchema = z.object({
   id: z.string(),

@@ -49,12 +49,14 @@ function HomeSkeleton({ shape }: { shape: Shape }) {
 
 function JobsSkeleton({ shape }: { shape: Shape }) {
   return (
-    <SkelPage label="Jobs" className="flex flex-col">
+    <SkelPage label="Jobs" className="is-fitted flex flex-col">
       <Head title="Jobs" intro={2} />
-      <SkelTabs widths={['w-20', 'w-32', 'w-40']} />
-      <div aria-hidden="true" className="flex flex-wrap items-center gap-2">
-        <SkelTabs widths={['w-16', 'w-28', 'w-16', 'w-20', 'w-16']} />
-        {shape === 'gateway' ? <Skel className="ml-auto h-9 w-40" /> : null}
+      <div aria-hidden="true" className="flex flex-col gap-4 sm:gap-6 lg:flex-row lg:items-center">
+        <SkelTabs widths={['w-20', 'w-32']} />
+        <div className="flex flex-wrap items-center gap-2">
+          <SkelTabs widths={['w-16', 'w-28', 'w-16', 'w-20', 'w-16']} />
+          {shape === 'gateway' ? <Skel className="h-9 w-32" /> : null}
+        </div>
       </div>
       <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
         <SkelModule title="New jobs" className="lg:col-span-5">
