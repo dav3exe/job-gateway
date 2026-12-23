@@ -47,6 +47,7 @@ export default async function SkillPage({ params }: Props) {
         </PageHeader>
         {live && draft ? (
           <TabRow
+            fromServer
             label="Versions of this skill"
             className="mt-4"
             tabs={[

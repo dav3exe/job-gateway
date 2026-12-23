@@ -12,6 +12,7 @@ import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
 import type { SourcePlatform } from '@/components/source-icon';
+import { SkelRows } from '@/components/skeleton';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow, type Tab } from '@/components/tab-row';
@@ -132,10 +133,12 @@ export function JobsView({ address }: { address: JobsAddress }) {
   // A gateway older than onboarding has no such route; the setup hint is simply not shown then.
   const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => api.onboarding().catch(() => null) });
   const wantShortlist = pickForMe && listQuery.data?.items.length === 0 && !paging.cursor && !listQuery.isPlaceholderData;
-  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: wantShortlist });
+  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: pickForMe });
   const useShortlist = wantShortlist && (shortlistQuery.data?.items.length ?? 0) > 0;
   const status: JobStatus = useShortlist ? 'shortlisted' : address.status;
   const list = useShortlist ? shortlistQuery.data : listQuery.data;
+  /** The rows on screen are still the last tab's, or it is not known yet which list this one opens on. */
+  const changing = (!useShortlist && listQuery.isPlaceholderData) || (wantShortlist && shortlistQuery.isPending);
   /** Nothing new and nothing shortlisted: next steps instead of an empty list and a blank job panel. */
   const caughtUp = view === 'jobs' && !draft && status === 'new' && list?.items.length === 0 && (!wantShortlist || shortlistQuery.isSuccess);
   const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => api.health().catch(() => null), enabled: caughtUp });
@@ -162,7 +165,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
   // A job opened by its address waits for its own read: shown without it, the panel would pick the first row
   // and write that into the address instead.
   const selectedLoading = Boolean(selectedId) && !inList && selectedQuery.isPending;
-  if (!summary || !otherSummary || !everything || !list || onboardingQuery.isPending || (wantShortlist && shortlistQuery.isPending) || selectedLoading) return <Loading />;
+  if (!summary || !otherSummary || !everything || !list || onboardingQuery.isPending || selectedLoading) return <Loading />;
   const onboarding = onboardingQuery.data ?? null;
   const health = healthQuery.data ?? null;
   const newest = newestQuery.data ?? null;
@@ -254,7 +257,9 @@ export function JobsView({ address }: { address: JobsAddress }) {
           <div className={cn('lg:relative lg:col-span-5', reading && 'max-lg:hidden')}>
             <div className="lg:absolute lg:inset-0">
               <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:sticky lg:top-18 lg:flex lg:max-h-[min(100%,calc(100dvh-5.5rem))] lg:flex-col">
-                {list.items.length === 0 ? (
+                {list.items.length === 0 && changing ? (
+                  <SkelRows count={7} />
+                ) : list.items.length === 0 ? (
                   <p className="px-5 py-4 text-[0.8125rem] text-muted">
                     {draft
                       ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
@@ -284,7 +289,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
                     {status !== address.status ? (
                       <p className="border-b border-line-soft px-5 py-2.5 text-xs text-muted">Nothing new right now, so here is your shortlist.</p>
                     ) : null}
-                    <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
+                    <ul key={paging.cursor ?? 'first'} aria-busy={changing} className={cn('scroll-panel transition-opacity duration-150 lg:min-h-0 lg:flex-1 lg:overflow-y-auto', changing && 'opacity-50')}>
                       {list.items.map((item) => (
                         <li key={item.id}>
                           {/* In a list filtered to one status, the badge would repeat on every row. */}
@@ -326,7 +331,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
             className="scroll-mt-2 max-lg:[&>.module-head]:sr-only lg:flex-1"
           >
             {selected ? (
-              <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId}>
+              <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId} changing={changing}>
                 {/* Another job starts afresh: its own tab, with nothing left open. */}
                 <JobDetail key={selected.id} job={selected} />
               </JobDetailsPanel>

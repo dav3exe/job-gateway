@@ -102,7 +102,6 @@ export function WorkPage({ status, paging }: { status: Filter; paging: Paging })
         {/* The page stays where it is: only the list below changes. */}
         <TabRow
           label="Filter decisions"
-          scroll={false}
           className="mx-5 my-3.5"
           tabs={FILTERS.map((filter) => ({ key: filter.label, href: workHref(filter.value), current: status === filter.value, label: filter.label }))}
         />
