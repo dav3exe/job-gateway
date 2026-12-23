@@ -175,7 +175,7 @@ function statusHeader(state: PanelState): HTMLElement {
       running
         ? button('Open my jobs', 'open-jobs', () => panel.openWebsite(), { primary: signInNote(state) === null })
         : button('Turn on', 'start', () => panel.start(), { primary: true, icon: 'power' }),
-      running ? button('Turn off', 'stop', () => panel.stop()) : null,
+      running ? button('Turn off', 'stop', () => panel.stop(), { icon: 'power' }) : null,
     ),
   );
 }
@@ -531,7 +531,7 @@ function readsModule(state: PanelState): HTMLElement {
             'li',
             { class: 'row' },
             chat.platform === 'telegram' ? mark('telegram') : mark('whatsapp'),
-            h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, chat.name), chat.role === 'self' ? h('p', { class: 'row-note' }, 'Your own chat') : null),
+            h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, chat.name), chat.role === 'self' ? h('p', { class: 'row-note' }, 'Messages you send yourself') : null),
           ),
         ),
         'None yet. Choose them on the website, under Sources.',

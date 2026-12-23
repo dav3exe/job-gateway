@@ -18,7 +18,7 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
   return (
     <main className="grid min-h-dvh place-items-center bg-page px-4">
       <div className="flex w-full max-w-sm flex-col items-center gap-6">
-        <Image src="/logo.png" alt="" width={64} height={64} priority className="size-16" />
+        <Image src="/logo.png" alt="" width={64} height={64} priority className="size-16 rounded-2xl" />
         <section className="module w-full" aria-labelledby="unsubscribe-heading">
           <h1 id="unsubscribe-heading" className="module-head">
             Email settings

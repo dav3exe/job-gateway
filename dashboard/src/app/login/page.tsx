@@ -26,7 +26,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
     <main className="grid min-h-dvh place-items-center bg-page px-4">
       <div className="flex w-full max-w-sm flex-col items-center gap-6">
         {/* The product name is the heading below, so the logo is decoration to screen readers. */}
-        <Image src="/logo.png" alt="" width={80} height={80} priority className="size-20" />
+        <Image src="/logo.png" alt="" width={80} height={80} priority className="size-20 rounded-2xl" />
         <section className="module w-full" aria-labelledby="login-heading">
           <h1 id="login-heading" className="module-head">
             Job Gateway
