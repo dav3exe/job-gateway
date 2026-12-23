@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/lib/db';
+import { welcomeLater } from '@/lib/after-response';
 import { renderEmail } from '@/lib/email-template';
 import { unsubscribeToken } from '@/lib/unsubscribe-token';
 import { proxy } from '@/proxy';
@@ -111,6 +112,28 @@ beforeEach(async () => {
   dave = (await signInWithGoogle(test.db, { sub: 'dave', email: 'dave@example.com' })).userId;
   chloe = (await signInWithGoogle(test.db, { sub: 'chloe', email: 'chloe@example.com' })).userId;
   now.userId = dave;
+});
+
+describe('the welcome email', () => {
+  it('goes to the new account after the response, with the first steps and nothing to turn off', async () => {
+    welcomeLater({ id: dave, email: 'dave@example.com' });
+    expect(emails).toHaveLength(0);
+    await Promise.all(now.later.map((work) => work()));
+
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ to: 'dave@example.com', subject: 'Welcome to Job Gateway' });
+    for (const link of ['/sources?tab=sites#add-site', '/agent?view=instructions#agent-key', '/gateway']) expect(emails[0]!.html).toContain(`href="https://app.example.com${link}"`);
+    expect(emails[0]!.html).not.toMatch(/unsubscribe|Turn these emails off/);
+    expect(emails[0]!.headers).toBeUndefined();
+    expect(pushes.sent).toHaveLength(0);
+  });
+
+  it('is skipped where the site cannot send emails', () => {
+    vi.stubEnv('BREVO_API_KEY', '');
+    vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', '');
+    welcomeLater({ id: dave, email: 'dave@example.com' });
+    expect(now.later).toHaveLength(0);
+  });
 });
 
 describe('a draft waiting for approval', () => {

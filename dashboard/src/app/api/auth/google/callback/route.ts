@@ -1,5 +1,6 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
+import { welcomeLater } from '@/lib/after-response';
 import { ApiError } from '@/lib/api-error';
 import { db } from '@/lib/db';
 import { authMode, databaseUrl, googleClient, sessionSecret } from '@/lib/env';
@@ -49,7 +50,8 @@ export async function GET(request: NextRequest) {
       redirectUri: callbackUrl(publicOrigin(request)),
     });
     const identity = await verifyIdToken(idToken, { clientId, nonce: pending.nonce });
-    const { userId } = await signInWithGoogle(db(databaseUrl()), identity);
+    const { userId, isNew } = await signInWithGoogle(db(databaseUrl()), identity);
+    if (isNew) welcomeLater({ id: userId, email: identity.email });
 
     const response = NextResponse.redirect(new URL(safeNext(pending.next) ?? '/', publicOrigin(request)));
     response.cookies.set(await sessionCookie(`user:${userId}`));
