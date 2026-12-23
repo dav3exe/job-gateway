@@ -40,17 +40,17 @@ export function announcementFromForm(form: AnnouncementForm): AnnouncementText {
 const stringList = (value: unknown): string[] => (Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string') : []);
 
 /** How to reach the owner, at the end of every news email. */
-const HELP: EmailBlock[] = [
-  {
-    kind: 'box',
-    title: 'Need help?',
-    text: `If something isn't working, message me on X at ${CONTACT_X} or email ${CONTACT_EMAIL}. Tell me what you were doing and what happened. Please don't send keys, codes or passwords.`,
-    button: { label: 'Email me', url: `mailto:${CONTACT_EMAIL}?subject=Job%20Gateway%20help`, primary: false },
-  },
-  { kind: 'link', label: `Message ${CONTACT_X} on X`, url: CONTACT_X_URL },
-];
+const HELP: EmailBlock = {
+  kind: 'part',
+  title: 'Need help?',
+  text: "Tell me what you were doing and what happened. Please don't send keys, codes or passwords.",
+  links: [
+    { label: `Email ${CONTACT_EMAIL}`, url: `mailto:${CONTACT_EMAIL}?subject=Job%20Gateway%20help` },
+    { label: `Message ${CONTACT_X} on X`, url: CONTACT_X_URL },
+  ],
+};
 
-/** The email. The desktop box goes only to people with a gateway, who are the ones with the desktop app. */
+/** The email. The desktop part goes only to people with a gateway, who are the ones with the desktop app. */
 export function announcementNotice(text: AnnouncementText, { hasGateway }: { hasGateway: boolean }): Notice {
   const desktop = text.desktopVersion && hasGateway ? text.desktopVersion : null;
   return {
@@ -60,16 +60,13 @@ export function announcementNotice(text: AnnouncementText, { hasGateway }: { has
     kind: 'news',
     email: {
       preheader: desktop ? `Desktop app ${desktop} is ready. Here is what changed.` : text.intro,
-      label: 'News and updates',
-      title: "What's new",
-      ...(text.desktopVersion ? { aside: `Release ${text.desktopVersion}` } : {}),
       headline: text.headline,
       blocks: [
         { kind: 'text', text: text.intro },
         ...(desktop
           ? [
               {
-                kind: 'box' as const,
+                kind: 'part' as const,
                 title: `Desktop app ${desktop} is ready`,
                 text: 'Open Job Gateway on your computer. Under On this computer, find Updates and press Check now. On Windows, press Restart to update once it has downloaded. On a Mac, press Download update and follow the steps it shows. If that does not work, get the app from our website.',
                 // The page anyone can open: the Gateway page needs a sign-in and a connected browser, which an owner who has not updated may not have.
@@ -77,13 +74,13 @@ export function announcementNotice(text: AnnouncementText, { hasGateway }: { has
               },
             ]
           : []),
-        ...(text.added.length > 0 ? [{ kind: 'list' as const, title: 'New', items: text.added }] : []),
-        ...(text.fixed.length > 0 ? [{ kind: 'list' as const, title: 'Fixed', items: text.fixed }] : []),
-        ...(text.notesUrl ? [{ kind: 'link' as const, label: 'Read everything in this release', url: text.notesUrl }] : []),
+        ...(text.added.length > 0 ? [{ kind: 'part' as const, title: 'New', items: text.added }] : []),
+        ...(text.fixed.length > 0 ? [{ kind: 'part' as const, title: 'Fixed', items: text.fixed }] : []),
+        ...(text.notesUrl ? [{ kind: 'part' as const, title: 'More about this release', links: [{ label: 'Read everything that changed', url: text.notesUrl }] }] : []),
         ...(desktop ? [] : [{ kind: 'buttons' as const, buttons: [{ label: 'Open Job Gateway', url: siteUrl() }] }]),
-        ...HELP,
+        HELP,
       ],
-      why: 'You get this because news and updates are on for your account.',
+      why: 'You get this because news emails are on.',
     },
   };
 }
