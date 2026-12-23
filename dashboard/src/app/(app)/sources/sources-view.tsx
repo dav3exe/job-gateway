@@ -70,18 +70,6 @@ const NOT_WATCHING_ID = 'not-watching';
 
 /** Rows in the page shell: 12 by 16 px, a soft rule between them. */
 
-/**
- * The job sites list (Compact B, Tolu, 10 Dec 2026): one short row per site (SiteRow), so a long list stays
- * short. From 56 rem of list width it is a table with fixed columns, Site | Sweep | Every | Last sweep |
- * actions, so the buttons line up down the list; below that each site is two lines.
- */
-const SITE_TABLE = {
-  table: 'w-full border-collapse text-[0.8125rem] @max-4xl:block @4xl:table-fixed',
-  body: '@max-4xl:block',
-  /** Column widths: Status fits its longest one-line state, the actions fit Search now (104 px) and More (32 px). */
-  cols: ['', 'w-[16.5rem]', 'w-[5.5rem]', 'w-[7.5rem]', 'w-[10rem]'],
-} as const;
-
 /** The address of a tab, keeping the chat search and app filter so coming back to Chats finds them. */
 function tabHref(tab: TabKey, keep: { q?: string | undefined; app?: string | undefined }): string {
   const params = new URLSearchParams();
@@ -648,15 +636,15 @@ function SitesTab({
   };
 
   return (
-    <Module id="job-sites" title="Your job websites" aside={<span className="num">{allSites.length}</span>} className="scroll-mt-4">
-      <AddSourcePanel id="add-site" label="Add a website" defaultOpen={allSites.length === 0} summary={<SweepSummaryLine sites={allSites} />}>
+    <Module id="job-sites" title="Your job websites" headHidden className="scroll-mt-4">
+      <AddSourcePanel id="add-site" heading="Your job websites" label="Add a website" defaultOpen={allSites.length === 0} summary={<SweepSummaryLine sites={allSites} />}>
         <JobSiteForm />
       </AddSourcePanel>
       {allSites.length >= SITE_FILTER_FROM ? (
         <TabRow
           label="Filter job sites"
           scroll={false}
-          className="mx-5 mt-3"
+          className="mx-5 my-3"
           tabs={(
             [
               [undefined, 'All', counts.all],
@@ -670,50 +658,29 @@ function SitesTab({
         <p className="px-5 py-3 text-[0.8125rem] text-muted">No job websites yet. Paste the address of one above, and your agent searches it for you.</p>
       ) : (
         <div className="@container relative">
-          {/* Its own breakpoint (56 rem of list width): a table from laptop width up, two lines a site below it. */}
-          <table className={SITE_TABLE.table}>
-            <colgroup className="@max-4xl:hidden">
-              {SITE_TABLE.cols.map((width, index) => (
-                <col key={index} className={width || undefined} />
-              ))}
-            </colgroup>
-            <thead className="@max-4xl:hidden">
-              <tr className="border-b border-line-soft text-left text-xs text-muted">
-                <th scope="col" className="py-2 pr-2 pl-5 font-medium">Website</th>
-                <th scope="col" className="px-2 py-2 font-medium">Status</th>
-                <th scope="col" className="px-2 py-2 font-medium">Search every</th>
-                <th scope="col" className="px-2 py-2 font-medium">Last searched</th>
-                <th scope="col" className="py-2 pr-5 pl-2 font-medium">
-                  <span className="sr-only">Actions</span>
-                </th>
-              </tr>
-            </thead>
-            <tbody className={SITE_TABLE.body}>
-              {siteList.map((site) => (
-                <SiteRow
-                  key={site.id}
-                  site={site}
-                  alert={
-                    site.sweep.state === 'needs_you' ? (
-                      <RowAlert title="What to do:">{site.lastCheckNote ?? `Your agent could not search this site. Sign in to it in your browser, then press ${hosted ? 'Search next' : 'Search now'}.`}</RowAlert>
-                    ) : site.handedBack ? (
-                      // Black, not red (Tolu, 19 Dec 2026): nothing is missed, the agent sweeps it, but the owner sees why.
-                      <RowAlert title="Your agent has it now:" tone="ink">
-                        {site.collectNote ?? 'Job Gateway could not read this site.'} Your agent searches it this time
-                        {site.collectedAt ? (
-                          <>
-                            {' '}
-                            (<TimeAgo iso={site.collectedAt} />)
-                          </>
-                        ) : null}
-                        , and Job Gateway tries again next time.
-                      </RowAlert>
-                    ) : null
-                  }
-                />
-              ))}
-            </tbody>
-          </table>
+          <ul aria-label="Your job websites" className={cn(allSites.length >= SITE_FILTER_FROM && 'border-t border-line-soft')}>
+            {siteList.map((site) => (
+              <SiteRow
+                key={site.id}
+                site={site}
+                alert={
+                  site.handedBack ? (
+                    // Black, not red (Tolu, 19 Dec 2026): nothing is missed, the agent sweeps it, but the owner sees why.
+                    <RowAlert title="Your agent has it now:" tone="ink">
+                      {site.collectNote ?? 'Job Gateway could not read this site.'} Your agent searches it this time
+                      {site.collectedAt ? (
+                        <>
+                          {' '}
+                          (<TimeAgo iso={site.collectedAt} />)
+                        </>
+                      ) : null}
+                      , and Job Gateway tries again next time.
+                    </RowAlert>
+                  ) : null
+                }
+              />
+            ))}
+          </ul>
         </div>
       )}
       <p className="border-t border-line-soft px-5 py-3 text-xs text-muted">
@@ -723,25 +690,26 @@ function SitesTab({
   );
 }
 
-/** "4 websites, 1 late, 1 not searched yet", with each problem linked to its row. */
+/** "1 needs you, 2 late", or that all is well, with each problem linked to its row. */
 function SweepSummaryLine({ sites }: { sites: JobSite[] }) {
   const watched = sites.filter((site) => site.sweep.state !== 'paused');
   if (watched.length === 0) return null;
   const problems = [
+    ['needs_you', 'need you'],
     ['overdue', 'late'],
     ['never', 'not searched yet'],
-    ['needs_you', 'need you'],
   ] as const;
   const parts = problems.map(([state, words]) => ({ words, list: watched.filter((site) => site.sweep.state === state) })).filter((part) => part.list.length > 0);
   return (
     <p className="text-[0.8125rem]">
-      <span className="num font-bold">
-        {watched.length} {watched.length === 1 ? 'website' : 'websites'}
-      </span>
-      {parts.length === 0 ? <span className="text-muted">, all up to date</span> : null}
-      {parts.map((part) => (
+      {parts.length === 0 ? (
+        <span className="num text-muted">
+          {watched.length} {watched.length === 1 ? 'website' : 'websites'}, all up to date
+        </span>
+      ) : null}
+      {parts.map((part, index) => (
         <span key={part.words} className="text-red-deep">
-          {', '}
+          {index > 0 ? ', ' : ''}
           <a href={`#site-${part.list[0]?.id ?? ''}`} className="underline">
             {part.list.length} {part.words === 'need you' && part.list.length === 1 ? 'needs you' : part.words}
           </a>
