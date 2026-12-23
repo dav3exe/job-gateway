@@ -54,12 +54,17 @@ export const addEmailInboxFormSchema = z
   .object({
     address: z.string().trim().min(1, { error: 'Enter the email address of the inbox.' }).max(254).refine(isEmail, { error: 'Enter an email address, like you@gmail.com.' }),
     password: z.string().min(1, { error: 'Paste the app password.' }).max(200, { error: 'That password is too long.' }),
-    senders: sendersField,
+    /** What the inbox is for: job alerts, replies to applications, or both. */
+    use: z.object({ alerts: z.boolean(), replies: z.boolean() }).refine((use) => use.alerts || use.replies, { error: 'Choose at least one.' }),
+    senders: z.string(),
     customServer: z.boolean(),
     host: z.string(),
     port: z.string(),
   })
   .superRefine((values, context) => {
+    // Senders matter only for job alerts; their box is hidden without them.
+    const senders = values.use.alerts ? sendersField.safeParse(values.senders) : null;
+    if (senders && !senders.success) context.addIssue({ code: 'custom', path: ['senders'], message: senders.error.issues[0]?.message ?? 'Check this field.' });
     if (showsServerFields(values.address, values.customServer)) checkServer(values, context);
   });
 export type AddEmailInboxFormInput = z.infer<typeof addEmailInboxFormSchema>;

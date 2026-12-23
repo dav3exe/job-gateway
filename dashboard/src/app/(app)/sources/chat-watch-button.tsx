@@ -14,8 +14,8 @@ export function ChatWatchButton({ id, name, watched }: { id: string; name: strin
     <div className="flex shrink-0 flex-col items-end gap-1">
       <Button
         type="button"
-        variant={watched ? 'primary' : 'default'}
-        className="whitespace-nowrap"
+        variant={watched ? 'ghost' : 'default'}
+        className={watched ? 'text-muted hover:text-ink' : undefined}
         aria-label={watched ? `Stop watching ${name}` : `Watch ${name} for jobs`}
         disabled={pending}
         aria-busy={pending}
@@ -25,7 +25,7 @@ export function ChatWatchButton({ id, name, watched }: { id: string; name: strin
           });
         }}
       >
-        {watched ? 'Stop watching' : 'Watch for jobs'}
+        {watched ? 'Stop watching' : 'Watch'}
       </Button>
       {pending || result ? (
         <p role="status" className={`text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>

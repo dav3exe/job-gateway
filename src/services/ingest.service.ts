@@ -28,6 +28,9 @@ export interface IngestOptions {
   events?: GatewayEvents;
 }
 
+/** What the linked number's own chat is called; the dashboard knows it by this (dashboard/src/lib/job-view.ts). */
+export const OWN_CHAT_NAME = 'Yourself';
+
 const DEFAULT_DOWNLOAD_KINDS: ReadonlySet<MediaKind> = new Set(['image', 'document']);
 
 export interface IngestStats {
@@ -55,6 +58,9 @@ const emptyStats = (): IngestStats => ({
  * content is stored only for monitored chats. Safe to call with the same events repeatedly.
  */
 export class IngestService {
+  /** The linked WhatsApp number's own identities, once it has connected. */
+  private ownJids = new Set<string>();
+
   constructor(
     private readonly prisma: PrismaClient,
     private readonly rules: IngestRules,
@@ -135,7 +141,20 @@ export class IngestService {
     return { mediaHandle: this.options.sealMediaRef(ref), mediaStatus: kinds.has(ref.kind) ? 'pending' : 'skipped' };
   }
 
-  /** Marks the chat for these JIDs (LID and/or phone JID) as the user's own other number. */
+  /**
+   * The linked number's own chat, where the owner messages themselves to keep things for later. Always watched, like
+   * Telegram's Saved Messages, and named the same for everyone. A number linked before this one keeps its messages.
+   */
+  async setOwnNumber(jids: string[]): Promise<void> {
+    this.ownJids = new Set(jids);
+    await this.seedSelf(jids);
+    const [own] = await findChatsByJids(this.prisma, jids);
+    if (!own) return;
+    await this.prisma.chat.updateMany({ where: { name: OWN_CHAT_NAME, role: 'self', id: { not: own.id } }, data: { name: null } });
+    if (own.name !== OWN_CHAT_NAME) await updateChat(this.prisma, own.id, { name: OWN_CHAT_NAME });
+  }
+
+  /** Marks the chat for these JIDs (LID and/or phone JID) as the owner's: their own number, or another one of theirs. */
   async seedSelf(jids: string[]): Promise<void> {
     const [primary, alt] = jids;
     if (!primary) return;
@@ -182,7 +201,9 @@ export class IngestService {
     const update: { altJid?: string; name?: string } = {};
     const newAlt = jids.find((jid) => jid !== existing.jid && jid !== existing.altJid);
     if (!existing.altJid && newAlt && matches.length === 1) update.altJid = newAlt;
-    if (ref.name && ref.name !== existing.name) update.name = ref.name;
+    // WhatsApp gives the own chat the owner's profile name; ours says what it is.
+    const own = jids.some((jid) => this.ownJids.has(jid));
+    if (ref.name && ref.name !== existing.name && !own) update.name = ref.name;
     if (Object.keys(update).length === 0) return existing;
     return updateChat(this.prisma, existing.id, update);
   }

@@ -1,7 +1,7 @@
 /*
  * The dashboard's look (dashboard/src/app/globals.css and DESIGN.md), carried over for the desktop window:
- * white modules ruled by hairlines and headed by a small red tab, on the grey page, under the ink top bar.
- * Red is a signal only: the module tab, the one primary action, what is on, and what is broken.
+ * white modules with hairline edges on the grey page, under the ink top bar.
+ * Red is a signal only: the one primary action, what is on, what waits for the owner, and what is broken.
  */
 @font-face {
   font-family: 'Noto Sans JP';
@@ -17,12 +17,15 @@
   --red: #e60012;
   --red-deep: #b8000e;
   --ground: #ffffff;
-  --paper: #f2f2f2;
-  --line: #d0d0d6;
-  --line-soft: #e0e0e0;
-  --muted: #6e6e6e;
+  --paper: #f3f3f6;
+  --red-tint: #fdecee;
+  --edge: #c2c2ca;
+  --line: #dedee4;
+  --line-soft: #ebebef;
+  --muted: #63636b;
   --faint: #8a8a90;
-  --page: #f7f8fa;
+  --page: #f6f6f8;
+  --land: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 * {
@@ -30,6 +33,7 @@
 }
 html {
   font-size: 100%;
+  interpolate-size: allow-keywords;
   color: var(--ink);
   background: var(--page);
   -webkit-font-smoothing: antialiased;
@@ -69,7 +73,7 @@ ol {
 }
 a {
   color: inherit;
-  text-underline-offset: 0.18em;
+  text-underline-offset: 0.25em;
 }
 .num {
   font-variant-numeric: tabular-nums;
@@ -90,6 +94,7 @@ a {
   *::before,
   *::after {
     transition-duration: 0ms !important;
+    animation-duration: 1ms !important;
   }
 }
 
@@ -120,8 +125,8 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 1rem;
-  min-height: 2.5rem;
-  padding: 0 0.75rem;
+  min-height: 3.25rem;
+  padding: 0 1.25rem;
   background: var(--ink);
   color: #fff;
 }
@@ -161,25 +166,39 @@ a {
 }
 @media (min-width: 640px) {
   .page-shell {
-    gap: 1.5rem;
+    gap: 1.25rem;
     padding: 2rem 1rem 2.5rem;
   }
 }
+.page-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem 1.5rem;
+}
+.page-title {
+  min-width: 0;
+}
 .page-header h1 {
-  font-size: 1.625rem;
-  line-height: 1.25;
+  font-size: 1.75rem;
+  line-height: 1.15;
   font-weight: 700;
+  letter-spacing: -0.02em;
 }
 @media (min-width: 640px) {
   .page-header h1 {
-    font-size: 2rem;
+    font-size: 2.125rem;
   }
 }
-.page-header p {
+.page-title p {
   max-width: 42rem;
-  margin-top: 0.375rem;
+  margin-top: 0.5rem;
   font-size: 1rem;
   color: var(--muted);
+}
+.page-title p.alarm-text {
+  color: var(--red-deep);
 }
 
 /* Mosaic: one column, then 12 columns from 1024 px. */
@@ -196,7 +215,7 @@ a {
 @media (min-width: 640px) {
   .mosaic,
   .stack {
-    gap: 1.5rem;
+    gap: 1.25rem;
   }
 }
 @media (min-width: 1024px) {
@@ -221,26 +240,24 @@ a {
   border: 1px solid var(--line);
   transition: border-color 150ms ease-out;
 }
-.module:has(:focus-visible),
-.module.is-active {
+.module:has(:focus-visible) {
   border-color: var(--ink);
+}
+/* Something here waits for the owner. */
+.module.needs-owner {
+  border-top: 3px solid var(--red);
 }
 .module-head {
   display: flex;
   align-items: center;
   gap: 0.5rem;
-  padding: 0.75rem 1rem;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.9375rem;
+  min-height: 3.25rem;
+  padding: 0.5rem 1.25rem;
+  border-bottom: 1px solid var(--line-soft);
+  font-size: 1rem;
   font-weight: 700;
   line-height: 1.3;
-}
-.module-head::before {
-  content: '';
-  width: 4px;
-  height: 0.875rem;
-  flex: none;
-  background: var(--red);
+  letter-spacing: -0.008em;
 }
 .head-aside {
   margin-left: auto;
@@ -250,7 +267,7 @@ a {
   font-variant-numeric: tabular-nums;
 }
 .module-body {
-  padding: 0.75rem 1rem;
+  padding: 0.875rem 1.25rem;
 }
 .module-body > * + * {
   margin-top: 0.75rem;
@@ -261,7 +278,7 @@ a {
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  padding: 0.875rem 1.25rem;
   border-bottom: 1px solid var(--line-soft);
 }
 /* The last row of a list has no rule of its own: the module's border closes it. */
@@ -289,13 +306,13 @@ li.row:last-child {
   gap: 0.5rem;
 }
 .subhead {
-  padding: 0.5rem 1rem 0.25rem;
+  padding: 0.875rem 1.25rem 0.25rem;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--muted);
 }
 .empty {
-  padding: 0.75rem 1rem;
+  padding: 0.875rem 1.25rem;
   color: var(--muted);
   font-size: 0.8125rem;
 }
@@ -304,35 +321,39 @@ li.row:last-child {
   overflow-y: auto;
 }
 
-/* Buttons: ink outline on white, paper on hover; red for the one primary action. */
+/* Buttons: a quiet edge on white that darkens on hover; red for the one primary action. */
 .button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 0.375rem;
-  min-height: 2.25rem;
-  padding: 0.375rem 0.875rem;
-  border: 1px solid var(--ink);
+  min-height: 2.5rem;
+  padding: 0.375rem 1rem;
+  border: 1px solid var(--edge);
   border-radius: 2px;
   background: #fff;
   color: var(--ink);
   font: inherit;
-  font-size: 0.8125rem;
-  font-weight: 700;
+  font-size: 0.875rem;
+  font-weight: 500;
   white-space: nowrap;
   cursor: pointer;
   transition:
-    background-color 200ms ease-out,
-    border-color 200ms ease-out,
-    color 200ms ease-out;
+    background-color 150ms ease-out,
+    border-color 150ms ease-out,
+    translate 150ms ease-out;
 }
 .button:hover {
-  background: var(--paper);
+  border-color: var(--ink);
+}
+.button:active {
+  translate: 0 1px;
 }
 .button.primary {
   border-color: var(--red);
   background: var(--red);
   color: #fff;
+  font-weight: 700;
 }
 .button.primary:hover {
   border-color: var(--red-deep);
@@ -358,34 +379,22 @@ li.row:last-child {
   gap: 0.5rem;
 }
 
-/* Status badges: square, 11 px bold, the word always present. */
+/* A status in a word on a quiet fill; red only for what needs the owner. */
 .badge {
-  display: inline-block;
-  min-width: 4.75rem;
-  padding: 0.0625rem 0.375rem;
-  border: 1px solid transparent;
+  flex: none;
+  padding: 0.125rem 0.5rem;
+  background: var(--paper);
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 500;
   line-height: 1.5;
-  letter-spacing: 0.02em;
-  text-align: center;
   white-space: nowrap;
 }
-.badge-on {
-  background: var(--ink);
-  color: #fff;
-}
 .badge-off {
-  background: var(--paper);
   color: var(--muted);
 }
 .badge-alarm {
-  background: var(--red);
-  color: #fff;
-}
-.badge-outline {
-  border-color: var(--ink);
-  color: var(--ink);
+  background: var(--red-tint);
+  color: var(--red-deep);
 }
 
 /* Switch: shadcn/ui's 36 by 20 px pill, red when on. */
@@ -610,4 +619,101 @@ li.row:last-child {
 /* An update check that failed says so in red, in words. */
 .is-error-text {
   color: var(--red);
+}
+
+/* A row whose controls stay at the top while it opens downwards. */
+.row-top {
+  align-items: flex-start;
+}
+/* Underlined words that open something. */
+.text-button {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+.checks {
+  display: grid;
+  justify-items: start;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.checks legend {
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.checks .button {
+  margin-top: 0.5rem;
+}
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.375rem 0;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.check-row input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.0625rem 0 0;
+  accent-color: var(--ink);
+}
+
+/* Folds: the words that open it, a chevron that turns, and a body that opens to its own height. */
+.fold > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  cursor: pointer;
+  list-style: none;
+  transition: background-color 150ms ease-out;
+}
+.fold > summary .icon {
+  color: var(--muted);
+  transition: transform 260ms var(--land);
+}
+.fold[open] > summary .icon {
+  transform: rotate(180deg);
+}
+.fold::details-content {
+  height: 0;
+  overflow: clip;
+  transition:
+    height 260ms var(--land),
+    content-visibility 260ms allow-discrete;
+}
+.fold[open]::details-content {
+  height: auto;
+}
+.module > .fold > summary {
+  min-height: 3.25rem;
+  padding: 0.5rem 1.25rem;
+  color: var(--muted);
+}
+.module > .fold > summary:hover {
+  background: var(--paper);
+}
+.row-fold > .fold {
+  flex: 1;
+  min-width: 0;
+}
+.row-fold > .fold > summary {
+  color: var(--muted);
+}
+.row-fold .fold-body {
+  display: grid;
+  gap: 0.875rem;
+  padding-top: 0.75rem;
 }

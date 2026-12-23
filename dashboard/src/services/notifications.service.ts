@@ -3,6 +3,8 @@ import { sendNotification, WebPushError } from 'web-push';
 import type { DbClient } from '@/lib/db';
 import { emailConfig, pushConfig, siteUrl, type EmailConfig, type PushConfig } from '@/lib/notify-config';
 import { renderEmail, type EmailContent } from '@/lib/email-template';
+import { agentPageHref } from '@/lib/agent-pages';
+import { CONTACT_EMAIL } from '@/lib/contact';
 import { unsubscribeToken, type EmailKind } from '@/lib/unsubscribe-token';
 
 /**
@@ -33,7 +35,8 @@ export interface Notice {
   pushText: string;
   /** Where the button and the notification lead, on this site. */
   path: string;
-  kind: EmailKind;
+  /** `welcome` is sent once and cannot be turned off, so it has no unsubscribe link. */
+  kind: EmailKind | 'welcome';
   email: EmailContent;
 }
 
@@ -84,9 +87,8 @@ const WHY: Record<EmailKind, string> = {
 
 /** Sends one email through Brevo's API. True when Brevo took it. */
 async function sendEmail(config: EmailConfig, to: string, userId: string, notice: Notice): Promise<boolean> {
-  const query = new URLSearchParams({ u: userId, k: notice.kind, t: unsubscribeToken(userId, notice.kind) });
-  const unsubscribeUrl = `${siteUrl()}/unsubscribe?${query.toString()}`;
-  const oneClickUrl = `${siteUrl()}/api/notifications/unsubscribe?${query.toString()}`;
+  const query = notice.kind === 'welcome' ? null : new URLSearchParams({ u: userId, k: notice.kind, t: unsubscribeToken(userId, notice.kind) }).toString();
+  const unsubscribeUrl = query === null ? null : `${siteUrl()}/unsubscribe?${query}`;
   try {
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -98,7 +100,7 @@ async function sendEmail(config: EmailConfig, to: string, userId: string, notice
         htmlContent: renderEmail(notice.email, { site: siteUrl(), unsubscribe: unsubscribeUrl, settings: `${siteUrl()}/agent#notifications` }),
         tags: [`notice-${notice.kind}`],
         // Mail apps show their own "unsubscribe" button with these, and Gmail and Yahoo expect them.
-        headers: { 'List-Unsubscribe': `<${oneClickUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+        ...(query === null ? {} : { headers: { 'List-Unsubscribe': `<${siteUrl()}/api/notifications/unsubscribe?${query}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } }),
       }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -154,6 +156,35 @@ export async function tell(
     push ? sendPush(db, push, user.id, notice) : Promise.resolve(0),
   ]);
   return { emailed, pushed };
+}
+
+/** The one email a new account gets: what Job Gateway does and the first steps, in order. */
+export function welcomeNotice(): Notice {
+  const site = siteUrl();
+  return {
+    subject: 'Welcome to Job Gateway',
+    pushText: 'Add a job website to start.',
+    path: '/sources?tab=sites#add-site',
+    kind: 'welcome',
+    email: {
+      preheader: 'Add a job website and connect your AI agent to start.',
+      label: 'Welcome',
+      headline: 'Your account is ready',
+      blocks: [
+        { kind: 'text', text: 'Job Gateway puts the jobs you find online in one list. Your AI agent goes through them, picks the ones that fit you and writes the applications. Nothing is sent until you approve it, unless you choose otherwise.' },
+        { kind: 'step', title: '1. Add a job website', text: 'Paste the address of a page where you look for jobs.', button: { label: 'Add a job website', url: `${site}/sources?tab=sites#add-site` } },
+        { kind: 'step', title: '2. Connect your AI agent', text: 'Make a key on the Agent page and give it to your AI, such as Claude Code.', link: { label: 'Open the Agent page', url: `${site}${agentPageHref('instructions')}#agent-key` } },
+        { kind: 'step', title: '3. Get jobs from your chats and email too', text: 'This is optional. Install the app on your computer to read the WhatsApp, Telegram and alert emails you choose.', link: { label: 'Get the app', url: `${site}/gateway` } },
+        { kind: 'text', text: `If you get stuck, email ${CONTACT_EMAIL}.` },
+      ],
+      why: 'You got this because you just signed up with this address. We send it once.',
+    },
+  };
+}
+
+/** Emails a new account its welcome. Nothing is pushed: no browser has allowed that yet. */
+export async function sendWelcome(db: DbClient, user: { id: string; email: string }): Promise<boolean> {
+  return (await tell(db, user, welcomeNotice(), true, { push: false })).emailed;
 }
 
 /** Whether anything can be sent at all; without keys nothing is read either. */

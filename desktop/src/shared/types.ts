@@ -98,6 +98,25 @@ export interface UpdateState {
   checkedAt: string | null;
 }
 
+/** What the app can tell the owner about with a notification. */
+export interface NoticeKinds {
+  drafts: boolean;
+  answers: boolean;
+  signIn: boolean;
+  connections: boolean;
+  newJobs: boolean;
+}
+export interface NotificationsState {
+  /** False where this system shows none. */
+  supported: boolean;
+  on: boolean;
+  kinds: NoticeKinds;
+}
+export interface NotificationChange {
+  on?: boolean;
+  kinds?: Partial<NoticeKinds>;
+}
+
 /** The copy of website jobs the gateway keeps in the owner's account, which a phone reads. */
 export interface WebsiteCopy {
   state: 'off' | 'removed' | 'starting' | 'on';
@@ -133,6 +152,7 @@ export interface PanelState {
   telegram: { appSaved: boolean; login: TelegramLoginState | null };
   activity: ActivityEntry[];
   update: UpdateState;
+  notifications: NotificationsState;
   /** Mac: the app runs from a place that will not last (not Applications); null otherwise. */
   installWarning: string | null;
 }
@@ -156,6 +176,9 @@ export interface PanelApi {
   linkCode(): Promise<LinkCode>;
   removeBrowser(id: string): Promise<{ ok: boolean; message: string }>;
   setStartAtLogin(on: boolean): Promise<void>;
+  setNotifications(change: NotificationChange): Promise<void>;
+  /** Shows an example now, whatever is switched on. */
+  testNotification(): Promise<void>;
   openDataFolder(): Promise<void>;
   /** Puts the full instructions for the owner's AI agent, with the agent key, on the clipboard, once the owner has signed in. */
   copyAgentInstructions(): Promise<{ ok: boolean; message: string }>;

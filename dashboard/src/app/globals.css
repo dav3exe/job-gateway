@@ -7,14 +7,20 @@
   --color-red-deep: #b8000e;
   /* On the ink top bar only: the robot with a line through it when no agent listens (lighter than red, so it reads on ink). */
   --color-red-soft: #ff5c66;
+  /* A wash of the red behind words that are red themselves (New, needs you). */
+  --color-red-tint: #fdecee;
   --color-ground: #ffffff;
-  --color-paper: #f2f2f2;
-  --color-line: #d0d0d6;
-  --color-line-soft: #e0e0e0;
-  --color-muted: #6e6e6e;
+  --color-paper: #f3f3f6;
+  /* Around modules; softer between rows; darker around what can be pressed or typed in. */
+  --color-line: #dedee4;
+  --color-line-soft: #ebebef;
+  --color-edge: #c2c2ca;
+  --color-muted: #63636b;
   --color-faint: #8a8a90;
-  /* The page behind the modules on pages in the page shell (the mockup's grey). */
-  --color-page: #f7f8fa;
+  /* The page behind the modules. */
+  --color-page: #f6f6f8;
+  /* Arrivals slow down as they land; nothing bounces. */
+  --ease-land: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 @layer base {
@@ -24,6 +30,8 @@
     background: var(--color-ground);
     -webkit-font-smoothing: antialiased;
     scrollbar-width: none;
+    /* Lets a fold open to its own height. */
+    interpolate-size: allow-keywords;
   }
   html::-webkit-scrollbar {
     display: none;
@@ -46,24 +54,37 @@
     outline-color: #fff;
     outline-offset: -2px;
   }
-  a {
-    text-underline-offset: 0.18em;
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+  /* A link's line is quiet until it is pointed at. */
+  a,
+  button {
+    text-decoration-color: var(--color-edge);
+    text-decoration-thickness: 1px;
+    text-underline-offset: 0.25em;
+  }
+  a:hover,
+  button:hover {
+    text-decoration-color: currentColor;
   }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
-    *::after {
+    *::after,
+    ::details-content {
       transition-duration: 0ms !important;
     }
   }
 }
 
 @layer components {
-  /* The world's signature: hairline-ruled modules, each headed by a small red tab. */
   /* A labelled row in the instructions editor (For, Sending): the words in a narrow column, the control beside. */
   .instructions-row {
     display: grid;
-    grid-template-columns: 4.5rem minmax(0, 1fr);
+    grid-template-columns: 5.5rem minmax(0, 1fr);
     align-items: center;
     column-gap: 0.75rem;
     row-gap: 0.25rem;
@@ -72,44 +93,51 @@
     background: #fff;
     border: 1px solid var(--color-line);
     min-width: 0;
-    transition: border-color 150ms ease-out;
+    transition: border-color 200ms ease-out;
   }
-  .module:has(:focus-visible),
-  .module.is-active {
-    border-color: var(--color-ink);
+  /* A red edge along the top: something here waits for the owner. The one place a module is marked. */
+  .module.needs-owner {
+    border-top: 3px solid var(--color-red);
+  }
+  /* Folded modules one under the other share their edges, as one list. */
+  .stacked-folds > * + * {
+    margin-top: -1px;
   }
   .module-head {
     display: flex;
     align-items: center;
     gap: 0.5rem;
-    padding: 0.375rem 0.625rem;
-    border-bottom: 1px solid var(--color-line);
-    font-size: 0.8125rem;
+    min-height: 3.25rem;
+    padding: 0.5rem 1.25rem;
+    border-bottom: 1px solid var(--color-line-soft);
+    font-size: 1rem;
     font-weight: 700;
     line-height: 1.3;
-  }
-  .module-head::before {
-    content: "";
-    width: 4px;
-    height: 0.875rem;
-    background: var(--color-red);
-    flex: none;
+    letter-spacing: -0.008em;
   }
   .module-head .head-aside {
     margin-left: auto;
     font-weight: 400;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
+    letter-spacing: 0;
     color: var(--color-muted);
     font-variant-numeric: tabular-nums;
   }
   .module-head .head-aside + .head-link {
-    margin-left: 0.5rem;
+    margin-left: 0.75rem;
   }
   .module-head .head-link {
     margin-left: auto;
     font-weight: 500;
-    font-size: 0.75rem;
+    font-size: 0.8125rem;
+    letter-spacing: 0;
     color: var(--color-muted);
+    text-decoration: none;
+    transition: color 150ms ease-out;
+  }
+  .module-head .head-link:hover {
+    color: var(--color-ink);
+    text-decoration: underline;
   }
   /*
    * Scrollbars inside modules: thin, square, hairline grey on a clear track; ink while hovered.
@@ -182,35 +210,28 @@
     cursor: progress;
   }
 
+  /* A status in a word on a quiet fill. Red is for what is new, ink for what went well. */
   .badge {
     display: inline-block;
-    min-width: 4.75rem;
-    padding: 0.0625rem 0.375rem;
-    font-size: 0.6875rem;
-    font-weight: 700;
+    padding: 0.125rem 0.5rem;
+    font-size: 0.75rem;
+    font-weight: 500;
     line-height: 1.5;
-    text-align: center;
-    letter-spacing: 0.02em;
-    border: 1px solid transparent;
+    white-space: nowrap;
+    background: var(--color-paper);
+    color: var(--color-ink);
   }
   .badge-new {
-    background: var(--color-red);
-    color: #fff;
+    background: var(--color-red-tint);
+    color: var(--color-red-deep);
   }
-  .badge-shortlisted {
+  .badge-shortlisted,
+  .badge-replied {
     background: var(--color-ink);
     color: #fff;
   }
-  .badge-applied {
-    border-color: var(--color-ink);
-    color: var(--color-ink);
-  }
-  .badge-skipped {
-    background: var(--color-paper);
-    color: var(--color-muted);
-  }
+  .badge-skipped,
   .badge-duplicate {
-    border: 1px dashed var(--color-faint);
     color: var(--color-muted);
   }
   /*
@@ -283,15 +304,6 @@
       background-image: none;
     }
   }
-  /* Opportunities: contacted reads like applied (done, waiting), replied like shortlisted (needs you). */
-  .badge-contacted {
-    border-color: var(--color-ink);
-    color: var(--color-ink);
-  }
-  .badge-replied {
-    background: var(--color-ink);
-    color: #fff;
-  }
   .tabbar {
     overflow-x: auto;
     scrollbar-width: none;
@@ -300,12 +312,15 @@
     display: inline-flex;
     flex: none;
     align-items: center;
-    min-height: 2.5rem;
+    min-height: 3.5rem;
     padding: 0 0.625rem;
-    color: #fff;
+    color: #b9b9c1;
     font-weight: 500;
     text-decoration: none;
-    transition: background-color 200ms ease-out;
+    transition: color 150ms ease-out;
+  }
+  .tabbar {
+    position: relative;
   }
   /*
    * The top bar is sticky (components/sticky-header.tsx), so links to a section stop below it: 40 px from
@@ -316,7 +331,7 @@
   }
   @media (min-width: 48rem) {
     html {
-      scroll-padding-top: 3rem;
+      scroll-padding-top: 4.5rem;
     }
   }
   /*
@@ -330,7 +345,7 @@
   }
   @media (min-width: 80rem) {
     .tabbar a {
-      padding: 0 0.875rem;
+      padding: 0 1rem;
     }
   }
   /* The icon above each tab's label shows on phones only. */
@@ -351,7 +366,7 @@
       flex-direction: column;
       justify-content: center;
       gap: 0.125rem;
-      min-height: 3rem;
+      min-height: 3.25rem;
       padding: 0.375rem 0.125rem;
       font-size: 0.6875rem;
     }
@@ -369,18 +384,48 @@
       font-size: 0.625rem;
     }
   }
-  .tabbar a:hover {
-    background: #2a2a2a;
-  }
+  .tabbar a:hover,
   .tabbar a[aria-current="page"] {
-    background: var(--color-red);
+    color: #fff;
   }
-  /* A count on a tab is red; on the current tab (already red) it turns ink so it still stands out. */
+  /* Until the sliding mark has been placed (or with no script), the current tab draws its own. */
+  .tabbar:not([data-placed]) a[aria-current="page"] {
+    box-shadow: inset 0 -3px 0 var(--color-red);
+  }
   .nav-badge {
     background: var(--color-red);
   }
-  .tabbar a[aria-current="page"] .nav-badge {
+  /*
+   * One mark moves between the tabs of a row, so the eye sees where it went: a red bar under the top bar's tabs, an
+   * ink block behind a row of filters (hooks/use-sliding-mark.ts sets where the current tab is).
+   */
+  [data-placed]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100px;
+    height: 100px;
+    transform-origin: 0 0;
+    transform: translate(var(--mark-x), var(--mark-y)) scale(calc(var(--mark-w) / 100), calc(var(--mark-h) / 100));
+    pointer-events: none;
+  }
+  [data-placed="moving"]::before {
+    transition: transform 320ms var(--ease-land);
+  }
+  .count-strip[data-placed]::before {
+    z-index: 1;
+    height: 3px;
+    transform: translateX(var(--mark-x)) scaleX(calc(var(--mark-w) / 100));
     background: var(--color-ink);
+  }
+  .count-strip:not([data-placed]) a[aria-current="page"] {
+    box-shadow: inset 0 3px 0 var(--color-ink);
+  }
+  .tabbar[data-placed]::before {
+    height: 3px;
+    transform: translate(var(--mark-x), calc(var(--mark-y) + var(--mark-h) * 1px - 3px)) scaleX(calc(var(--mark-w) / 100));
+    background: var(--color-red);
   }
   .skip-link {
     position: absolute;
@@ -415,42 +460,149 @@
   }
   .row-link {
     display: grid;
-    gap: 0.625rem;
-    padding: 0.5rem 0.625rem;
+    gap: 0.75rem;
+    padding: 0.75rem 1.25rem;
     border-bottom: 1px solid var(--color-line-soft);
     color: inherit;
     text-decoration: none;
-    /* Hover fills fade in and out rather than snapping (Tolu, 10 Dec 2026). */
-    transition: background-color 200ms ease-out;
+    transition: background-color 150ms ease-out;
+  }
+  li:last-child > .row-link {
+    border-bottom-color: transparent;
   }
   .row-link:hover {
     background: var(--color-paper);
   }
   .row-link[aria-current="true"] {
-    background: var(--color-paper);
-    box-shadow: inset 0 0 0 1px var(--color-ink);
+    background: #e9e9ee;
+  }
+  /* Below 1024 px a list shows alone, with nothing open beside it to mark. */
+  @media (max-width: 63.99rem) {
+    .row-link[aria-current="true"]:not(:hover) {
+      background: transparent;
+    }
+  }
+  .row-chevron {
+    color: var(--color-faint);
+    transition: transform 200ms var(--ease-land), color 150ms ease-out;
+  }
+  .row-link:hover .row-chevron,
+  .row-link[aria-current="true"] .row-chevron {
+    transform: translateX(3px);
+    color: var(--color-ink);
+  }
+  /* A job that came in while the page was open: a wash of red that fades. */
+  .has-arrived {
+    animation: arrived-row 2.4s ease-out;
+  }
+  @keyframes arrived-row {
+    from {
+      background-color: var(--color-red-tint);
+    }
+  }
+  /* A row of filters: quiet grey ground, the choice in ink. */
+  .filter-row {
+    position: relative;
+    display: inline-flex;
+    flex-wrap: wrap;
+    width: fit-content;
+    max-width: 100%;
+    padding: 0.1875rem;
+    background: #e9e9ee;
+  }
+  .filter-row[data-placed]::before {
+    background: var(--color-ink);
   }
   .filter-tab {
-    padding: 0.25rem 0.625rem;
-    border: 1px solid var(--color-line);
-    font-size: 0.75rem;
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    min-height: 2rem;
+    padding: 0 0.75rem;
+    font-size: 0.8125rem;
     font-weight: 500;
-    color: var(--color-ink);
+    color: #4a4a52;
     text-decoration: none;
-    background: #fff;
+    white-space: nowrap;
+    transition: color 200ms ease-out;
   }
-  .filter-tab[aria-current="page"] {
-    background: var(--color-ink);
-    border-color: var(--color-ink);
+  .filter-tab .num {
+    color: var(--color-muted);
+    transition: color 200ms ease-out;
+  }
+  .filter-tab:hover {
+    color: var(--color-ink);
+  }
+  .filter-tab[aria-current="page"],
+  .filter-tab[aria-current="page"] .num {
     color: #fff;
   }
+  .filter-row:not([data-placed]) .filter-tab[aria-current="page"] {
+    background: var(--color-ink);
+  }
   /* "N needs you" on a tab is red; on the current tab (ink) it turns white so it still reads. */
-  .filter-tab-alert {
-    color: var(--color-red);
+  .filter-tab .filter-tab-alert {
+    color: var(--color-red-deep);
     font-weight: 700;
   }
   .filter-tab[aria-current="page"] .filter-tab-alert {
     color: #fff;
+  }
+  /* The switcher between a page's own pages: larger, and edge to edge on a phone. */
+  .filter-row.is-page .filter-tab {
+    min-height: 2.5rem;
+    padding: 0 1.25rem;
+    font-size: 0.875rem;
+  }
+  @media (max-width: 39.99rem) {
+    .filter-row.is-page {
+      display: flex;
+      flex-wrap: nowrap;
+      width: 100%;
+    }
+    .filter-row.is-page .filter-tab {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 0 0.25rem;
+      font-size: 0.8125rem;
+    }
+  }
+  .filter-tab .tab-count,
+  .filter-tab[aria-current="page"] .tab-count {
+    min-width: 1.125rem;
+    padding: 0 0.3125rem;
+    background: var(--color-red);
+    color: #fff;
+    font-size: 0.6875rem;
+    line-height: 1.125rem;
+    font-weight: 700;
+    text-align: center;
+  }
+  /* Something opened from a list slides in where it takes the list's place (below 1024 px). */
+  @media (max-width: 63.99rem) and (prefers-reduced-motion: no-preference) {
+    .has-arrived-page {
+      animation: page-arrives 220ms var(--ease-land);
+    }
+  }
+  @keyframes page-arrives {
+    from {
+      opacity: 0.35;
+      transform: translateX(16px);
+    }
+  }
+  /* How long until a website is searched again: fills as the time passes. */
+  .time-bar {
+    display: block;
+    height: 4px;
+    overflow: hidden;
+    background: var(--color-line-soft);
+  }
+  .time-bar > span {
+    display: block;
+    height: 100%;
+    transform-origin: left;
+    transition: transform 500ms ease-out;
   }
 }
 
@@ -458,17 +610,16 @@
  * The page shell (rule since 9 Dec 2026, DESIGN.md "Page shell"): the redesigned pages' look, from the
  * mockup. A grey page behind white modules, a 1536 px column on every page (Tolu, 11 Dec 2026: the width
  * Messages and Search had) with 24 px between modules, and text one step larger than the older pages:
- * reading text 15 px, notes 13, labels 12, module heads 15 with 12 by 16 px padding. Each page takes it
+ * reading text 15 px, notes 13, labels 12. Each page takes it
  * when it is rebuilt; once every page has, these sizes become the global defaults and the scope goes.
  * Unlayered on purpose, so it wins over the utility classes inside the page (shared components included).
  */
 /* The root too, so a short page is grey to the bottom of the window, not only as far as its content. */
-/* The public reading pages (notes for testers, versions): body text at 16 px, sections ruled apart. */
+/* The public reading pages (notes for testers, versions): body text at 16 px, sections set apart by space. */
 .reading h2 {
-  margin-top: 2.25rem;
-  padding-top: 1.25rem;
-  border-top: 1px solid var(--color-line);
-  font-size: 1.25rem;
+  margin-top: 2.75rem;
+  font-size: 1.375rem;
+  letter-spacing: -0.015em;
   font-weight: 700;
   line-height: 1.3;
 }
@@ -480,7 +631,7 @@
 .reading p,
 .reading li {
   font-size: 1rem;
-  line-height: 1.6;
+  line-height: 1.65;
   text-wrap: pretty;
 }
 .reading h2 + p,
@@ -527,21 +678,138 @@ body:has(.page-shell) {
   max-width: 96rem;
   margin-inline: auto;
   gap: 1rem;
-  padding-top: 1rem;
+  padding-top: 1.25rem;
+  /* The page settles in over its loading shape. Opacity only, so nothing moves under a pointer. */
+  animation: settle 220ms ease-out;
 }
 @media (min-width: 640px) {
   .page-shell {
-    gap: 1.5rem;
-    padding: 2rem 1rem 0;
+    gap: 1.25rem;
+    padding: 2.25rem 1rem 0;
+  }
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+  }
+}
+/* A number that changed rolls in from below. */
+.count-in {
+  display: inline-block;
+  animation: count-in 320ms var(--ease-land);
+}
+@keyframes count-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.35em);
+  }
+}
+/* Overlays grow out of what opened them, and leave faster than they came. */
+@keyframes overlay-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+@keyframes overlay-out {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.98;
+  }
+}
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+.overlay[data-state="open"],
+.overlay[data-state="delayed-open"],
+.overlay[data-state="instant-open"] {
+  animation: overlay-in 180ms var(--ease-land);
+}
+.overlay[data-state="closed"],
+.dialog[data-state="closed"],
+.dialog-shade[data-state="closed"] {
+  animation: overlay-out 110ms ease-in forwards;
+}
+.dialog[data-state="open"] {
+  animation: dialog-in 240ms var(--ease-land);
+}
+.dialog-shade[data-state="open"] {
+  animation: fade-in 200ms ease-out;
+}
+/* Folds open to their own height (Chrome and Edge; elsewhere they simply open). */
+details::details-content {
+  height: 0;
+  overflow: clip;
+  transition: height 260ms var(--ease-land), content-visibility 260ms allow-discrete;
+}
+details[open]::details-content {
+  height: auto;
+}
+details > summary .fold-chevron {
+  transition: transform 260ms var(--ease-land);
+}
+details[open] > summary .fold-chevron {
+  transform: rotate(180deg);
+}
+/* A button that is working shows it along its bottom edge. */
+.button-busy {
+  position: relative;
+  overflow: hidden;
+}
+.button-busy::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 2px;
+  background: currentColor;
+  transform: translateX(-100%);
+  animation: button-busy 1s ease-in-out infinite;
+}
+@keyframes button-busy {
+  to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .page-shell,
+  .count-in,
+  .overlay,
+  .dialog,
+  .has-arrived {
+    animation-duration: 1ms !important;
+  }
+  .button-busy::after {
+    transform: none;
+    animation: none;
+  }
+}
+/*
+ * A page whose modules fill the window at desktop width (Jobs): the header and tabs sit closer together, and the
+ * bottom keeps room for the voice note player only while one plays. 3.5 rem is the top bar, 0.5 rem main's top
+ * padding; main's own bottom padding is 4 rem.
+ */
+@media (min-width: 1024px) {
+  .page-shell.is-fitted {
+    --below: 1rem;
+    gap: 1rem;
+    padding-top: 1.5rem;
+    min-height: calc(100dvh - 4rem - var(--below));
+    margin-bottom: calc(var(--below) - 4rem);
+  }
+  body:has([aria-label="Now playing"]) .page-shell.is-fitted {
+    --below: 4rem;
   }
 }
 /* A step that stands on its own (Get started, Connect this browser, adding a skill): 56 rem of content, centred, title included. */
 .page-shell.is-narrow {
   max-width: 58rem;
-}
-.page-shell .module-head {
-  font-size: 0.9375rem;
-  padding: 0.75rem 1rem;
 }
 .page-shell .text-\[0\.8125rem\] {
   font-size: 0.9375rem;

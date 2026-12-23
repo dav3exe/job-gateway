@@ -1,6 +1,8 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/lib/db';
+import { welcomeLater } from '@/lib/after-response';
+import { renderEmail } from '@/lib/email-template';
 import { unsubscribeToken } from '@/lib/unsubscribe-token';
 import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
@@ -110,6 +112,28 @@ beforeEach(async () => {
   dave = (await signInWithGoogle(test.db, { sub: 'dave', email: 'dave@example.com' })).userId;
   chloe = (await signInWithGoogle(test.db, { sub: 'chloe', email: 'chloe@example.com' })).userId;
   now.userId = dave;
+});
+
+describe('the welcome email', () => {
+  it('goes to the new account after the response, with the first steps and nothing to turn off', async () => {
+    welcomeLater({ id: dave, email: 'dave@example.com' });
+    expect(emails).toHaveLength(0);
+    await Promise.all(now.later.map((work) => work()));
+
+    expect(emails).toHaveLength(1);
+    expect(emails[0]).toMatchObject({ to: 'dave@example.com', subject: 'Welcome to Job Gateway' });
+    for (const link of ['/sources?tab=sites#add-site', '/agent?view=instructions#agent-key', '/gateway']) expect(emails[0]!.html).toContain(`href="https://app.example.com${link}"`);
+    expect(emails[0]!.html).not.toMatch(/unsubscribe|Turn these emails off/);
+    expect(emails[0]!.headers).toBeUndefined();
+    expect(pushes.sent).toHaveLength(0);
+  });
+
+  it('is skipped where the site cannot send emails', () => {
+    vi.stubEnv('BREVO_API_KEY', '');
+    vi.stubEnv('NEXT_PUBLIC_VAPID_PUBLIC_KEY', '');
+    welcomeLater({ id: dave, email: 'dave@example.com' });
+    expect(now.later).toHaveLength(0);
+  });
 });
 
 describe('a draft waiting for approval', () => {
@@ -413,9 +437,21 @@ describe('news and updates', () => {
     const text = announcementFromForm(announcementFormSchema.parse(form));
     const withGateway = announcementNotice(text, { hasGateway: true });
     const without = announcementNotice(text, { hasGateway: false });
-    expect(withGateway.email.blocks.some((block) => block.kind === 'box')).toBe(true);
-    expect(without.email.blocks.some((block) => block.kind === 'box')).toBe(false);
+    const boxes = (notice: typeof without) => notice.email.blocks.flatMap((block) => (block.kind === 'box' ? [block.title] : []));
+    expect(boxes(withGateway)).toEqual(['Desktop app 0.3.0 is ready', 'Need help?']);
+    expect(boxes(without)).toEqual(['Need help?']);
     expect(withGateway.email.preheader).toBe('Desktop app 0.3.0 is ready. Here is what changed.');
+  });
+
+  it('end with how to reach the owner, and send nobody to GitHub', () => {
+    const { email } = announcementNotice(announcementFromForm(announcementFormSchema.parse(form)), { hasGateway: false });
+    const html = renderEmail(email, { site: 'https://app.example.com', unsubscribe: 'https://app.example.com/unsubscribe', settings: 'https://app.example.com/agent' });
+    expect(html).toContain('href="mailto:dav3onchain@gmail.com?subject=Job%20Gateway%20help"');
+    expect(html).toContain('href="https://x.com/dav3onX"');
+    const owner = renderEmail(announcementNotice(announcementFromForm(announcementFormSchema.parse(form)), { hasGateway: true }).email, { site: 'https://app.example.com', unsubscribe: 'https://app.example.com/unsubscribe', settings: 'https://app.example.com/agent' });
+    expect(owner).toMatch(/href="[^"]+\/versions"[^>]*>Get the app</);
+    expect(owner).not.toContain('github.com');
+    expect(html).toContain('src="https://app.example.com/logo.png" width="56" height="56"');
   });
 
   it('go out with the daily run within the day’s budget, once each, by email only, and skip who turned them off', async () => {

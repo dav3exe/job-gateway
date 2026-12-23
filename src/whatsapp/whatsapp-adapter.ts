@@ -10,6 +10,8 @@ export type ConnectionStatus = 'starting' | 'connecting' | 'open' | 'closed' | '
 export interface GatewaySink {
   onChats(chats: ChatRef[]): Promise<void>;
   onEvents(events: NormalizedEvent[], origin: MessageOrigin): Promise<void>;
+  /** The linked number's own identities (phone and LID): the chat where the owner messages themselves. */
+  onOwnNumber?(jids: string[]): Promise<void>;
   /** Called each time the connection opens. */
   onConnected?(): void;
 }

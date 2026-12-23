@@ -10,6 +10,7 @@ import {
   draftStatusSchema,
   instructionsSchema,
   jobKindSchema,
+  jobOutcomeSchema,
   jobStatusSchema,
   listingFields,
   markDraftSentBodySchema,
@@ -74,6 +75,24 @@ export const syncDraftSchema = z.object({
   sentAt: time.nullable(),
 });
 
+/** At most this many steps of a job's history travel, the newest. */
+export const SYNC_STEPS = 50;
+
+/**
+ * One step in a job's history. fromEmail says an employer's email told the agent; who sent it and what it said stay
+ * on the computer.
+ */
+export const syncStepSchema = z.object({
+  type: z.enum(['found', 'status', 'outcome']),
+  from: z.string().max(20).nullable(),
+  to: z.string().max(20).nullable(),
+  by: z.enum(['owner', 'agent', 'gateway']).nullable(),
+  at: time,
+  backfilled: z.boolean().default(false),
+  fromEmail: z.boolean().default(false),
+});
+export type SyncStep = z.infer<typeof syncStepSchema>;
+
 export const syncJobSchema = z.object({
   url: webUrlSchema,
   siteUrl: webUrlSchema.nullable(),
@@ -90,6 +109,10 @@ export const syncJobSchema = z.object({
   /** The website job it repeats; null when that one is private, so nothing about it is told. */
   duplicateOfUrl: webUrlSchema.nullable(),
   createdAt: time,
+  /** Missing from a side that does not know outcomes yet, which must not read as "no answer". */
+  outcome: jobOutcomeSchema.nullable().optional(),
+  outcomeAt: time.nullable().optional(),
+  history: z.array(syncStepSchema).max(SYNC_STEPS).optional(),
   draft: syncDraftSchema.nullable(),
   /** What the agent entered in the site's form. Screenshots stay on the gateway. */
   captures: z.array(z.object({ stage: captureStageSchema, draftVersion: z.number().int(), pageUrl: z.string().max(2000), fields: z.array(captureFieldSchema).max(100) })).max(2),
@@ -125,6 +148,7 @@ const reportedListing = z.object(listingFields).omit({ sourceId: true }).extend(
 
 export const syncActionSchema = z.discriminatedUnion('kind', [
   updateJobChange,
+  z.object({ kind: z.literal('job.outcome'), url: webUrlSchema, body: z.object({ outcome: jobOutcomeSchema.nullable(), at: time.optional() }) }),
   z.object({ kind: z.literal('draft.approve'), url: webUrlSchema, body: approveDraftBodySchema }),
   z.object({ kind: z.literal('draft.changes'), url: webUrlSchema, body: requestDraftChangesBodySchema }),
   // Only an agent does these.

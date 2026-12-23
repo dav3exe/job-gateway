@@ -3,6 +3,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useRouter } from 'next/navigation';
 import { useEffect } from 'react';
+import { useTellGateway } from '@/hooks/use-push';
 import { onOurServer, useDataSource } from '@/components/data-source';
 import { GATEWAY_URL } from '@/lib/gateway-browser';
 import { clearPairing, readPairing, usePairedDevice } from '@/lib/gateway-pairing';
@@ -34,6 +35,7 @@ export function AutoRefresh() {
   const device = usePairedDevice();
   const source = useDataSource();
   const hosted = onOurServer(source);
+  useTellGateway(Boolean(device) && source === 'gateway');
 
   useEffect(() => {
     if (hosted) return;

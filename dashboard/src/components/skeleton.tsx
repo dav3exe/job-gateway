@@ -27,7 +27,7 @@ export function SkelLines({ lines = 3, className }: { lines?: number; className?
 /** A list row: a square picture or marker, two lines, and a badge at the right. */
 export function SkelRow({ picture = false, badge = true, className }: { picture?: boolean; badge?: boolean; className?: string }) {
   return (
-    <div aria-hidden="true" className={cn('flex items-center gap-3 border-b border-line-soft px-4 py-3 last:border-b-0', className)}>
+    <div aria-hidden="true" className={cn('flex items-center gap-3 border-b border-line-soft px-5 py-3.5 last:border-b-0', className)}>
       {picture ? <Skel className="size-8 shrink-0" /> : null}
       <div className="flex min-w-0 flex-1 flex-col gap-2">
         <Skel className="h-3.5 w-2/3" />
@@ -61,9 +61,9 @@ export function SkelModule({ title, className, children }: { title: string; clas
 /** A row of joined filter tabs, like TabRow. */
 export function SkelTabs({ widths = ['w-20', 'w-28', 'w-32'] }: { widths?: string[] }) {
   return (
-    <div aria-hidden="true" className="flex flex-wrap gap-2">
+    <div aria-hidden="true" className="filter-row gap-1">
       {widths.map((width, index) => (
-        <Skel key={index} className={cn('h-7', width)} />
+        <Skel key={index} className={cn('h-8', width)} />
       ))}
     </div>
   );
@@ -74,7 +74,7 @@ export function SkelHeader({ title, intro = 2, className }: { title?: string; in
   return (
     <header className={cn('flex flex-wrap items-end justify-between gap-x-6 gap-y-2 pb-1', className)}>
       <div className="min-w-0 max-w-2xl flex-1">
-        {title ? <h1 className="text-[1.625rem] leading-tight font-bold sm:text-[2rem]">{title}</h1> : <Skel className="h-8 w-64 max-w-full sm:h-10" />}
+        {title ? <h1 className="text-[1.75rem] leading-[1.15] font-bold tracking-[-0.02em] sm:text-[2.125rem]">{title}</h1> : <Skel className="h-8 w-64 max-w-full sm:h-10" />}
         {intro > 0 ? <SkelLines lines={intro} className="mt-2.5 max-w-xl" /> : null}
       </div>
     </header>

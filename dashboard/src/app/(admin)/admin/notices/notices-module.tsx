@@ -30,7 +30,7 @@ export function NoticesModule({ live, ended }: { live: NoticeItem[]; ended: Noti
           ))}
         </ul>
       ) : null}
-      <div className="px-4 py-3 text-[0.8125rem]">
+      <div className="px-5 py-3 text-[0.8125rem]">
         {writing ? (
           <NoticeFormFields
             onCancel={() => setWriting(false)}
@@ -58,7 +58,7 @@ export function NoticesModule({ live, ended }: { live: NoticeItem[]; ended: Noti
           </summary>
           <ul className="pb-2 text-[0.8125rem]">
             {ended.map((item) => (
-              <li key={item.id} className="flex items-baseline justify-between gap-4 px-4 py-1.5">
+              <li key={item.id} className="flex items-baseline justify-between gap-4 px-5 py-1.5">
                 <span className="min-w-0 break-words">{item.title}</span>
                 <EndDay item={item} />
               </li>
@@ -71,7 +71,7 @@ export function NoticesModule({ live, ended }: { live: NoticeItem[]; ended: Noti
 }
 
 const SUMMARY =
-  'cursor-pointer list-none px-4 py-3 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden';
+  'cursor-pointer list-none px-5 py-3 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden';
 
 function Chevron() {
   return <ChevronDown aria-hidden size={14} strokeWidth={1.75} className="shrink-0 text-muted group-open:rotate-180" />;
@@ -102,12 +102,12 @@ function LiveNotice({ item }: { item: NoticeItem }) {
             <Chevron />
           </span>
         </summary>
-        <p className="max-w-[70ch] px-4 pb-3 text-pretty break-words whitespace-pre-line">{item.body}</p>
+        <p className="max-w-[70ch] px-5 pb-3 text-pretty break-words whitespace-pre-line">{item.body}</p>
       </details>
       <Button type="button" size="sm" className="absolute top-3 right-4" aria-label={`Withdraw: ${item.title}`} disabled={pending} aria-busy={pending} onClick={withdraw}>
         Withdraw
       </Button>
-      <p role="alert" className="px-4 pb-3 text-pretty text-red empty:hidden">
+      <p role="alert" className="px-5 pb-3 text-pretty text-red empty:hidden">
         {problem}
       </p>
     </li>

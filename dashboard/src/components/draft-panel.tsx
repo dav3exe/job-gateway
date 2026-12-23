@@ -1,6 +1,7 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
+import { ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState, useTransition } from 'react';
@@ -40,9 +41,11 @@ interface DraftPanelProps {
    */
   variant?: 'detail' | 'approval';
   /** The job this draft is for, linked to it (approval variant). */
-  forJob?: { title: string; href: string };
+  forJob?: { title: string; href: string; company?: string | null; place?: string | null; foundIn?: string; why?: string | null };
   /** Another control is the view's one primary (red) button, for example an earlier draft in the list. */
   quiet?: boolean;
+  /** Unfolded at first (approval variant). */
+  open?: boolean;
 }
 
 /**
@@ -52,7 +55,7 @@ interface DraftPanelProps {
  * the edit form takes the new text and closes, and a message saying why (for example a refused
  * approval of the old version) stays on screen.
  */
-export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = false }: DraftPanelProps) {
+export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = false, open = false }: DraftPanelProps) {
   const [mode, setMode] = useState<Mode>('read');
   const [result, setResult] = useState<Result>(null);
   const [pending, startTransition] = useTransition();
@@ -130,23 +133,39 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
 
   if (variant === 'approval') {
     return (
-      <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-2 border-b border-line-soft px-4 py-3 last:border-b-0">
-        <dl className="grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-0.5 text-[0.8125rem]">
-          <dt className="text-muted">For</dt>
-          <dd id={`${idBase}-title`} className="font-bold break-words">
-            {forJob ? (
-              <Link href={forJob.href} className="underline underline-offset-2">
-                {forJob.title}
-              </Link>
-            ) : (
-              'A job'
-            )}
-          </dd>
-          <dt className="text-muted">Via</dt>
-          <dd>{draft.channel ? (CHANNELS[draft.channel] ?? draft.channel) : 'Not said'}</dd>
-          <dt className="text-muted">To</dt>
-          <dd className="break-all">{draft.to ?? 'Not said'}</dd>
-        </dl>
+      // One name for all of them: opening a draft closes the one before it. What was typed stays.
+      <details name="drafts" open={open} className="border-b border-line-soft last:border-b-0" aria-labelledby={`${idBase}-title`}>
+        <summary className="flex cursor-pointer list-none items-center gap-3 px-5 py-3.5 transition-colors duration-150 ease-out hover:bg-paper [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span id={`${idBase}-title`} className="block truncate text-[0.8125rem] font-bold">{forJob?.title ?? 'A job'}</span>
+            <span className="block truncate text-xs text-muted">
+              {forJob?.company ? `${forJob.company} · ` : ''}
+              {draft.channel ? (CHANNELS[draft.channel] ?? draft.channel) : 'Message'}
+              {draft.to ? ` to ${draft.to}` : ''}
+            </span>
+          </span>
+          <ChevronDown aria-hidden className="fold-chevron size-4.5 shrink-0 text-muted" strokeWidth={1.75} />
+        </summary>
+        {/* The draft, with what the owner needs to judge it beside it (above it on a phone). */}
+        <div className="grid grid-cols-1 gap-x-8 gap-y-5 px-5 pt-1 pb-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
+        {forJob ? (
+          <div className="text-[0.8125rem] lg:order-last lg:border-l lg:border-line-soft lg:pl-8">
+            <dl className="mb-3 grid grid-cols-2 gap-x-4 gap-y-2.5 lg:grid-cols-1">
+              {([['Company', forJob.company], ['Where', forJob.place], ['Found on', forJob.foundIn], ['Why your agent picked it', forJob.why]] as const).map(([label, value]) =>
+                value ? (
+                  <div key={label} className="min-w-0 [overflow-wrap:anywhere]">
+                    <dt className="text-xs text-muted">{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+            <Link href={forJob.href} className="font-medium underline">
+              Read the job post
+            </Link>
+          </div>
+        ) : null}
+        <div className="flex min-w-0 flex-col gap-3">
 
         {mode === 'back' ? (
           <>
@@ -155,7 +174,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
               <FormField id={`${idBase}-note`} label="What should your agent change?" error={back.formState.errors.note?.message}>
                 {(control) => <Textarea {...control} rows={3} className="resize-y" {...back.register('note')} />}
               </FormField>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="flex flex-wrap gap-2">
                 <Button type="submit" disabled={pending} aria-busy={pending}>
                   {pending ? 'Sending…' : 'Ask for changes'}
                 </Button>
@@ -172,12 +191,12 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
                 {(control) => <Input {...control} type="text" {...edit.register('subject')} />}
               </FormField>
             ) : null}
-            <FormField id={`${idBase}-text`} label="Message" hint="Change anything you like: your version is what your agent sends, word for word." error={edit.formState.errors.text?.message}>
-              {(control) => <Textarea {...control} rows={8} className="resize-y" {...edit.register('text')} />}
+            <FormField id={`${idBase}-text`} label="Message" hint="You can change it. Your agent sends exactly what is written here." error={edit.formState.errors.text?.message}>
+              {(control) => <Textarea {...control} rows={6} className="field-sizing-content max-h-[26rem] min-h-32 resize-y" {...edit.register('text')} />}
             </FormField>
             <DraftChecks checks={checks} onSendBack={sendBackWithChecks} disabled={pending} />
             {isForm ? <DraftCaptures captures={draft.captures} waiting={waiting} /> : null}
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap gap-2">
               <Button type="submit" variant={quiet ? 'default' : 'primary'} disabled={pending || formMissing} aria-busy={pending}>
                 {pending ? 'Approving…' : 'Approve and let it send'}
               </Button>
@@ -188,15 +207,17 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
           </form>
         )}
 
-        <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
+        <p role="status" className={`text-xs empty:hidden ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
           {result?.message}
         </p>
-      </section>
+        </div>
+        </div>
+      </details>
     );
   }
 
   return (
-    <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-2 border border-line p-2.5">
+    <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-3 border border-line border-t-[3px] border-t-red p-5">
       <div className="flex flex-wrap items-baseline gap-x-2">
         <h4 id={`${idBase}-title`} className="text-[0.8125rem] font-bold">
           Message from your agent
@@ -239,10 +260,10 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
               {(control) => <Input {...control} type="text" {...edit.register('subject')} />}
             </FormField>
           ) : null}
-          <FormField id={`${idBase}-text`} label="Message" hint="Your version is what the agent sends, word for word." error={edit.formState.errors.text?.message}>
-            {(control) => <Textarea {...control} rows={8} className="resize-y" {...edit.register('text')} />}
+          <FormField id={`${idBase}-text`} label="Message" hint="Your agent sends exactly what is written here." error={edit.formState.errors.text?.message}>
+            {(control) => <Textarea {...control} rows={6} className="field-sizing-content max-h-[26rem] min-h-32 resize-y" {...edit.register('text')} />}
           </FormField>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" variant="primary" disabled={pending} aria-busy={pending}>
               {pending ? 'Approving…' : 'Approve my version'}
             </Button>
@@ -266,7 +287,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
           <FormField id={`${idBase}-note`} label="What should the agent change?" error={back.formState.errors.note?.message}>
             {(control) => <Textarea {...control} rows={3} className="resize-y" {...back.register('note')} />}
           </FormField>
-          <div className="flex flex-wrap gap-1.5">
+          <div className="flex flex-wrap gap-2">
             <Button type="submit" disabled={pending} aria-busy={pending}>
               {pending ? 'Sending back…' : 'Send back'}
             </Button>
@@ -278,7 +299,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
       ) : null}
 
       {waiting && mode === 'read' ? (
-        <div className="flex flex-wrap gap-1.5">
+        <div className="flex flex-wrap gap-2">
           <Button
             type="button"
             variant="primary"

@@ -7,10 +7,10 @@ import { cn } from '@/lib/utils';
  * border the ring sits just inside it (3 px of ink in all), the same on every side.
  */
 const fieldClasses = [
-  'w-full min-h-9 rounded-[2px] border border-line bg-white px-2.5 py-1.5',
+  'w-full min-h-10 rounded-[2px] border border-edge bg-white px-3 py-1.5',
   'placeholder:text-muted placeholder:opacity-100',
   'transition-[border-color,background-color,color] duration-150 ease-out motion-reduce:transition-none',
-  'hover:border-faint focus-visible:border-ink focus-visible:-outline-offset-1',
+  'hover:border-muted focus-visible:border-ink focus-visible:-outline-offset-1',
   'aria-invalid:border-red aria-invalid:hover:border-red aria-invalid:focus-visible:border-red',
 ].join(' ');
 

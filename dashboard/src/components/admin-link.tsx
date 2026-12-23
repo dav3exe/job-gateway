@@ -21,7 +21,7 @@ export function AdminLink() {
           href="/admin"
           prefetch={false}
           aria-current={current ? 'page' : undefined}
-          className={`flex min-h-10 min-w-10 md:max-lg:min-w-8 items-center justify-center px-2 text-xs text-white underline-offset-2 hover:underline ${current ? 'bg-red' : ''}`}
+          className={`flex min-h-10 min-w-10 md:max-lg:min-w-8 items-center justify-center px-2 text-xs font-medium hover:text-white ${current ? 'text-white shadow-[inset_0_-2px_0_var(--color-red)]' : 'text-[#b9b9c1]'}`}
         >
           <ShieldCheck aria-hidden className="size-4 xl:hidden" strokeWidth={1.75} />
           <span className="max-xl:sr-only">Admin</span>

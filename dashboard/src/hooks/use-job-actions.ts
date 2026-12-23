@@ -10,7 +10,7 @@ import type { ActionResult } from '@/lib/action-result';
 import { GatewayError } from '@/lib/gateway-core';
 import { gatewayKeys } from '@/lib/query-keys';
 import { draftBackSchema, draftEditSchema, type DraftBackInput, type DraftEditInput } from '@/schemas/draft.schema';
-import { jobStatusSchema, settableStatusSchema } from '@/schemas/gateway.schema';
+import { jobOutcomeSchema, jobStatusSchema, settableStatusSchema, type JobOutcome } from '@/schemas/gateway.schema';
 
 
 /**
@@ -21,6 +21,7 @@ export type UndoResult = ActionResult | { ok: false; message: string; changed: t
 
 const undoSchema = z.object({ jobId: z.string().min(1).max(64), shown: jobStatusSchema, shownAt: z.string().max(40).nullable() });
 const setStatusSchema = z.object({ jobId: z.string().min(1).max(64), status: settableStatusSchema });
+const outcomeSchema = z.object({ jobId: z.string().min(1).max(64), outcome: jobOutcomeSchema.nullable(), at: z.iso.datetime().optional() });
 const draftRefSchema = z.object({ jobId: z.string().min(1).max(64), version: z.number().int().min(1) });
 
 const messageOf = (error: unknown, fallback: string): string => (error instanceof GatewayError ? error.message : fallback);
@@ -59,6 +60,20 @@ export function useJobActions() {
           return { ok: true, message: `Marked ${parsed.data.status}.` };
         } catch (error) {
           return { ok: false, message: messageOf(error, 'Could not save the change.') };
+        } finally {
+          await refresh();
+        }
+      },
+
+      /** Records how an application went, or takes the answer back (null). `at` is when you heard, if not just now. */
+      async setJobOutcome(jobId: string, outcome: JobOutcome | null, at?: string): Promise<ActionResult> {
+        const parsed = outcomeSchema.safeParse({ jobId, outcome, at });
+        if (!parsed.success) return { ok: false, message: 'That answer cannot be saved.' };
+        try {
+          await api.setJobOutcome(parsed.data.jobId, { outcome: parsed.data.outcome, ...(parsed.data.at ? { at: parsed.data.at } : {}) });
+          return { ok: true, message: outcome === null ? 'Answer removed.' : at ? 'Date saved.' : 'Answer saved.' };
+        } catch (error) {
+          return { ok: false, message: messageOf(error, 'Could not save your answer. Try again.') };
         } finally {
           await refresh();
         }

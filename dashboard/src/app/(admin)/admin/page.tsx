@@ -6,11 +6,14 @@ import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { db } from '@/lib/db';
 import { databaseUrl } from '@/lib/env';
+import { maintenanceOn } from '@/lib/maintenance';
+import { storedMaintenance } from '@/lib/maintenance-state';
 import { requireAdmin } from '@/lib/session';
 import { latestAnnouncement } from '@/services/announcements.service';
 import { listNotices } from '@/services/notice.service';
 import { listSkills } from '@/services/skill.service';
 import { countSuggestions, listSuggestions } from '@/services/skill-suggestion.service';
+import { MaintenanceModule } from './maintenance/maintenance-module';
 import { NewsModule } from './news/news-module';
 import { NoticesModule } from './notices/notices-module';
 import { SkillsAdminModule } from './skills/skills-admin-module';
@@ -25,7 +28,7 @@ export async function generateMetadata(): Promise<Metadata> {
 /** How many waiting suggestions the tab shows; the rest are on their page. */
 const NEWEST = 10;
 
-const TABS = ['skills', 'suggestions', 'notices', 'news'] as const;
+const TABS = ['skills', 'suggestions', 'notices', 'news', 'maintenance'] as const;
 
 const paramsSchema = z.object({ tab: z.enum(TABS).catch('skills') });
 
@@ -37,18 +40,22 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
   await requireAdmin();
   const { tab } = paramsSchema.parse(await searchParams);
   const accounts = db(databaseUrl());
-  const [skills, latest, suggestions, counts, notices] = await Promise.all([
+  const [skills, latest, suggestions, counts, notices, maintenance] = await Promise.all([
     listSkills(accounts),
     latestAnnouncement(accounts),
     listSuggestions(accounts, 'new', undefined, NEWEST),
     countSuggestions(accounts),
     listNotices(accounts),
+    storedMaintenance(),
   ]);
+  const forced = maintenanceOn();
+  const underMaintenance = forced || maintenance.on;
   const tabs = [
     { key: 'skills', label: 'Skills', count: skills.length },
     { key: 'suggestions', label: 'Suggestions', count: counts.new },
     { key: 'notices', label: 'Notices', count: notices.live.length },
     { key: 'news', label: 'News email' },
+    { key: 'maintenance', label: underMaintenance ? 'Maintenance: on' : 'Maintenance' },
   ] as const;
   return (
     <div className="page-shell is-narrow flex flex-col">
@@ -61,9 +68,18 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
             </Button>
           ) : null}
         </div>
+        {underMaintenance ? (
+          <p role="status" className="mt-2 text-[0.8125rem] font-bold text-red">
+            The site is under maintenance: only admins can use it.{' '}
+            {tab === 'maintenance' ? null : (
+              <Link href="/admin?tab=maintenance" className="underline underline-offset-4">
+                Turn it off
+              </Link>
+            )}
+          </p>
+        ) : null}
         <TabRow
           label="Admin tools"
-          joined
           className="mt-4"
           tabs={tabs.map((item) => ({ ...item, href: item.key === 'skills' ? '/admin' : `/admin?tab=${item.key}`, current: item.key === tab }))}
         />
@@ -79,6 +95,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
       </div>
       <div hidden={tab !== 'news'}>
         <NewsModule latest={latest ? { ...latest, createdAt: latest.createdAt.toISOString() } : null} />
+      </div>
+      <div hidden={tab !== 'maintenance'}>
+        <MaintenanceModule key={String(maintenance.on)} on={maintenance.on} forced={forced} changedAt={maintenance.changedAt} />
       </div>
     </div>
   );

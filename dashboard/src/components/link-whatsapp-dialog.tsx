@@ -62,16 +62,16 @@ export function LinkWhatsAppDialog() {
             </Button>
           </DialogClose>
         </div>
-        <div className="flex flex-col items-center gap-3 p-4 text-[0.8125rem]">
+        <div className="flex flex-col items-center gap-3 p-5 text-[0.8125rem]">
           <div className="flex size-60 items-center justify-center border border-line-soft bg-white" aria-live="polite">
             {linked ? (
-              <p className="px-4 text-center font-bold">WhatsApp is linked.</p>
+              <p className="px-5 text-center font-bold">WhatsApp is linked.</p>
             ) : code?.svg ? (
               // A data URI that changes every few seconds: next/image has nothing to optimise or cache here.
               // eslint-disable-next-line @next/next/no-img-element
               <img src={`data:image/svg+xml;charset=utf-8,${encodeURIComponent(code.svg)}`} alt="QR code to link WhatsApp" className="size-full" />
             ) : (
-              <p className="px-4 text-center text-muted">{failed ? 'The gateway is not answering. Is it running?' : unlinked ? 'This device was unlinked.' : 'Waiting for a code from WhatsApp…'}</p>
+              <p className="px-5 text-center text-muted">{failed ? 'The gateway is not answering. Is it running?' : unlinked ? 'This device was unlinked.' : 'Waiting for a code from WhatsApp…'}</p>
             )}
           </div>
           <div id="link-whatsapp-help" className="flex w-full flex-col gap-1.5">

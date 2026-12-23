@@ -32,6 +32,6 @@ On the dashboard's **Gateway** page, **Message history** sets how long the app k
 
 ## Reporting a problem
 
-Open an issue at https://github.com/dav3exe/job-gateway/issues with what you did, what happened and your system (Windows, Apple Silicon Mac or Intel Mac). Never paste keys, codes or passwords into an issue.
+Message @dav3onX on X (https://x.com/dav3onX) or email dav3onchain@gmail.com with what you did, what happened and your system (Windows, Apple Silicon Mac or Intel Mac). Never send keys, codes or passwords.
 
 This is a test version, provided as it is, with no promise that it works without problems. All rights reserved.

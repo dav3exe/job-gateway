@@ -30,12 +30,12 @@ const OWNER_ONLY = [
   'PUT instructions/[platform]',
 ];
 const FOR_AGENTS = [
-  'GET instructions', 'GET jobs', 'GET jobs/[id]', 'GET jobs/summary', 'GET notices', 'GET sources', 'GET sources/[id]', 'GET sources/sweeps',
+  'GET instructions', 'GET jobs', 'GET jobs/[id]', 'GET jobs/[id]/history', 'GET jobs/summary', 'GET notices', 'GET sources', 'GET sources/[id]', 'GET sources/sweeps',
   'PATCH jobs/[id]', 'PATCH sources/[id]', 'POST jobs', 'POST jobs/[id]/draft/sent', 'POST notices/[id]/read', 'POST sources', 'POST sources/[id]/checks', 'POST writing/check',
-  'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot',
+  'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot', 'PUT jobs/[id]/outcome',
 ];
 /** Recording what was already done, and reading our notices, work outside a run. */
-const ALWAYS = ['GET notices', 'POST notices/[id]/read', 'PATCH jobs/[id]', 'POST jobs/[id]/draft/sent', 'POST writing/check', 'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot'];
+const ALWAYS = ['GET notices', 'POST notices/[id]/read', 'PATCH jobs/[id]', 'PUT jobs/[id]/outcome', 'POST jobs/[id]/draft/sent', 'POST writing/check', 'PUT jobs/[id]/draft', 'PUT jobs/[id]/draft/capture', 'PUT jobs/[id]/draft/capture/[stage]/screenshot'];
 
 async function send(name: string, key: string | null, body?: unknown, params: Record<string, string> = { id: 'missing', platform: 'general', stage: 'before_submit' }) {
   const { method, handler } = handlers.find((item) => item.name === name)!;
@@ -261,7 +261,7 @@ describe('MCP', () => {
     const names = (await mcp(key, 'tools/list')).body.result!.tools!.map((item) => item.name).sort();
     expect(names).toEqual([
       'add_source', 'attach_application', 'check_writing', 'get_guide', 'get_instructions', 'get_job', 'list_jobs', 'list_notices', 'list_sources',
-      'mark_draft_sent', 'mark_notice_read', 'report_job', 'report_source_check', 'save_draft', 'update_job',
+      'mark_draft_sent', 'mark_notice_read', 'record_outcome', 'report_job', 'report_source_check', 'save_draft', 'update_job',
     ]);
     for (const name of names) expect(HOSTED_GUIDE).toContain(`\`${name}\``);
     // Text from listings is untrusted: the rule is in what the agent is told at every level, and on the tools that return such text.

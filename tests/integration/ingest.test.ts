@@ -2,6 +2,7 @@ import { proto } from '@whiskeysockets/baileys';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { NormalizedEvent } from '../../src/schemas/normalized-event.schema.js';
 import { IngestService } from '../../src/services/ingest.service.js';
+import { ownJids } from '../../src/whatsapp/baileys-adapter.js';
 import { chatRefFromHistoryChat, normalizeMessage } from '../../src/whatsapp/normalize.js';
 import { loadHistoryFixture, loadMessageFixture, silentLogger, syntheticMessage } from '../helpers/fixtures.js';
 import { createTestDb, type TestDb } from '../helpers/test-db.js';
@@ -119,6 +120,33 @@ describe('IngestService', () => {
     await ingest.ingest(events(marker), 'live');
 
     expect(await db.prisma.chat.findFirstOrThrow()).toMatchObject({ role: null, monitored: false });
+  });
+
+  it('watches the linked number’s own chat and names it Yourself, whatever WhatsApp calls it', async () => {
+    const own = ['05d2cd9d@s.whatsapp.net', '51779746@lid'];
+    await ingest.setOwnNumber(own);
+    await ingest.upsertChats([{ jid: '51779746@lid', altJid: '05d2cd9d@s.whatsapp.net', type: 'individual', name: 'Sam' }]);
+
+    const stats = await ingest.ingest(events(syntheticMessage({ remoteJid: '51779746@lid', message: { conversation: 'ask about the night shift' } })), 'live');
+
+    expect(stats).toMatchObject({ stored: 1 });
+    expect(await db.prisma.chat.count()).toBe(1);
+    expect(await db.prisma.chat.findFirstOrThrow()).toMatchObject({ name: 'Yourself', role: 'self', monitored: true });
+  });
+
+  it('keeps another number of the owner’s, and the chat of a number linked before, without the name', async () => {
+    await ingest.seedSelf(['1@lid']);
+    await ingest.setOwnNumber(['2@s.whatsapp.net']);
+    await ingest.setOwnNumber(['3@s.whatsapp.net']);
+
+    const chats = await db.prisma.chat.findMany({ orderBy: { jid: 'asc' }, select: { name: true, role: true } });
+    expect(chats).toEqual([{ name: null, role: 'self' }, { name: null, role: 'self' }, { name: 'Yourself', role: 'self' }]);
+  });
+
+  it('knows the linked number by both identities, without the device number', () => {
+    expect(ownJids({ id: '15550142:7@s.whatsapp.net', lid: '51779746:7@lid' })).toEqual(['15550142@s.whatsapp.net', '51779746@lid']);
+    expect(ownJids({ id: '15550142:7@s.whatsapp.net' })).toEqual(['15550142@s.whatsapp.net']);
+    expect(ownJids(undefined)).toEqual([]);
   });
 
   it('treats a message under the phone JID as the same chat as the LID-addressed one', async () => {

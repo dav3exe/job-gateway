@@ -1,7 +1,6 @@
 'use client';
 
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ChevronDown } from 'lucide-react';
 import { Module } from '@/components/module';
 import { RetryButton } from '@/components/retry-button';
 import { SkillCredit } from '@/components/skill-credit';
@@ -52,55 +51,58 @@ export function SkillsModule({ gateway }: { gateway: boolean }) {
           ? { can: false, why: 'Update the Job Gateway app to add skills to your agent from here.' }
           : { can: false, why: 'Your gateway did not say which skills your agent has.', retry: () => states.refetch() }
         : { can: true, states: new Map(states.data.map((state) => [state.slug, state])) };
+  if (skills.isPending || skills.isError || count === 0) {
+    return (
+      <>
+        <Module id="skills" title="Skills" className="scroll-mt-2">
+          {skills.isPending ? (
+            <p className="px-5 py-4 text-[0.8125rem] text-muted">Loading…</p>
+          ) : skills.isError ? (
+            <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 text-[0.8125rem] text-muted">
+              <p>The skills could not be loaded.</p>
+              <RetryButton onRetry={() => skills.refetch()} />
+            </div>
+          ) : (
+            <p className="max-w-[70ch] px-5 py-4 text-[0.8125rem] text-pretty text-muted">No skills yet. When our team has checked one, it shows here.</p>
+          )}
+        </Module>
+        <SkillSuggestions />
+      </>
+    );
+  }
   return (
-    <Module id="skills" title="Skills for your agent" aside={count > 0 ? `${String(count)} ${count === 1 ? 'skill' : 'skills'}` : undefined} className="scroll-mt-2">
-      {skills.isPending ? (
-        <p className="px-4 py-3 text-[0.8125rem] text-muted">Loading…</p>
-      ) : skills.isError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-[0.8125rem] text-muted">
-          <p>The skills could not be loaded.</p>
-          <RetryButton onRetry={() => skills.refetch()} />
+    <>
+      {!adding.can && adding.why ? (
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-[0.8125rem] text-muted" role={adding.retry ? 'alert' : undefined}>
+          <p className="max-w-[70ch] text-pretty">{adding.why}</p>
+          {adding.retry ? <RetryButton onRetry={adding.retry} /> : null}
         </div>
-      ) : count === 0 ? (
-        <p className="max-w-[70ch] px-4 py-3 text-[0.8125rem] text-pretty text-muted">No skills yet. When our team has checked one, it shows here.</p>
-      ) : (
-        <>
-          <div className="flex flex-col gap-2 px-4 py-3 text-[0.8125rem]">
-            <p className="max-w-[70ch] text-pretty">
-              A skill teaches your agent to do one task well. Our team reads every line of a skill before it shows here. Add one, and your agent will explain it and ask
-              you before setting it up.
-            </p>
-            {!adding.can && adding.why ? (
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted" role={adding.retry ? 'alert' : undefined}>
-                <p className="max-w-[70ch] text-pretty">{adding.why}</p>
-                {adding.retry ? <RetryButton onRetry={adding.retry} /> : null}
-              </div>
-            ) : null}
-          </div>
-          <SkillGroups skills={skills.data} states={adding.can ? adding.states : null} />
-        </>
-      )}
+      ) : null}
+      <SkillGroups skills={skills.data} states={adding.can ? adding.states : null} />
       <SkillSuggestions />
-    </Module>
+    </>
   );
 }
 
-/** The skills the agent has, then the ones it can get. With none added yet, or no gateway here, it is one plain list. */
+/** What the agent can get, then what it has. With no gateway here, nothing can be added, so it is one plain list. */
 function SkillGroups({ skills, states }: { skills: PublishedSkill[]; states: Map<string, SkillState> | null }) {
   const rows = skills.map((skill) => ({ skill, view: states ? skillView(states.get(skill.slug), skill.version) : null }));
-  const added = rows.filter((row) => row.view?.added);
-  const groups = added.length > 0 ? [{ title: 'Your agent has', rows: added }, { title: 'You can add', rows: rows.filter((row) => !row.view?.added) }] : [{ title: null, rows }];
+  const groups = states
+    ? [
+        { title: 'You can add', rows: rows.filter((row) => !row.view?.added) },
+        { title: 'Your agent has', rows: rows.filter((row) => row.view?.added) },
+      ]
+    : [{ title: 'Skills', rows }];
   return groups
     .filter((group) => group.rows.length > 0)
-    .map((group) => (
-      <section key={group.title ?? 'all'} aria-label={group.title ?? undefined}>
-        {group.title ? <h3 className="border-t border-line-soft bg-paper px-4 py-2 text-xs font-bold text-muted">{group.title}</h3> : null}
+    .map((group, index) => (
+      <Module key={group.title} id={index === 0 ? 'skills' : undefined} title={group.title} aside={`${String(group.rows.length)} ${group.rows.length === 1 ? 'skill' : 'skills'}`} className="scroll-mt-2">
         <ul>
           {group.rows.map(({ skill, view }) => (
             <SkillRow key={skill.slug} skill={skill} view={view} />
           ))}
         </ul>
-      </section>
+      </Module>
     ));
 }
 
@@ -119,21 +121,20 @@ function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | nu
   });
   const action = view?.action ?? null;
   return (
-    <li className="relative border-t border-line-soft">
+    <li className="relative border-b border-line-soft last:border-b-0">
       <details className="group">
         <summary
           className={cn(
-            'cursor-pointer list-none px-4 py-3 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden',
+            'cursor-pointer list-none px-5 py-4 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden',
             view && 'pr-32',
           )}
         >
-          <span className="flex items-center gap-1.5 font-bold">
-            <span className="min-w-0 break-words">{skill.name}</span>
-            <ChevronDown aria-hidden size={14} strokeWidth={1.75} className="shrink-0 text-muted group-open:rotate-180" />
-          </span>
+          <span className="block font-bold break-words">{skill.name}</span>
           <span className="block max-w-[70ch] text-pretty break-words text-muted">{skill.summary}</span>
+          <span className="mt-1 block font-medium underline decoration-edge underline-offset-4 group-open:hidden">See what it does</span>
+          <span className="mt-1 hidden font-medium underline decoration-edge underline-offset-4 group-open:block">Show less</span>
         </summary>
-        <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
+        <div className="flex flex-col gap-3 px-5 pt-1 pb-4">
           <p className="max-w-[70ch] text-[0.8125rem] break-words whitespace-pre-line">{skill.whatItDoes}</p>
           <p className="num text-xs text-muted">
             Version {skill.version}
@@ -150,8 +151,8 @@ function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | nu
       {action ? (
         <Button
           type="button"
-          size="sm"
-          className="absolute top-3 right-4 min-w-22"
+          variant={action === 'remove' ? 'ghost' : 'default'}
+          className="absolute top-4 right-5 min-w-20"
           aria-label={`${view?.actionLabel ?? ''}: ${skill.name}`}
           disabled={send.isPending}
           aria-busy={send.isPending}
@@ -160,9 +161,9 @@ function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | nu
           {send.isPending ? 'Sending…' : view?.actionLabel}
         </Button>
       ) : null}
-      <div role="status">{view?.line ? <p className="max-w-[calc(70ch+2rem)] px-4 pb-3 text-[0.8125rem] text-pretty break-words">{view.line}</p> : null}</div>
+      <div role="status">{view?.line ? <p className="max-w-[calc(70ch+2rem)] px-5 pb-3 text-[0.8125rem] text-pretty break-words">{view.line}</p> : null}</div>
       {send.isError ? (
-        <p role="alert" className="max-w-[calc(70ch+2rem)] px-4 pb-3 text-[0.8125rem] text-pretty text-red">
+        <p role="alert" className="max-w-[calc(70ch+2rem)] px-5 pb-3 text-[0.8125rem] text-pretty text-red">
           {send.error instanceof Error ? send.error.message : 'That did not work. Try again.'}
         </p>
       ) : null}

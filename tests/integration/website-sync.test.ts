@@ -361,7 +361,7 @@ describe('the first sync', () => {
     const { id: sourceId } = await addSite();
     const [decidedThere, decidedHere, privateHere] = [await addJob(sourceId), await addJob(sourceId), await addJob(sourceId)];
     await saveDraft(decidedThere.id);
-    await jobs.update(decidedHere.id, { status: 'applied', note: 'Here' });
+    await jobs.update(decidedHere.id, { status: 'applied', note: 'Here' }, 'owner');
     await db.prisma.jobPost.update({ where: { id: privateHere.id }, data: { origin: 'chat' } });
     site.pages = [
       page({
@@ -379,6 +379,21 @@ describe('the first sync', () => {
     expect(await rowOf(decidedHere.url)).toMatchObject({ status: 'applied', note: 'Here' });
     expect(await rowOf(privateHere.url)).toMatchObject({ status: 'new', origin: 'chat' });
     expect(sentUrls()).not.toContain(privateHere.url);
+  });
+
+  it('brings over how an application went and its steps', async () => {
+    const time = new Date(now - 9 * HOUR).toISOString();
+    const step = (type: 'found' | 'status' | 'outcome', to: string) => ({ type, from: null, to, by: 'owner' as const, at: time, backfilled: false, fromEmail: false });
+    site.firstSyncDone = false;
+    site.pages = [{ sites: [], instructions: [], nextCursor: null, jobs: [{
+      url: 'https://jobs.example.com/there', siteUrl: null, createdBy: 'owner', kind: 'job', contact: null, text: 'A listing', postedAt: null, status: 'applied', statusChangedAt: time, note: null,
+      extracted: null, dedupeKey: 'there', duplicateOfUrl: null, createdAt: time, outcome: 'offer', outcomeAt: time, history: [step('found', 'new'), step('status', 'applied'), step('outcome', 'offer')], draft: null, captures: [],
+    }] }];
+    await sync.start(KEY);
+    await sync.sync();
+    const row = await rowOf('https://jobs.example.com/there');
+    expect(row).toMatchObject({ outcome: 'offer', outcomeAt: new Date(time) });
+    expect(await db.prisma.jobEvent.findMany({ where: { jobId: row.id }, orderBy: { id: 'asc' } })).toMatchObject([{ type: 'found' }, { type: 'status', by: 'owner' }, { type: 'outcome', to: 'offer', by: 'owner' }]);
   });
 
   it('keeps the later instructions, and never clears some with none', async () => {
@@ -458,12 +473,46 @@ describe('what the owner did on the copy', () => {
     const { id: sourceId } = await addSite();
     const [here, there] = [await addJob(sourceId), await addJob(sourceId)];
     await on();
-    await jobs.update(here.id, { status: 'applied' });
+    await jobs.update(here.id, { status: 'applied' }, 'owner');
     owner({ kind: 'job.update', url: here.url, body: { status: 'skipped', note: 'From the phone' } }, new Date(now - HOUR));
     owner({ kind: 'job.update', url: there.url, body: { status: 'shortlisted' } });
     await sync.sync();
     expect(await rowOf(here.url)).toMatchObject({ status: 'applied', note: 'From the phone' });
     expect(await rowOf(there.url)).toMatchObject({ status: 'shortlisted' });
+  });
+
+  it('a decision keeps the time it was made on the phone, so a later one in the same sync counts too', async () => {
+    const { id: sourceId } = await addSite();
+    const job = await addJob(sourceId);
+    await on();
+    owner({ kind: 'job.update', url: job.url, body: { status: 'shortlisted' } }, new Date(now - 3 * HOUR));
+    owner({ kind: 'job.update', url: job.url, body: { status: 'applied' } }, new Date(now - 2 * HOUR), 'agent');
+    await sync.sync();
+    expect(await rowOf(job.url)).toMatchObject({ status: 'applied', statusChangedAt: new Date(now - 2 * HOUR) });
+    const steps = await db.prisma.jobEvent.findMany({ where: { jobId: job.id, type: 'status' }, orderBy: { at: 'asc' } });
+    expect(steps).toMatchObject([
+      { from: 'new', to: 'shortlisted', by: 'owner', at: new Date(now - 3 * HOUR), backfilled: false },
+      { from: 'shortlisted', to: 'applied', by: 'agent', at: new Date(now - 2 * HOUR), backfilled: false },
+    ]);
+  });
+
+  it('an answer given on the phone is recorded here with its day, and one from an email leaves without the email', async () => {
+    const { id: sourceId } = await addSite();
+    const [phone, mail] = [await addJob(sourceId), await addJob(sourceId)];
+    for (const { id } of [phone, mail]) await jobs.update(id, { status: 'applied' }, 'agent');
+    await on();
+    now = Date.now();
+    const heard = new Date(now);
+    owner({ kind: 'job.outcome', url: phone.url, body: { outcome: 'interview', at: heard.toISOString() } });
+    const reply = await db.prisma.emailReply.create({ data: { fingerprint: 'f1', fromName: 'SECRET sender', subject: 'SECRET subject', receivedAt: heard, candidates: [], jobId: mail.id } });
+    await jobs.recordReply(mail.id, { outcome: 'offer', at: heard, replyId: reply.id }, 'agent');
+    await sync.sync();
+    expect(site.pushes.flatMap((push) => push.handled).map((item) => item.refused)).toEqual([null]);
+    expect(await rowOf(phone.url)).toMatchObject({ outcome: 'interview', outcomeAt: heard });
+    const sent = Object.fromEntries(sentJobs().map((job) => [job.url, job]));
+    expect(sent[phone.url]).toMatchObject({ outcome: 'interview', history: [{ type: 'found' }, { type: 'status' }, { type: 'outcome', by: 'owner', fromEmail: false }] });
+    expect(sent[mail.url]?.history?.at(-1)).toMatchObject({ to: 'offer', by: 'agent', fromEmail: true });
+    expect(everythingSent()).not.toContain('SECRET');
   });
 
   it('websites are added, changed, swept and removed, and their jobs stay', async () => {

@@ -1,6 +1,5 @@
 import { Check } from 'lucide-react';
 import { setSetupHidden } from '@/app/(app)/actions';
-import { CopyCommand } from '@/components/copy-command';
 import { onOurServer, useDataSource, type DataSource } from '@/components/data-source';
 import { Button } from '@/components/ui/button';
 import { LinkWhatsAppDialog } from '@/components/link-whatsapp-dialog';
@@ -13,10 +12,11 @@ import type { Onboarding, OnboardingStep } from '@/schemas/gateway.schema';
 const STEP_TITLE: Record<OnboardingStep['id'], string> = {
   whatsapp: 'Link WhatsApp',
   chats: 'Choose chats to watch',
-  inboxes: 'Add an alert email inbox',
-  sites: 'Add a job site',
+  inboxes: 'Add an email inbox for job alerts',
+  sites: 'Add a job website',
   instructions: 'Tell your agent what you want',
   agent: 'Start your agent',
+  profile: 'Fill in your profile',
 };
 
 const STATE_WORD: Record<OnboardingStep['state'], string> = { done: 'Done', needs_you: 'Needs you', waiting: 'Waiting', optional: 'Optional' };
@@ -26,11 +26,11 @@ function StateBadge({ state }: { state: OnboardingStep['state'] }) {
   return (
     <span
       className={cn(
-        'inline-flex min-w-[5.5rem] items-center gap-1 px-1.5 py-px text-[0.6875rem] font-bold tracking-[0.02em]',
+        'inline-flex w-20 shrink-0 items-center gap-1 text-xs font-medium',
         state === 'done' && 'text-ink',
-        state === 'needs_you' && 'text-red',
-        state === 'waiting' && 'bg-paper text-muted',
-        state === 'optional' && 'border border-dashed border-faint text-muted',
+        state === 'needs_you' && 'text-red-deep',
+        state === 'waiting' && 'text-muted',
+        state === 'optional' && 'text-muted',
       )}
     >
       {state === 'done' ? <Check aria-hidden size={14} strokeWidth={2} /> : null}
@@ -49,19 +49,21 @@ function StepAction({ step, source }: { step: OnboardingStep; source: DataSource
     case 'inboxes':
       return <StepLink href="/sources?tab=inboxes#add-inbox" icon="inbox">Add an inbox</StepLink>;
     case 'sites':
-      return <StepLink href="/sources?tab=sites#add-site" icon="site">Add a site</StepLink>;
+      return <StepLink href="/sources?tab=sites#add-site" icon="site">Add a website</StepLink>;
     case 'instructions':
-      return <StepLink href={setupLinks(source).instructions} icon="instructions">Write them</StepLink>;
+      return <StepLink href={setupLinks(source).instructions} icon="instructions">Write it</StepLink>;
+    case 'profile':
+      return <StepLink href="/profile" icon="profile">Fill in my profile</StepLink>;
     case 'agent':
       if (source === 'hosted') return <StepLink href={setupLinks(source).startAgent} icon="key">Agent key</StepLink>;
-      return <CopyCommand command="npm.cmd run agent:wait" />;
+      return <StepLink href="/gateway#start-agent" icon="agent">How to start it</StepLink>;
   }
 }
 
 /**
  * "Set up your gateway": six steps with their real state, at the top of the Gateway page until the
  * required steps are done and the first job has arrived; the Gateway tab carries a count of the
- * required steps left meanwhile. Hidden, it shrinks to its progress line with "Show checklist" and the
+ * required steps left meanwhile. Hidden, it shrinks to its progress line with "Show steps" and the
  * tab count goes away. A plain list: one row per step with its state in words, its name, one short
  * detail and its action at the right (below on phones).
  */
@@ -79,49 +81,51 @@ export function SetupChecklist({
   children?: React.ReactNode;
 }) {
   const source = useDataSource();
-  const title = onOurServer(source) ? 'Set up your job search' : 'Set up your gateway';
-  const optional = onboarding.steps.filter((step) => !step.required);
+  const title = onOurServer(source) ? 'Set up your job search' : 'Finish setting up';
+  // Optional things already set up need no row: their own pages show them.
+  const optional = onboarding.steps.filter((step) => !step.required && step.state !== 'done');
   const percent = Math.round((onboarding.done / Math.max(1, onboarding.required)) * 100);
   const progress = (
     <p className="num font-bold">
-      {onboarding.done} of {onboarding.required} required steps done
-      <span className="font-normal text-muted">{onboarding.done === onboarding.required && !onboarding.firstJob ? ' · waiting for the first job to arrive' : ''}</span>
+      {onboarding.done} of {onboarding.required} steps done
+      <span className="font-normal text-muted">{onboarding.done === onboarding.required && !onboarding.firstJob ? ', waiting for the first job to arrive' : ''}</span>
     </p>
   );
   if (hidden && hideable) {
     return (
       <Module id="setup" title={title} className="scroll-mt-2 lg:col-span-12">
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2 text-[0.8125rem]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-5 py-3 text-[0.8125rem]">
           {progress}
           <form action={setSetupHidden.bind(null, false)} className="ml-auto">
-            <Button type="submit" size="sm">Show checklist</Button>
+            <Button type="submit" size="sm">Show steps</Button>
           </form>
         </div>
       </Module>
     );
   }
   const renderStep = (step: OnboardingStep) => (
-    <li key={step.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-3 py-2.5 text-[0.8125rem] last:border-b-0">
-      <StateBadge state={step.state} />
+    <li key={step.id} className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-b border-line-soft px-5 py-3.5 text-[0.8125rem] last:border-b-0">
+      {/* Under its own heading, Optional is not said twice. */}
+      {step.state === 'optional' ? <span aria-hidden className="w-20 shrink-0 max-sm:hidden" /> : <StateBadge state={step.state} />}
       <p className="min-w-0 flex-1">
         <span className={step.state === 'done' ? 'text-muted' : 'font-bold'}>{STEP_TITLE[step.id]}</span>
-        <span className="text-xs text-muted"> · {step.detail}</span>
+        <span className="block text-xs text-muted">{step.detail}</span>
       </p>
-      <div className="flex min-w-0 empty:hidden max-sm:basis-full max-sm:pl-[6.25rem]">
+      <div className="flex min-w-0 empty:hidden max-sm:basis-full max-sm:pl-23">
         <StepAction step={step} source={source} />
       </div>
     </li>
   );
   return (
     <Module id="setup" title={title} className="scroll-mt-2 lg:col-span-12">
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-3 py-2 text-[0.8125rem]">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-line-soft px-5 py-3 text-[0.8125rem]">
         {progress}
-        <div role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-0.5 w-24 bg-line-soft">
-          <div className="h-full bg-ink" style={{ width: `${String(percent)}%` }} />
+        <div role="progressbar" aria-label="Setup progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent} className="h-1 w-32 bg-line-soft">
+          <div className="h-full bg-red transition-[width] duration-500 ease-land" style={{ width: `${String(percent)}%` }} />
         </div>
         {hideable ? (
           <form action={setSetupHidden.bind(null, true)} className="ml-auto">
-            <Button type="submit" size="sm">Hide checklist</Button>
+            <Button type="submit" size="sm">Hide</Button>
           </form>
         ) : null}
       </div>
@@ -130,7 +134,7 @@ export function SetupChecklist({
       {children}
       {optional.length > 0 ? (
         <>
-          <h3 className="border-t border-line px-3 pt-2.5 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted">Optional</h3>
+          <h3 className="border-t border-line-soft px-5 pt-4 pb-1 text-xs font-medium text-muted">Optional</h3>
           <ul aria-label="Optional steps">{optional.map(renderStep)}</ul>
         </>
       ) : null}

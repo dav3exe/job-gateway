@@ -3,6 +3,7 @@ import { contentSecurityPolicy } from './lib/csp';
 import { publicOrigin } from './lib/oauth-state';
 import { isValidSession, SESSION_COOKIE } from './lib/session-token';
 import { isCrossSiteWrite, oldAddressRedirect } from './lib/site-address';
+import { isAdminArea, MAINTENANCE_PATH, MAINTENANCE_RETRY_AFTER, maintenanceFromSite, maintenanceOn, openDuringMaintenance } from './lib/maintenance';
 
 /** An agent's or a gateway's call with its key, on the only places that take one. The routes check the key itself. */
 function isKeyCall(path: string, headers: Headers): boolean {
@@ -15,6 +16,13 @@ function loginFor(request: NextRequest): URL {
   const wanted = `${request.nextUrl.pathname}${request.nextUrl.search}`;
   if (wanted !== '/') login.searchParams.set('next', wanted);
   return login;
+}
+
+/** Google sign-in that comes back to the admin page that was asked for. */
+function adminSignIn(request: NextRequest): URL {
+  const start = new URL('/api/auth/google/start', request.url);
+  start.searchParams.set('next', `${request.nextUrl.pathname}${request.nextUrl.search}`);
+  return start;
 }
 
 /**
@@ -34,12 +42,14 @@ export async function proxy(request: NextRequest) {
   // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
   // email's link (its token is checked by the route), Vercel's daily cron (the route checks CRON_SECRET), and a
   // screenshot sent through attach_application's one-time link (the route checks its signature).
-  // The three reading pages linked from the sign-in page (notes for testers, versions, privacy) are open too.
+  // The three reading pages linked from the sign-in page (notes for testers, versions, privacy) are open too, and so
+  // is the maintenance page.
   const open =
     path === '/login' ||
     path === '/testers' ||
     path === '/versions' ||
     path === '/privacy' ||
+    path === MAINTENANCE_PATH ||
     path === '/api/auth/google/start' ||
     path === '/api/auth/google/callback' ||
     path === '/api/account-links/renew' ||
@@ -50,13 +60,35 @@ export async function proxy(request: NextRequest) {
     isKeyCall(path, request.headers);
 
   let response: NextResponse;
-  if (!isKeyCall(path, request.headers) && isCrossSiteWrite(request.method, path, request.headers.get('origin'), publicOrigin(request))) {
+  // Maintenance (lib/maintenance.ts): everything but the admin area and sign-in shows the maintenance page or, for
+  // API calls, a 503. No session needed for that. Asked only when the path is not open anyway, to save the check.
+  if (!openDuringMaintenance(path) && (maintenanceOn() || (await maintenanceFromSite(request.nextUrl.origin)))) {
+    if (path.startsWith('/api/')) {
+      response = NextResponse.json({ message: 'Job Gateway is under maintenance. Try again later.', code: 'MAINTENANCE' }, { status: 503 });
+    } else {
+      const headers = new Headers(request.headers);
+      headers.set('x-nonce', nonce);
+      headers.set('Content-Security-Policy', policy);
+      const page = request.nextUrl.clone();
+      page.pathname = MAINTENANCE_PATH;
+      page.search = '';
+      response = NextResponse.rewrite(page, { request: { headers } });
+    }
+    response.headers.set('Retry-After', MAINTENANCE_RETRY_AFTER);
+    response.headers.set('Cache-Control', 'no-store');
+  } else if (!isKeyCall(path, request.headers) && isCrossSiteWrite(request.method, path, request.headers.get('origin'), publicOrigin(request))) {
     response = NextResponse.json({ message: 'This request came from another site, so it was refused.', code: 'FORBIDDEN' }, { status: 403 });
   } else if (!open && !(await isValidSession(request.cookies.get(SESSION_COOKIE)?.value, process.env.SESSION_SECRET))) {
-    // API callers get the error shape, not a sign-in page.
-    response = path.startsWith('/api/')
-      ? NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 })
-      : NextResponse.redirect(loginFor(request));
+    // API callers get the error shape, not a sign-in page. A signed-out visit to the admin area during maintenance goes
+    // straight to Google sign-in, coming back to the same page: the sign-in page is the maintenance page then, and it
+    // offers no sign-in. Anyone who is not an admin still gets the admin area's 404 after signing in.
+    if (path.startsWith('/api/')) {
+      response = NextResponse.json({ message: 'Sign in first.', code: 'UNAUTHORIZED' }, { status: 401 });
+    } else if (isAdminArea(path) && (maintenanceOn() || (await maintenanceFromSite(request.nextUrl.origin)))) {
+      response = NextResponse.redirect(adminSignIn(request));
+    } else {
+      response = NextResponse.redirect(loginFor(request));
+    }
   } else {
     const headers = new Headers(request.headers);
     headers.set('x-nonce', nonce);
@@ -68,7 +100,8 @@ export async function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Every page, the sign-in page included; not the notices every gateway reads (open, and answered from the CDN),
+  // Every page, the sign-in page included; not the notices every gateway reads (open, and answered from the CDN), nor
+  // whether maintenance mode is on (open; proxy.ts itself asks it),
   // Next.js assets, the logo, the brand mark and icons (the sign-in page shows them
   // before anyone is signed in), the web app's manifest, its icons and its service worker (browsers fetch them
   // without the session cookie), the link preview images (sites that show a shared link fetch them signed out),
@@ -76,7 +109,7 @@ export const config = {
   // page scripts).
   matcher: [
     {
-      source: '/((?!api/notices$|_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|brand/|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
+      source: '/((?!api/notices$|api/maintenance$|_next/static|_next/image|_vercel/|favicon.ico$|icon.png$|apple-icon.png$|logo.png$|brand/|manifest.webmanifest$|sw.js$|app-icons/|opengraph-image|twitter-image).*)',
       missing: [
         { type: 'header', key: 'next-router-prefetch' },
         { type: 'header', key: 'purpose', value: 'prefetch' },

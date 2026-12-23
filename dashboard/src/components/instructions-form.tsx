@@ -20,7 +20,7 @@ import { instructionsFormSchema, type InstructionsFormInput, type InstructionsSa
 export type SaveResult = { ok: boolean; message: string };
 
 /** The Sending choices in words: draft means you approve each application or message before it goes out. */
-const SENDING_WORDS: Record<SendPolicy, string> = { draft: 'I approve first', send: 'Agent sends' };
+const SENDING_WORDS: Record<SendPolicy, string> = { draft: 'I check it before it goes out', send: 'My agent can send it without asking' };
 
 export interface InstructionsFormProps {
   /** Unique per form on the page; used for element ids. */
@@ -50,7 +50,7 @@ export interface InstructionsFormProps {
   autoFocus?: boolean;
   /** Speak and Polish, which need the gateway; without one you type, or use the keyboard's own voice typing. */
   canSpeak?: boolean;
-  /** False where "Agent sends" cannot be turned on from here (a gateway's copy, General). Already on, it can stay or be turned off. */
+  /** False where letting the agent send cannot be turned on from here (a gateway's copy, everything). Already on, it can stay or be turned off. */
   canSend?: boolean;
   /** False while the form is hidden: any recording or polishing in progress is stopped. */
   active?: boolean;
@@ -234,7 +234,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                 {...fieldProps}
                 // A link to #instructions (the setup checklist's Write them) puts the cursor here.
                 data-hash-focus
-                rows={4}
+                rows={5}
                 hidden={dictating}
                 // Also while saving: the saved text becomes the form's value when the save lands, so anything typed meanwhile would vanish.
                 readOnly={agentWorking || pending}
@@ -253,11 +253,11 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
           </>
         )}
       </FormField>
-      <div className="instructions-row" role="group" aria-labelledby={`${policyId}-label`}>
-        <span id={`${policyId}-label`} className="text-muted">
-          Sending
+      <div className="flex flex-col gap-1.5" role="group" aria-labelledby={`${policyId}-label`}>
+        <span id={`${policyId}-label`} className="font-medium">
+          When your agent writes an application or message
         </span>
-        {/* Who sends an application or message: you approve each one first, or the agent sends it itself. One line where it fits. */}
+        {/* Who sends an application or message: you approve each one first, or the agent sends it itself. */}
         <Controller
           control={control}
           name="sendPolicy"
@@ -273,7 +273,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
               }}
               onBlur={field.onBlur}
               aria-labelledby={`${policyId}-label`}
-              className="flex flex-wrap items-center gap-x-4 gap-y-1.5"
+              className="flex flex-col items-start gap-2"
             >
               {inherits ? (
                 <Label htmlFor={`${policyId}-inherit`} className="flex items-center gap-1.5 font-normal">
@@ -293,13 +293,13 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
           )}
         />
         {sendLocked ? (
-          <p id={`${policyId}-locked`} className="col-start-2 text-xs text-muted">
+          <p id={`${policyId}-locked`} className="text-xs text-muted">
             Turn on &ldquo;{SENDING_WORDS.send}&rdquo; on the computer that runs your gateway: for everything, it covers your chats and emails too.
           </p>
         ) : null}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
-        <Button type="submit" disabled={busy} aria-busy={pending}>
+        <Button type="submit" variant="primary" disabled={busy} aria-busy={pending}>
           {pending ? 'Saving…' : 'Save'}
         </Button>
         {agentWorking ? (
@@ -320,7 +320,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
                   }}
                 >
                   {recording ? <Square size={16} strokeWidth={1.5} aria-hidden="true" /> : <Mic size={16} strokeWidth={1.5} aria-hidden="true" />}
-                  {recording ? clock(dictation.seconds) : 'Speak'}
+                  {recording ? clock(dictation.seconds) : <>Speak<span className="max-sm:hidden"> instead of typing</span></>}
                 </Button>
               </TooltipTrigger>
               <TooltipContent>

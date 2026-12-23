@@ -16,7 +16,7 @@ function LastSeen() {
   const gateway = gatewayId ? saved.data?.find((item) => item.gatewayId === gatewayId) : saved.data?.[0];
   if (!gateway) return null;
   return (
-    <p className="font-bold">
+    <p className="font-medium">
       Last seen <TimeAgo iso={gateway.lastSeenAt} />
     </p>
   );
@@ -31,9 +31,9 @@ export function GatewayOff({ title }: { title: string }) {
   const client = useQueryClient();
   return (
     <div className="page-shell flex flex-col">
-      <PageHeader title={title}>{paired ? 'This page needs your gateway, and it is off.' : 'This page works on the computer that runs your gateway.'}</PageHeader>
-      <Module title={paired ? 'Your gateway is off' : 'Your gateway'}>
-        <div className="flex flex-col items-start gap-3 px-4 py-3 text-[0.8125rem]">
+      <PageHeader title={title}>{paired ? 'This page needs the Job Gateway app, and it is off.' : 'This page works on the computer that runs the Job Gateway app.'}</PageHeader>
+      <Module title={paired ? 'The Job Gateway app is off' : 'Open this page on your computer'}>
+        <div className="flex flex-col items-start gap-3 px-5 py-3 text-[0.8125rem]">
           <LastSeen />
           <p className="max-w-[70ch]">
             {paired
@@ -43,7 +43,7 @@ export function GatewayOff({ title }: { title: string }) {
           {paired ? (
             <>
               <p className="max-w-[70ch] text-xs text-muted">
-                If the app is open already, check that your browser lets this site reach apps on this device (the icon at the left of the address bar). If you run the gateway yourself, start it in a terminal in its folder (<code className="num">npm.cmd run dev</code> on Windows).
+                If the app is open already, check that your browser lets this site reach apps on this device (the icon at the left of the address bar).
               </p>
               <RetryButton onRetry={() => client.refetchQueries({ queryKey: gatewayKeys.answering() })} />
             </>

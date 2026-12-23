@@ -20,7 +20,7 @@ export async function PATCH(request: Request, context: RouteContext<'/api/v1/job
     const { userId, db, caller } = await requireCaller(request, 'record');
     const { id } = idParamSchema.parse(await context.params);
     const body = updateJobBodySchema.parse(await readJson(request));
-    return ok(await changeJob(db, userId, id, { kind: 'job.update', body }, (tx) => updateJob(tx, userId, id, body), caller));
+    return ok(await changeJob(db, userId, id, { kind: 'job.update', body }, (tx) => updateJob(tx, userId, id, body, caller), caller));
   } catch (error) {
     return fail(error, 'Updating a website job');
   }

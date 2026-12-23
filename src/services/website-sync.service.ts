@@ -8,6 +8,7 @@ import { gatewayId } from '../models/gateway-identity.model.js';
 import {
   SYNC_BATCH,
   SYNC_BATCH_CHARS,
+  SYNC_STEPS,
   SYNC_TARGETS,
   syncActionSchema,
   syncExportSchema,
@@ -95,6 +96,11 @@ const iso = (date: Date | null) => date?.toISOString() ?? null;
 const jobInclude = {
   source: { select: { url: true } },
   captures: { select: { stage: true, draftVersion: true, pageUrl: true, fields: true } },
+  history: {
+    select: { type: true, from: true, to: true, by: true, at: true, backfilled: true, replyId: true },
+    orderBy: [{ at: 'desc' }, { id: 'desc' }],
+    take: SYNC_STEPS,
+  },
 } satisfies Prisma.JobPostInclude;
 type JobRow = Prisma.JobPostGetPayload<{ include: typeof jobInclude }>;
 
@@ -286,7 +292,7 @@ export class WebsiteSyncService {
     const { jobs, drafts, captures, sources, instructions } = this.services;
     switch (action.kind) {
       case 'job.report':
-        await this.report(action, by);
+        await this.report(action, by, at);
         return;
       case 'job.update': {
         const job = await this.websiteJob(action.url);
@@ -294,7 +300,12 @@ export class WebsiteSyncService {
         // The later decision wins: one made on this computer after the owner's on the phone stands.
         const decidedLater = job.statusChangedAt !== null && job.statusChangedAt > at;
         const body = { ...rest, ...(status && !decidedLater ? { status } : {}) };
-        if (Object.keys(body).length > 0) await jobs.update(job.id, body);
+        if (Object.keys(body).length > 0) await jobs.update(job.id, body, by, this.decidedAt(at));
+        return;
+      }
+      case 'job.outcome': {
+        const { outcome, at: heard } = action.body;
+        await jobs.setOutcome((await this.websiteJob(action.url)).id, { outcome, at: heard ? this.decidedAt(new Date(heard)) : this.decidedAt(at) }, by);
         return;
       }
       case 'draft.approve':
@@ -351,8 +362,13 @@ export class WebsiteSyncService {
     }
   }
 
+  /** When a change was made on the copy, never later than now should the website's clock run ahead of this one. */
+  private decidedAt(at: Date): Date {
+    return new Date(Math.min(at.getTime(), this.now()));
+  }
+
   /** A job the agent found through the website. An address known here already stays one job. */
-  private async report({ url, siteUrl, body }: Extract<SyncAction, { kind: 'job.report' }>, by: Change['by']): Promise<void> {
+  private async report({ url, siteUrl, body }: Extract<SyncAction, { kind: 'job.report' }>, by: Change['by'], at: Date): Promise<void> {
     const { jobs } = this.services;
     const known = await this.prisma.jobPost.findUnique({ where: { url }, select: { id: true, origin: true, statusChangedAt: true } });
     if (!known) {
@@ -362,7 +378,7 @@ export class WebsiteSyncService {
     }
     // Reported as already acted on, and nothing was decided here: the decision counts, so no one applies twice.
     if (known.origin === 'website' && body.status !== 'new' && known.statusChangedAt === null) {
-      await jobs.update(known.id, { kind: body.kind, status: body.status, note: body.note });
+      await jobs.update(known.id, { kind: body.kind, status: body.status, note: body.note }, by, this.decidedAt(at));
     }
   }
 
@@ -526,6 +542,10 @@ function toSyncJob(row: JobRow, duplicateOfUrl: string | null): unknown {
     dedupeKey: row.dedupeKey,
     duplicateOfUrl,
     createdAt: row.createdAt.toISOString(),
+    outcome: row.outcome,
+    outcomeAt: iso(row.outcomeAt),
+    // Newest were read first, so a long history loses its oldest steps. Nothing about an employer's email goes.
+    history: row.history.toReversed().map(({ replyId, at, ...step }) => ({ ...step, at: at.toISOString(), fromEmail: replyId !== null })),
     draft: row.draftStatus
       ? {
           channel: row.draftChannel,

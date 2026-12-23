@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import { ReadingPage } from '@/components/reading-page';
+import { CONTACT_EMAIL, CONTACT_X, CONTACT_X_URL } from '@/lib/contact';
 
 export const metadata: Metadata = { title: 'Notes for testers · Job Gateway' };
 
@@ -62,8 +63,8 @@ export default function TestersPage() {
 
       <h2>Reporting a problem</h2>
       <p>
-        Open an issue on <a href="https://github.com/dav3exe/job-gateway/issues">the Job Gateway issues page on GitHub</a>. Say what you did, what happened, and which computer
-        you use (Windows, a Mac with Apple Silicon, or a Mac with Intel). Never paste keys, codes or passwords into an issue.
+        Message <a href={CONTACT_X_URL}>{CONTACT_X}</a> on X or email <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>. Say what you did, what happened, and which computer
+        you use (Windows, a Mac with Apple Silicon, or a Mac with Intel). Never send keys, codes or passwords.
       </p>
       <p className="text-muted">This is a test version, provided as it is, with no promise that it works without problems. All rights reserved.</p>
     </ReadingPage>

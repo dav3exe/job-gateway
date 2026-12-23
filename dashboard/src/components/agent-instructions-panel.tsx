@@ -8,11 +8,12 @@ import { Module } from '@/components/module';
 import { SourcePicture } from '@/components/source-picture';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectSeparator, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { instructionsHref } from '@/lib/agent-pages';
 import type { InstructionsChoice } from '@/lib/instructions-for';
 
 interface AgentInstructionsPanelProps {
   choices: InstructionsChoice[];
-  /** The choice to open with, from /gateway?for= (already checked against the choices). */
+  /** The choice to open with, from ?for= (already checked against the choices). */
   initial: string;
   /**
    * Said when ?for= named a source that is not on the list (not watched any more, removed, or its list did
@@ -20,21 +21,19 @@ interface AgentInstructionsPanelProps {
    * can be saved as General by mistake.
    */
   notice: string | null;
-  /** The page the editor is on; the choice goes in its address. */
-  path?: '/gateway' | '/agent';
   /** Speak and Polish; both need the gateway. */
   canSpeak?: boolean;
-  /** False on a gateway's copy: General covers chats and emails too, so "Agent sends" for it is turned on at the gateway. */
+  /** False on a gateway's copy: General covers chats and emails too, so letting the agent send for it is turned on at the gateway. */
   canSendAll?: boolean;
   className?: string;
 }
 
 /**
- * "Instructions for your agent": one editor for everything the agent follows. The For dropdown picks the
+ * "What you want": one editor for everything the agent follows. The For dropdown picks the
  * level (general, an app, or one watched chat, job website or alert inbox) and the choice lives in the URL,
- * so /gateway?for=chat:<id> opens straight on that chat.
+ * so /agent?view=instructions&for=chat:<id> opens straight on that chat.
  */
-export function AgentInstructionsPanel({ choices, initial, notice, path = '/gateway', canSpeak = true, canSendAll = true, className }: AgentInstructionsPanelProps) {
+export function AgentInstructionsPanel({ choices, initial, notice, canSpeak = true, canSendAll = true, className }: AgentInstructionsPanelProps) {
   const router = useRouter();
   const { saveInstructionsFor } = useInstructionActions();
   const [value, setValue] = useState(initial);
@@ -72,15 +71,15 @@ export function AgentInstructionsPanel({ choices, initial, notice, path = '/gate
     setValue(next);
     setPicked(true);
     // General is the default, so it stays out of the address.
-    router.replace(next === 'general' ? path : `${path}?for=${encodeURIComponent(next)}`, { scroll: false });
+    router.replace(instructionsHref(next).replace('#instructions', ''), { scroll: false });
   };
 
   return (
-    <Module id="instructions" title="Instructions for your agent" className={className}>
-      <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
-        <div className="instructions-row">
-          <Label htmlFor="instructions-for" className="font-normal text-muted">
-            For
+    <Module id="instructions" title="What you want" className={className}>
+      <div className="flex flex-col gap-4 p-5 text-[0.8125rem]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <Label htmlFor="instructions-for" className="font-medium">
+            These instructions are for
           </Label>
           {/* An empty value shows the placeholder while the asked-for source could not be found. */}
           <Select value={unresolved || choice === null ? '' : choice.value} onValueChange={choose} disabled={locked}>
@@ -109,7 +108,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, path = '/gate
             </SelectContent>
           </Select>
           {locked ? (
-            <span id="instructions-for-locked" className="col-start-2 text-xs text-muted">
+            <span id="instructions-for-locked" className="text-xs text-muted">
               Save or cancel your changes to choose another.
             </span>
           ) : null}

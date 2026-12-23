@@ -124,6 +124,11 @@ export class PairingService {
     return rows.map((row) => this.toDto(row));
   }
 
+  /** Whether this browser shows the website's own notifications. */
+  async setPush(id: string, pushOn: boolean): Promise<void> {
+    await this.prisma.dashboardDevice.updateMany({ where: { id, pushOn: !pushOn }, data: { pushOn } });
+  }
+
   async remove(id: string): Promise<void> {
     const { count } = await this.prisma.dashboardDevice.deleteMany({ where: { id } });
     if (count === 0) throw notFound('Paired browser');

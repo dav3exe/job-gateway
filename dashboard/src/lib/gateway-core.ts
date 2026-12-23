@@ -9,6 +9,8 @@ import {
   emailInboxSchema,
   healthSchema,
   instructionsSchema,
+  expectedRepliesSchema,
+  jobHistorySchema,
   jobSchema,
   jobSiteSchema,
   linkCodeSchema,
@@ -21,9 +23,12 @@ import {
   sweepSummarySchema,
   type ChatApp,
   type InstructionTarget,
+  type JobOutcome,
   type SendPolicy,
   type SettableStatus,
 } from '@/schemas/gateway.schema';
+import { noteSchema, notesSchema, notesSeenSchema, type NoteScope } from '@/schemas/note.schema';
+import { profileChangesSchema, profileSchema, type DocumentKind, type ProfileData } from '@/schemas/profile.schema';
 import { retentionPreviewSchema, retentionStatusSchema } from '@/schemas/retention.schema';
 
 /**
@@ -111,6 +116,10 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
       call(`/api/jobs/${encodeURIComponent(id)}/draft/changes`, jobSchema, { method: 'POST', body: JSON.stringify(body) }),
     updateJob: (id: string, body: { status?: SettableStatus; note?: string | null }) =>
       call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema, { method: 'PATCH', body: JSON.stringify(body) }),
+    /** How the application went (null takes it back); the same outcome with `at` corrects its date. */
+    setJobOutcome: (id: string, body: { outcome: JobOutcome | null; at?: string }) =>
+      call(`/api/jobs/${encodeURIComponent(id)}/outcome`, jobSchema, { method: 'PUT', body: JSON.stringify(body) }),
+    jobHistory: (id: string) => call(`/api/jobs/${encodeURIComponent(id)}/history`, jobHistorySchema),
     messages: (params: { role?: string; platform?: string; type?: string; q?: string; forwarded?: string; limit?: number; cursor?: string }) =>
       call(`/api/messages${query(params)}`, pageOf(messageSchema)),
     search: (params: { q: string; role?: string; platform?: string; limit?: number }) => call(`/api/search${query(params)}`, searchHitsSchema),
@@ -158,13 +167,33 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
     removeJobSite: (id: string) => remove(`/api/sources/${encodeURIComponent(id)}`),
     /** Job alert inboxes (owner key only). Passwords go in, never come back. */
     emailInboxes: () => call('/api/email-accounts', emailInboxListSchema),
-    addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[] }) =>
+    /** Who the owner is waiting to hear from (owner key only). */
+    expectedReplies: () => call('/api/replies/expected', expectedRepliesSchema),
+    addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean }) =>
       call('/api/email-accounts', emailInboxSchema, { method: 'POST', body: JSON.stringify(body) }),
     updateEmailInbox: (
       id: string,
-      body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
+      body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
     ) => call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
     removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
+    /** How the owner likes things done, for every agent. */
+    notes: () => call('/api/notes', notesSchema),
+    addNote: (note: { text: string; scope: NoteScope }) => call('/api/notes', noteSchema, { method: 'POST', body: JSON.stringify(note) }),
+    updateNote: (id: string, note: { text: string; scope: NoteScope }) => call(`/api/notes/${encodeURIComponent(id)}`, noteSchema, { method: 'PATCH', body: JSON.stringify(note) }),
+    removeNote: (id: string) => call(`/api/notes/${encodeURIComponent(id)}/remove`, noteSchema, { method: 'POST', body: JSON.stringify({}) }),
+    restoreNote: (id: string) => call(`/api/notes/${encodeURIComponent(id)}/restore`, noteSchema, { method: 'POST' }),
+    markNotesSeen: () => call('/api/notes/seen', notesSeenSchema, { method: 'POST' }),
+    /** The owner's profile for job applications. */
+    profile: () => call('/api/profile', profileSchema),
+    updateProfile: (changes: Partial<ProfileData>) => call('/api/profile', profileSchema, { method: 'PATCH', body: JSON.stringify(changes) }),
+    checkProfile: () => call('/api/profile/check', profileSchema, { method: 'POST', body: JSON.stringify({}) }),
+    /** What agents changed in it (owner key only). */
+    profileChanges: () => call('/api/profile/changes', profileChangesSchema),
+    undoProfileChange: (id: string) => call(`/api/profile/changes/${encodeURIComponent(id)}/undo`, profileSchema, { method: 'POST' }),
+    addProfileDocument: (kind: DocumentKind, file: File) =>
+      call(`/api/profile/documents${query({ kind, fileName: file.name })}`, profileSchema, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } }),
+    makeMainCv: (id: string) => call(`/api/profile/documents/${encodeURIComponent(id)}`, profileSchema, { method: 'PATCH', body: JSON.stringify({ isMain: true }) }),
+    removeProfileDocument: (id: string) => call(`/api/profile/documents/${encodeURIComponent(id)}`, profileSchema, { method: 'DELETE' }),
     /** How long messages are kept, and the last and next clean-up (owner key only). */
     retention: () => call('/api/settings/retention', retentionStatusSchema),
     /** What saving this window would delete now. */

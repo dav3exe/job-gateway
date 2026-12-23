@@ -5,7 +5,9 @@ import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
 import type { GatewayEvents } from '../lib/events.js';
 import { sendPolicyTable, type SendPolicyTable } from '../lib/send-policy.js';
 import type { Caller } from '../middleware/api-key.js';
+import { findJobEvents, type JobEventBy } from '../models/job-event.model.js';
 import {
+  changeJob,
   countJobsByStatus,
   countJobsSince,
   countJobsWithDraft,
@@ -20,12 +22,16 @@ import {
   type JobWithMessage,
 } from '../models/job.model.js';
 import { findPlatformSettings } from '../models/platform-setting.model.js';
-import { OUTREACH_STATUSES, type CreateJobBody, type JobStatus, type ListJobsQuery, type UpdateJobBody } from '../schemas/api.schema.js';
-import { toJobDto, type JobDto } from './job-dto.js';
+import { ANSWERABLE_STATUSES, OUTREACH_STATUSES, type CreateJobBody, type JobOutcome, type JobStatus, type ListJobsQuery, type SetOutcomeBody, type UpdateJobBody } from '../schemas/api.schema.js';
+import { toJobDto, toJobEventDto, type JobDto, type JobEventDto } from './job-dto.js';
 import { combinedText, fingerprint } from '../lib/job-text.js';
 import { findOriginalJob } from './job.service.js';
 
 export type { JobDto } from './job-dto.js';
+
+/** The states an application or outreach can get an answer in. */
+/** Far more steps than a job really has; it only bounds the answer. */
+const MAX_EVENTS = 200;
 
 const STATUSES: JobStatus[] = ['new', 'shortlisted', 'skipped', 'applied', 'duplicate', 'contacted', 'replied'];
 
@@ -102,9 +108,10 @@ export class JobQueryService {
     if (body.sourceId && !(await this.prisma.source.findUnique({ where: { id: body.sourceId }, select: { id: true } }))) {
       throw notFound('Source');
     }
-    if (body.fromMessageId && !(await this.prisma.message.findFirst({ where: { id: body.fromMessageId, chat: { monitored: true } }, select: { id: true } }))) {
-      throw notFound('Message');
-    }
+    const digest = body.fromMessageId
+      ? await this.prisma.message.findFirst({ where: { id: body.fromMessageId, chat: { monitored: true } }, select: { chatId: true } })
+      : null;
+    if (body.fromMessageId && !digest) throw notFound('Message');
 
     const text = combinedText(url, description);
     const dedupeKey = fingerprint(text);
@@ -117,26 +124,30 @@ export class JobQueryService {
       ...(body.location ? { location: body.location } : {}),
     };
     try {
-      const job = await createJob(this.prisma, {
-        url,
-        text: description,
-        kind,
-        contact: body.contact ?? null,
-        postedAt: body.postedAt ?? null,
-        sourceId: body.sourceId ?? null,
-        originMessageId: body.fromMessageId ?? null,
-        // Only the gateway's own alert email reader passes this; it is not part of the API body.
-        emailAccountId: origin.emailAccountId ?? null,
-        createdBy: caller,
-        origin: originOf(body, caller, origin),
-        status,
-        duplicateOfId: original?.id ?? null,
-        // A job reported as already acted on counts as decided, so it shows in the decisions list.
-        statusChangedAt: status !== 'new' && status !== 'duplicate' ? new Date() : null,
-        note: body.note ?? null,
-        extracted,
-        dedupeKey,
-      });
+      const job = await createJob(
+        this.prisma,
+        {
+          url,
+          text: description,
+          kind,
+          contact: body.contact ?? null,
+          postedAt: body.postedAt ?? null,
+          sourceId: body.sourceId ?? null,
+          originMessageId: body.fromMessageId ?? null,
+          // Only the gateway's own alert email reader passes this; it is not part of the API body.
+          emailAccountId: origin.emailAccountId ?? null,
+          createdBy: caller,
+          origin: originOf(body, caller, origin),
+          status,
+          duplicateOfId: original?.id ?? null,
+          // A job reported as already acted on counts as decided, so it shows in the decisions list.
+          statusChangedAt: status !== 'new' && status !== 'duplicate' ? new Date() : null,
+          note: body.note ?? null,
+          extracted,
+          dedupeKey,
+        },
+        { chatId: digest?.chatId ?? null },
+      );
       if (!original) {
         this.events?.emit('job.created', {
           jobId: job.id,
@@ -164,7 +175,7 @@ export class JobQueryService {
   private async createFromMessage(body: CreateJobBody, messageId: string, caller: Caller | 'gateway'): Promise<{ job: JobDto; created: boolean }> {
     const message = await this.prisma.message.findFirst({
       where: { id: messageId, chat: { monitored: true } },
-      select: { id: true, text: true, ocrText: true, transcript: true, sentAt: true, chat: { select: { role: true } } },
+      select: { id: true, text: true, ocrText: true, transcript: true, sentAt: true, chat: { select: { id: true, role: true } } },
     });
     if (!message) throw notFound('Message');
     const extracted = {
@@ -192,19 +203,23 @@ export class JobQueryService {
     const original = await findOriginalJob(this.prisma, text, dedupeKey);
     const status = original ? 'duplicate' : body.status;
     try {
-      const job = await createJob(this.prisma, {
-        messageId,
-        origin: 'chat',
-        createdBy: caller,
-        kind,
-        contact: body.contact ?? null,
-        status,
-        duplicateOfId: original?.id ?? null,
-        statusChangedAt: status !== 'new' && status !== 'duplicate' ? new Date() : null,
-        note: body.note ?? null,
-        extracted,
-        dedupeKey,
-      });
+      const job = await createJob(
+        this.prisma,
+        {
+          messageId,
+          origin: 'chat',
+          createdBy: caller,
+          kind,
+          contact: body.contact ?? null,
+          status,
+          duplicateOfId: original?.id ?? null,
+          statusChangedAt: status !== 'new' && status !== 'duplicate' ? new Date() : null,
+          note: body.note ?? null,
+          extracted,
+          dedupeKey,
+        },
+        { chatId: message.chat.id },
+      );
       if (!original) {
         this.events?.emit('job.created', { jobId: job.id, messageId, sourceId: null, source: message.chat.role, sentAt: message.sentAt.toISOString() });
       }
@@ -273,19 +288,63 @@ export class JobQueryService {
     return this.toDto(job);
   }
 
-  async update(id: string, body: UpdateJobBody): Promise<JobDto> {
-    const existing = await findJobById(this.prisma, id);
-    if (!existing) throw notFound('Job');
-    checkStatusFitsKind(body.status ?? existing.status, body.kind ?? existing.kind);
-    const statusChanged = body.status !== undefined && body.status !== existing.status;
-    const job = await updateJob(this.prisma, id, {
-      ...(body.status !== undefined ? { status: body.status } : {}),
-      ...(statusChanged ? { statusChangedAt: new Date() } : {}),
-      ...(body.note !== undefined ? { note: body.note } : {}),
-      ...(body.extracted !== undefined ? { extracted: body.extracted ?? Prisma.DbNull } : {}),
-      ...(body.kind !== undefined ? { kind: body.kind } : {}),
-      ...(body.contact !== undefined ? { contact: body.contact } : {}),
-    });
+  /** by and at say who decided and when: a decision made on the phone is dated then, not when it reached this computer. */
+  async update(id: string, body: UpdateJobBody, by: JobEventBy, at = new Date()): Promise<JobDto> {
+    const job = await changeJob(
+      this.prisma,
+      id,
+      { status: body.status, by, at },
+      {
+        ...(body.note !== undefined ? { note: body.note } : {}),
+        ...(body.extracted !== undefined ? { extracted: body.extracted ?? Prisma.DbNull } : {}),
+        ...(body.kind !== undefined ? { kind: body.kind } : {}),
+        ...(body.contact !== undefined ? { contact: body.contact } : {}),
+      },
+      (existing) => {
+        checkStatusFitsKind(body.status ?? existing.status, body.kind ?? existing.kind);
+      },
+    );
+    if (!job) throw notFound('Job');
     return this.toDto(job);
+  }
+
+  /** How an application or outreach went; null takes it back. The same outcome again changes nothing, or only its date when at is given. */
+  async setOutcome(id: string, { outcome, at }: SetOutcomeBody, by: JobEventBy): Promise<JobDto> {
+    const job = await changeJob(this.prisma, id, { outcome, by, at: at ?? new Date(), redate: at !== undefined }, {}, (existing) => {
+      if (outcome === null) return;
+      if (outcome === 'replied' && existing.kind === 'opportunity') {
+        throw new AppError(400, 'VALIDATION_ERROR', 'For an opportunity, record a reply as its status: set status "replied" instead.');
+      }
+      if (!ANSWERABLE_STATUSES.includes(existing.status)) {
+        throw new AppError(409, 'CONFLICT', `This one is still "${existing.status}". Mark it applied (or contacted, for an opportunity) before recording how it went.`);
+      }
+    });
+    if (!job) throw notFound('Job');
+    return this.toDto(job);
+  }
+
+  /**
+   * What an employer's email said, dated when it arrived. It never replaces something newer (what the owner recorded
+   * after that email came), and a plain reply never replaces an interview or a decision. Says whether it changed anything.
+   */
+  async recordReply(id: string, { outcome, at, replyId }: { outcome: JobOutcome; at: Date; replyId: string }, by: JobEventBy): Promise<{ job: JobDto; changed: boolean }> {
+    const job = await findJobById(this.prisma, id);
+    if (!job) throw notFound('Job');
+    if (!ANSWERABLE_STATUSES.includes(job.status)) {
+      throw new AppError(409, 'CONFLICT', `This one is still "${job.status}", so it cannot have a reply. Check the job, or mark it applied first if it was.`);
+    }
+    const lead = outcome === 'replied' && job.kind === 'opportunity';
+    const newer = job.outcomeAt !== null && job.outcomeAt > at;
+    const changes = lead ? job.status === 'contacted' : outcome !== job.outcome && !newer && (outcome !== 'replied' || job.outcome === null);
+    if (!changes) return { job: await this.toDto(job), changed: false };
+    const changed = await changeJob(this.prisma, id, { ...(lead ? { status: 'replied' } : { outcome }), by, at, replyId });
+    if (!changed) throw notFound('Job');
+    return { job: await this.toDto(changed), changed: true };
+  }
+
+  /** What happened to a job, oldest first. */
+  async history(id: string): Promise<{ items: JobEventDto[] }> {
+    if (!(await this.prisma.jobPost.findUnique({ where: { id }, select: { id: true } }))) throw notFound('Job');
+    return { items: (await findJobEvents(this.prisma, id, MAX_EVENTS)).map(toJobEventDto) };
   }
 }

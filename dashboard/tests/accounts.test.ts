@@ -42,6 +42,8 @@ describe('Google accounts', () => {
     const again = await signInWithGoogle(test.db, { sub: 'google-dave', email: 'dave@example.com' });
 
     expect(again.userId).toBe(first.userId);
+    // Only the first one is a sign-up, so the welcome email goes out once.
+    expect([first.isNew, again.isNew]).toEqual([true, false]);
     expect(await test.rows('users')).toBe(1);
   });
 

@@ -1,7 +1,6 @@
-import { ImapFlow, type SearchObject } from 'imapflow';
+import type { SearchObject } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import type { Logger } from 'pino';
-import { decrypt } from '../lib/crypto.js';
 import { safeReason } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { findEmailAccountById, findEmailAccounts, recordEmailAccountCheck, type EmailAccount } from '../models/email-account.model.js';
@@ -10,6 +9,7 @@ import { sendersFromText } from '../services/email-account.service.js';
 import type { JobQueryService } from '../services/job-query.service.js';
 import type { EmailAlertStatus } from '../services/session.service.js';
 import { type AlertJob, parseAlertEmail } from './alert-parser.js';
+import { connectInbox } from './imap.js';
 
 /** Where a job came from, as said at the end of its description ("From a LinkedIn job alert email: ..."). */
 const EMAIL_KINDS: Record<AlertJob['site'], string> = {
@@ -53,13 +53,15 @@ export class EmailAlertService {
 
   /** For the health check, which agents can read too: counts and the last failure, never an address. */
   async status(): Promise<EmailAlertStatus> {
-    const accounts = await findEmailAccounts(this.prisma, { enabled: true });
+    const all = await findEmailAccounts(this.prisma);
+    const accounts = all.filter((account) => account.enabled);
     const checked = accounts.map((account) => account.lastCheckedAt).filter((at): at is Date => at !== null);
     const latest = checked.length > 0 ? new Date(Math.max(...checked.map((at) => at.getTime()))) : null;
-    const failing = accounts.filter((account) => account.lastError !== null);
+    // An inbox used only to look for replies can fail too, and the owner should hear of it.
+    const failing = all.flatMap((account) => (account.enabled ? account.lastError : null) ?? (account.checkReplies ? account.repliesError : null) ?? []);
     return {
       lastCheckedAt: latest?.toISOString() ?? null,
-      lastError: failing[0]?.lastError ?? null,
+      lastError: failing[0] ?? null,
       inboxes: accounts.length,
       failing: failing.length,
     };
@@ -121,21 +123,7 @@ export class EmailAlertService {
     const stats: InboxCheckStats = { emails: 0, listed: 0, created: 0 };
     const senders = sendersFromText(account.senders);
     if (senders.length === 0) return stats;
-    let password: string;
-    try {
-      password = decrypt(account.password, this.encryptionKey);
-    } catch {
-      // Happens when AUTH_ENCRYPTION_KEY changed after the password was saved.
-      throw new Error('The saved app password cannot be read. Enter it again.');
-    }
-    const client = new ImapFlow({
-      host: account.host,
-      port: account.port,
-      secure: true,
-      auth: { user: account.address, pass: password },
-      logger: false,
-    });
-    await client.connect();
+    const client = await connectInbox(account, this.encryptionKey);
     const lock = await client.getMailboxLock('INBOX');
     try {
       const last = account.lastUid;

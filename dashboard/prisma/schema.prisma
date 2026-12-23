@@ -122,6 +122,12 @@ model WebsiteJob {
   note            String?          @db.VarChar(2000)
   extracted       Json?
   statusChangedAt DateTime?        @db.Timestamptz(3)
+  /// How the application went: replied | interview | offer | not_selected, or null while there is no answer.
+  outcome         String?          @db.VarChar(20)
+  /// When the owner heard.
+  outcomeAt       DateTime?        @db.Timestamptz(3)
+  /// Its steps, oldest first (shared/sync.schema.ts, syncStepSchema). Null: made before steps were kept.
+  history         Json?
   draftChannel    String?          @db.VarChar(20)
   draftTo         String?          @db.VarChar(500)
   draftSubject    String?          @db.VarChar(300)
@@ -379,4 +385,15 @@ model NoticeRead {
   @@id([userId, noticeId])
   @@index([noticeId])
   @@map("notice_reads")
+}
+
+/// Switches for the whole site, one row each, changed by admins on /admin. `maintenance` is "on" or "off".
+model SiteSetting {
+  key       String   @id @db.VarChar(50)
+  value     String   @db.VarChar(200)
+  /// The admin who last changed it.
+  updatedBy String?  @db.Uuid
+  updatedAt DateTime @updatedAt @db.Timestamptz(3)
+
+  @@map("site_settings")
 }

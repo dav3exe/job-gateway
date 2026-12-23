@@ -151,6 +151,14 @@ model JobPost {
   /// Fields the job session worked out (role, company, deadline, ...). Stored as given.
   extracted       Json?
   statusChangedAt DateTime?
+  /// How the application or outreach went, once the owner heard: replied | interview | offer | not_selected.
+  /// Apart from status, so a job with an interview still counts as applied.
+  outcome         String?
+  outcomeAt       DateTime?
+  /// The email address the owner applied with, as the agent reported it: where a reply will arrive.
+  appliedWith     String?
+  /// What else the agent knows about who will reply: a JSON array of email addresses, web domains and other names.
+  replyClues      Json?
   /// Meaning vector (MiniLM, like Message.embedding) for jobs without a message: website and email jobs.
   embedding       Bytes?
   embeddedAt      DateTime?
@@ -176,6 +184,11 @@ model JobPost {
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
+  /// Every step so far: found, each status, each outcome.
+  history         JobEvent[]
+  /// Emails the agent matched to this job.
+  replies         EmailReply[]
+
   @@index([status, createdAt, id])
   /// What the agent entered in a website application form for the current draft (milestone P1).
   captures        ApplicationCapture[]
@@ -186,6 +199,38 @@ model JobPost {
   @@index([sourceId])
   @@index([emailAccountId])
   @@index([embeddedAt])
+}
+
+/// One step in a job's life (milestone O1), written together with the change itself. Kept when the job is deleted
+/// with its message, so where jobs came from and what became of them can still be counted. It holds dates and ids
+/// only: never a job's text, title, contact or address.
+model JobEvent {
+  /// Counts up, so steps with the same time keep their order.
+  id             Int      @id @default(autoincrement())
+  jobId          String?
+  job            JobPost? @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  /// found | status | outcome
+  type           String
+  /// The status or outcome before and after. For outcome, to is null when it was taken back.
+  from           String?
+  to             String?
+  /// owner | agent | gateway, or null when it is not known
+  by             String?
+  at             DateTime
+  /// Worked out from the state a job was in, not recorded as it happened, so steps before it may be missing.
+  backfilled     Boolean  @default(false)
+  /// Copied from the job. Plain ids: the chat, website or inbox may be gone by now.
+  kind           String
+  origin         String
+  chatId         String?
+  sourceId       String?
+  emailAccountId String?
+  /// The email this step was read from, when an employer's reply told the agent.
+  replyId        String?
+  reply          EmailReply? @relation(fields: [replyId], references: [id], onDelete: SetNull)
+
+  @@index([jobId, at])
+  @@index([type, at])
 }
 
 /// A website agents search for jobs, added by the owner (pasted in the dashboard) or by an agent.
@@ -322,8 +367,13 @@ model EmailAccount {
   password      String
   /// Alert senders to read, comma-separated, lower-case. Other mail in this inbox is never fetched.
   senders       String
-  /// Switched-off inboxes are not checked.
+  /// Whether job alert emails are read for new jobs.
   enabled       Boolean   @default(true)
+  /// Whether it is searched for replies to applications. Off until the owner turns it on.
+  checkReplies  Boolean   @default(false)
+  repliesCheckedAt DateTime?
+  /// Why the last search for replies failed (cleared by a good one). Safe to show, like lastError.
+  repliesError  String?
   /// The last email UID already read in INBOX. Null until the first check, which looks back 14 days.
   lastUid       Int?
   lastCheckedAt DateTime?
@@ -336,6 +386,39 @@ model EmailAccount {
   createdAt     DateTime  @default(now())
   updatedAt     DateTime  @updatedAt
   jobs          JobPost[]
+  replies       EmailReply[]
+}
+
+/// An email that may be an employer's reply to an application, found by searching an inbox the owner allowed. The
+/// agent reads the ones waiting and says what each means. Only a real answer keeps its sender, subject and date; the
+/// text goes once the agent has answered, or after 14 days, and any other email leaves only its fingerprint.
+model EmailReply {
+  id             String        @id @default(cuid())
+  /// Hash of the email's Message-ID, so the same email is never offered twice.
+  fingerprint    String        @unique
+  emailAccountId String?
+  emailAccount   EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: SetNull)
+  /// Where it is in the mailbox (folder, UIDVALIDITY, UID), to skip it without asking the server about it again.
+  place          String?
+  /// waiting | asked (the agent is unsure and asked the owner) | answered | ignored
+  state          String        @default("waiting")
+  fromName       String?
+  fromAddress    String?
+  subject        String?
+  text           String?
+  receivedAt     DateTime
+  /// JSON array of the job ids it may be about, likeliest first.
+  candidates     Json
+  jobId          String?
+  job            JobPost?      @relation(fields: [jobId], references: [id], onDelete: SetNull)
+  /// replied | interview | offer | not_selected | receipt | not_related, once answered
+  result         String?
+  foundAt        DateTime      @default(now())
+  answeredAt     DateTime?
+  events         JobEvent[]
+
+  @@index([state, receivedAt])
+  @@index([emailAccountId, state])
 }
 
 /// Baileys session state. Values are AES-256-GCM encrypted JSON.
@@ -354,6 +437,8 @@ model DashboardDevice {
   secretHash String   @unique
   /// The website it paired from, for example https://app.example.com.
   origin     String
+  /// It shows the website's own notifications, so the desktop app does not repeat them.
+  pushOn     Boolean  @default(false)
   createdAt  DateTime @default(now())
 }
 
@@ -471,4 +556,80 @@ model Notice {
   /// When the agent said it had read it.
   readAt      DateTime?
   createdAt   DateTime  @default(now())
+}
+
+/// Facts about the owner that agents use to fill in applications (milestone P2). One row, "self". Kept on this
+/// computer only: it is never part of the copy of website jobs in the owner's account.
+model OwnerProfile {
+  id         String    @id @default("self")
+  /// The whole profile, in the shape of profileDataSchema (src/schemas/profile.schema.ts).
+  data       Json
+  /// An agent filled something in from what it knew, and the owner has not said it is correct yet.
+  needsCheck Boolean   @default(false)
+  checkedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+/// One field an agent changed, with what it was, so the owner can see it and take it back.
+model ProfileChange {
+  id        String    @id @default(cuid())
+  /// The field of the profile: phone, work, skills, ...
+  field     String
+  before    Json?
+  after     Json?
+  /// The owner's own words asking for it. Null when the agent filled in an empty profile from what it knew.
+  ownerSaid String?
+  /// What the agent calls itself. All agents share one key, so this is not proof.
+  agentName String?
+  at        DateTime  @default(now())
+  undoneAt  DateTime?
+
+  @@index([at])
+}
+
+/// A CV, cover letter or certificate. The file is in the profile folder, in a folder named by this id.
+model ProfileDocument {
+  id        String   @id @default(cuid())
+  /// cv | cover_letter | certificate | reference | other
+  kind      String
+  /// As the owner named it, made safe: an employer sees this name on an upload.
+  fileName  String
+  mimetype  String
+  bytes     Int
+  /// The CV agents send unless a job needs another one. At most one.
+  isMain    Boolean  @default(false)
+  /// owner | agent
+  addedBy   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
+
+/// How the owner likes things done, told to one agent and read by all of them (milestone P2). Kept on this computer.
+model LearnedNote {
+  id           String    @id @default(cuid())
+  text         String
+  /// everything | whatsapp | telegram | web: where it applies
+  scope        String    @default("everything")
+  /// kept | removed
+  status       String    @default("kept")
+  /// owner | agent
+  createdBy    String
+  /// The owner's own words behind it. Always there when an agent saved it.
+  ownerSaid    String?
+  /// What the agent calls itself. All agents share one key, so this is not proof.
+  agentName    String?
+  /// What it said before an agent reworded it.
+  replacedText String?
+  /// When an agent removed it: the owner's words asking for that, and the agent.
+  removedSaid  String?
+  removedBy    String?
+  /// When the owner first saw what an agent wrote.
+  seenAt       DateTime?
+  createdAt    DateTime  @default(now())
+  /// Saved, reworded or removed last.
+  changedAt    DateTime  @default(now())
+
+  @@index([status, changedAt])
 }

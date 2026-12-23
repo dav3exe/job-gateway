@@ -1,7 +1,7 @@
 'use client';
 
 import { useId, useState } from 'react';
-import { Module } from '@/components/module';
+import { FoldingModule } from '@/components/folding-module';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -28,30 +28,30 @@ export function MessageHistoryModule({ className = '' }: { className?: string })
 
   if (statusQuery.isPending) {
     return (
-      <Module id="message-history" title="Message history" className={className}>
-        <p className="p-4 text-[0.8125rem] text-muted">Loading…</p>
-      </Module>
+      <FoldingModule id="message-history" title="Message history" className={className}>
+        <p className="p-5 text-[0.8125rem] text-muted">Loading…</p>
+      </FoldingModule>
     );
   }
   if (statusQuery.isError) {
     return (
-      <Module id="message-history" title="Message history" className={className}>
-        <div className="flex flex-wrap items-center gap-2 p-4 text-[0.8125rem]">
+      <FoldingModule id="message-history" title="Message history" className={className}>
+        <div className="flex flex-wrap items-center gap-2 p-5 text-[0.8125rem]">
           <p className="text-red">Could not read this setting: {statusQuery.error.message}</p>
           <Button size="sm" onClick={() => void statusQuery.refetch()}>
             Try again
           </Button>
         </div>
-      </Module>
+      </FoldingModule>
     );
   }
   if (!saved) {
     return (
-      <Module id="message-history" title="Message history" className={className}>
-        <p className="max-w-prose p-4 text-[0.8125rem] text-muted">
-          Your gateway is too old for this setting. Update the Job Gateway app (or pull the latest code and restart it) to choose how long messages are kept.
+      <FoldingModule id="message-history" title="Message history" className={className}>
+        <p className="max-w-prose p-5 text-[0.8125rem] text-muted">
+          Update the Job Gateway app to choose how long messages are kept.
         </p>
-      </Module>
+      </FoldingModule>
     );
   }
 
@@ -83,10 +83,10 @@ export function MessageHistoryModule({ className = '' }: { className?: string })
   };
 
   return (
-    <Module id="message-history" title="Message history" aside={saved.days === 0 ? 'Never deleted' : `Kept ${windowWords(saved.days)}`} className={className}>
-      <div className="flex max-w-prose flex-col gap-3 p-4 text-[0.8125rem]">
+    <FoldingModule id="message-history" title="Message history" aside={saved.days === 0 ? 'Never deleted' : `Kept ${windowWords(saved.days)}`} className={className}>
+      <div className="flex max-w-prose flex-col gap-3 p-5 text-[0.8125rem]">
         <p className="text-muted">
-          Messages and their files older than this are deleted from this computer, about once a day. Chats stay, and so do the posts of jobs you shortlisted, applied to or contacted.
+          Older messages and their files are deleted from this computer about once a day. Chats stay, and so do the posts of jobs you shortlisted or applied to.
         </p>
 
         <div className="instructions-row">
@@ -114,7 +114,7 @@ export function MessageHistoryModule({ className = '' }: { className?: string })
           </Select>
         </div>
         {saved.source === 'env' && saved.days > 0 ? (
-          <p className="text-xs text-muted">Set in the gateway&apos;s .env file (RETENTION_DAYS). A choice saved here replaces it.</p>
+          <p className="text-xs text-muted">Set when this gateway was installed. A choice saved here replaces it.</p>
         ) : null}
 
         {changed ? (
@@ -162,10 +162,10 @@ export function MessageHistoryModule({ className = '' }: { className?: string })
             </Button>
           ) : null}
         </div>
-        <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
+        <p role="status" className={`text-xs empty:hidden ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
           {result?.text}
         </p>
       </div>
-    </Module>
+    </FoldingModule>
   );
 }

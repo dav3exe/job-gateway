@@ -7,6 +7,9 @@ export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const settableStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'contacted', 'replied']);
 export type SettableStatus = z.infer<typeof settableStatusSchema>;
+/** How an application went. The gateway keeps it apart from the status: a job with an interview is still applied. */
+export const jobOutcomeSchema = z.enum(['replied', 'interview', 'offer', 'not_selected']);
+export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
 export const sourceSchema = z.enum(['job_source', 'self', 'website']);
 
 /** Hours between sweeps the owner can pick; mirrors SWEEP_HOURS in the gateway. */
@@ -34,7 +37,7 @@ export type SweepSummary = z.infer<typeof sweepSummarySchema>;
 
 /** One setup step; mirrors the gateway's OnboardingStep. */
 export const onboardingStepSchema = z.object({
-  id: z.enum(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent']),
+  id: z.enum(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent', 'profile']),
   state: z.enum(['done', 'needs_you', 'waiting', 'optional']),
   required: z.boolean(),
   detail: z.string(),
@@ -186,6 +189,9 @@ export const jobSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   statusChangedAt: z.string().nullable(),
+  /** null: no answer yet. Missing from a gateway older than outcomes. */
+  outcome: jobOutcomeSchema.nullish().catch(undefined),
+  outcomeAt: z.string().nullish(),
   post: z.object({
     /** null for jobs an agent reported from a website. */
     messageId: z.string().nullable(),
@@ -209,6 +215,24 @@ export const jobSchema = z.object({
   }),
 });
 export type Job = z.infer<typeof jobSchema>;
+
+/** One step in a job's life; mirrors the gateway's JobEventDto. */
+export const jobEventSchema = z.object({
+  type: z.enum(['found', 'status', 'outcome']),
+  from: z.string().nullable(),
+  to: z.string().nullable(),
+  /** owner | agent | gateway, or null when nobody knows. */
+  by: z.string().nullable(),
+  at: z.string(),
+  /** Worked out later from the job's state, so steps before it may be missing. */
+  backfilled: z.boolean(),
+  /** The company's email the agent read this in (older gateways do not send it). */
+  email: z.object({ from: z.string().nullable(), subject: z.string().nullable(), receivedAt: z.string() }).nullable().optional().catch(undefined),
+  /** An employer's email told the agent; sent by our server, which never holds the email itself. */
+  fromEmail: z.boolean().optional(),
+});
+export type JobEvent = z.infer<typeof jobEventSchema>;
+export const jobHistorySchema = z.object({ items: z.array(jobEventSchema) });
 
 export const jobSiteSchema = z.object({
   id: z.string(),
@@ -264,6 +288,10 @@ export const emailInboxSchema = z.object({
   passwordSet: z.literal(true),
   lastCheckedAt: z.string().nullable(),
   lastError: z.string().nullable(),
+  /** Whether it is searched for replies to applications; undefined from gateways that cannot do that. */
+  checkReplies: z.boolean().optional().catch(undefined),
+  repliesCheckedAt: z.string().nullable().catch(null),
+  repliesError: z.string().nullable().catch(null),
   /** How the agent should treat jobs from this inbox, in your words (older gateways do not send it). */
   instructions: z.string().nullable().catch(null),
   /** draft | send, or null to follow the Alert emails setting. */
@@ -277,6 +305,18 @@ export type EmailInbox = z.infer<typeof emailInboxSchema>;
 
 /** GET /api/email-accounts: every inbox, and the senders a new inbox gets when none are given. */
 export const emailInboxListSchema = z.object({ items: z.array(emailInboxSchema), defaultSenders: z.array(z.string()) });
+
+/** An application the owner may still hear back about; mirrors the gateway's ExpectedReplyDto. */
+export const expectedReplySchema = z.object({
+  jobId: z.string(),
+  company: z.string().nullable(),
+  title: z.string().nullable(),
+  appliedAt: z.string(),
+  appliedWith: z.string().nullable(),
+  search: z.enum(['applied_inbox', 'every_inbox', 'not_checked', 'not_added']).catch('every_inbox'),
+});
+export type ExpectedReply = z.infer<typeof expectedReplySchema>;
+export const expectedRepliesSchema = z.object({ items: z.array(expectedReplySchema) });
 
 export const chatSchema = z.object({
   id: z.string(),

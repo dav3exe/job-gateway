@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { changeJob, createJob } from '../models/job.model.js';
 import { upsertPlatformInstructions } from '../models/platform-setting.model.js';
 import type { SyncExport, SyncInstruction, SyncJob, SyncSite } from '../schemas/sync.schema.js';
 
@@ -73,11 +74,12 @@ export class WebsiteMerge {
     if (local && local.origin !== 'website') return;
     if (!local) {
       const site = job.siteUrl ? await this.prisma.source.findUnique({ where: { url: job.siteUrl }, select: { id: true } }) : null;
-      await this.prisma.jobPost.create({
-        data: {
+      await createJob(
+        this.prisma,
+        {
           origin: 'website',
           url: job.url,
-          ...(site ? { source: { connect: { id: site.id } } } : {}),
+          sourceId: site?.id ?? null,
           createdBy: job.createdBy,
           kind: job.kind,
           contact: job.contact,
@@ -85,25 +87,38 @@ export class WebsiteMerge {
           postedAt: dateOf(job.postedAt),
           status: job.status,
           statusChangedAt: dateOf(job.statusChangedAt),
+          outcome: job.outcome ?? null,
+          outcomeAt: dateOf(job.outcomeAt ?? null),
           note: job.note,
           ...(job.extracted ? { extracted: job.extracted as Prisma.InputJsonObject } : {}),
           dedupeKey: job.dedupeKey,
           createdAt: new Date(job.createdAt),
           ...draftOf(job),
         },
-      });
+        { backfilled: true, steps: job.history },
+      );
       return;
     }
-    await this.prisma.jobPost.update({
-      where: { id: local.id },
-      data: {
-        ...(isLater(job.statusChangedAt, local.statusChangedAt) ? { status: job.status, statusChangedAt: dateOf(job.statusChangedAt) } : {}),
+    // Only the latest decision and answer are taken over: this computer has its own steps before them.
+    const decided = isLater(job.statusChangedAt, local.statusChangedAt) ? dateOf(job.statusChangedAt) : null;
+    const whoDecided = job.history?.findLast((step) => step.type === 'status' && step.to === job.status)?.by ?? null;
+    await changeJob(
+      this.prisma,
+      local.id,
+      { status: decided ? job.status : undefined, at: decided ?? new Date(), by: whoDecided, backfilled: whoDecided === null },
+      {
+        ...(decided ? { statusChangedAt: decided } : {}),
         note: local.note ?? job.note,
         contact: local.contact ?? job.contact,
         // A draft here wins: it is the one the agent on this computer works with.
         ...(local.draftStatus === null ? draftOf(job) : {}),
       },
-    });
+    );
+    const heard = dateOf(job.outcomeAt ?? null);
+    if (job.outcome && heard && isLater(job.outcomeAt ?? null, local.outcomeAt)) {
+      const by = job.history?.findLast((step) => step.type === 'outcome' && step.to === job.outcome)?.by ?? null;
+      await changeJob(this.prisma, local.id, { outcome: job.outcome, at: heard, by, backfilled: by === null });
+    }
   }
 }
 
