@@ -189,7 +189,7 @@ export const jobSchema = z.object({
   createdAt: z.string(),
   updatedAt: z.string(),
   statusChangedAt: z.string().nullable(),
-  /** null: no answer yet. Missing from a gateway older than outcomes and from our server, which keep none. */
+  /** null: no answer yet. Missing from a gateway older than outcomes. */
   outcome: jobOutcomeSchema.nullish().catch(undefined),
   outcomeAt: z.string().nullish(),
   post: z.object({
@@ -228,6 +228,8 @@ export const jobEventSchema = z.object({
   backfilled: z.boolean(),
   /** The company's email the agent read this in (older gateways do not send it). */
   email: z.object({ from: z.string().nullable(), subject: z.string().nullable(), receivedAt: z.string() }).nullable().optional().catch(undefined),
+  /** An employer's email told the agent; sent by our server, which never holds the email itself. */
+  fromEmail: z.boolean().optional(),
 });
 export type JobEvent = z.infer<typeof jobEventSchema>;
 export const jobHistorySchema = z.object({ items: z.array(jobEventSchema) });

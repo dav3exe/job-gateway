@@ -13,6 +13,7 @@ import {
   markDraftSentBodySchema,
   paginationSchema,
   saveDraftBodySchema,
+  setOutcomeBodySchema,
   sourceCheckBodySchema,
   updateJobBodySchema,
 } from '@/shared/website.schema';
@@ -22,7 +23,7 @@ import { screenshotUpload } from './screenshots.service';
 import { attachCapture, markDraftSent, saveDraft } from './website-drafts.service';
 import { getInstructions } from './website-instructions.service';
 import { goToGateway } from './website-changes.service';
-import { getJob, listJobs, updateJob } from './website-jobs.service';
+import { getJob, listJobs, setOutcome, updateJob } from './website-jobs.service';
 import { markNoticeRead, noticesForAgent } from './notice.service';
 import { createSource, listSources, recordCheck } from './website-sources.service';
 
@@ -191,7 +192,25 @@ export function createAgentServer(
       inputSchema: updateJobBodySchema.safeExtend(jobId),
       annotations: WRITE,
     },
-    ({ id: job, ...body }) => answer('update_job', () => changeJob(db, userId, job, { kind: 'job.update', body }, (tx) => updateJob(tx, userId, job, body), 'agent')),
+    ({ id: job, ...body }) => answer('update_job', () => changeJob(db, userId, job, { kind: 'job.update', body }, (tx) => updateJob(tx, userId, job, body, 'agent'), 'agent')),
+  );
+
+  server.registerTool(
+    'record_outcome',
+    {
+      title: 'Record how an application went',
+      description:
+        'Records an answer the owner got to an application or outreach: replied, interview, offer or not_selected. Use it when the owner tells you, or when you read ' +
+        'the reply yourself; never guess from silence. at is when they heard (ISO time), if not just now. It does not change the status. outcome null takes back a mistake.',
+      // The date stays text here: a Date cannot be described to an MCP client.
+      inputSchema: z.strictObject({ ...jobId, outcome: setOutcomeBodySchema.shape.outcome, at: z.iso.datetime({ offset: true }).optional() }),
+      annotations: WRITE,
+    },
+    ({ id: job, ...sent }) =>
+      answer('record_outcome', () => {
+        const body = setOutcomeBodySchema.parse(sent);
+        return changeJob(db, userId, job, { kind: 'job.outcome', body: sent }, (tx) => setOutcome(tx, userId, job, body, 'agent'), 'agent');
+      }),
   );
 
   server.registerTool(

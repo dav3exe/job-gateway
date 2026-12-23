@@ -3,11 +3,11 @@ import { Prisma, type SavedGateway } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import { decodeCursor, pageOf } from '@/lib/cursor';
 import type { Db, DbClient } from '@/lib/db';
-import { syncActionSchema, type SyncChange, type SyncInstruction, type SyncJob, type SyncPull, type syncPushSchema, type SyncSite } from '@/shared/sync.schema';
+import { SYNC_STEPS, syncActionSchema, type SyncChange, type SyncInstruction, type SyncJob, type SyncPull, type syncPushSchema, type SyncSite } from '@/shared/sync.schema';
 import type { z } from 'zod';
 import { isOpen } from './agent-key.service';
 import { copyState, lockCopy } from './website-changes.service';
-import { MAX_JOBS } from './website-jobs.service';
+import { MAX_JOBS, stepsOf } from './website-jobs.service';
 import { screenshotPaths } from './screenshots.service';
 import { deleteBlobs } from '@/lib/blob-store';
 
@@ -115,6 +115,9 @@ export async function exportPage(db: Db, gateway: SavedGateway, after?: string):
       postedAt: iso(job.postedAt),
       status: job.status as SyncJob['status'],
       statusChangedAt: iso(job.statusChangedAt),
+      outcome: job.outcome as SyncJob['outcome'],
+      outcomeAt: iso(job.outcomeAt),
+      history: stepsOf(job).slice(-SYNC_STEPS),
       note: job.note,
       extracted: job.extracted as SyncJob['extracted'],
       dedupeKey: job.dedupeKey,
@@ -217,6 +220,9 @@ async function saveJobs(tx: DbClient, userId: string, jobs: SyncJob[]): Promise<
       postedAt: dateOf(job.postedAt),
       status: job.status,
       statusChangedAt: dateOf(job.statusChangedAt),
+      // A gateway that knows no outcomes leaves these out, and what is here stays.
+      ...(job.outcome === undefined ? {} : { outcome: job.outcome, outcomeAt: dateOf(job.outcomeAt ?? null) }),
+      ...(job.history ? { history: job.history } : {}),
       note: job.note,
       extracted: jsonOrNull(job.extracted),
       dedupeKey: job.dedupeKey,

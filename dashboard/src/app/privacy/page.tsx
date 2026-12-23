@@ -105,6 +105,10 @@ export default function PrivacyPage() {
           drafts your agent writes (who it goes to, the subject and the text), with when you approved and sent them.
         </li>
         <li>
+          <strong>How your applications went:</strong> for jobs from job websites, the answer you got (a reply, an interview, an offer or a no), its date, and a history of the job
+          with who recorded each step. If the answer came from an email, we don&rsquo;t store who sent it or what it says.
+        </li>
+        <li>
           <strong>Application forms:</strong> when your agent fills in a form on a job website, what it typed (each field&rsquo;s label and value) and a screenshot of the
           page, before and after it submits, so you can see the form before you approve it. Screenshots are kept by Vercel and deleted 30 days after the
           application is sent, or 60 days after they arrive if it never is.

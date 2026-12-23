@@ -22,7 +22,7 @@ import {
   type JobWithMessage,
 } from '../models/job.model.js';
 import { findPlatformSettings } from '../models/platform-setting.model.js';
-import { OUTREACH_STATUSES, type CreateJobBody, type JobOutcome, type JobStatus, type ListJobsQuery, type SetOutcomeBody, type UpdateJobBody } from '../schemas/api.schema.js';
+import { ANSWERABLE_STATUSES, OUTREACH_STATUSES, type CreateJobBody, type JobOutcome, type JobStatus, type ListJobsQuery, type SetOutcomeBody, type UpdateJobBody } from '../schemas/api.schema.js';
 import { toJobDto, toJobEventDto, type JobDto, type JobEventDto } from './job-dto.js';
 import { combinedText, fingerprint } from '../lib/job-text.js';
 import { findOriginalJob } from './job.service.js';
@@ -30,7 +30,6 @@ import { findOriginalJob } from './job.service.js';
 export type { JobDto } from './job-dto.js';
 
 /** The states an application or outreach can get an answer in. */
-const ANSWERABLE: readonly string[] = ['applied', 'contacted', 'replied'];
 /** Far more steps than a job really has; it only bounds the answer. */
 const MAX_EVENTS = 200;
 
@@ -316,7 +315,7 @@ export class JobQueryService {
       if (outcome === 'replied' && existing.kind === 'opportunity') {
         throw new AppError(400, 'VALIDATION_ERROR', 'For an opportunity, record a reply as its status: set status "replied" instead.');
       }
-      if (!ANSWERABLE.includes(existing.status)) {
+      if (!ANSWERABLE_STATUSES.includes(existing.status)) {
         throw new AppError(409, 'CONFLICT', `This one is still "${existing.status}". Mark it applied (or contacted, for an opportunity) before recording how it went.`);
       }
     });
@@ -331,7 +330,7 @@ export class JobQueryService {
   async recordReply(id: string, { outcome, at, replyId }: { outcome: JobOutcome; at: Date; replyId: string }, by: JobEventBy): Promise<{ job: JobDto; changed: boolean }> {
     const job = await findJobById(this.prisma, id);
     if (!job) throw notFound('Job');
-    if (!ANSWERABLE.includes(job.status)) {
+    if (!ANSWERABLE_STATUSES.includes(job.status)) {
       throw new AppError(409, 'CONFLICT', `This one is still "${job.status}", so it cannot have a reply. Check the job, or mark it applied first if it was.`);
     }
     const lead = outcome === 'replied' && job.kind === 'opportunity';

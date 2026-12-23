@@ -1,6 +1,8 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere } from '../lib/platform.js';
+import { BEFORE_APPLYING } from '../schemas/website.schema.js';
 import { isRecordMissing, type PrismaClient } from '../lib/prisma.js';
+import type { SyncStep } from '../schemas/sync.schema.js';
 import type { JobEventBy, JobEventOrigin, NewJobEvent } from './job-event.model.js';
 
 const chatSelect = { id: true, role: true, name: true, jid: true, sendPolicy: true } satisfies Prisma.ChatSelect;
@@ -173,11 +175,12 @@ export function findJobByUrl(prisma: PrismaClient, url: string): Promise<JobWith
 /**
  * Adds a job with the start of its history: found, then the status it came with when someone had already acted on
  * it. chatId is the chat it was posted in or picked out of. backfilled: it was decided somewhere that kept no history.
+ * steps: the history it already has, from the owner's website account.
  */
 export function createJob(
   prisma: PrismaClient,
   data: Omit<Prisma.JobPostUncheckedCreateInput, 'history'> & { origin: JobOrigin },
-  { chatId = null, backfilled = false }: { chatId?: string | null; backfilled?: boolean } = {},
+  { chatId = null, backfilled = false, steps }: { chatId?: string | null; backfilled?: boolean; steps?: SyncStep[] | undefined } = {},
 ): Promise<JobWithMessage> {
   const createdAt = data.createdAt ?? new Date();
   const status = data.status ?? 'new';
@@ -193,7 +196,8 @@ export function createJob(
   if (status !== 'new' && status !== 'duplicate') {
     history.push({ ...from, type: 'status', from: 'new', to: status, by: backfilled ? null : by, at: data.statusChangedAt ?? createdAt, backfilled });
   }
-  return prisma.jobPost.create({ data: { ...data, createdAt, history: { create: history } }, include: jobInclude });
+  const kept: NewJobEvent[] | undefined = steps?.map(({ type, from: before, to, by: who, at, backfilled: old }) => ({ ...from, type, from: before, to, by: who, at: new Date(at), backfilled: old }));
+  return prisma.jobPost.create({ data: { ...data, createdAt, history: { create: kept?.length ? kept : history } }, include: jobInclude });
 }
 
 /** Changes anything but the status and outcome, which go through changeJob so their history is kept. */
@@ -219,8 +223,6 @@ export interface JobStep {
   replyId?: string | undefined;
 }
 
-/** Going back to one of these means the application was never made, so an outcome recorded for it goes too. */
-const BEFORE_APPLYING: readonly string[] = ['new', 'shortlisted'];
 const CHANGE_TRIES = 3;
 
 /**

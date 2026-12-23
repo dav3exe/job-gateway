@@ -19,6 +19,7 @@ const LOOK_FOR_MS = 15 * 60_000;
 /** What the owner did, by the kind the gateway was asked to do. */
 const DID: Record<string, string> = {
   'job.update': 'Your change to a job',
+  'job.outcome': 'Your answer about an application',
   'draft.approve': 'Your approval of a draft',
   'draft.changes': 'The draft you sent back',
   'site.add': 'The website you added',
@@ -32,6 +33,7 @@ const DID: Record<string, string> = {
 const AGENT_DID: Record<string, string> = {
   'job.report': 'A job your agent found',
   'job.update': 'Your agent’s change to a job',
+  'job.outcome': 'An answer your agent recorded',
   'draft.save': 'A draft your agent wrote',
   'draft.form': 'A form your agent filled in',
   'draft.sent': 'An application your agent sent',

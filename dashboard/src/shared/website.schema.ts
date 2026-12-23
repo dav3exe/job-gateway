@@ -49,6 +49,29 @@ export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const OUTREACH_STATUSES: readonly JobStatus[] = ['contacted', 'replied'];
 
+/**
+ * How an application or outreach went, once the owner heard. No reply is never recorded: it is worked out from the
+ * dates.
+ */
+export const jobOutcomeSchema = z.enum(['replied', 'interview', 'offer', 'not_selected']);
+
+/** PUT /api/jobs/:id/outcome. null takes it back. at: when the owner heard, if not just now. */
+export const setOutcomeBodySchema = z.strictObject({
+  outcome: jobOutcomeSchema.nullable(),
+  at: z.iso
+    .datetime({ offset: true })
+    .transform((value) => new Date(value))
+    .refine((date) => date.getTime() <= Date.now(), { error: 'at cannot be in the future.' })
+    .optional(),
+});
+export type SetOutcomeBody = z.infer<typeof setOutcomeBodySchema>;
+export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
+
+/** Only something that was sent can be answered. */
+export const ANSWERABLE_STATUSES: readonly string[] = ['applied', 'contacted', 'replied'];
+/** Going back to one of these means the application was never made, so an outcome recorded for it goes too. */
+export const BEFORE_APPLYING: readonly string[] = ['new', 'shortlisted'];
+
 /** Where an outreach or application draft stands. */
 export const draftStatusSchema = z.enum(['pending', 'approved', 'changes_requested', 'sent']);
 
