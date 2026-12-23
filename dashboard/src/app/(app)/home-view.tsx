@@ -1,6 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
+import { UserRound } from 'lucide-react';
 import Link from 'next/link';
 import { CountTiles } from '@/components/count-tiles';
 import { onOurServer, useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
@@ -14,13 +15,18 @@ import { SetupChecklist } from '@/components/setup-checklist';
 import { StatusBadge } from '@/components/status-badge';
 import { TimeAgo } from '@/components/time-ago';
 import { LoadFailed } from '@/components/load-failed';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatWhen } from '@/lib/format';
 import type { GatewayApi } from '@/lib/gateway-core';
 import { inboxCheckedAt, inboxProblem } from '@/lib/inboxes';
+import { dateValue } from '@/lib/job-history';
+import { needsText } from '@/lib/profile';
+import { browserGateway } from '@/lib/gateway-browser';
 import { gatewayKeys } from '@/lib/query-keys';
 import { jobCompany, jobTitle } from '@/lib/job-view';
 import { hasNoSources, openStep } from '@/lib/setup';
 import { setupLinks } from '@/lib/setup-links';
+import type { Profile } from '@/schemas/profile.schema';
 import type { EmailInbox, Health, Job, JobStatus, Onboarding, Summary } from '@/schemas/gateway.schema';
 import { TILES } from './home-tiles';
 import { UnwatchedChatRow } from './sources/chat-rows';
@@ -52,11 +58,39 @@ const jobsHref = (status: JobStatus, job?: string, kind: Job['kind'] = 'job'): s
 };
 
 /** By the browser's clock, which is the owner's. */
-function greeting(now: Date): string {
+function greeting(now: Date, name: string | null): string {
   const hour = now.getHours();
-  if (hour < 12) return 'Good morning.';
-  if (hour < 17) return 'Good afternoon.';
-  return 'Good evening.';
+  const words = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
+  return name ? `${words}, ${name}.` : `${words}.`;
+}
+
+/** Opens the profile, which belongs to Home and has no tab of its own (Tolu, 23 Dec 2026). */
+function ProfileLink() {
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <Link href="/profile" aria-label="Your profile" className="flex size-11 items-center justify-center rounded-[2px] border border-ink bg-white transition-colors duration-200 ease-out hover:bg-paper">
+          <UserRound aria-hidden className="size-5.5" strokeWidth={1.5} />
+        </Link>
+      </TooltipTrigger>
+      <TooltipContent>Your profile</TooltipContent>
+    </Tooltip>
+  );
+}
+
+/** Until the profile is done, once a day: the key has today's date, so putting it off lasts until tomorrow. */
+function profileReminder({ missing, needsCheck }: Profile, now: Date): NeedsYouItem {
+  const asking = missing.length > 0;
+  return {
+    key: `profile:${asking ? missing.join('-') : 'check'}:${dateValue(now)}`,
+    message: asking ? (
+      <>Your profile still needs {needsText(missing)}. Your agent uses {missing.length > 1 ? 'them' : 'it'} to fill in applications.</>
+    ) : needsCheck ? (
+      <>Your agent filled in your profile. Look through it and say if it&apos;s correct.</>
+    ) : null,
+    action: { href: '/profile', label: asking ? 'Finish my profile' : 'Check my profile' },
+    later: 'Remind me tomorrow',
+  };
 }
 
 const plural = (count: number, one: string, many = `${one}s`) => `${String(count)} ${count === 1 ? one : many}`;
@@ -134,9 +168,11 @@ async function pendingDrafts(api: GatewayApi): Promise<Job[]> {
 }
 
 /** Everything waiting on the owner, most pressing first; the bar shows one at a time. */
-function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null, source: DataSource): NeedsYouItem[] {
+function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: Onboarding | null, source: DataSource, profile: Profile | null, now: Date): NeedsYouItem[] {
   const links = setupLinks(source);
   const items: NeedsYouItem[] = [];
+  // First, or it would wait behind everything else: the bar shows one thing at a time, and this one can be put off a day.
+  if (profile && !profile.done) items.push(profileReminder(profile, now));
   const waiting = drafts.filter((job) => job.draft !== null);
   const newest = waiting[0];
   if (newest?.draft) {
@@ -462,6 +498,8 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
   const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => api.health().catch(() => null) });
   // Only for the Needs you bar: without the list, failing inboxes are simply not mentioned.
   const inboxesQuery = useQuery({ queryKey: gatewayKeys.emailInboxes(), queryFn: () => api.emailInboxes().catch(() => null) });
+  // A gateway from before the profile has no such route: no icon, name or reminder then.
+  const profileQuery = useQuery({ queryKey: gatewayKeys.profile(), queryFn: () => browserGateway.profile().catch(() => null), enabled: source === 'gateway' });
   // No tile chosen and nothing new: the shortlist instead, as on the Jobs page (Tolu, 12 Dec 2026).
   const fallBack = !asked && listQuery.data?.items.length === 0 && (summaryQuery.data?.shortlisted ?? 0) > 0;
   const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: fallBack });
@@ -469,7 +507,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
   const queries = [onboardingQuery, summaryQuery, everythingQuery, listQuery, decidedQuery, newestQuery, draftsQuery, healthQuery, inboxesQuery];
   const failed = queries.find((query) => query.isError);
   if (failed) return <LoadFailed error={failed.error} onRetry={() => Promise.all(queries.map((query) => query.refetch()))} />;
-  if (queries.some((query) => query.isPending) || (fallBack && shortlistQuery.isPending)) return <Loading />;
+  if (queries.some((query) => query.isPending) || (fallBack && shortlistQuery.isPending) || (source === 'gateway' && profileQuery.isPending)) return <Loading />;
   const onboarding = onboardingQuery.data ?? null;
   const summary = summaryQuery.data;
   const everything = everythingQuery.data;
@@ -479,6 +517,7 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
   const drafts = draftsQuery.data ?? null;
   const health = healthQuery.data ?? null;
   const inboxes = inboxesQuery.data ?? null;
+  const profile = profileQuery.data ?? null;
   if (!summary || !everything || !firstJobs || !decided || !newest) return <Loading />;
   const now = new Date();
 
@@ -490,12 +529,12 @@ export function HomeView({ asked, dismissed }: { asked: JobStatus | null; dismis
   const shownJobs = fallBack && shortlistQuery.data ? shortlistQuery.data : firstJobs;
   const decisions = decided.items;
   const failingInboxes = (inboxes?.items ?? []).filter((inbox) => inboxProblem(inbox) !== null);
-  const needsYou = needsYouItems(drafts ?? [], failingInboxes, onboarding, source);
+  const needsYou = needsYouItems(drafts ?? [], failingInboxes, onboarding, source, profile, now);
 
   return (
     <div className="page-shell grid grid-cols-1 gap-2 lg:grid-cols-12">
       <div className="lg:col-span-12">
-        <PageHeader title={greeting(now)} action={summary.new > 0 ? { href: '/jobs', label: 'Go to new jobs' } : undefined}>
+        <PageHeader title={greeting(now, profile?.profile.callName ?? null)} action={summary.new > 0 ? { href: '/jobs', label: 'Go to new jobs' } : undefined} corner={profile ? <ProfileLink /> : undefined}>
           <SummaryLine summary={summary} />
         </PageHeader>
       </div>

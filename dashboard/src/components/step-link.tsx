@@ -1,8 +1,8 @@
 import Link from 'next/link';
-import { Globe, KeyRound, MailPlus, MessagesSquare, NotebookPen } from 'lucide-react';
+import { Globe, KeyRound, MailPlus, MessagesSquare, NotebookPen, UserRound } from 'lucide-react';
 
 /** Named, so a step can say which icon it wants without passing a component around. */
-const ICONS = { chats: MessagesSquare, inbox: MailPlus, site: Globe, instructions: NotebookPen, key: KeyRound } as const;
+const ICONS = { chats: MessagesSquare, inbox: MailPlus, site: Globe, instructions: NotebookPen, key: KeyRound, profile: UserRound } as const;
 
 /**
  * A setup step's way forward: its icon and words, in ink with an underline, turning red on hover and

@@ -27,6 +27,7 @@ import {
   type SendPolicy,
   type SettableStatus,
 } from '@/schemas/gateway.schema';
+import { profileChangesSchema, profileSchema, type DocumentKind, type ProfileData } from '@/schemas/profile.schema';
 import { retentionPreviewSchema, retentionStatusSchema } from '@/schemas/retention.schema';
 
 /**
@@ -174,6 +175,17 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
       body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
     ) => call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
     removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
+    /** The owner's profile for job applications. */
+    profile: () => call('/api/profile', profileSchema),
+    updateProfile: (changes: Partial<ProfileData>) => call('/api/profile', profileSchema, { method: 'PATCH', body: JSON.stringify(changes) }),
+    checkProfile: () => call('/api/profile/check', profileSchema, { method: 'POST', body: JSON.stringify({}) }),
+    /** What agents changed in it (owner key only). */
+    profileChanges: () => call('/api/profile/changes', profileChangesSchema),
+    undoProfileChange: (id: string) => call(`/api/profile/changes/${encodeURIComponent(id)}/undo`, profileSchema, { method: 'POST' }),
+    addProfileDocument: (kind: DocumentKind, file: File) =>
+      call(`/api/profile/documents${query({ kind, fileName: file.name })}`, profileSchema, { method: 'POST', body: file, headers: { 'Content-Type': 'application/octet-stream' } }),
+    makeMainCv: (id: string) => call(`/api/profile/documents/${encodeURIComponent(id)}`, profileSchema, { method: 'PATCH', body: JSON.stringify({ isMain: true }) }),
+    removeProfileDocument: (id: string) => call(`/api/profile/documents/${encodeURIComponent(id)}`, profileSchema, { method: 'DELETE' }),
     /** How long messages are kept, and the last and next clean-up (owner key only). */
     retention: () => call('/api/settings/retention', retentionStatusSchema),
     /** What saving this window would delete now. */

@@ -12,6 +12,8 @@ export interface NeedsYouItem {
   key: string;
   message: ReactNode;
   action?: { href: string; label: string };
+  /** Words for the dismiss button, for something that comes back: its key then changes with the day. */
+  later?: string;
 }
 
 /**
@@ -35,16 +37,20 @@ export function NeedsYouBar({ items, dismissed }: { items: NeedsYouItem[]; dismi
         {item.message}
         {more > 0 ? <span className="num text-muted"> · {more} more</span> : null}
       </p>
-      <div className="flex shrink-0 items-center gap-1.5">
+      <div className="flex flex-wrap items-center gap-1.5">
         {item.action ? (
           <Button asChild variant="primary">
             <Link href={item.action.href}>{item.action.label}</Link>
           </Button>
         ) : null}
         <form action={dismissNeedsYou.bind(null, item.key)}>
-          <Button type="submit" size="icon" aria-label="Dismiss">
-            <X aria-hidden className="size-4" strokeWidth={1.5} />
-          </Button>
+          {item.later ? (
+            <Button type="submit">{item.later}</Button>
+          ) : (
+            <Button type="submit" size="icon" aria-label="Dismiss">
+              <X aria-hidden className="size-4" strokeWidth={1.5} />
+            </Button>
+          )}
         </form>
       </div>
     </section>
