@@ -232,7 +232,7 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
                   {sweeps.watched} watched
                   {sweeps.attention === 0
                     ? ', all up to date'
-                    : [sweeps.overdue ? `${String(sweeps.overdue)} late` : '', sweeps.never ? `${String(sweeps.never)} not searched yet` : '', sweeps.needs_you ? `${String(sweeps.needs_you)} need you` : '']
+                    : [sweeps.overdue ? `${String(sweeps.overdue)} late` : '', sweeps.never ? `${String(sweeps.never)} not searched yet` : '', sweeps.needs_you ? `${String(sweeps.needs_you)} ${sweeps.needs_you === 1 ? 'needs' : 'need'} you` : '']
                         .filter(Boolean)
                         .map((part) => `, ${part}`)
                         .join('')}

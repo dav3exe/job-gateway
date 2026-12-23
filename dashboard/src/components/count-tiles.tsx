@@ -29,7 +29,7 @@ export function CountTiles({ tiles, className }: { tiles: CountTile[]; className
           key={tile.key}
           href={tile.href}
           aria-current={tile.current ? 'page' : undefined}
-          className="group/count block min-w-0 px-3 py-3.5 no-underline transition-colors duration-150 ease-out hover:bg-paper sm:px-5 sm:py-4.5"
+          className="group/count block min-w-0 px-2 py-3.5 no-underline transition-colors duration-150 ease-out hover:bg-paper sm:px-5 sm:py-4.5"
         >
           <span className="block truncate text-xs font-medium text-muted transition-colors duration-150 ease-out group-hover/count:text-ink group-aria-[current=page]/count:text-ink">{tile.label}</span>
           <span className={cn('mt-1.5 block text-[1.5rem] leading-none font-bold tracking-[-0.02em] sm:mt-2 sm:text-[2.125rem]', tile.signal && tile.value > 0 && 'text-red')}>

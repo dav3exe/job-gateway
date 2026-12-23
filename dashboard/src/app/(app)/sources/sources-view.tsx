@@ -742,7 +742,7 @@ function SweepSummaryLine({ sites }: { sites: JobSite[] }) {
         <span key={part.words} className="text-red-deep">
           {', '}
           <a href={`#site-${part.list[0]?.id ?? ''}`} className="underline">
-            {part.list.length} {part.words}
+            {part.list.length} {part.words === 'need you' && part.list.length === 1 ? 'needs you' : part.words}
           </a>
         </span>
       ))}

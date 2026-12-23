@@ -111,8 +111,11 @@ function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: stri
   else if (state === 'due') detail = 'waiting for your agent';
   else if (state === 'needs_you') detail = 'sign in on the site';
   else if (state === 'paused') detail = null;
-  // Phones (Tolu, 10 Dec 2026): the next sweep in whole hours, "in 26 h", so it fits beside the interval.
-  const phoneDetail = state === 'scheduled' && dueAt !== null ? `in ${shortSpan(dueAt - now)}` : detail;
+  // Phones (Tolu, 10 Dec 2026): a short form that fits beside the interval, "in 26 h" or "Needs you to sign in".
+  let phoneDetail = detail;
+  if (state === 'scheduled' && dueAt !== null) phoneDetail = `in ${shortSpan(dueAt - now)}`;
+  else if (state === 'needs_you') phoneDetail = 'to sign in';
+  else if (state === 'due') phoneDetail = null;
   return { state, detail, phoneDetail };
 }
 

@@ -198,9 +198,9 @@ export function SweepBadge() {
   const summary = query.data;
   if (!summary || summary.attention === 0) return null;
   const words = [
-    summary.overdue ? `${String(summary.overdue)} overdue` : '',
+    summary.overdue ? `${String(summary.overdue)} late` : '',
     summary.never ? `${String(summary.never)} not searched yet` : '',
-    summary.needs_you ? `${String(summary.needs_you)} need you` : '',
+    summary.needs_you ? `${String(summary.needs_you)} ${summary.needs_you === 1 ? 'needs' : 'need'} you` : '',
   ].filter(Boolean).join(', ');
   return (
     <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 max-[24.3125rem]:ml-1 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">
