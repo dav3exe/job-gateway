@@ -26,6 +26,11 @@ export function db(connectionString: string): Db {
   return store.__jobGatewayDb;
 }
 
+/** A foreign key refused the write (P2003): the record it belongs to does not exist. */
+export function isMissingOwner(error: unknown): boolean {
+  return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003';
+}
+
 /** A unique index refused the write (P2002): the record already exists. */
 export function isUniqueViolation(error: unknown): boolean {
   return error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002';

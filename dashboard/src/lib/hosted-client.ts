@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { copyChangesSchema, savedGatewaySchema, type CopyChanges, type SavedGatewayDto } from '@/schemas/account.schema';
+import { accountSchema, copyChangesSchema, savedGatewaySchema, type AccountDto, type CopyChanges, type SavedGatewayDto } from '@/schemas/account.schema';
 import { agentKeySchema, newAgentKeySchema, type AgentKeyInfo } from '@/schemas/agent-key.schema';
 import { notificationSettingsSchema, type NotificationSettings, type NotificationSettingsBody } from '@/schemas/notifications.schema';
 import { mySuggestionSchema, type MySuggestion, type SuggestionInput } from '@/schemas/skill-suggestion.schema';
@@ -42,6 +42,10 @@ const api = createGatewayApi(
   async (path, schema, init) => account(hostedPath(path), schema, init),
   async (path) => void (await send(hostedPath(path), { method: 'DELETE' })),
 );
+
+/** The signed-in account, and deleting it with everything our server keeps for it. */
+export const readAccount = (): Promise<AccountDto> => account('/api/account', accountSchema);
+export const deleteAccount = async (): Promise<void> => void (await send('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) }));
 
 export const readAgentKey = (): Promise<AgentKeyInfo> => account('/api/agent-key', agentKeySchema);
 export const makeAgentKey = async (): Promise<string> => (await account('/api/agent-key', newAgentKeySchema, { method: 'POST' })).key;

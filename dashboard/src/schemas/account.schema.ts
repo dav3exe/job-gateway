@@ -16,6 +16,13 @@ export type SignInError = keyof typeof SIGN_IN_ERRORS;
 
 export const signInErrorSchema = z.enum(Object.keys(SIGN_IN_ERRORS) as [SignInError, ...SignInError[]]);
 
+/** GET /api/account. */
+export const accountSchema = z.object({ email: z.string() });
+export type AccountDto = z.infer<typeof accountSchema>;
+
+/** DELETE /api/account: the word the owner typed, so nothing deletes an account by accident. */
+export const deleteAccountSchema = z.strictObject({ confirm: z.literal('DELETE', { error: 'Type DELETE to confirm.' }) });
+
 /** POST /api/gateways: what a browser reports after pairing with (or reaching) a gateway. */
 export const recordGatewaySchema = z.strictObject({
   gatewayId: z.string().regex(/^gw_[0-9a-f-]{36}$/, { error: 'Not a gateway id.' }),

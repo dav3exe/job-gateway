@@ -19,7 +19,7 @@ const googleStart = (next: string | null) => (next ? `${GOOGLE_START}?${new URLS
  * before signing in: the pairing waits in the guest slot until someone signs in (lib/gateway-pairing.ts). No gateway
  * data is read here: that starts after sign-in, behind the server's session check.
  */
-export function StartView({ error, next }: { error: string | null; next: string | null }) {
+export function StartView({ error, next, deleted = false }: { error: string | null; next: string | null; deleted?: boolean }) {
   const google = googleStart(next);
   return (
     <PairingScope scope={GUEST_SCOPE}>
@@ -27,6 +27,12 @@ export function StartView({ error, next }: { error: string | null; next: string 
         <div className="min-h-dvh bg-page">
           <PublicHeader signIn={google} />
           <main id="main" className="mx-auto flex w-full max-w-[76rem] flex-col gap-8 px-4 pt-10 pb-20 sm:px-6 sm:gap-10 sm:pt-16">
+            {deleted ? (
+              <p role="status" className="border border-line bg-white px-5 py-4 text-[0.9375rem]">
+                <strong className="block">Your account is deleted.</strong>
+                Everything the website kept for you is gone. You can sign up again at any time.
+              </p>
+            ) : null}
             <div className="flex max-w-[52rem] flex-col gap-4">
               <h1 className="text-[2.25rem] leading-[1.08] font-bold tracking-[-0.03em] text-balance sm:text-[3.25rem]">Every job post you care about, in one list.</h1>
               <p className="max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted text-pretty">
