@@ -247,7 +247,7 @@ describe('the daily summary', () => {
     await waitingDraft(dave, 'Role');
     expect(await sendDailySummaries(test.db)).toEqual({ checked: 2, told: 1 });
     expect(emails.map((email) => [email.to, email.subject])).toEqual([['dave@example.com', 'Your agent found 3 new jobs today']]);
-    expect(emails[0]!.html).toContain('1 draft is waiting for your approval.');
+    expect(emails[0]!.html).toContain('>Read your draft<');
     expect(emails[0]!.headers['List-Unsubscribe']).toContain('k=daily');
   });
 
@@ -398,10 +398,12 @@ describe('how the emails look', () => {
     await waitingDraft(dave, 'Backend engineer');
     await noticeWaitingDrafts(test.db, dave);
     const html = emails[0]!.html;
-    expect(html).toContain('src="https://app.example.com/logo.png"');
-    expect(html).toContain('Your agent wrote a draft for Backend engineer at Kora');
-    expect(html).toContain('By email to hr@example.com');
-    expect(html).toContain('href="https://app.example.com/agent#approval"');
+    expect(html).toContain('src="https://app.example.com/brand/jg-mark-email.png" width="36" height="24"');
+    expect(html).toContain('A draft is waiting for you');
+    // The red line under the top bar: this one needs the owner.
+    expect(html).toContain('border-top:3px solid #e60012');
+    // The whole row is one link, address included, so mail apps do not turn the address blue.
+    expect(html).toMatch(/<a href="https:\/\/app\.example\.com\/agent#approval"[^>]*>Backend engineer at Kora<br><span[^>]*>By email to hr@example\.com<\/span><\/a>/);
     expect(html).toContain('href="https://app.example.com/agent#notifications"');
     expect(html).toContain('#e60012');
   });
@@ -415,8 +417,11 @@ describe('how the emails look', () => {
     await sendDailySummaries(test.db);
     const html = emails[0]!.html;
     expect(emails[0]!.subject).toBe('Your agent found 2 new jobs today');
+    const one = await test.db.websiteJob.findFirstOrThrow({ where: { userId: dave, text: 'one' } });
+    expect(html).toContain(`href="https://app.example.com/jobs?status=new&amp;job=${one.id}"`);
     expect(html).toContain('Role one');
     expect(html).toContain('one.example.com');
+    expect(html).not.toContain('border-top:3px solid');
     expect(html).not.toContain('Role three');
     expect(html).toMatch(/Applied<\/span><br><span[^>]*>1</);
   });
@@ -437,9 +442,9 @@ describe('news and updates', () => {
     const text = announcementFromForm(announcementFormSchema.parse(form));
     const withGateway = announcementNotice(text, { hasGateway: true });
     const without = announcementNotice(text, { hasGateway: false });
-    const boxes = (notice: typeof without) => notice.email.blocks.flatMap((block) => (block.kind === 'box' ? [block.title] : []));
-    expect(boxes(withGateway)).toEqual(['Desktop app 0.3.0 is ready', 'Need help?']);
-    expect(boxes(without)).toEqual(['Need help?']);
+    const parts = (notice: typeof without) => notice.email.blocks.flatMap((block) => (block.kind === 'part' ? [block.title] : []));
+    expect(parts(withGateway)).toEqual(['Desktop app 0.3.0 is ready', 'New', 'Need help?']);
+    expect(parts(without)).toEqual(['New', 'Need help?']);
     expect(withGateway.email.preheader).toBe('Desktop app 0.3.0 is ready. Here is what changed.');
   });
 
@@ -451,7 +456,6 @@ describe('news and updates', () => {
     const owner = renderEmail(announcementNotice(announcementFromForm(announcementFormSchema.parse(form)), { hasGateway: true }).email, { site: 'https://app.example.com', unsubscribe: 'https://app.example.com/unsubscribe', settings: 'https://app.example.com/agent' });
     expect(owner).toMatch(/href="[^"]+\/versions"[^>]*>Get the app</);
     expect(owner).not.toContain('github.com');
-    expect(html).toContain('src="https://app.example.com/logo.png" width="56" height="56"');
   });
 
   it('go out with the daily run within the day’s budget, once each, by email only, and skip who turned them off', async () => {
