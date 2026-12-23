@@ -17,6 +17,7 @@ import { callerOf, requireApiKey } from './middleware/api-key.js';
 import { dashboardCors, LOOPBACK_HOSTNAMES, requireLocalHost } from './middleware/local-access.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
+import { createProfileController } from './controllers/profile.controller.js';
 import { createReplyController } from './controllers/reply.controller.js';
 import { createListingController } from './controllers/listing.controller.js';
 import { createJobController } from './controllers/job.controller.js';
@@ -47,6 +48,7 @@ import { CaptureService } from './services/capture.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { ExpectedReplyService } from './services/expected-reply.service.js';
+import { ProfileService } from './services/profile.service.js';
 import { ReplyService } from './services/reply.service.js';
 import { ListingService } from './services/listing.service.js';
 import { SourceService } from './services/source.service.js';
@@ -71,6 +73,8 @@ export interface AppDeps {
   mediaDir: string;
   /** Screenshots of filled application forms; defaults to "applications" next to the media folder. */
   applicationsDir?: string;
+  /** The owner's CVs and other documents; defaults to "profile" next to the media folder. */
+  profileDir?: string;
   /** Live event bus for GET /api/events. */
   events: GatewayEvents;
   /** Meaning-based search; absent when the embeddings model is off or not downloaded. */
@@ -100,7 +104,7 @@ export interface AppDeps {
 }
 
 /** The HTTP app without listen(), so tests can drive it directly. */
-export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, applicationsDir = join(dirname(mediaDir), 'applications'), events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, accountLink, websiteSync, fileLinks = new FileLinks(), retention }: AppDeps): Express {
+export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiKey, logger, mediaDir, applicationsDir = join(dirname(mediaDir), 'applications'), profileDir = join(dirname(mediaDir), 'profile'), events, search, speech, emailAccounts, pictures, chatApps, dashboardOrigins = [], allowedHostnames = LOOPBACK_HOSTNAMES, pairing, accountLink, websiteSync, fileLinks = new FileLinks(), retention }: AppDeps): Express {
   const app = express();
   app.disable('x-powered-by');
   // Before anything else, the guides included: refuse rebound domains and websites that are not the dashboard.
@@ -112,6 +116,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const captures = new CaptureService(prisma, jobQueries, applicationsDir, logger);
   const jobController = createJobController(jobQueries, new DraftService(prisma, jobQueries, events, captures), captures, logger);
   const expectedReplies = new ExpectedReplyService(prisma);
+  const profile = new ProfileService(prisma, profileDir, logger);
   const presence = new AgentPresence();
   const pairingController = createPairingController(pairing, logger);
   const fileLinkController = createFileLinkController(fileLinks, logger);
@@ -124,9 +129,10 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
     emailAccounts: createEmailAccountController(emailAccounts, logger),
     events: createEventsController(events, logger, presence),
-    instructions: createInstructionsController(new InstructionsService(prisma), logger),
+    instructions: createInstructionsController(new InstructionsService(prisma, profile), logger),
     jobs: jobController,
     listings: createListingController(new ListingService(prisma, jobQueries), logger),
+    profile: createProfileController(profile, logger),
     replies: createReplyController(new ReplyService(prisma, jobQueries, expectedReplies), expectedReplies, logger),
     fileLinks: fileLinkController,
     messages: messageController,
@@ -139,7 +145,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     session: createSessionController(
       new SessionService(prisma, whatsapp, optionalSources, presence, chatApps),
       logger,
-      new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram),
+      new OnboardingService(prisma, whatsapp, presence, optionalSources?.telegram, profile),
       chatApps,
     ),
     skills: createSkillController(new SkillOfferService(prisma, events), logger),
@@ -178,7 +184,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     if (status === 400 || status === 413) {
       const message =
         status === 413
-          ? 'Request body is too large (64 KB for JSON, 1 MB for a skill offer, 3 MB for dictation audio, 5 MB for a screenshot).'
+          ? 'Request body is too large (64 KB for JSON, 1 MB for a skill offer, 3 MB for dictation audio, 5 MB for a screenshot, 10 MB for a profile document).'
           : 'Request body must be valid JSON.';
       sendError(res, new AppError(status, 'VALIDATION_ERROR', message), logger);
       return;
@@ -198,6 +204,8 @@ const sweepListBody = express.json({ limit: '512kb' });
 /** The JSON body parser for each route: the skill offer route reads up to 1 MB, sweep lists 512 KB, every other one 64 KB. */
 const parseJson = Router();
 parseJson.post('/skills/offers', skillOfferBody);
+// A long work history is more than 64 KB.
+parseJson.patch('/profile', sweepListBody);
 parseJson.post(['/sources/:id/checks', '/sources/:id/seen'], sweepListBody);
 parseJson.use(jsonBody);
 

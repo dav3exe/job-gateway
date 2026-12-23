@@ -98,6 +98,11 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | PATCH | `/jobs/:id` | Body `{ "status": "shortlisted" \| "skipped" \| "applied" \| "new" \| "contacted" \| "replied", "note": string, "extracted": { ... }, "kind": "job" \| "opportunity", "contact": string \| null }`; `contacted` and `replied` only on opportunities (400 otherwise) |
 | PUT | `/jobs/:id/outcome` | How an application went: `{ outcome, at? }`, `outcome` one of `replied`, `interview`, `offer`, `not_selected`, or `null` to take it back; `at` is when you heard (default now). The status stays as it is. 409 unless the job is `applied`, `contacted` or `replied`; for an opportunity's reply set its status instead |
 | GET | `/jobs/:id/history` | What happened to a job, oldest first: `{ items: [{ type, from, to, by, at, backfilled, email }] }`, `type` one of `found`, `status`, `outcome`; `email` (`{ from, subject, receivedAt }`) when an employer's email said so |
+| GET | `/profile` | Your profile for job applications, its documents, and what it still needs |
+| PATCH | `/profile` | Change fields of the profile. An agent sends your words (`ownerSaid`); until the profile is done it may also fill in empty fields |
+| POST | `/profile/check` | You checked what an agent filled in and it is correct |
+| GET | `/profile/changes` | Owner key. What agents changed in the profile, newest first; `POST /profile/changes/:id/undo` takes one back |
+| POST | `/profile/documents` | Add a PDF or Word file (the raw body, up to 10 MB; `?kind=&fileName=`). `GET /profile/documents/:id` gives its path, `PATCH` makes a CV the main one, `DELETE` (owner key) removes it |
 | PUT | `/jobs/:id/reply-clues` | `{ appliedWith?, replyClues? }`: the email address applied with, and up to 10 addresses, domains or names a reply may come from |
 | GET | `/replies` | Emails that may answer an application, for the agent: `{ items, total, needCompany }` |
 | POST | `/replies/:id/report` | What such an email means: `{ result, jobId? }`, `result` one of `replied`, `interview`, `offer`, `not_selected`, `receipt`, `not_related`, `unsure` |
@@ -246,6 +251,8 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 | `get_job` | One job with its full text and image text |
 | `update_job` | Set `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, `kind`, `contact` |
 | `record_outcome` | How an application went: they replied, interview, offer or not selected |
+| `get_profile`, `update_profile`, `confirm_profile` | Read, fill in and change your profile, and record that you checked it |
+| `add_profile_document`, `get_profile_document`, `set_main_cv` | Your CV and other documents |
 | `list_replies` | Emails from companies you applied to, from the inboxes you allow |
 | `report_reply` | What such an email means for which application |
 | `set_reply_clues` | The address applied with, and who a reply will come from |

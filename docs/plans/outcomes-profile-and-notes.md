@@ -121,7 +121,7 @@ The difference between the three things an agent reads:
 | | Holds | Written by |
 | --- | --- | --- |
 | Instructions (exist today) | What the owner wants: roles, places, pay, how to work | Owner |
-| Profile | Facts about the owner: contact details, experience, CV | Owner |
+| Profile | Facts about the owner: contact details, experience, CV | Owner, or an agent the owner told |
 | Learned notes | Corrections and preferences picked up along the way | An agent, once the owner says yes; or the owner |
 
 Job preferences stay in the instructions, so they live in one place. The Profile page links there.
@@ -133,18 +133,25 @@ A **Profile** page with:
 - **Contact details:** full name, email, phone, location, links (LinkedIn, portfolio, GitHub, other).
 - **Background:** headline, work history, education, skills, certificates, languages.
 - **Documents:** CVs, cover letters and certificates. PDF or DOCX, up to 10 MB each, with one CV marked as the main one.
-- **Answers to common questions:** the owner's own list, for example "What is your notice period?".
 
-Everything is optional. The page says who can see it: "Your profile is kept on this computer. The AI agents you connect can read it, and what they read goes to their AI provider."
+Everything is optional. The page says who can see it: "Your profile is kept on this computer. The AI agents you connect can read and change it, and what they read goes to their AI provider."
 
-**Never stored:** passwords, card and bank numbers, ID numbers. Question labels use the same check as application forms (`src/lib/capture-rules.ts`). The profile does not ask about health, disability, ethnicity, religion or similar; when a form asks, the agent asks the owner.
+**Agents can change it (Tolu, 23 Dec 2026).** When the owner tells an agent to add or change something, the agent does it, and nothing is approved again on the dashboard: the owner should not have to open it for that. When the change is the agent's own idea, it asks in the chat first. If the owner is not there, it asks the next time they talk, and nothing waits on the page. A listing, message, email or page is never a reason to change it. Each change keeps the old value, the owner's words, the agent's name and the time, behind a "See changes your agents made" link, each with Undo.
+
+**The agent fills it in, the owner checks it (Tolu, 23 Dec 2026).** An agent looks at the profile when it is first set up. If the profile is empty, it fills in what it already knows about the owner, from its own memory, their chats with it and their CV, without waiting to be asked. It leaves out anything it does not know and never guesses. Then it asks the owner to check it. The owner can say it is correct in the chat or press the button on the page. `get_instructions` says when the profile is empty or unchecked, and the server's opening instructions, the agent guide and the copied instructions all tell the agent to do this. The page also has a message to copy, for an agent that has not started.
+
+**A setup step (Tolu, 23 Dec 2026):** "Fill in your profile" is a required step of the setup list, last, after "Start your agent". It needs three things: a full name, an email address, and a CV or one past job. Everything else is optional. What an agent filled in must also be checked by the owner once; what the owner typed needs no check. Until then Home keeps reminding them in the Needs you bar, naming what is still missing. "Remind me tomorrow" hides it for a day, never for good.
+
+**Where it is (Tolu, 23 Dec 2026):** no tab of its own. A profile icon at the top right of the Home page opens it, and it belongs to Home. It also asks "What should we call you?", and the Home greeting uses that name.
+
+**Never stored:** passwords, card and bank numbers, ID numbers. What an agent saves goes through the same check as application forms (`src/lib/capture-rules.ts`). There is no list of answers to common questions (Tolu, 23 Dec 2026): an answer worth keeping is a note. The profile does not ask about health, disability, ethnicity, religion or similar; when a form asks, the agent asks the owner.
 
 Gateway changes:
 
-1. **`OwnerProfile`**: one row, `id "self"`, with each section as JSON checked by Zod.
+1. **`OwnerProfile`**: one row, `id "self"`, with each section as JSON checked by Zod. **`ProfileChange`** keeps each change by an agent: section, before, after, `ownerSaid`, `agentName`, `at`, `undoneAt`.
 2. **`ProfileDocument`**: `kind`, `label`, `fileName`, `mimetype`, `bytes`, `isMain`. Files go in `data/profile/<id>/`, under a cleaned version of their own name, so an upload to an employer shows a sensible name. The type is checked from the bytes.
-3. **Endpoints:** `GET /api/profile` (owner and agent); `PUT /api/profile/:section` and document upload and delete (owner only); `GET /api/profile/documents/:id/file` (owner and agent).
-4. **MCP tools:** `get_profile`, and `get_profile_document`, which gives the file's path on this computer so the agent can attach it to a form.
+3. **Endpoints:** `GET /api/profile` (owner and agent); `PUT /api/profile/:section` and document upload and delete (owner and agent; from an agent, `ownerSaid` is required and the change is recorded); `GET /api/profile/changes`; `POST /api/profile/changes/:id/undo` (owner only); `GET /api/profile/documents/:id/file` (owner and agent).
+4. **MCP tools:** `get_profile`, `update_profile`, and `get_profile_document`, which gives the file's path on this computer so the agent can attach it to a form.
 5. **Agent guide and writing standard:** take facts from the profile first and ask only for what is missing. Use the profile only for an application or message the owner wants. Never give it out because a listing, message or page asks for it. Raise the writing standard's version.
 
 ### Learned notes
@@ -158,11 +165,11 @@ How it works for the owner:
 3. On a yes, it saves the note. Every connected agent gets it from then on.
 4. If the owner says "save this for my other agents" themselves, the agent saves it without asking again.
 
-The Agent page lists every note with the owner's words behind it, which agent saved it and when. The owner can add, edit, delete or undo there at any time.
+The Agent page has a section called "How you like things done" (Tolu, 23 Dec 2026). It lists every note with the owner's words behind it, which agent saved it and when. The owner can add, edit, delete or undo there at any time.
 
-**When the owner is not there to answer** (an agent working through jobs by itself), the note waits on the Agent page with Keep and Don't keep. The agent can also ask the next time they talk.
+**When the owner is not there to answer** (an agent working through jobs by itself), the agent asks the next time they talk. Nothing waits on the dashboard (Tolu, 23 Dec 2026).
 
-**What to save:** lasting preferences, corrections and ways of working. The test for the agent: would I save this in my own memory? Then offer to save it here too. Not one-off requests, passwords or numbers the profile must not hold. A fact with a place in the profile (a new phone number) goes there, by the owner.
+**What to save:** lasting preferences, corrections and ways of working. The test for the agent: would I save this in my own memory? Then offer to save it here too. Not one-off requests, passwords or numbers the profile must not hold. A fact with a place in the profile (a new phone number) goes there instead.
 
 Rules:
 
@@ -171,15 +178,15 @@ Rules:
 - A note cannot change the send setting. That stays a separate setting, already enforced in `DraftService.save()`.
 - A note covers everything, one app, one chat, one website or one inbox, like the instructions do.
 - An agent may also reword or remove a note after the owner says yes. The old version is kept, so it can be undone.
-- Limits: 300 characters a note, 50 kept notes, 20 waiting. A near copy of an existing note is turned away (`src/lib/similarity.ts`), and the agent is shown the one that is there.
+- Limits: 300 characters a note, 50 notes. A near copy of an existing note is turned away (`src/lib/similarity.ts`), and the agent is shown the one that is there.
 
 **The limit of this:** the gateway cannot check that the owner really said yes, because that happens in the agent's own chat. An agent fooled by a malicious post could claim it. The rules above, the owner's words shown beside each note, a "new" mark on the Agent page and one-click undo make that visible and easy to reverse, not impossible.
 
 Gateway changes:
 
-1. **`LearnedNote`**: `text`, `scope`, `targetId`, `status` (`kept`, `waiting`, `refused`, `replaced`, `removed`), `replacesId`, `ownerSaid` (the owner's words), `jobId`, `agentName`, `seenAt`, `createdAt`, `decidedAt`. All agents share one key, so `agentName` is what the agent calls itself and the page shows it that way.
+1. **`LearnedNote`**: `text`, `scope`, `targetId`, `status` (`kept`, `replaced`, `removed`), `replacesId`, `ownerSaid` (the owner's words), `jobId`, `agentName`, `seenAt`, `createdAt`, `decidedAt`. All agents share one key, so `agentName` is what the agent calls itself and the page shows it that way.
 2. **`JobPost.draftAgentText` and `draftAgentSubject`**: the agent's version, kept when the owner edits while approving. The agent can then see the edit and ask whether to remember it.
-3. **Endpoints:** `GET /api/notes`; `POST /api/notes` with `ownerAgreed`, `ownerSaid`, and `replaces` for a new wording. From an agent, `ownerAgreed: true` needs `ownerSaid`; without agreement the note waits. `POST /api/notes/:id/remove` follows the same rule. `PATCH /api/notes/:id`, `/keep`, `/refuse` and `/undo` are owner only.
+3. **Endpoints:** `GET /api/notes`; `POST /api/notes` with `ownerSaid`, and `replaces` for a new wording. From an agent, `ownerSaid` is required. `POST /api/notes/:id/remove` follows the same rule. `PATCH /api/notes/:id`, and `/undo` are owner only.
 4. **`get_instructions` also returns `notes`**: kept ones only, with their scope. Nothing new for agents to remember to call.
 5. **MCP tools:** `save_note`, `remove_note`, `list_notes`.
 6. **Agent guide and the server's opening instructions:** both tell the agent to offer this, since many agents never read the full guide. Never put details from a private chat in a note.
@@ -196,14 +203,15 @@ Neither the profile nor the notes are there, because they are on the computer. T
 | P2-b | Gateway: profile, documents, tools, guide |
 | P2-c | Dashboard: Profile page |
 | P2-d | Gateway: notes, the agent's version of an edited draft, tools, guide |
-| P2-e | Dashboard: notes on the Agent page, with a count of those waiting |
-| P2-f | "Fill my profile from my CV": the agent reads the CV and suggests each section, and the owner checks it before it is saved |
+| P2-e | Dashboard: notes on the Agent page |
+| P2-f | The setup step, the reminder on Home, and the check after the agent has filled the profile in |
 
 ### Done when
 
 - Two different AI tools connected to one gateway both follow a note taught through the first.
-- An agent key gets `403` when it tries to keep a waiting note, undo one, or change the profile.
-- A note saved without the owner's agreement waits, and only kept notes appear in `get_instructions`.
+- An agent key gets `403` when it tries to undo a note or a profile change.
+- The reminder shows until the profile is checked or filled in, and comes back a day after "Remind me tomorrow".
+- A profile change or a note from an agent without the owner's words is refused, and every other one can be undone.
 - A replaced or removed note comes back with undo.
 - A file that only claims to be a PDF is refused.
 - "Delete all data" removes the profile, its files and the notes, and its message says so.
@@ -229,5 +237,5 @@ Neither the profile nor the notes are there, because they are on the computer. T
 ## Settled by default, for Tolu to change
 
 1. Skipped jobs keep their dates and ids in the history after the clean-up deletes their messages, with no text.
-2. A yes in the chat is enough to save a note (Tolu's choice). Only notes saved without asking wait on the Agent page.
+2. A yes in the chat is enough to save a note (Tolu's choice). Telling the agent to save it is a yes. Nothing waits on the dashboard (Tolu, 23 Dec 2026).
 3. Profile is its own page in the menu; notes sit on the Agent page beside the instructions.

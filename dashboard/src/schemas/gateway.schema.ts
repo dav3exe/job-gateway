@@ -37,7 +37,7 @@ export type SweepSummary = z.infer<typeof sweepSummarySchema>;
 
 /** One setup step; mirrors the gateway's OnboardingStep. */
 export const onboardingStepSchema = z.object({
-  id: z.enum(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent']),
+  id: z.enum(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent', 'profile']),
   state: z.enum(['done', 'needs_you', 'waiting', 'optional']),
   required: z.boolean(),
   detail: z.string(),

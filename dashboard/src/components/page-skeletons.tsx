@@ -47,6 +47,24 @@ function HomeSkeleton({ shape }: { shape: Shape }) {
   );
 }
 
+function ProfileSkeleton() {
+  return (
+    <SkelPage label="Your profile" className="grid grid-cols-1 gap-2 lg:grid-cols-12">
+      <div className="lg:col-span-12">
+        <Head title="Your profile" intro={2} />
+      </div>
+      <SkelModule title="Contact details" className="lg:col-span-5">
+        <div className="px-4 py-3">
+          <SkelLines lines={6} />
+        </div>
+      </SkelModule>
+      <SkelModule title="Experience and skills" className="lg:col-span-7">
+        <SkelRows count={6} badge={false} />
+      </SkelModule>
+    </SkelPage>
+  );
+}
+
 function JobsSkeleton({ shape }: { shape: Shape }) {
   return (
     <SkelPage label="Jobs" className="is-fitted flex flex-col">
@@ -354,7 +372,7 @@ function ConnectSkeleton({ title }: { title: string }) {
   );
 }
 
-const ROUTE_TITLES: Record<string, string> = { '/messages': 'Messages', '/search': 'Search', '/gateway': 'Gateway' };
+const ROUTE_TITLES: Record<string, string> = { '/profile': 'Your profile', '/messages': 'Messages', '/search': 'Search', '/gateway': 'Gateway' };
 
 /**
  * The loading state for the page being opened, chosen by its path and by what is known about where its data
@@ -379,6 +397,8 @@ export function RouteSkeleton() {
       return <SourcesSkeleton shape={shape} />;
     case '/gateway':
       return <GatewaySkeleton />;
+    case '/profile':
+      return <ProfileSkeleton />;
     case '/messages':
       return <MessagesSkeleton />;
     case '/search':

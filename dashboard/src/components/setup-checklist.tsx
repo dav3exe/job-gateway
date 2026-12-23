@@ -17,6 +17,7 @@ const STEP_TITLE: Record<OnboardingStep['id'], string> = {
   sites: 'Add a job site',
   instructions: 'Tell your agent what you want',
   agent: 'Start your agent',
+  profile: 'Fill in your profile',
 };
 
 const STATE_WORD: Record<OnboardingStep['state'], string> = { done: 'Done', needs_you: 'Needs you', waiting: 'Waiting', optional: 'Optional' };
@@ -52,6 +53,8 @@ function StepAction({ step, source }: { step: OnboardingStep; source: DataSource
       return <StepLink href="/sources?tab=sites#add-site" icon="site">Add a site</StepLink>;
     case 'instructions':
       return <StepLink href={setupLinks(source).instructions} icon="instructions">Write them</StepLink>;
+    case 'profile':
+      return <StepLink href="/profile" icon="profile">Fill in my profile</StepLink>;
     case 'agent':
       if (source === 'hosted') return <StepLink href={setupLinks(source).startAgent} icon="key">Agent key</StepLink>;
       return <CopyCommand command="npm.cmd run agent:wait" />;

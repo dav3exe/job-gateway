@@ -96,19 +96,19 @@ describe('GET /api/onboarding', () => {
   it('is open to the agent key, so the agent can guide the owner through setup', async () => {
     const res = await request(app).get('/api/onboarding').set(AGENT);
     expect(res.status).toBe(200);
-    expect(onboardingBody.parse(res.body).data.steps.map((step) => step.id)).toEqual(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent']);
+    expect(onboardingBody.parse(res.body).data.steps.map((step) => step.id)).toEqual(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent', 'profile']);
   });
 
   it('starts with every required step to do and nothing complete', async () => {
     const status = await onboarding();
-    expect(status.steps.map((item) => item.id)).toEqual(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent']);
+    expect(status.steps.map((item) => item.id)).toEqual(['whatsapp', 'chats', 'inboxes', 'sites', 'instructions', 'agent', 'profile']);
     expect(status.byId.whatsapp?.state).toBe('needs_you');
     expect(status.byId.chats?.state).toBe('needs_you');
     expect(status.byId.inboxes).toMatchObject({ state: 'optional', required: false });
     expect(status.byId.sites).toMatchObject({ state: 'optional', required: false });
     expect(status.byId.instructions?.state).toBe('needs_you');
     expect(status.byId.agent?.state).toBe('waiting');
-    expect(status).toMatchObject({ done: 0, required: 4, firstJob: false, complete: false, quietChats: [] });
+    expect(status).toMatchObject({ done: 0, required: 5, firstJob: false, complete: false, quietChats: [] });
   });
 
   it('marks a watched group with no message as waiting, then done once a message is stored', async () => {
@@ -151,12 +151,12 @@ describe('GET /api/onboarding', () => {
     let status = await onboarding();
     expect(status.byId.whatsapp).toMatchObject({ state: 'needs_you', required: false, detail: 'Scan the code with your phone' });
     expect(status.byId.chats).toMatchObject({ state: 'optional', required: false });
-    expect(status).toMatchObject({ done: 0, required: 2 });
+    expect(status).toMatchObject({ done: 0, required: 3 });
 
     link = { status: 'connecting', code: null };
     status = await onboarding();
     expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false });
-    expect(status).toMatchObject({ done: 0, required: 2 });
+    expect(status).toMatchObject({ done: 0, required: 3 });
   });
 
   it('keeps WhatsApp required with an inbox when WhatsApp groups are watched, so an unlinked WhatsApp is still flagged', async () => {
@@ -195,7 +195,7 @@ describe('GET /api/onboarding', () => {
     const status = await onboarding();
     expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false, detail: expect.stringMatching(/WHATSAPP_ENABLED=false/) as unknown });
     expect(status.byId.chats).toMatchObject({ state: 'optional', required: false });
-    expect(status).toMatchObject({ done: 0, required: 2 });
+    expect(status).toMatchObject({ done: 0, required: 3 });
   });
 
   it('still asks for chats when WhatsApp is off but Telegram is on', async () => {
@@ -213,7 +213,7 @@ describe('GET /api/onboarding', () => {
     const status = await onboarding();
     expect(status.byId.whatsapp?.required).toBe(false);
     expect(status.byId.chats).toMatchObject({ state: 'needs_you', required: true });
-    expect(status).toMatchObject({ required: 3 });
+    expect(status).toMatchObject({ required: 4 });
   });
 
   it('never gives a chat\'s WhatsApp id: an unnamed quiet chat is "Unnamed chat"', async () => {
