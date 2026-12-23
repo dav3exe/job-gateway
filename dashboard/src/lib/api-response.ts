@@ -1,11 +1,12 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { ApiError } from './api-error';
+import { ACCOUNT_DELETED, ApiError } from './api-error';
 import { db, type Db } from './db';
 import { authMode, databaseUrl } from './env';
 import type { SavedGateway } from '@/generated/prisma/client';
 import { currentUserId } from './session';
+import { SESSION_COOKIE } from './session-token';
 import { agentOfKey, bearerToken, ranLately, startRun, type AgentKeyRow } from '@/services/agent-key.service';
 import { gatewayOfKey } from '@/services/sync-key.service';
 import { copyState, goToGateway } from '@/services/website-changes.service';
@@ -77,7 +78,9 @@ export function describeError(error: unknown, action: string): { status: number;
 /** An error as `{ message, code }`. */
 export function fail(error: unknown, action: string): NextResponse {
   const { status, code, message } = describeError(error, action);
-  return NextResponse.json({ message, code }, { status });
+  const response = NextResponse.json({ message, code }, { status });
+  if (code === ACCOUNT_DELETED) response.cookies.delete(SESSION_COOKIE);
+  return response;
 }
 
 /**

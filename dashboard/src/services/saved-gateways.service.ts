@@ -1,6 +1,6 @@
-import { ApiError } from '@/lib/api-error';
+import { accountDeleted, ApiError } from '@/lib/api-error';
 import { isAway } from './website-changes.service';
-import type { Db } from '@/lib/db';
+import { isMissingOwner, type Db } from '@/lib/db';
 import { lockCopy } from './website-changes.service';
 import type { RecordGatewayInput, SavedGatewayDto } from '@/schemas/account.schema';
 import { deleteBlobs } from '@/lib/blob-store';
@@ -41,13 +41,19 @@ export async function recordGateway(db: Db, userId: string, { gatewayId, name }:
   if (!existing && (await db.savedGateway.count({ where: { userId } })) >= MAX_GATEWAYS) {
     throw new ApiError(409, 'TOO_MANY_GATEWAYS', `An account keeps at most ${String(MAX_GATEWAYS)} gateways. Remove one first.`);
   }
-  const row = await db.savedGateway.upsert({
-    where: { userId_gatewayId: { userId, gatewayId } },
-    create: { userId, gatewayId, name, pairedAt: now, lastSeenAt: now },
-    update: { name, lastSeenAt: now },
-    select: columns,
-  });
-  return toDto(row);
+  try {
+    const row = await db.savedGateway.upsert({
+      where: { userId_gatewayId: { userId, gatewayId } },
+      create: { userId, gatewayId, name, pairedAt: now, lastSeenAt: now },
+      update: { name, lastSeenAt: now },
+      select: columns,
+    });
+    return toDto(row);
+  } catch (error) {
+    // Its only owner is the account.
+    if (isMissingOwner(error)) throw accountDeleted();
+    throw error;
+  }
 }
 
 /** Another user's record answers the same as a missing one. */
