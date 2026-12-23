@@ -1,6 +1,5 @@
 'use client';
 
-import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useInstructionActions } from '@/hooks/use-instruction-actions';
 import { InstructionsForm } from '@/components/instructions-form';
@@ -34,7 +33,6 @@ interface AgentInstructionsPanelProps {
  * so /agent?view=instructions&for=chat:<id> opens straight on that chat.
  */
 export function AgentInstructionsPanel({ choices, initial, notice, canSpeak = true, canSendAll = true, className }: AgentInstructionsPanelProps) {
-  const router = useRouter();
   const { saveInstructionsFor } = useInstructionActions();
   const [value, setValue] = useState(initial);
   /** Unsaved text or work in progress (recording, polishing, saving): the dropdown waits so nothing is lost. */
@@ -71,7 +69,8 @@ export function AgentInstructionsPanel({ choices, initial, notice, canSpeak = tr
     setValue(next);
     setPicked(true);
     // General is the default, so it stays out of the address.
-    router.replace(instructionsHref(next).replace('#instructions', ''), { scroll: false });
+    // Only the address changes: nothing on the page has to come from the server again.
+    window.history.replaceState(null, '', instructionsHref(next).replace('#instructions', ''));
   };
 
   return (

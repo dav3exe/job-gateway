@@ -14,7 +14,7 @@ import { TabRow } from '@/components/tab-row';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ConversationBody, RouteSkeleton } from '@/components/page-skeletons';
-import { SkelModule } from '@/components/skeleton';
+import { SkelModule, SkelRows } from '@/components/skeleton';
 import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway } from '@/lib/gateway-browser';
 import { formatDay, formatWhen } from '@/lib/format';
@@ -133,7 +133,9 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
   if (failed) return <LoadFailed error={failed} onRetry={() => Promise.all([chatQuery.refetch(), isVoice ? voiceQuery.refetch() : null])} />;
   const chatPage = chatQuery.data;
   const voicePage = isVoice ? voiceQuery.data : null;
-  if (!chatPage || (isVoice && !voicePage)) return <MessagesLoading />;
+  if (!chatPage) return <MessagesLoading />;
+  // The rest of the page stays while the voice notes are read for the first time.
+  const voiceComing = isVoice && !voicePage;
 
   // The chat to read: the one in the address, else (on a laptop or wider) the newest in the list.
   const chats = chatPage.items;
@@ -159,7 +161,6 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
             <div className="flex flex-col gap-2.5 border-b border-line-soft px-5 py-3.5">
               <TabRow
                 label="Which chats"
-                scroll={false}
                 tabs={FILTERS.map((item) => ({
                   key: item.key,
                   href: messagesHref({ filter: item.key, q: item.key === 'voice' ? undefined : q }),
@@ -181,7 +182,9 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
                 </form>
               )}
             </div>
-            {isVoice ? (
+            {voiceComing ? (
+              <SkelRows count={7} badge={false} />
+            ) : isVoice ? (
               <VoiceList notes={voiceNotes} chats={chats} nextCursor={voicePage?.nextCursor ?? null} paging={voicePaging ?? { trail: [] }} selectedId={parsed.message} filter={filter} />
             ) : (
               <ChatList chats={chats} total={chatPage.total ?? null} selectedId={chatId} place={place} />
@@ -201,7 +204,7 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
             />
           ) : (
             <Module title="Conversation">
-              <p className="px-5 py-4 text-[0.8125rem] text-muted">Choose a chat on the left to read it here.</p>
+              {voiceComing ? <SkelRows count={5} badge={false} /> : <p className="px-5 py-4 text-[0.8125rem] text-muted">Choose a chat on the left to read it here.</p>}
             </Module>
           )}
         </div>

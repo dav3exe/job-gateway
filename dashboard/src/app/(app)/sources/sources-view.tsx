@@ -643,7 +643,6 @@ function SitesTab({
       {allSites.length >= SITE_FILTER_FROM ? (
         <TabRow
           label="Filter job sites"
-          scroll={false}
           className="mx-5 my-3"
           tabs={(
             [

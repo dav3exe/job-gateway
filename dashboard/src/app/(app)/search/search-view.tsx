@@ -148,7 +148,6 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
         </form>
         <TabRow
           label="Where to search"
-          scroll={false}
           tabs={SOURCES.map((item) => ({
             key: item.key,
             href: searchHref({ q: query, app: item.key }),
