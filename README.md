@@ -103,6 +103,9 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | POST | `/profile/check` | You checked what an agent filled in and it is correct |
 | GET | `/profile/changes` | Owner key. What agents changed in the profile, newest first; `POST /profile/changes/:id/undo` takes one back |
 | POST | `/profile/documents` | Add a PDF or Word file (the raw body, up to 10 MB; `?kind=&fileName=`). `GET /profile/documents/:id` gives its path, `PATCH` makes a CV the main one, `DELETE` (owner key) removes it |
+| GET | `/notes` | How you like things done, for every agent |
+| POST | `/notes` | Add a note, or reword one (`replaces`). An agent sends your words (`ownerSaid`). `POST /notes/:id/remove` removes one |
+| PATCH | `/notes/:id` | Owner key. Edit a note; `POST /notes/:id/restore` puts a removed one back, `POST /notes/seen` clears the New marks |
 | PUT | `/jobs/:id/reply-clues` | `{ appliedWith?, replyClues? }`: the email address applied with, and up to 10 addresses, domains or names a reply may come from |
 | GET | `/replies` | Emails that may answer an application, for the agent: `{ items, total, needCompany }` |
 | POST | `/replies/:id/report` | What such an email means: `{ result, jobId? }`, `result` one of `replied`, `interview`, `offer`, `not_selected`, `receipt`, `not_related`, `unsure` |
@@ -253,6 +256,7 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 | `record_outcome` | How an application went: they replied, interview, offer or not selected |
 | `get_profile`, `update_profile`, `confirm_profile` | Read, fill in and change your profile, and record that you checked it |
 | `add_profile_document`, `get_profile_document`, `set_main_cv` | Your CV and other documents |
+| `save_note`, `remove_note` | How you like things done, for every agent |
 | `list_replies` | Emails from companies you applied to, from the inboxes you allow |
 | `report_reply` | What such an email means for which application |
 | `set_reply_clues` | The address applied with, and who a reply will come from |

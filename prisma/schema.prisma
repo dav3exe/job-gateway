@@ -603,3 +603,31 @@ model ProfileDocument {
 
   @@index([createdAt])
 }
+
+/// How the owner likes things done, told to one agent and read by all of them (milestone P2). Kept on this computer.
+model LearnedNote {
+  id           String    @id @default(cuid())
+  text         String
+  /// everything | whatsapp | telegram | web: where it applies
+  scope        String    @default("everything")
+  /// kept | removed
+  status       String    @default("kept")
+  /// owner | agent
+  createdBy    String
+  /// The owner's own words behind it. Always there when an agent saved it.
+  ownerSaid    String?
+  /// What the agent calls itself. All agents share one key, so this is not proof.
+  agentName    String?
+  /// What it said before an agent reworded it.
+  replacedText String?
+  /// When an agent removed it: the owner's words asking for that, and the agent.
+  removedSaid  String?
+  removedBy    String?
+  /// When the owner first saw what an agent wrote.
+  seenAt       DateTime?
+  createdAt    DateTime  @default(now())
+  /// Saved, reworded or removed last.
+  changedAt    DateTime  @default(now())
+
+  @@index([status, changedAt])
+}

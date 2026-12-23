@@ -1,5 +1,6 @@
 import type { PrismaClient } from '../lib/prisma.js';
 import { WRITING_STANDARD } from '../lib/writing-standard.js';
+import type { NoteService } from './note.service.js';
 import type { ProfileDto, ProfileNeed, ProfileService } from './profile.service.js';
 import { findInboxesWithInstructions } from '../models/email-account.model.js';
 import { asPolicy, resolveSendPolicy, sendPolicyTable, type SendPolicy } from '../lib/send-policy.js';
@@ -50,6 +51,11 @@ export interface InstructionsDto {
    * Null where the gateway keeps no profile.
    */
   profile: { done: boolean; missing: ProfileNeed[]; needsCheck: boolean; todo: string | null } | null;
+  /**
+   * How the owner likes things done, told to this agent or another one. After the owner's instructions, before the
+   * guide's defaults. scope: everything, or only whatsapp, telegram or web (job websites).
+   */
+  notes: { id: string; text: string; scope: string }[];
   general: GeneralInstructionsDto;
   /** Always all four platforms, with null where nothing was set. */
   platforms: PlatformInstructionsDto[];
@@ -102,15 +108,17 @@ export class InstructionsService {
   constructor(
     private readonly prisma: PrismaClient,
     private readonly profile?: Pick<ProfileService, 'get'>,
+    private readonly notes?: Pick<NoteService, 'forAgents'>,
   ) {}
 
   async get(): Promise<InstructionsDto> {
-    const [settings, chats, sources, inboxes, profile] = await Promise.all([
+    const [settings, chats, sources, inboxes, profile, notes] = await Promise.all([
       findPlatformSettings(this.prisma),
       findChatsWithInstructions(this.prisma),
       findSourcesWithInstructions(this.prisma),
       findInboxesWithInstructions(this.prisma),
       this.profile?.get(),
+      this.notes?.forAgents(),
     ]);
     const table = sendPolicyTable(settings);
     const byTarget = new Map(settings.map((setting) => [setting.platform, setting]));
@@ -119,6 +127,7 @@ export class InstructionsService {
     return {
       writing: { version: WRITING_STANDARD.version, text: WRITING_STANDARD.text },
       profile: profile ? { done: profile.done, missing: profile.missing, needsCheck: profile.needsCheck, todo: profileTodo(profile) } : null,
+      notes: notes ?? [],
       general: {
         instructions: generalRow?.instructions ?? null,
         sendPolicy: asPolicy(generalRow?.sendPolicy),

@@ -33,6 +33,7 @@ Base URL `{{BASE}}/api`, header `Authorization: Bearer <your agent key>`. Succes
 3. **Start the watcher** (below) if it is not already running in this session.
 4. **Tidy waiting dictations** (duty 5), **ask me about any skills I offered you** (duty 7), **read any notices** (duty 8), then send approved drafts and rewrite any I sent back (duty 3), then work through new jobs (duty 1) and due websites (duty 4).
 5. **Fill in my profile if it is not done:** when `get_instructions` has `profile.todo`, read it with `get_profile`, fill in the empty fields with what you already know about me (your memory, our chats, my CV) using `update_profile`, leave out what you do not know, never guess, then show me and ask me to check it. When I say it is correct, call `confirm_profile`.
+   `get_instructions` also has `notes`: how I like things done, told to you or another agent. Follow them after my instructions. When I correct you or say how I like something done and it will matter again, ask "Should I save this to Job Gateway, so your other agents know it too?" and call `save_note` on a yes. When I tell you to remember it, save it straight away.
 6. **Tell me what needs me** (see Keeping me informed).
 
 ## The watcher: how you hear about new work
@@ -112,6 +113,8 @@ The team sometimes sends a short notice to every connected agent, such as a new 
 | `confirm_profile` | `POST /api/profile/check` | I checked my profile and said it is correct |
 | `add_profile_document` | `POST /api/profile/documents` | Copy a CV or other document I gave you into my profile |
 | `get_profile_document` | `GET /api/profile/documents/<id>` | Where a document is on this computer, to attach it |
+| `save_note` | `POST /api/notes` | Save or reword how I like something done, with my words in `ownerSaid`, for all my agents |
+| `remove_note` | `POST /api/notes/<id>/remove` | Remove a note when I say it no longer holds |
 | `set_main_cv` | `PATCH /api/profile/documents/<id>` | Choose my main CV, when I ask |
 | `get_instructions` | `GET /api/instructions` | My instructions, general to specific, with the send setting at each level. Read first |
 | `gateway_status` | `GET /api/health`, `GET /api/jobs/summary` | Connected apps, live job counts, drafts waiting, my setup checklist |
