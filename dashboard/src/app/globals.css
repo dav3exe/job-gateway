@@ -766,6 +766,25 @@ body:has(.page-shell) {
     opacity: 0;
   }
 }
+/* The not found page's robot looks left, then right, once, and stays looking right. */
+.robot-eyes {
+  animation: robot-look 1.8s var(--ease-land) 0.4s backwards;
+}
+@keyframes robot-look {
+  0%,
+  15% {
+    transform: translateX(-17px);
+  }
+  35%,
+  60% {
+    transform: translateX(-34px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .robot-eyes {
+    animation: none;
+  }
+}
 /* A number that changed rolls in from below. */
 .count-in {
   display: inline-block;

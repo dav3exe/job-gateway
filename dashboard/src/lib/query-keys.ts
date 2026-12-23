@@ -56,6 +56,7 @@ export const gatewayKeys = {
 
 /** Kept on our server for the signed-in account, outside the gateway's family so its minute refresh leaves them alone. */
 export const accountKeys = {
+  me: () => ['account', 'me'] as const,
   gateways: () => ['account', 'gateways'] as const,
   agentKey: () => ['account', 'agent-key'] as const,
   /** The skills this person suggested, and what became of each (S3). */

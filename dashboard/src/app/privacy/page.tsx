@@ -168,11 +168,14 @@ export default function PrivacyPage() {
         <li>
           To remove the website jobs copy from your account, use the <strong>Gateway</strong> page. Nothing on your computer is deleted.
         </li>
-        <li>To delete your account and everything stored with it, email {mail}. We delete it within 30 days.</li>
+        <li>
+          To delete your account and everything the website keeps for you, choose <strong>Delete my account</strong> at the bottom of the <strong>Gateway</strong> page. It is deleted
+          straight away. If you can&rsquo;t sign in, email {mail} and we delete it within 30 days.
+        </li>
       </ul>
 
       <h2>Your choices</h2>
-      <p>You can ask to see, correct, download or delete the data we hold about you by emailing {mail}.</p>
+      <p>You can delete your account yourself, as described above. To see, correct or download the data we hold about you, email {mail}.</p>
 
       <h2>Keeping it safe</h2>
       <p>

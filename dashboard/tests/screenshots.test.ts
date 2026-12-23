@@ -1,6 +1,7 @@
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/lib/db';
+import { DELETE as deleteAccountRoute, GET as accountRoute } from '@/app/api/account/route';
 import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
 import { makeAgentKey } from '@/services/agent-key.service';
@@ -234,6 +235,42 @@ describe('the one-time link attach_application gives', () => {
     const through = async (path: string) => (await proxy(new NextRequest(`https://app.example.com${path}`))).status;
     expect(await through('/api/screenshot-uploads?t=x')).toBe(200);
     expect(await through('/api/captures/abc/screenshot')).toBe(401);
+  });
+});
+
+describe('deleting the account', () => {
+  const remove = (body: unknown) => deleteAccountRoute(new Request('https://app.example.com/api/account', { method: 'DELETE', body: JSON.stringify(body) }));
+
+  it('deletes everything it stored, screenshots included, signs this browser out, and leaves other accounts alone', async () => {
+    await upload(await makeAgentKey(test.db, dave), (await formJob()).id, PNG);
+    now.userId = chloe;
+    const hers = await formJob(chloe);
+    await upload(await makeAgentKey(test.db, chloe), hers.id, PNG);
+    now.userId = dave;
+    expect(store.files.size).toBe(2);
+
+    const response = await remove({ confirm: 'DELETE' });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('set-cookie')).toContain('gw_session=;');
+    expect((await test.db.user.findMany({ select: { id: true } })).map((user) => user.id)).toEqual([chloe]);
+    expect((await test.db.websiteJob.findMany({ select: { id: true } })).map((job) => job.id)).toEqual([hers.id]);
+    expect([...store.files.keys()].every((path) => path.includes(chloe))).toBe(true);
+    expect(store.files.size).toBe(1);
+  });
+
+  it('deletes nothing without the typed word, or signed out', async () => {
+    for (const body of [null, {}, { confirm: 'delete' }, { confirm: 'DELETE', userId: chloe }]) expect((await remove(body)).status).toBe(400);
+    now.userId = null;
+    expect((await remove({ confirm: 'DELETE' })).status).toBe(401);
+    expect(await test.db.user.count()).toBe(2);
+  });
+
+  it('signs out another browser still signed in to it', async () => {
+    expect(await (await accountRoute()).json()).toEqual({ data: { email: 'dave@example.com' } });
+    await remove({ confirm: 'DELETE' });
+    const response = await accountRoute();
+    expect([response.status, response.headers.get('set-cookie')?.includes('gw_session=;')]).toEqual([401, true]);
   });
 });
 
