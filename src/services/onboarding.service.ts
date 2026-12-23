@@ -92,7 +92,7 @@ export class OnboardingService {
     const whatsappNeeded = !otherSources || sources.some((chat) => !isTelegramJid(chat.jid));
     const whatsapp: OnboardingStep =
       whatsappOff
-        ? { id: 'whatsapp', state: 'optional', required: false, detail: 'Off (WHATSAPP_ENABLED=false in .env)' }
+        ? { id: 'whatsapp', state: 'optional', required: false, detail: 'Turned off for this gateway' }
         : whatsappState === 'open' || whatsappState === 'paused'
           ? { id: 'whatsapp', state: 'done', required: whatsappNeeded, detail: whatsappState === 'paused' ? 'Linked, paused' : 'Linked' }
           : linkWaiting
@@ -132,7 +132,7 @@ export class OnboardingService {
         id: 'agent',
         state: listening > 0 || working ? 'done' : 'waiting',
         required: true,
-        detail: working ? 'Working' : listening > 0 ? 'Listening' : 'No agent listening yet',
+        detail: working ? 'Working' : listening > 0 ? 'Running' : 'Not running yet',
       },
       // Last: the agent fills it in, so it has to be running first.
       ...(profile ? [profileStep(profile)] : []),

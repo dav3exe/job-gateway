@@ -24,8 +24,10 @@ import { createListingController } from './controllers/listing.controller.js';
 import { createJobController } from './controllers/job.controller.js';
 import { createInstructionsController } from './controllers/instructions.controller.js';
 import { createGuideController } from './controllers/guide.controller.js';
+import { createAttentionController } from './controllers/attention.controller.js';
 import { createPairingController } from './controllers/pairing.controller.js';
 import { createRetentionController } from './controllers/retention.controller.js';
+import { AttentionService } from './services/attention.service.js';
 import { RetentionService } from './services/retention.service.js';
 import { RetentionSettingsService } from './services/retention-settings.service.js';
 import { createFileLinkController } from './controllers/file-link.controller.js';
@@ -128,6 +130,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const sourceController = createSourceController(new SourceService(prisma, events), new SweepHelpService(prisma), logger, pictures);
   const router = createRouter({
     accountLink: createAccountLinkController(accountLink, logger),
+    attention: createAttentionController(new AttentionService(prisma, jobQueries), logger),
     chats: chatController,
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
     emailAccounts: createEmailAccountController(emailAccounts, logger),

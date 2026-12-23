@@ -34,7 +34,7 @@ export default function PrivacyPage() {
       <h2>What stays on your computer</h2>
       <p>The desktop app (the &ldquo;gateway&rdquo;) keeps these in your computer&rsquo;s app data folder, and never sends them to us:</p>
       <ul>
-        <li>messages, voice notes, pictures and files from the chats you watch, and their transcripts;</li>
+        <li>messages, voice notes, pictures and files from the chats you watch, and their transcripts. The chats where you message yourself (on WhatsApp, and Saved Messages on Telegram) are always watched;</li>
         <li>job alert emails, and the inboxes you add with what is needed to sign in to them;</li>
         <li>if you turn on &ldquo;Check for replies to my applications&rdquo;, the emails it finds from companies you applied to (see below);</li>
         <li>your WhatsApp and Telegram sign-ins;</li>
@@ -105,6 +105,10 @@ export default function PrivacyPage() {
           drafts your agent writes (who it goes to, the subject and the text), with when you approved and sent them.
         </li>
         <li>
+          <strong>How your applications went:</strong> for jobs from job websites, the answer you got (a reply, an interview, an offer or a no), its date, and a history of the job
+          with who recorded each step. If the answer came from an email, we don&rsquo;t store who sent it or what it says.
+        </li>
+        <li>
           <strong>Application forms:</strong> when your agent fills in a form on a job website, what it typed (each field&rsquo;s label and value) and a screenshot of the
           page, before and after it submits, so you can see the form before you approve it. Screenshots are kept by Vercel and deleted 30 days after the
           application is sent, or 60 days after they arrive if it never is.
@@ -113,7 +117,7 @@ export default function PrivacyPage() {
           <strong>Your agent key,</strong> if you make one, stored so it cannot be read back.
         </li>
         <li>
-          <strong>Notification settings:</strong> which emails you want, and for each browser you allow, what is needed to send it notifications.
+          <strong>Notification settings:</strong> which emails you want, and for each browser you allow, what is needed to send it notifications. We also email you once when you sign up, to help you start.
         </li>
         <li>
           <strong>Skills you suggest:</strong> the name, link and reason you give. The Job Gateway team sees your email address next to each suggestion.

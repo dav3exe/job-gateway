@@ -197,7 +197,7 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
                 const chosen = Array.from(event.dataTransfer.files);
                 if (chosen.length > 0) void readFiles(chosen);
               }}
-              className={`flex flex-col items-center gap-3 border border-dashed px-4 py-8 text-center text-[0.8125rem] transition-colors duration-200 ease-out ${dropping ? 'border-ink bg-paper' : 'border-faint'}`}
+              className={`flex flex-col items-center gap-3 border border-dashed px-5 py-8 text-center text-[0.8125rem] transition-colors duration-200 ease-out ${dropping ? 'border-ink bg-paper' : 'border-faint'}`}
             >
               <p className="max-w-[60ch] text-pretty">
                 <b className="block">Drop the skill&apos;s files here</b>
@@ -235,13 +235,13 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
                   aria-expanded={open}
                   aria-controls={`${id}-body`}
                   onClick={() => setOpenFile(open ? null : index)}
-                  className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2"
+                  className="flex w-full cursor-pointer items-center gap-3 px-5 py-3 text-left text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2"
                 >
                   <span className="min-w-0 flex-1 font-mono font-bold break-all">{path || 'New file'}</span>
                   <span className="num shrink-0 text-xs text-muted">{lineCount(typed[index]?.text ?? '')}</span>
                   {open ? <Minus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} /> : <Plus aria-hidden className="size-4 shrink-0" strokeWidth={1.5} />}
                 </button>
-                <div id={`${id}-body`} className={open ? 'flex flex-col items-start gap-3 px-4 pt-1 pb-5' : 'hidden'}>
+                <div id={`${id}-body`} className={open ? 'flex flex-col items-start gap-3 px-5 pt-1 pb-5' : 'hidden'}>
                   {/* SKILL.md keeps its name: every skill needs that file. */}
                   {field.path === MAIN_FILE ? null : (
                     <FormField id={`${id}-path`} label="File name" error={error?.path?.message} className="w-full sm:max-w-sm">
@@ -431,7 +431,7 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
           return (
             <li key={item.title} className="border-b border-line-soft last:border-b-0">
               <section ref={open ? panel : undefined} tabIndex={-1} aria-labelledby={`step-${String(index)}`} aria-current={open ? 'step' : undefined} className="scroll-mt-4 outline-none">
-                <div className="relative flex items-start gap-3 p-4 sm:px-5">
+                <div className="relative flex items-start gap-3 p-5 sm:px-5">
                   <StepMark number={index + 1} state={open ? 'open' : later ? 'later' : 'done'} />
                   <div className="min-w-0 flex-1 pt-0.5">
                     <h2 id={`step-${String(index)}`} className={`text-base font-bold ${later ? 'text-muted' : ''}`}>
@@ -445,13 +445,13 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
                       type="button"
                       aria-describedby={`step-${String(index)}`}
                       onClick={() => goTo(index)}
-                      className="cursor-pointer pt-1 text-[0.8125rem] font-bold underline underline-offset-2 after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ink"
+                      className="cursor-pointer pt-1 text-[0.8125rem] font-bold underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ink"
                     >
                       Change
                     </button>
                   )}
                 </div>
-                <div className={open ? 'px-4 pb-5 sm:pr-5 sm:pl-15' : 'hidden'}>
+                <div className={open ? 'px-5 pb-5 sm:pr-5 sm:pl-15' : 'hidden'}>
                   {index === 0 ? fileFields : index === 1 ? ownerFields : sourceFields}
                   {open ? actions : null}
                 </div>

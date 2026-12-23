@@ -40,14 +40,14 @@ export function AgentKeyModule({ away = false, className }: { away?: boolean; cl
 
   return (
     <Module id="agent-key" title="Agent key" className={className}>
-      <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+      <div className="flex flex-col gap-3 p-5 text-[0.8125rem]">
         {away ? (
           <p className="max-w-[70ch]">
             <strong>Your gateway has not been in touch for a day.</strong> Until it is back, an agent can search your websites with this key. Once the gateway is back, what the agent found and
             drafted goes to it, and this key stops working while the gateway is on.
           </p>
         ) : null}
-        <p className="max-w-[70ch] text-muted">The agent has to run somewhere: on a computer that is on, or as a scheduled task in an AI app that runs online.</p>
+        <p className="max-w-[70ch] text-muted">This key lets your AI agent search job websites for you. It needs a computer that is on, or an AI app that runs online.</p>
         {current.isPending ? (
           <div role="status" aria-busy="true" className="flex flex-col gap-3">
             <span className="sr-only">Loading your agent key</span>
@@ -63,8 +63,7 @@ export function AgentKeyModule({ away = false, className }: { away?: boolean; cl
         ) : current.data === null ? (
           <>
             <p className="max-w-[70ch]">
-              Make a key, then paste the instructions into your agent (Claude Code, for example). It can search your websites, record jobs and write drafts. It cannot
-              approve drafts or change your instructions.            </p>
+              Make a key, then paste the instructions into your AI, for example Claude Code. It can find jobs and write drafts, but only you can approve them.            </p>
             <div>
               <Button type="button" variant="primary" disabled={busy} aria-busy={busy} onClick={() => make.mutate()}>
                 {make.isPending ? 'Making the key…' : 'Make an agent key'}
@@ -79,10 +78,10 @@ export function AgentKeyModule({ away = false, className }: { away?: boolean; cl
               <dd className="num mb-1.5 sm:mb-0">{formatFull(current.data.madeAt)}</dd>
               <dt className="text-muted">Last run</dt>
               <dd className="num mb-1.5 sm:mb-0">{current.data.lastRunAt ? formatFull(current.data.lastRunAt) : 'Not yet'}</dd>
-              <dt className="text-muted">Runs</dt>
+              <dt className="text-muted">How often</dt>
               <dd>
-                {current.data.runsPerDay === 1 ? 'Runs once a day for up to an hour, or twice a day if any website is set to every 12 hours.' : 'Two a day, up to an hour each.'}
-                {current.data.nextRunAt ? ` The next can start ${formatFull(current.data.nextRunAt)}.` : null}
+                {current.data.runsPerDay === 1 ? 'Once a day, for up to an hour.' : 'Twice a day, for up to an hour each.'}
+                {current.data.nextRunAt ? ` Next from ${formatFull(current.data.nextRunAt)}.` : null}
               </dd>
             </dl>
             {confirming ? (
@@ -105,7 +104,7 @@ export function AgentKeyModule({ away = false, className }: { away?: boolean; cl
                   New key…
                 </Button>
                 <Button type="button" onClick={() => setConfirming('remove')}>
-                  Remove…
+                  Remove the key…
                 </Button>
               </div>
             )}

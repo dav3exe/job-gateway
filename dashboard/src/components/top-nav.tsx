@@ -3,6 +3,7 @@
 import { Bot, Briefcase, Cable, House, Inbox, MessageSquare, Search, type LucideIcon } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useSlidingMark } from '@/hooks/use-sliding-mark';
 
 /**
  * The profile (/profile) belongs to Home, which has the icon that opens it.
@@ -22,11 +23,13 @@ const LINKS: readonly { href: string; label: string; icon: LucideIcon }[] = [
 /** badges: something to show after a tab's label, such as the count of job sites that need you (a server component). */
 export function TopNav({ badges = {} }: { badges?: Partial<Record<string, React.ReactNode>> }) {
   const pathname = usePathname();
+  const current = (href: string) => pathname === href || (href === '/' && pathname === '/profile');
+  const row = useSlidingMark<HTMLElement>(LINKS.find((link) => current(link.href))?.href ?? '');
   return (
-    <nav aria-label="Main" className="tabbar flex max-md:grid max-md:grid-cols-7">
+    <nav ref={row} aria-label="Main" className="tabbar flex max-md:grid max-md:grid-cols-7">
       {LINKS.map((link) => (
-        <Link key={link.href} href={link.href} aria-current={pathname === link.href || (link.href === '/' && pathname === '/profile') ? 'page' : undefined}>
-          <link.icon aria-hidden className="tabbar-icon size-4" strokeWidth={1.5} />
+        <Link key={link.href} href={link.href} aria-current={current(link.href) ? 'page' : undefined}>
+          <link.icon aria-hidden className="tabbar-icon size-5" strokeWidth={1.5} />
           {link.label}
           {badges[link.href]}
         </Link>

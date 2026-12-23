@@ -29,7 +29,7 @@ export function FirstVisit({ profile, onStart }: { profile: Profile; onStart: (p
   return (
     <div className="flex flex-col gap-2">
       <CallName value={profile.profile.callName} />
-      <section aria-label="What your profile needs" className="module px-4 py-3">
+      <section aria-label="What your profile needs" className="module px-5 py-3">
         <h2 className="text-[0.9375rem] font-bold">To finish your profile, we need</h2>
         <ul className="mt-1.5 flex flex-wrap gap-x-6 gap-y-1 text-sm">
           <li>Your full name</li>
@@ -38,9 +38,9 @@ export function FirstVisit({ profile, onStart }: { profile: Profile; onStart: (p
         </ul>
         <p className="mt-1 text-[0.8125rem] text-muted">Everything else is optional.</p>
       </section>
-      <Module title="Let your AI agent fill it in" className="border-ink">
-        <p className="max-w-[76ch] px-4 py-3 text-sm">Once your agent is connected, it fills in what it already knows about you and leaves out what it doesn&apos;t. Then it asks you to check it.</p>
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-soft px-4 py-3">
+      <Module title="Let your AI agent fill it in" needsOwner>
+        <p className="max-w-[76ch] px-5 py-3 text-sm">Once your agent is connected, it fills in what it already knows about you and leaves out what it doesn&apos;t. Then it asks you to check it.</p>
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-line-soft px-5 py-3">
           <div className="min-w-0 flex-1 basis-72">
             <p className="text-sm font-bold">Give it your CV</p>
             <p className="text-[0.8125rem] text-muted [overflow-wrap:anywhere]">{cv ? `Added: ${cv.fileName}` : 'Then it can fill in more and ask you less. PDF or Word file, up to 10 MB.'}</p>
@@ -48,7 +48,7 @@ export function FirstVisit({ profile, onStart }: { profile: Profile; onStart: (p
           </div>
           <DocumentPicker kind="cv" label={cv ? 'Add another CV' : 'Add your CV'} primary={!cv} onResult={setResult} />
         </div>
-        <div className="border-t border-line-soft px-4 py-3">
+        <div className="border-t border-line-soft px-5 py-3">
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="min-w-0 flex-1 basis-72">
               <p className="text-sm font-bold">Hasn&apos;t it started yet?</p>
@@ -72,7 +72,7 @@ export function FirstVisit({ profile, onStart }: { profile: Profile; onStart: (p
       <Module title="Or fill it in yourself">
         <ul>
           {PARTS.map((part, index) => (
-            <li key={part.key} className={cn('flex items-center gap-3 px-4 py-2', index > 0 && 'border-t border-line-soft')}>
+            <li key={part.key} className={cn('flex items-center gap-3 px-5 py-2', index > 0 && 'border-t border-line-soft')}>
               <div className="min-w-0 flex-1">
                 <p className="text-sm font-bold">{part.name}</p>
                 <p className="text-[0.8125rem] text-muted">{part.what}</p>
@@ -97,7 +97,7 @@ function CallName({ value }: { value: string | null }) {
   return (
     <form
       noValidate
-      className="module px-4 py-3.5"
+      className="module px-5 py-3.5"
       onSubmit={(event) => {
         event.preventDefault();
         startTransition(async () => {

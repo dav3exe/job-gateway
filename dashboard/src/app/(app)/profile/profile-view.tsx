@@ -28,22 +28,19 @@ export function ProfileView() {
   const profile = query.data;
   const first = isUnfilled(profile) && startWith === null;
   return (
-    <div className={cn('page-shell flex flex-col gap-0 sm:gap-0', first && 'is-narrow')}>
+    <div className={cn('page-shell flex flex-col', first && 'is-narrow')}>
       <header className="pb-1">
-        <Link href="/" className="inline-flex min-h-8 items-center gap-1 text-[0.8125rem] font-medium underline underline-offset-2">
+        <Link href="/" className="inline-flex min-h-8 items-center gap-1 text-[0.8125rem] text-muted no-underline hover:text-ink hover:underline">
           <ChevronLeft aria-hidden className="size-4" strokeWidth={1.5} />
-          Back to Home
+          Home
         </Link>
-        <h1 className="text-[1.625rem] leading-tight font-bold sm:text-[2rem]">Your profile</h1>
-        <p className="mt-1.5 max-w-2xl text-base text-muted">Your AI agents use these details to fill in job applications for you. Change them here, or tell your agent what to change.</p>
-        <p className="mt-1.5 mb-3 max-w-[88ch] text-[0.8125rem] text-muted">
-          Your profile is kept on this computer. The AI agents you connect can read and change it, and what they read goes to their AI provider.
-        </p>
+        <h1 className="mt-1 text-[1.75rem] leading-[1.15] font-bold tracking-[-0.02em] sm:text-[2.125rem]">Your profile</h1>
+        <p className="mt-1.5 max-w-2xl text-base text-muted">Your agent uses these details to fill in applications. Change them here, or just tell your agent.</p>
       </header>
       {first ? <FirstVisit profile={profile} onStart={setStartWith} /> : <Filled profile={profile} startWith={startWith} />}
-      <p className="mt-3.5 max-w-[88ch] text-[0.8125rem] text-muted">
-        Don&apos;t add passwords, bank or card numbers, or ID numbers. If an application asks for one, your agent will ask you. The kinds of jobs you want, and where, go in{' '}
-        <Link href="/gateway#instructions" className="text-ink underline underline-offset-2">your instructions</Link>.
+      <p className="max-w-[80ch] text-xs text-muted">
+        Kept on this computer. Your AI agents can read and change it, and what they read goes to the company that runs them. Don&apos;t add passwords, card or ID numbers. To say which jobs you want, use{' '}
+        <Link href="/agent?view=instructions#instructions" className="text-ink underline">your instructions</Link>.
       </p>
     </div>
   );
@@ -51,9 +48,9 @@ export function ProfileView() {
 
 function Filled({ profile, startWith }: { profile: Profile; startWith: StartWith | null }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-4">
       {profile.missing.length > 0 ? (
-        <section aria-label="What your profile needs" className="module px-4 py-3">
+        <section aria-label="What your profile needs" className="module needs-owner px-5 py-4">
           <p className="text-[0.9375rem] font-bold">Your profile still needs {needsText(profile.missing)}.</p>
           <p className="text-[0.8125rem] text-muted">Everything else is optional.</p>
         </section>
@@ -61,7 +58,7 @@ function Filled({ profile, startWith }: { profile: Profile; startWith: StartWith
         <CheckProfile needsCheck={profile.needsCheck} />
       )}
       {profile.needsCheck ? null : <AgentChanges />}
-      <div className="grid grid-cols-1 gap-2 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-12">
         <ContactDetails profile={profile.profile} startEditing={startWith === 'contact'} className="lg:col-span-5" />
         <Experience profile={profile.profile} startOpen={startWith === 'experience'} className="lg:col-span-7" />
       </div>

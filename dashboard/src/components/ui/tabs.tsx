@@ -6,7 +6,7 @@ import { cn } from '@/lib/utils';
 
 /**
  * shadcn/ui's Tabs on Radix (arrow keys move between tabs), for parts of one thing shown one at a time inside a
- * module. The chosen tab is bold over a 3 px ink rule. For filters that change the address, use TabRow.
+ * module. The chosen tab stands over a 2 px ink rule. For filters that change the address, use TabRow.
  */
 function Tabs(props: ComponentProps<typeof TabsPrimitive.Root>) {
   return <TabsPrimitive.Root {...props} />;
@@ -21,9 +21,9 @@ function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsPrimitiv
   return (
     <TabsPrimitive.Trigger
       className={cn(
-        '-mb-px min-h-11 flex-1 cursor-pointer border-b-[3px] border-transparent px-3.5 py-1.5 text-sm font-medium text-muted sm:min-h-9 sm:flex-none',
+        '-mb-px min-h-11 flex-1 cursor-pointer border-b-2 border-transparent px-4 py-2 text-sm font-medium text-muted sm:min-h-10 sm:flex-none',
         'transition-colors duration-200 ease-out hover:text-ink focus-visible:-outline-offset-2 motion-reduce:transition-none',
-        'data-[state=active]:border-ink data-[state=active]:font-bold data-[state=active]:text-ink',
+        'data-[state=active]:border-ink data-[state=active]:text-ink',
         className,
       )}
       {...props}
@@ -32,7 +32,7 @@ function TabsTrigger({ className, ...props }: ComponentProps<typeof TabsPrimitiv
 }
 
 function TabsContent({ className, ...props }: ComponentProps<typeof TabsPrimitive.Content>) {
-  return <TabsPrimitive.Content className={cn('pt-3', className)} {...props} />;
+  return <TabsPrimitive.Content className={cn('pt-4 data-[state=active]:animate-[fade-in_180ms_ease-out]', className)} {...props} />;
 }
 
 export { Tabs, TabsList, TabsTrigger, TabsContent };

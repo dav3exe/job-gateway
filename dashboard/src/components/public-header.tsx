@@ -7,7 +7,7 @@ const LINKS = [
   { href: '/privacy', label: 'Privacy' },
 ] as const;
 
-const linkClass = 'underline-offset-4 transition-colors duration-200 ease-out hover:underline aria-[current=page]:font-bold aria-[current=page]:underline';
+const linkClass = 'underline-offset-4 transition-colors duration-200 ease-out hover:underline aria-[current=page]:text-white aria-[current=page]:underline';
 
 function PageLinks({ current }: { current?: string }) {
   return LINKS.map((link) => (
@@ -29,14 +29,14 @@ export function PublicHeader({ signIn, current }: { signIn: string; current?: st
         <Link href="/" className="flex min-h-11 items-center gap-3">
           {/* The cropped mark on black: lighten drops its black ground into the bar's ink. The name beside it is the link text. */}
           <Image src="/brand/jg-mark.png" alt="" width={48} height={32} priority className="h-8 w-12 mix-blend-lighten" />
-          <span className="border-l border-white/25 pl-3 text-[1.0625rem] leading-6 font-bold">Job Gateway</span>
+          <span className="text-[1.0625rem] leading-6 font-bold tracking-[-0.01em]">Job Gateway</span>
         </Link>
         <nav aria-label="About Job Gateway" className="ml-auto flex items-center gap-6 text-[0.8125rem] text-white/90 max-md:hidden">
           <PageLinks current={current} />
         </nav>
         <a
           href={signIn}
-          className="flex min-h-9 items-center border border-white px-3 text-[0.8125rem] font-bold transition-colors duration-200 ease-out hover:bg-white hover:text-ink max-md:ml-auto"
+          className="flex min-h-10 items-center rounded-[2px] border border-white/40 px-4 text-[0.8125rem] font-medium transition-colors duration-200 ease-out hover:bg-white hover:text-ink max-md:ml-auto"
         >
           Sign in
         </a>

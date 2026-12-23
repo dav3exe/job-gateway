@@ -1,3 +1,4 @@
+import type { Attention, Connection } from './notice-rules.js';
 import type { AccountState, AlertInbox, AppConnection, ChatApp, JobSite, LinkCode, PairedBrowser, PanelState, WatchedChat, WebsiteCopy } from '../shared/types.js';
 
 type Live = NonNullable<PanelState['live']>;
@@ -113,6 +114,26 @@ export class GatewayApi {
         }),
       ),
     };
+  }
+
+  /** What needs the owner, counting new jobs from `since`. Null on a gateway without the route. */
+  async attention(since: Date): Promise<Attention | null> {
+    const { status, body } = await this.call(`/api/attention?since=${encodeURIComponent(since.toISOString())}`);
+    return status === 200 ? (field(body, 'data') as Attention) : null;
+  }
+
+  /** Whether each connected app and inbox works right now; one the owner turned off or paused is left out. */
+  async connections(): Promise<Connection[]> {
+    const [health, inboxes] = await Promise.all([this.data('/api/health'), this.data('/api/email-accounts').catch(() => null)]);
+    const apps = (['whatsapp', 'telegram'] as const).flatMap((app): Connection[] => {
+      const status = text(field(health, app));
+      if (status === '' || status === 'off' || status === 'paused') return [];
+      return [{ id: app, name: app === 'whatsapp' ? 'WhatsApp' : 'Telegram', works: status === 'open' }];
+    });
+    const mail = list(field(inboxes, 'items')).flatMap((inbox): Connection[] =>
+      field(inbox, 'enabled') === true ? [{ id: `inbox:${text(field(inbox, 'id'))}`, name: text(field(inbox, 'address')), works: textOrNull(field(inbox, 'lastError')) === null }] : [],
+    );
+    return [...apps, ...mail];
   }
 
   async setPaused(app: ChatApp, paused: boolean): Promise<{ ok: boolean; message: string }> {

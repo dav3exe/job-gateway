@@ -39,7 +39,7 @@ export function PublishPanel({ id, revision, blockers, replaces }: { id: string;
   return (
     <Module title="Checks before publishing" aside={`${String(ticked.size)} of ${String(SKILL_CHECKS.length)} ticked`}>
       {blockers.length > 0 ? (
-        <div className="border-b border-line-soft p-4 text-[0.8125rem]">
+        <div className="border-b border-line-soft p-5 text-[0.8125rem]">
           <p className="font-bold">This cannot be published yet</p>
           <ul className="mt-1 flex list-disc flex-col gap-1 pl-5">
             {blockers.map((blocker) => (
@@ -53,7 +53,7 @@ export function PublishPanel({ id, revision, blockers, replaces }: { id: string;
       <ul className="py-2">
         {SKILL_CHECKS.map((check) => (
           <li key={check.key}>
-            <label htmlFor={`check-${check.key}`} className="flex cursor-pointer gap-3 px-4 py-2 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper">
+            <label htmlFor={`check-${check.key}`} className="flex cursor-pointer gap-3 px-5 py-2 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper">
               <Checkbox
                 id={`check-${check.key}`}
                 checked={ticked.has(check.key)}
@@ -75,7 +75,7 @@ export function PublishPanel({ id, revision, blockers, replaces }: { id: string;
           </li>
         ))}
       </ul>
-      <div className="flex flex-col gap-3 border-t border-line-soft p-4 text-[0.8125rem]">
+      <div className="flex flex-col gap-3 border-t border-line-soft p-5 text-[0.8125rem]">
         <div className="flex flex-wrap items-center gap-2">
           <Button
             type="button"
@@ -123,7 +123,7 @@ export function VersionActions({ id, published, draftId }: { id: string; publish
   const { pending, problem, run } = useSkillAction();
   const [retiring, setRetiring] = useState(false);
   return (
-    <div className="flex flex-col gap-3 border-t border-line-soft p-4 text-[0.8125rem]">
+    <div className="flex flex-col gap-3 border-t border-line-soft p-5 text-[0.8125rem]">
       <div className="flex flex-wrap items-center gap-2">
         {draftId ? (
           <Button asChild>

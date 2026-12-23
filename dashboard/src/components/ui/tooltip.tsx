@@ -67,8 +67,7 @@ function TooltipTrigger({ onPointerMove, onPointerLeave, ...props }: ComponentPr
   );
 }
 
-/** White box, ink text and a 1 px ink border (so it stands off the paper background), square corners, no shadow
- * (Tolu, 15 Dec 2026). Line breaks in the text are kept. */
+/** White words on ink, so a hint never looks like part of the page (23 Dec 2026). Line breaks in the text are kept. */
 function TooltipContent({ className, sideOffset = 4, children, ...props }: ComponentProps<typeof TooltipPrimitive.Content>) {
   const place = useContext(PointerContext);
   const alignOffset = place?.atOpen != null ? place.atOpen + POINTER_GAP : 0;
@@ -80,7 +79,7 @@ function TooltipContent({ className, sideOffset = 4, children, ...props }: Compo
         alignOffset={alignOffset}
         sideOffset={sideOffset}
         collisionPadding={8}
-        className={cn('z-50 max-w-[20rem] rounded-[2px] border border-ink bg-white px-2 py-1 text-xs leading-snug font-medium break-words whitespace-pre-line text-ink', className)}
+        className={cn('overlay z-50 max-w-[20rem] rounded-[2px] bg-ink px-2.5 py-1.5 text-xs leading-snug font-medium break-words whitespace-pre-line text-white shadow-[0_8px_24px_-8px_rgb(17_17_17/0.4)]', className)}
         {...props}
       >
         {children}

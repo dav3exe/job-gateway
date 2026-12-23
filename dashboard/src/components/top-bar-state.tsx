@@ -90,13 +90,13 @@ function AppState({
  */
 function AgentState({ listening, since, working, lastActivityAt }: { listening: number; since: string | null; working: boolean; lastActivityAt: string | null }) {
   const on = listening > 0 || working;
-  const listeningWords = `${String(listening)} AI agent${listening === 1 ? ' is' : 's are'} listening for new jobs`;
+  const listeningWords = `${String(listening)} AI agent${listening === 1 ? ' is' : 's are'} waiting for new jobs`;
   // Working: the count only when more than one agent is listening (the gear has no room for it; Tolu, 15 Dec 2026).
   const words = working
     ? `Your AI agent is working.${listening > 1 ? ` ${listeningWords}.` : ''}`
     : listening > 0
       ? listeningWords
-      : 'No AI agent is listening, so new jobs and website searches are waiting. The Gateway page shows how to start one.';
+      : 'No AI agent is running, so new jobs and website searches are waiting. The Gateway page shows how to start one.';
   return (
     <Tooltip>
       <TooltipTrigger asChild>
@@ -106,11 +106,11 @@ function AgentState({ listening, since, working, lastActivityAt }: { listening: 
             <Bot className="-my-0.5 size-[1.375rem]" strokeWidth={1.75} />
             {working ? (
               // A slowly turning gear while the agent works; held still under reduced motion, where it still reads as work.
-              <span className="absolute -right-1.5 -bottom-1 inline-flex size-4 items-center justify-center rounded-full bg-red text-white ring-2 ring-ink">
+              <span className="absolute -right-1.5 -bottom-1 inline-flex size-4 items-center justify-center bg-red text-white ring-2 ring-ink">
                 <Settings className="size-3 animate-[spin_2.4s_linear_infinite] motion-reduce:animate-none" strokeWidth={2.25} />
               </span>
             ) : on ? (
-              <span className="num absolute -right-1.5 -bottom-1 inline-flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-red px-0.5 text-[0.625rem] leading-none font-bold text-white ring-2 ring-ink">
+              <span className="num absolute -right-1.5 -bottom-1 inline-flex h-3.5 min-w-3.5 items-center justify-center bg-red px-0.5 text-[0.625rem] leading-none font-bold text-white ring-2 ring-ink">
                 {listening}
               </span>
             ) : (
@@ -122,6 +122,8 @@ function AgentState({ listening, since, working, lastActivityAt }: { listening: 
             )}
           </span>
           <span className="sr-only">{words}</span>
+          {/* The one state that stops everything is said in words where there is room for them. */}
+          {on ? null : <span aria-hidden className="ml-2 hidden font-medium lg:inline">No agent running</span>}
         </Link>
       </TooltipTrigger>
       <TooltipContent>
@@ -140,7 +142,7 @@ function CopyAge() {
     <Tooltip>
       <TooltipTrigger asChild>
         <Link href="/gateway" className="num flex min-h-10 items-center text-white underline-offset-2 hover:underline">
-          As of {formatWhen(syncedAt)}
+          Updated {formatWhen(syncedAt)}
           <span className="sr-only">{`, ${formatFull(syncedAt)}, when your gateway last updated these website jobs`}</span>
         </Link>
       </TooltipTrigger>
@@ -170,7 +172,7 @@ export function ConnectionState() {
     return (
       <span className="flex items-center gap-1.5" role="status">
         <span aria-hidden className="inline-block size-2 bg-red" />
-        Gateway not running
+        The app is not running
       </span>
     );
   }
@@ -184,15 +186,11 @@ export function ConnectionState() {
         <AppState platform="telegram" name="Telegram" state={health.telegram} watching={health.watching.telegram} pausedAt={health.pausedAt.telegram} />
       ) : null}
       <AgentState listening={health.agents.listening} since={health.agents.since} working={health.agents.working} lastActivityAt={health.agents.lastActivityAt} />
-      {/* Laptops only: below 1024 px the bar keeps to one line (the Gateway page says it too). */}
-      <span className="hidden text-faint lg:inline">
-        last message <TimeAgo iso={health.lastMessageReceivedAt} />
-      </span>
     </span>
   );
 }
 
-/** A red count on the Sources tab when job sites are overdue, never swept or need you; nothing otherwise. */
+/** A red count on the Sources tab when job sites are late, not searched yet or need you; nothing otherwise. */
 export function SweepBadge() {
   const source = useDataSource();
   const api = useJobsApi();
@@ -200,9 +198,9 @@ export function SweepBadge() {
   const summary = query.data;
   if (!summary || summary.attention === 0) return null;
   const words = [
-    summary.overdue ? `${String(summary.overdue)} overdue` : '',
-    summary.never ? `${String(summary.never)} never swept` : '',
-    summary.needs_you ? `${String(summary.needs_you)} need you` : '',
+    summary.overdue ? `${String(summary.overdue)} late` : '',
+    summary.never ? `${String(summary.never)} not searched yet` : '',
+    summary.needs_you ? `${String(summary.needs_you)} ${summary.needs_you === 1 ? 'needs' : 'need'} you` : '',
   ].filter(Boolean).join(', ');
   return (
     <span className="nav-badge num relative ml-1 inline-flex h-4 min-w-4 max-md:absolute max-md:top-1 max-md:left-1/2 max-md:ml-2 max-[24.3125rem]:ml-1 items-center justify-center px-1 text-[0.6875rem] leading-none font-bold text-white">

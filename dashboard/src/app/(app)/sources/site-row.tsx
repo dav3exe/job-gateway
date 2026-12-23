@@ -12,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { safeHref } from '@/lib/job-view';
-import { instructionsHref } from '@/lib/setup-links';
+import { instructionsHref } from '@/lib/agent-pages';
 import { cn } from '@/lib/utils';
 import { SWEEP_HOURS, type JobSite, type Sweep, type SweepState } from '@/schemas/gateway.schema';
 import { HOSTED_SWEEP_HOURS } from '@/schemas/website-store.schema';
@@ -20,17 +20,15 @@ import { useSourceActions } from './use-source-actions';
 import { instructionsSummary } from './instructions-link';
 
 const TICK_MS = 30_000;
-/** The progress ring's radius in its 24-unit box, leaving room for the stroke. */
-const RING_RADIUS = 9.5;
 
 /**
  * Below 56 rem of list width each row wraps into two lines that size themselves: the site fills the first
- * line beside its buttons (134 px: Sweep now, a 6 px gap, More), then the sweep takes what is left of the
+ * line beside its buttons (142 px: Search now, a 6 px gap, More), then the status takes what is left of the
  * second line beside the interval and the note icon, which sits in a 32 px box under More. The table itself
  * (SITE_TABLE) lives in page.tsx. The buttons come last in the markup (the laptop's column order), so on
  * phones the site and the buttons take order -1 to share the first line.
  */
-const ROW = 'border-b border-line-soft @max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:gap-x-3 @max-4xl:gap-y-2 @max-4xl:px-4 @max-4xl:py-3';
+const ROW = 'border-b border-line-soft @max-4xl:flex @max-4xl:flex-wrap @max-4xl:items-center @max-4xl:gap-x-3 @max-4xl:gap-y-2 @max-4xl:px-5 @max-4xl:py-3';
 const CELL = 'px-2 py-2 align-middle @max-4xl:block @max-4xl:p-0';
 
 type Tone = 'ink' | 'red' | 'muted';
@@ -40,8 +38,8 @@ type Result = { ok: boolean; message: string };
 const STATES: Record<SweepState, { word: string; tone: Tone }> = {
   scheduled: { word: 'On schedule', tone: 'ink' },
   due: { word: 'Due now', tone: 'ink' },
-  overdue: { word: 'Overdue', tone: 'red' },
-  never: { word: 'Never swept', tone: 'red' },
+  overdue: { word: 'Late', tone: 'red' },
+  never: { word: 'Not searched yet', tone: 'red' },
   needs_you: { word: 'Needs you', tone: 'red' },
   paused: { word: 'Paused', tone: 'muted' },
 };
@@ -52,29 +50,19 @@ type MenuView = 'list' | 'remove' | 'reader';
 /** The two answers to "Who reads it" (W1-4), as the owner sees them. */
 const READERS = {
   gateway: {
-    title: 'Gateway helps',
-    text: 'Where the site allows it, the gateway reads its jobs feed or pages itself and calls your agent only for new listings, which uses less of your AI plan.',
+    title: 'Job Gateway helps',
+    text: 'Where the site allows it, Job Gateway reads new listings itself and calls your agent only for those. This uses less of your AI plan.',
   },
   agent: {
     title: 'Your agent only',
-    text: 'The gateway never opens this site. Your agent searches it in its own browser each time, which uses more of your AI plan.',
+    text: 'Your agent searches the site in its own browser every time. This uses more of your AI plan.',
   },
 } as const;
 
-/** A label in the row, in the Jobs page's outlined badge (the one Applied wears). */
-function RowBadge({ children }: { children: string }) {
-  return <span className="badge badge-applied">{children}</span>;
-}
-
-/** Who reads the site this round, under its name: shown only when the gateway says (W1-4 and later). */
+/** Under the name, only when the owner chose something other than the usual. */
 function ReaderLine({ site }: { site: JobSite }) {
-  if (site.sweptBy === null) return null;
-  return (
-    <p className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted">
-      <span className="font-bold text-ink">{site.sweptBy === 'gateway' ? 'Gateway' : 'Your agent'}</span>
-      {site.gatewayHelp === false ? <RowBadge>Your agent only</RowBadge> : site.handedBack ? <RowBadge>Handed back</RowBadge> : null}
-    </p>
-  );
+  if (site.gatewayHelp !== false) return null;
+  return <p className="mt-0.5 text-xs text-muted">Searched by your agent only</p>;
 }
 
 /** "Reported 2 jobs, passed over 9 listings." from the agent's last check, when it said. */
@@ -85,15 +73,6 @@ function checkCounts(site: JobSite): string | null {
   return `${jobs}, passed over ${String(site.lastPassedOverCount)} ${site.lastPassedOverCount === 1 ? 'listing' : 'listings'}.`;
 }
 
-/** "3 h 20 min" / "40 min" for a span in ms. */
-function span(ms: number): string {
-  const minutes = Math.max(1, Math.round(ms / 60_000));
-  const hours = Math.floor(minutes / 60);
-  const rest = minutes % 60;
-  if (hours === 0) return `${String(minutes)} min`;
-  return rest === 0 ? `${String(hours)} h` : `${String(hours)} h ${String(rest)} min`;
-}
-
 /** "26 h" for a span of an hour or more (minutes dropped), "40 min" under an hour. */
 function shortSpan(ms: number): string {
   const minutes = Math.max(1, Math.round(ms / 60_000));
@@ -102,8 +81,8 @@ function shortSpan(ms: number): string {
 
 /**
  * The clock, re-read every 30 s, so a scheduled site falls due and its timing moves while the page is open.
- * The server's clock drew the first paint; it is read again right after the page loads, so the ring and
- * timing match this computer's clock at once (the attributes that depend on it allow the difference).
+ * The server's clock drew the first paint; it is read again right after the page loads, so the
+ * timing matches this computer's clock at once (the attributes that depend on it allow the difference).
  */
 function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
@@ -122,21 +101,21 @@ function useNow(): number {
 }
 
 /** The server worked the state out when the page loaded; a scheduled site can fall due since. */
-function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: string | null; phoneDetail: string | null; progress: number } {
+function liveSweep(sweep: Sweep, now: number): { state: SweepState; word: string; detail: string | null; progress: number } {
   const dueAt = sweep.nextDueAt ? new Date(sweep.nextDueAt).getTime() : null;
   const state: SweepState = sweep.state === 'scheduled' && dueAt !== null && dueAt <= now ? 'due' : sweep.state;
-  const periodMs = sweep.everyHours * 3_600_000;
-  const progress = state === 'scheduled' && dueAt !== null ? Math.min(1, Math.max(0, 1 - (dueAt - now) / periodMs)) : state === 'paused' ? 0 : 1;
+
+  const passed = dueAt === null ? 0 : 1 - (dueAt - now) / (sweep.everyHours * 3_600_000);
+  // Empty before the first search and while paused; full once it is due.
+  const progress = state === 'scheduled' ? Math.min(1, Math.max(0, passed)) : state === 'paused' || state === 'never' ? 0 : 1;
 
   let detail: string | null = null;
-  if (state === 'scheduled' && dueAt !== null) detail = `next in ${span(dueAt - now)}`;
-  else if (state === 'overdue' && dueAt !== null) detail = `by ${span(now - dueAt)}`;
+  if (state === 'overdue' && dueAt !== null) detail = `by ${shortSpan(now - dueAt)}`;
   else if (state === 'due') detail = 'waiting for your agent';
   else if (state === 'needs_you') detail = 'sign in on the site';
-  else if (state === 'paused') detail = 'not being swept';
-  // Phones (Tolu, 10 Dec 2026): the next sweep in whole hours, "in 26 h", so it fits beside the interval.
-  const phoneDetail = state === 'scheduled' && dueAt !== null ? `in ${shortSpan(dueAt - now)}` : detail;
-  return { state, detail, phoneDetail, progress };
+  else if (state === 'paused') detail = null;
+  const word = state === 'scheduled' && dueAt !== null ? `Next in ${shortSpan(dueAt - now)}` : STATES[state].word;
+  return { state, word, detail, progress };
 }
 
 /** A job site's row, and under it, when the site asked for a sign-in, the note the page passes in. */
@@ -162,7 +141,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
   const canChooseReader = source === 'gateway' && site.gatewayHelp !== null;
   const counts = checkCounts(site);
 
-  const { state, detail, phoneDetail, progress } = liveSweep(site.sweep, now);
+  const { state, word, detail, progress } = liveSweep(site.sweep, now);
   const tone = STATES[state].tone;
   const href = safeHref(site.url);
   const summary = instructionsSummary(site.instructions, site.sendPolicy);
@@ -175,14 +154,11 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
     });
   };
 
-  // The ring: a 2.5 px stroke on a 9.5 px radius in a 24-unit box, drawn clockwise from the top.
-  const circumference = 2 * Math.PI * RING_RADIUS;
-
   return (
     <>
       <tr id={`site-${site.id}`} className={cn(ROW, 'scroll-mt-20', alert ? 'border-b-0' : '', site.enabled ? '' : 'text-muted')} aria-busy={pending}>
         {/* Site: logo, name, and one meta line (address · jobs · who added it · what to look for). */}
-        <th scope="row" className={cn(CELL, 'min-w-0 pl-4 text-left font-normal @max-4xl:-order-1 @max-4xl:shrink-0 @max-4xl:basis-[calc(100%-134px-0.75rem)]')}>
+        <th scope="row" className={cn(CELL, 'min-w-0 pl-5 text-left font-normal @max-4xl:-order-1 @max-4xl:shrink-0 @max-4xl:basis-[calc(100%-142px-0.75rem)]')}>
           <div className="flex min-w-0 items-center gap-3">
             {/* The logo opens the site, like its address. */}
             {href ? (
@@ -205,7 +181,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 {href ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
-                      <a href={href} target="_blank" rel="noreferrer noopener" className="underline underline-offset-2">
+                      <a href={href} target="_blank" rel="noreferrer noopener" className="underline">
                         {site.url.replace(/^https?:\/\/(www\.)?/, '')}
                       </a>
                     </TooltipTrigger>
@@ -214,8 +190,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 ) : null}
                 <span className="num">
                   {href ? ' · ' : ''}
-                  {site.listingCount ? `${String(site.listingCount)} ${site.listingCount === 1 ? 'listing' : 'listings'} · ` : ''}
-                  {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'}
+                  {site.jobCount} {site.jobCount === 1 ? 'job' : 'jobs'} found
                 </span>
                 {site.createdBy === 'agent' ? ' · added by agent' : ''}
                 {' · '}
@@ -240,48 +215,29 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
           </div>
         </th>
 
-        {/* Sweep: a ring that fills towards the next sweep, then the state word and its timing on one line. */}
+        {/* Status: the state in a word with its timing, over a bar that fills towards the next search (Tolu, 23 Dec 2026). */}
         <td className={cn(CELL, '@max-4xl:min-w-0 @max-4xl:flex-1')}>
-          <div className="flex min-w-0 items-center gap-2">
-            {/* Its words are beside it, so for screen readers the ring is only the progress bar. */}
-            <svg
-              role="progressbar"
-              aria-label={`Time to the next sweep of ${site.name}`}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              aria-valuenow={Math.round(progress * 100)}
-              viewBox="0 0 24 24"
-              className="size-5 shrink-0 -rotate-90"
-              suppressHydrationWarning
-            >
-              <circle cx="12" cy="12" r={RING_RADIUS} fill="none" strokeWidth="2.5" className="stroke-line-soft" />
-              {progress > 0 ? (
-                <circle
-                  cx="12"
-                  cy="12"
-                  r={RING_RADIUS}
-                  fill="none"
-                  strokeWidth="2.5"
-                  strokeDasharray={circumference}
-                  strokeDashoffset={circumference * (1 - progress)}
-                  suppressHydrationWarning
-                  className={cn('transition-[stroke-dashoffset] duration-500 ease-out motion-reduce:transition-none', tone === 'red' ? 'stroke-red' : 'stroke-ink')}
-                />
-              ) : null}
-            </svg>
-            <span className={cn('shrink-0 font-bold whitespace-nowrap', tone === 'red' && 'text-red', tone === 'muted' && 'font-normal text-muted')}>{STATES[state].word}</span>
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <span className={cn('shrink-0 font-medium whitespace-nowrap', tone === 'red' && 'text-red-deep', tone === 'muted' && 'font-normal text-muted')} suppressHydrationWarning>
+              {word}
+            </span>
             {detail ? (
-              <span className="num min-w-0 truncate text-xs text-muted">
-                {/* Phones (a list under 32 rem) get the short form. */}
-                <span className="@max-lg:hidden" suppressHydrationWarning>
-                  {detail}
-                </span>
-                <span className="hidden @max-lg:inline" suppressHydrationWarning>
-                  {phoneDetail}
-                </span>
+              <span className="num min-w-0 truncate text-xs text-muted" suppressHydrationWarning>
+                {detail}
               </span>
             ) : null}
           </div>
+          <span
+            role="progressbar"
+            aria-label={`Time to the next search of ${site.name}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            className="time-bar mt-1.5 max-w-[15rem]"
+            suppressHydrationWarning
+          >
+            <span className={tone === 'red' ? 'bg-red' : 'bg-ink'} style={{ transform: `scaleX(${progress.toFixed(3)})` }} suppressHydrationWarning />
+          </span>
         </td>
 
         {/* Every: the interval, editable in place. */}
@@ -293,7 +249,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
               run(() => setSiteSweepHours(site.id, Number(value)));
             }}
           >
-            <SelectTrigger aria-label={`Sweep ${site.name} every`} className="num h-7 min-h-7 w-auto gap-1 px-1.5 py-0 text-xs">
+            <SelectTrigger aria-label={`Search ${site.name} every`} className="num h-8 min-h-8 w-auto gap-1.5 px-2.5 py-0 text-xs">
               {/* Children so the server sends the label too; without them it is blank until the page hydrates. */}
               <SelectValue>{site.sweep.everyHours} h</SelectValue>
             </SelectTrigger>
@@ -327,7 +283,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                 </PopoverTrigger>
                 <PopoverContent align="end" className="w-80 max-w-[calc(100vw-1rem)] p-0">
                   <p className="border-b border-line px-3 py-2 text-xs font-bold">
-                    {site.sweptBy === 'gateway' ? 'Gateway\u2019s read' : 'Agent\u2019s note'}
+                    {site.sweptBy === 'gateway' ? 'What Job Gateway found' : 'What your agent said'}
                     {site.lastCheckedAt ? (
                       <span className="num font-normal text-muted">
                         {' · '}
@@ -344,27 +300,27 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
           </div>
         </td>
 
-        {/* Actions, fixed widths so they line up: Sweep now (Watch when the site is off) and More. */}
-        <td className={cn(CELL, 'pr-4 @max-4xl:-order-1 @max-4xl:shrink-0')}>
+        {/* Actions, fixed widths so they line up: Search now (Watch when the site is off) and More. */}
+        <td className={cn(CELL, 'pr-5 @max-4xl:-order-1 @max-4xl:shrink-0')}>
           <div className="flex items-center justify-end gap-1.5">
             {site.enabled ? (
               <Button
                 type="button"
                 size="sm"
-                className="w-24"
-                aria-label={hosted ? `Sweep ${site.name} in the next run` : `Sweep ${site.name} now`}
+                className="w-26"
+                aria-label={hosted ? `Search ${site.name} in the next run` : `Search ${site.name} now`}
                 disabled={pending || state === 'due'}
                 onClick={() => {
                   run(() => sweepSiteNow(site.id));
                 }}
               >
-                {hosted ? 'Sweep next' : 'Sweep now'}
+                {hosted ? 'Search next' : 'Search now'}
               </Button>
             ) : (
               <Button
                 type="button"
                 size="sm"
-                className="w-24"
+                className="w-26"
                 aria-label={`Watch ${site.name}`}
                 disabled={pending}
                 onClick={() => {
@@ -488,7 +444,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                       </Button>
                     ) : null}
                     <Button asChild variant="menu" size="menu">
-                      <Link href={instructionsHref(source, `site:${site.id}`)}>
+                      <Link href={instructionsHref(`site:${site.id}`)}>
                         <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
                         <span className="min-w-0">
                           Instructions for your agent
@@ -532,7 +488,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
         </td>
       </tr>
       {alert ? (
-        <tr className="border-b border-line-soft @max-4xl:block @max-4xl:px-4 @max-4xl:pb-3">
+        <tr className="border-b border-line-soft @max-4xl:block @max-4xl:px-5 @max-4xl:pb-3">
           {/* Under the name on a laptop; full width under the two lines on a phone. */}
           <td colSpan={5} className="pr-4 pb-2.5 pl-13 @max-4xl:block @max-4xl:p-0">
             {alert}

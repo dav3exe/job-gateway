@@ -87,22 +87,25 @@ export class WebsiteMerge {
           postedAt: dateOf(job.postedAt),
           status: job.status,
           statusChangedAt: dateOf(job.statusChangedAt),
+          outcome: job.outcome ?? null,
+          outcomeAt: dateOf(job.outcomeAt ?? null),
           note: job.note,
           ...(job.extracted ? { extracted: job.extracted as Prisma.InputJsonObject } : {}),
           dedupeKey: job.dedupeKey,
           createdAt: new Date(job.createdAt),
           ...draftOf(job),
         },
-        { backfilled: true },
+        { backfilled: true, steps: job.history },
       );
       return;
     }
-    // The account keeps the latest decision only, not who made it or what came before.
+    // Only the latest decision and answer are taken over: this computer has its own steps before them.
     const decided = isLater(job.statusChangedAt, local.statusChangedAt) ? dateOf(job.statusChangedAt) : null;
+    const whoDecided = job.history?.findLast((step) => step.type === 'status' && step.to === job.status)?.by ?? null;
     await changeJob(
       this.prisma,
       local.id,
-      { status: decided ? job.status : undefined, at: decided ?? new Date(), by: null, backfilled: true },
+      { status: decided ? job.status : undefined, at: decided ?? new Date(), by: whoDecided, backfilled: whoDecided === null },
       {
         ...(decided ? { statusChangedAt: decided } : {}),
         note: local.note ?? job.note,
@@ -111,6 +114,11 @@ export class WebsiteMerge {
         ...(local.draftStatus === null ? draftOf(job) : {}),
       },
     );
+    const heard = dateOf(job.outcomeAt ?? null);
+    if (job.outcome && heard && isLater(job.outcomeAt ?? null, local.outcomeAt)) {
+      const by = job.history?.findLast((step) => step.type === 'outcome' && step.to === job.outcome)?.by ?? null;
+      await changeJob(this.prisma, local.id, { outcome: job.outcome, at: heard, by, backfilled: by === null });
+    }
   }
 }
 

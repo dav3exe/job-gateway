@@ -33,7 +33,7 @@ function MainLinks({ job }: { job: Job }) {
   const route = applyRoute(job);
   const page = route.kind === 'link' ? safeHref(route.value) : null;
   const contact = job.contact ? contactHref(job.contact) : null;
-  const link = 'inline-flex min-h-8 min-w-0 items-center text-xs font-medium underline underline-offset-2 [overflow-wrap:anywhere]';
+  const link = 'inline-flex min-h-8 min-w-0 items-center text-xs font-medium underline [overflow-wrap:anywhere]';
   return (
     <>
       {page ? <a href={page} target="_blank" rel="noreferrer noopener" className={link}>{job.kind === 'opportunity' ? 'Open their page' : 'Open the job page'}</a> : null}
@@ -109,7 +109,7 @@ function Details({ job }: { job: Job }) {
  * one at a time (Tolu, 22 Dec 2026). Give it a key per job, so each job opens on its post.
  */
 export function JobDetail({ job }: { job: Job }) {
-  const place = [jobCompany(job), jobLocation(job)].filter(Boolean).join(' · ');
+  const place = [jobCompany(job), jobLocation(job)].filter(Boolean).join(', ');
   const draftWaiting = job.draft?.status === 'pending' || job.draft?.status === 'changes_requested';
   const duplicate = job.status === 'duplicate';
   const decided = !duplicate && job.status !== 'new' && job.status !== 'shortlisted';
@@ -121,9 +121,9 @@ export function JobDetail({ job }: { job: Job }) {
   const actionsId = useId();
 
   return (
-    <div className="flex flex-col gap-5 p-4">
-      <div className="flex flex-col gap-1">
-        <h3 className="text-lg leading-snug font-bold [overflow-wrap:anywhere]">{jobTitle(job)}</h3>
+    <div className="flex flex-col gap-6 p-5">
+      <div className="flex flex-col gap-1.5">
+        <h3 className="text-[1.375rem] leading-tight font-bold tracking-[-0.015em] [overflow-wrap:anywhere]">{jobTitle(job)}</h3>
         {place ? <p className="text-[0.8125rem] text-muted">{place}</p> : null}
         <div className="flex flex-wrap gap-x-5">
           <MainLinks job={job} />
@@ -135,7 +135,7 @@ export function JobDetail({ job }: { job: Job }) {
           ) : null}
         </div>
         {duplicate ? <p className="text-xs text-muted">This job was posted before. Shortlist, apply or skip it on the earlier post.</p> : null}
-        <div id={actionsId} hidden={duplicate || (decided && !choosing)} className="pt-1">
+        <div id={actionsId} hidden={duplicate || (decided && !choosing)} className="pt-2">
           <JobActions jobId={job.id} status={job.status} kind={job.kind} quiet={draftWaiting} />
         </div>
       </div>

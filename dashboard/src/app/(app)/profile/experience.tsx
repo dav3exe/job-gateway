@@ -130,17 +130,17 @@ function Part({ title, count, summary, open, onToggle, children }: { title: stri
           aria-expanded={open}
           aria-controls={open ? id : undefined}
           onClick={onToggle}
-          className={cn('flex min-h-13 w-full cursor-pointer items-center gap-3 px-4 py-1.5 text-left -outline-offset-2 transition-colors duration-200 ease-out hover:bg-paper', open && 'bg-paper')}
+          className={cn('flex min-h-15 w-full cursor-pointer items-center gap-3 px-5 py-2.5 text-left -outline-offset-2 transition-colors duration-200 ease-out hover:bg-paper', open && 'bg-paper')}
         >
           <span className="min-w-0 flex-1">
             <span className="text-sm font-bold">{title}</span> <span className="num text-[0.8125rem] text-muted">{count}</span>
             <span className={cn('block text-[0.8125rem] text-muted', !open && 'truncate')}>{summary}</span>
           </span>
-          <ChevronRight aria-hidden className={cn('size-4 shrink-0 transition-transform duration-200 ease-out motion-reduce:transition-none', open && 'rotate-90')} strokeWidth={1.5} />
+          <ChevronRight aria-hidden className={cn('size-4 shrink-0 text-muted transition-transform duration-200 ease-out motion-reduce:transition-none', open && 'rotate-90')} strokeWidth={1.5} />
         </button>
       </h3>
       {open ? (
-        <div id={id} className="bg-paper px-4 pb-3">
+        <div id={id} className="bg-paper px-5 pb-3">
           {children}
         </div>
       ) : null}

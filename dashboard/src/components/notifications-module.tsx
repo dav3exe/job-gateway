@@ -16,28 +16,32 @@ import type { NotificationSettings } from '@/schemas/notifications.schema';
  * How the owner hears about their work (docs/plans/mobile.md, M1-5): email first, on unless turned off, and
  * notifications on this phone or computer. Website drafts and jobs only: chats and emails stay on the gateway.
  */
-export function NotificationsModule({ className }: { className?: string }) {
+export function NotificationsModule() {
   const settings = useQuery({ queryKey: accountKeys.notifications(), queryFn: readNotifications });
-  return (
-    <Module id="notifications" title="Notifications" className={className}>
-      <div className="flex flex-col gap-4 p-4 text-[0.8125rem]">
-        <p className="max-w-[70ch] text-muted">We tell you when your agent has a draft waiting for your approval, and once a day what it found on your job websites.</p>
+  if (!settings.data) {
+    return (
+      <Module id="notifications" title="Notifications" className="scroll-mt-2">
         {settings.isPending ? (
-          <p className="text-muted">Loading…</p>
-        ) : settings.isError ? (
-          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted">
+          <p className="px-5 py-4 text-[0.8125rem] text-muted">Loading…</p>
+        ) : (
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 text-[0.8125rem] text-muted">
             <p>Your notification settings could not be loaded.</p>
             <RetryButton onRetry={() => settings.refetch()} />
           </div>
-        ) : (
-          <>
-            <EmailSettings settings={settings.data} />
-            <ThisDevice publicKey={settings.data.push.publicKey} />
-            <TestSend settings={settings.data} />
-          </>
         )}
-      </div>
-    </Module>
+      </Module>
+    );
+  }
+  return (
+    <div id="notifications" className="grid scroll-mt-2 grid-cols-1 items-start gap-4 sm:gap-5 lg:grid-cols-2">
+      <Module title="Email">
+        <EmailSettings settings={settings.data} />
+        <TestSend settings={settings.data} />
+      </Module>
+      <Module title="This phone or computer">
+        <ThisDevice publicKey={settings.data.push.publicKey} />
+      </Module>
+    </div>
   );
 }
 
@@ -47,22 +51,28 @@ function EmailSettings({ settings }: { settings: NotificationSettings }) {
     mutationFn: setEmailNotifications,
     onSuccess: (next) => client.setQueryData(accountKeys.notifications(), next),
   });
-  if (!settings.email.available) return <p className="text-muted">Emails are not set up on this site yet.</p>;
+  if (!settings.email.available) return <p className="px-5 py-4 text-[0.8125rem] text-muted">This site can&apos;t send emails yet.</p>;
   const rows = [
-    { key: 'drafts' as const, label: 'When a draft waits for my approval', on: settings.email.drafts },
+    { key: 'drafts' as const, label: 'A draft is waiting for my approval', on: settings.email.drafts },
     { key: 'daily' as const, label: 'A daily summary of new jobs', on: settings.email.daily },
-    { key: 'news' as const, label: 'News and updates, such as a new desktop version', on: settings.email.news },
+    { key: 'news' as const, label: 'News, such as a new version of the desktop app', on: settings.email.news },
   ];
   return (
-    <fieldset className="flex flex-col gap-2">
-      <legend className="mb-1 font-medium">
-        Email to <span className="break-all">{settings.email.address}</span>
+    <fieldset className="text-[0.8125rem]">
+      <legend className="float-left w-full px-5 pt-3.5 pb-3 text-muted">
+        We send these to <span className="break-all">{settings.email.address}</span>.
       </legend>
       {rows.map((row) => (
-        <SwitchRow key={row.key} label={row.label} checked={change.isPending && change.variables[row.key] !== undefined ? Boolean(change.variables[row.key]) : row.on} disabled={change.isPending} onChange={(on) => change.mutate({ [row.key]: on })} />
+        <SwitchRow
+          key={row.key}
+          label={row.label}
+          checked={change.isPending && change.variables[row.key] !== undefined ? Boolean(change.variables[row.key]) : row.on}
+          disabled={change.isPending}
+          onChange={(on) => change.mutate({ [row.key]: on })}
+        />
       ))}
       {change.isError ? (
-        <p role="alert" className="text-red">
+        <p role="alert" className="px-5 pb-3 text-red">
           {change.error.message}
         </p>
       ) : null}
@@ -73,18 +83,18 @@ function EmailSettings({ settings }: { settings: NotificationSettings }) {
 function SwitchRow({ label, checked, disabled, onChange }: { label: string; checked: boolean; disabled: boolean; onChange: (on: boolean) => void }) {
   const id = useId();
   return (
-    <div className="flex items-center gap-3">
-      <Switch id={id} checked={checked} disabled={disabled} aria-busy={disabled} onCheckedChange={onChange} />
-      <label htmlFor={id} className="cursor-pointer">
+    <div className="clear-both flex items-center gap-4 border-t border-line-soft px-5 py-3">
+      <label htmlFor={id} className="min-w-0 flex-1 cursor-pointer">
         {label}
       </label>
+      <Switch id={id} checked={checked} disabled={disabled} aria-busy={disabled} onCheckedChange={onChange} />
     </div>
   );
 }
 
 const DEVICE_WORDS: Record<Exclude<PushState, 'checking' | 'needs-home-screen'>, string> = {
   on: 'On for this device.',
-  off: 'Off for this device.',
+  off: 'Get a notification here when a draft is waiting, even with this page closed.',
   blocked: 'Blocked in this browser. To allow them, open the site settings for this page in your browser and allow notifications.',
   unsupported: 'This browser cannot show notifications from websites. Email still reaches you.',
 };
@@ -109,8 +119,7 @@ function ThisDevice({ publicKey }: { publicKey: string | null }) {
   };
 
   return (
-    <div className="flex flex-col gap-2">
-      <h3 className="font-medium">Notifications on this phone or computer</h3>
+    <div className="flex flex-col gap-3 px-5 py-4 text-[0.8125rem]">
       {publicKey === null ? (
         <p className="text-muted">Not set up on this site yet. Email still reaches you.</p>
       ) : push.state === 'checking' ? (
@@ -119,10 +128,10 @@ function ThisDevice({ publicKey }: { publicKey: string | null }) {
         <AddToHomeScreen />
       ) : (
         <>
-          <p className={push.state === 'on' ? '' : 'text-muted'}>{DEVICE_WORDS[push.state]}</p>
+          <p className={push.state === 'on' || push.state === 'off' ? '' : 'text-muted'}>{DEVICE_WORDS[push.state]}</p>
           {push.state === 'off' ? (
             <div>
-              <Button type="button" variant="primary" disabled={busy} aria-busy={busy} onClick={() => void run(push.turnOn)}>
+              <Button type="button" disabled={busy} aria-busy={busy} onClick={() => void run(push.turnOn)}>
                 {busy ? 'Turning on…' : 'Turn on notifications'}
               </Button>
             </div>
@@ -175,9 +184,9 @@ function TestSend({ settings }: { settings: NotificationSettings }) {
     ? [test.data.emailed ? 'your email' : null, test.data.pushed > 0 ? `${String(test.data.pushed)} ${test.data.pushed === 1 ? 'device' : 'devices'}` : null].filter(Boolean).join(' and ')
     : '';
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft pt-3">
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft px-5 py-3.5 text-[0.8125rem]">
       <Button type="button" disabled={test.isPending} aria-busy={test.isPending} onClick={() => test.mutate()}>
-        {test.isPending ? 'Sending…' : 'Send a test'}
+        {test.isPending ? 'Sending…' : 'Send me a test'}
       </Button>
       <p role="status" className={test.isError ? 'text-red' : 'text-muted'}>
         {test.isError ? test.error.message : test.data ? (sentTo ? `Sent to ${sentTo}.` : 'Nothing was sent: turn on email or notifications first.') : ''}

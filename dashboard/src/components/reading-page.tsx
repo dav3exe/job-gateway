@@ -8,12 +8,12 @@ import { authMode } from '@/lib/env';
  */
 export function ReadingPage({ title, intro, current, children }: { title: string; intro: string; current: string; children: ReactNode }) {
   return (
-    <div className="min-h-dvh bg-paper">
+    <div className="min-h-dvh bg-white">
       <PublicHeader signIn={authMode() === 'accounts' ? '/api/auth/google/start' : '/login'} current={current} />
-      <main id="main" className="mx-auto w-full max-w-[76rem] px-4 pt-8 pb-16 sm:px-6 sm:pt-10">
-        <article className="reading mx-auto max-w-[80ch]">
-          <h1 className="text-[1.75rem] leading-tight font-bold text-balance sm:text-[2.25rem]">{title}</h1>
-          <p className="mt-2 text-base text-muted text-pretty">{intro}</p>
+      <main id="main" className="mx-auto w-full max-w-[76rem] px-5 pt-10 pb-20 sm:px-6 sm:pt-16">
+        <article className="reading mx-auto max-w-[70ch]">
+          <h1 className="text-[2rem] leading-[1.1] font-bold tracking-[-0.02em] text-balance sm:text-[2.75rem]">{title}</h1>
+          <p className="mt-3 text-[1.0625rem] text-muted text-pretty">{intro}</p>
           {children}
         </article>
       </main>

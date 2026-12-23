@@ -52,7 +52,7 @@ export function ContactDetails({ profile, startEditing, className }: { profile: 
       {editing ? (
         <ContactForm profile={profile} onDone={() => { setEditing(false); }} />
       ) : (
-        <dl className="px-4 py-2">
+        <dl className="px-5 py-2">
           {rows.map(([label, value], index) => (
             <div key={`${label}-${String(index)}`} className="grid gap-x-3 py-1 sm:grid-cols-[7.5rem_minmax(0,1fr)]">
               <dt className="text-[0.8125rem] leading-5.5 text-muted">{label}</dt>
@@ -87,7 +87,7 @@ function ContactForm({ profile, onDone }: { profile: ProfileData; onDone: () => 
   });
 
   return (
-    <form onSubmit={(event) => void onSubmit(event)} noValidate className="@container px-4 py-3.5">
+    <form onSubmit={(event) => void onSubmit(event)} noValidate className="@container px-5 py-3.5">
       <div className="grid gap-3 @md:grid-cols-2">
         {FIELDS.map((field) => (
           <FormField key={field.name} id={`profile-${field.name}`} label={field.label} hint={field.hint ?? undefined} error={errors[field.name]?.message} className={field.hint ? '@md:col-span-2' : ''}>

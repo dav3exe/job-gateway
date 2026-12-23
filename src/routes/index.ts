@@ -4,6 +4,7 @@ import type { createWebsiteSyncController } from '../controllers/website-sync.co
 import type { createChatController } from '../controllers/chat.controller.js';
 import type { createDictationController } from '../controllers/dictation.controller.js';
 import type { createEmailAccountController } from '../controllers/email-account.controller.js';
+import type { createAttentionController } from '../controllers/attention.controller.js';
 import type { createEventsController } from '../controllers/events.controller.js';
 import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
@@ -27,6 +28,7 @@ export interface Controllers {
   chats: ReturnType<typeof createChatController>;
   dictation: ReturnType<typeof createDictationController>;
   emailAccounts: ReturnType<typeof createEmailAccountController>;
+  attention: ReturnType<typeof createAttentionController>;
   events: ReturnType<typeof createEventsController>;
   fileLinks: ReturnType<typeof createFileLinkController>;
   instructions: ReturnType<typeof createInstructionsController>;
@@ -48,7 +50,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notes, notices, pairing, profile, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, attention, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notes, notices, pairing, profile, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -160,7 +162,9 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
 
   // Browsers paired for the hosted dashboard (pairing itself is in app.ts, before the key check).
   router.get('/devices', ownerOnly, pairing.list);
+  router.put('/devices/current', ownerOnly, pairing.setCurrent);
   router.delete('/devices/:id', ownerOnly, pairing.remove);
+  router.get('/attention', ownerOnly, attention.get);
 
   // The website account this gateway's agent works for (docs/plans/mobile.md, M1-A).
   router.get('/account-link', ownerOnly, accountLink.get);

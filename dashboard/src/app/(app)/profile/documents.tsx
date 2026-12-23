@@ -32,7 +32,7 @@ export function Documents({ documents, startAdding }: { documents: ProfileDocume
       }
     >
       {adding ? (
-        <div className="flex flex-wrap items-end gap-2 border-b border-line-soft px-4 py-3">
+        <div className="flex flex-wrap items-end gap-2 border-b border-line-soft px-5 py-3">
           <div className="w-56 max-w-full">
             <Label htmlFor="document-kind" className="mb-1 block">What is it?</Label>
             <Select value={kind} onValueChange={(value) => { setKind(documentKindSchema.parse(value)); }}>
@@ -51,14 +51,14 @@ export function Documents({ documents, startAdding }: { documents: ProfileDocume
         </div>
       ) : null}
       {result ? (
-        <p role={result.ok ? 'status' : 'alert'} className={cn('border-b border-line-soft px-4 py-2 text-[0.8125rem] [overflow-wrap:anywhere]', result.ok ? 'text-muted' : 'text-red-deep')}>{result.message}</p>
+        <p role={result.ok ? 'status' : 'alert'} className={cn('border-b border-line-soft px-5 py-2 text-[0.8125rem] [overflow-wrap:anywhere]', result.ok ? 'text-muted' : 'text-red-deep')}>{result.message}</p>
       ) : null}
       <ul>
         {documents.map((document) => (
           <DocumentRow key={document.id} document={document} onResult={setResult} />
         ))}
       </ul>
-      <p className={cn('px-4 py-2.5 text-[0.8125rem] text-muted', documents.length > 0 && 'border-t border-line-soft')}>
+      <p className={cn('px-5 py-2.5 text-[0.8125rem] text-muted', documents.length > 0 && 'border-t border-line-soft')}>
         {documents.length === 0 ? 'No documents yet. ' : ''}Your agent sends the main CV unless a job needs a different one. PDF or Word files, up to 10 MB each.
       </p>
     </Module>
@@ -76,7 +76,7 @@ function DocumentRow({ document, onResult }: { document: ProfileDocument; onResu
     });
   };
   return (
-    <li className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line-soft px-4 py-2 first:border-t-0">
+    <li className="flex flex-wrap items-start gap-x-3 gap-y-1 border-t border-line-soft px-5 py-2 first:border-t-0">
       <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
       <div className="min-w-0 flex-1 basis-40">
         <p className="text-sm font-bold [overflow-wrap:anywhere]">{document.fileName}</p>

@@ -35,7 +35,16 @@ export function applyRoute(job: Job): { kind: 'link' | 'email' | 'none'; value: 
   return { kind: 'none', value: 'Not stated' };
 }
 
-/** Where a post came from: the group's own name, or how the user's second number sent it. */
+/** The gateway names the linked number's own WhatsApp chat this (src/services/ingest.service.ts); Telegram has Saved Messages. */
+const OWN_NUMBER = 'Yourself';
+
+/** A chat with yourself: your own number, or another WhatsApp number of yours that you send things from. */
+export function selfChatName(chat: { name: string | null; platform: string }): string {
+  if (chat.platform === 'telegram') return chat.name ?? 'Saved Messages';
+  return chat.name === OWN_NUMBER ? OWN_NUMBER : 'Your other number';
+}
+
+/** Where a post came from: the group's own name, or how the owner sent it to themselves. */
 export function originLabel(origin: { role: string | null; chatName?: string | null; isForwarded: boolean }): string {
   if (origin.role === 'self') return origin.isForwarded ? 'Forwarded by you' : 'Your note';
   if (origin.role === 'website') return origin.chatName?.trim() || 'Website';
@@ -45,7 +54,7 @@ export function originLabel(origin: { role: string | null; chatName?: string | n
 /** Where a post was found: the chat or site, and whether the agent found it or it was a flyer. */
 export function foundIn(job: Job): string {
   const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
-  return job.createdBy === 'agent' ? `${where} · found by agent` : job.post.type === 'image' ? `${where} · flyer` : where;
+  return job.post.type === 'image' ? `${where} · flyer` : where;
 }
 
 /** Where a post came from, led by "Opportunity" for a lead to reach out to rather than apply to. */

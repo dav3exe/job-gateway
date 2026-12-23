@@ -8,6 +8,7 @@ import {
   draftStatusSchema,
   instructionsSchema,
   jobKindSchema,
+  jobOutcomeSchema,
   jobStatusSchema,
   paginationSchema,
   platformList,
@@ -131,24 +132,6 @@ export const createJobBodySchema = z
     }
   });
 export type CreateJobBody = z.infer<typeof createJobBodySchema>;
-
-/**
- * How an application or outreach went, once the owner heard. No reply is never recorded: it is worked out from the
- * dates. Kept here and not with the shared website schemas, since the hosted site does not take outcomes yet.
- */
-export const jobOutcomeSchema = z.enum(['replied', 'interview', 'offer', 'not_selected']);
-
-/** PUT /api/jobs/:id/outcome. null takes it back. at: when the owner heard, if not just now. */
-export const setOutcomeBodySchema = z.strictObject({
-  outcome: jobOutcomeSchema.nullable(),
-  at: z.iso
-    .datetime({ offset: true })
-    .transform((value) => new Date(value))
-    .refine((date) => date.getTime() <= Date.now(), { error: 'at cannot be in the future.' })
-    .optional(),
-});
-export type SetOutcomeBody = z.infer<typeof setOutcomeBodySchema>;
-export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
 
 const emailText = z.string().trim().toLowerCase().max(320).pipe(z.email({ error: 'Send an email address, like name@example.com.' }));
 
@@ -385,3 +368,9 @@ export const checkListingUrlsBodySchema = z.strictObject({ urls: listingUrls });
 
 /** read_page: one page of the source's own site. */
 export const readPageQuerySchema = z.object({ url: z.string().trim().min(1).max(2000) });
+
+/** GET /api/attention: new jobs are counted from `since` (now when left out, so none). */
+export const attentionQuerySchema = z.object({ since: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional() });
+
+/** PUT /api/devices/current: this paired browser shows the website's own notifications, or stopped. */
+export const currentDeviceBodySchema = z.strictObject({ pushOn: z.boolean() });

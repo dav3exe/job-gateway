@@ -64,16 +64,16 @@ export function NotesModule() {
         )
       }
     >
-      <p className="max-w-[80ch] px-4 py-2.5 text-[0.8125rem] text-muted">
-        When you correct an AI agent or tell it what you prefer, it can save that here. Every agent you connect then knows it, so you only have to say it once.
+      <p className="max-w-[80ch] px-5 py-3.5 text-[0.8125rem] text-muted">
+        Tell one AI agent what you prefer, and all of them know it. You only say it once.
       </p>
       {adding ? (
-        <div className="border-t border-line-soft px-4 py-3.5">
+        <div className="border-t border-line-soft px-5 py-3.5">
           <NoteForm onDone={() => { setAdding(false); }} />
         </div>
       ) : null}
       {all && notes.length > SHOWN ? (
-        <div className="border-t border-line-soft px-4 py-2.5">
+        <div className="border-t border-line-soft px-5 py-2.5">
           <Label htmlFor="find-note" className="mb-1 block">Find a note</Label>
           <Input id="find-note" type="search" className="max-w-80" value={search} onChange={(event) => { setSearch(event.target.value); }} />
         </div>
@@ -90,10 +90,10 @@ export function NotesModule() {
           />
         ))}
       </ul>
-      {notes.length === 0 ? <p className="border-t border-line-soft px-4 py-2.5 text-[0.8125rem] text-muted">Nothing here yet. Tell your agent how you like something done, or add a note yourself.</p> : null}
-      {notes.length > 0 && found.length === 0 ? <p className="border-t border-line-soft px-4 py-2.5 text-[0.8125rem] text-muted">No note matches that.</p> : null}
+      {notes.length === 0 ? <p className="border-t border-line-soft px-5 py-3.5 text-[0.8125rem] text-muted">Nothing here yet. Tell your agent how you like something done, or add a note yourself.</p> : null}
+      {notes.length > 0 && found.length === 0 ? <p className="border-t border-line-soft px-5 py-3.5 text-[0.8125rem] text-muted">No note matches that.</p> : null}
       {notes.length > SHOWN ? (
-        <div className="border-t border-line-soft px-4 py-1.5">
+        <div className="border-t border-line-soft px-5 py-1.5">
           <Button type="button" variant="text" size="text" className="min-h-8 text-[0.8125rem]" aria-expanded={all} onClick={() => { setAll(!all); setSearch(''); }}>
             {all ? 'Show fewer' : `Show all ${String(kept)} notes`}
           </Button>
@@ -119,7 +119,7 @@ function NoteRow({ note, isNew, removed, onRemoved, onRestored }: { note: Note; 
 
   if (removed) {
     return (
-      <li className="flex flex-wrap items-center gap-x-3 border-t border-line-soft px-4 py-2 text-sm text-muted">
+      <li className="flex flex-wrap items-center gap-x-3 border-t border-line-soft px-5 py-2 text-sm text-muted">
         {note.removedSaid ? (
           <p className="min-w-0 flex-1 basis-72 [overflow-wrap:anywhere]">
             {note.removedBy ?? 'Your agent'} removed “{note.text}” You said: “{note.removedSaid}”
@@ -136,13 +136,13 @@ function NoteRow({ note, isNew, removed, onRemoved, onRestored }: { note: Note; 
   }
   if (editing) {
     return (
-      <li className="border-t border-line-soft px-4 py-3.5">
+      <li className="border-t border-line-soft px-5 py-3.5">
         <NoteForm note={note} onDone={() => { setEditing(false); }} />
       </li>
     );
   }
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2">
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-0.5 border-t border-line-soft px-5 py-2">
       <div className="min-w-0 flex-1 basis-72 [overflow-wrap:anywhere]">
         <p className="text-sm font-bold">
           {note.text}

@@ -122,7 +122,7 @@ export function CaughtUp({ summary, draftsPending, noSources, noInstructions, ag
 
   return (
     <Module title="Nothing new right now" className="lg:col-span-12">
-      <p className="border-b border-line-soft px-3 py-2.5 text-[0.8125rem]">
+      <p className="border-b border-line-soft px-5 py-4 text-[0.8125rem]">
         {filtered ? 'No new jobs from the sources you picked.' : newestAt ? 'Every job that came in has been shortlisted, applied to or skipped.' : 'No jobs have come in yet.'}{' '}
         {newestAt ? (
           <span className="text-muted">
@@ -132,19 +132,17 @@ export function CaughtUp({ summary, draftsPending, noSources, noInstructions, ag
           <span className="text-muted">New ones show here as they arrive.</span>
         )}
       </p>
-      <h3 className="px-3 pt-2.5 pb-1 text-[0.6875rem] font-bold tracking-[0.02em] text-muted">What you can do next</h3>
+      <h3 className="px-5 pt-4 pb-1 text-xs font-medium text-muted">What you can do next</h3>
       <ul className="[&>li:last-child>a]:border-b-0">
         {steps.map((step) => (
           <li key={step.key}>
             <Link href={step.href} className="row-link grid-cols-[1.5rem_minmax(0,1fr)_auto] items-center">
-              <step.icon aria-hidden className="size-4 justify-self-center" strokeWidth={1.5} />
+              <step.icon aria-hidden className="size-5 justify-self-center text-muted" strokeWidth={1.5} />
               <span className="min-w-0">
-                <span className="block font-bold">{step.title}</span>
+                <span className="block text-[0.8125rem] font-bold">{step.title}</span>
                 <span className="block text-xs text-muted">{step.detail}</span>
               </span>
-              <span aria-hidden className="flex size-7 items-center justify-center border border-line">
-                <ChevronRight className="size-4" strokeWidth={1.5} />
-              </span>
+              <ChevronRight aria-hidden className="row-chevron size-4" strokeWidth={1.75} />
             </Link>
           </li>
         ))}

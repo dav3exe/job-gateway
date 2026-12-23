@@ -19,11 +19,12 @@ const LOOK_FOR_MS = 15 * 60_000;
 /** What the owner did, by the kind the gateway was asked to do. */
 const DID: Record<string, string> = {
   'job.update': 'Your change to a job',
+  'job.outcome': 'Your answer about an application',
   'draft.approve': 'Your approval of a draft',
   'draft.changes': 'The draft you sent back',
   'site.add': 'The website you added',
   'site.update': 'Your change to a website',
-  'site.sweep': 'The sweep you asked for',
+  'site.sweep': 'The search you asked for',
   'site.remove': 'The website you removed',
   instructions: 'Your change to the instructions',
 };
@@ -32,6 +33,7 @@ const DID: Record<string, string> = {
 const AGENT_DID: Record<string, string> = {
   'job.report': 'A job your agent found',
   'job.update': 'Your agent’s change to a job',
+  'job.outcome': 'An answer your agent recorded',
   'draft.save': 'A draft your agent wrote',
   'draft.form': 'A form your agent filled in',
   'draft.sent': 'An application your agent sent',
@@ -70,9 +72,9 @@ export function CopyNotice() {
   return (
     <div className="page-shell flex flex-col">
       {paired || waiting > 0 ? (
-        <div role="status" className="module px-4 py-2.5 text-[0.8125rem]">
+        <div role="status" className="module px-5 py-2.5 text-[0.8125rem]">
           <p className="max-w-[70ch]">
-            {paired ? 'Your gateway is off, so these are the website jobs it last copied to your account. Everything comes back by itself once it answers. ' : null}
+            {paired ? 'The Job Gateway app is off, so you see the website jobs it last saved to your account. ' : null}
             {waiting > 0 ? (
               <>
                 <b className="num">{waiting === 1 ? '1 change waits' : `${String(waiting)} changes wait`}</b> for your gateway. While its computer is on, it picks up approvals within a few minutes and other changes within an hour.
@@ -82,7 +84,7 @@ export function CopyNotice() {
         </div>
       ) : null}
       {refused.length > 0 ? (
-        <Module title="Your gateway did not do this">
+        <Module title="This did not go through">
           <ul>
             {refused.map((change) => (
               <Refused key={change.id} change={change} />
@@ -103,7 +105,7 @@ function Refused({ change }: { change: RefusedChange }) {
   const did = change.by === 'agent' ? (AGENT_DID[change.kind] ?? 'Something your agent did') : (DID[change.kind] ?? 'Your change');
   const href = change.url ? safeHref(change.url) : null;
   return (
-    <li className="flex items-start justify-between gap-x-4 border-b border-line-soft px-4 py-3 text-[0.8125rem] last:border-b-0">
+    <li className="flex items-start justify-between gap-x-4 border-b border-line-soft px-5 py-3 text-[0.8125rem] last:border-b-0">
       <div className="min-w-0">
         <p className="[overflow-wrap:anywhere]">
           <b>{did}:</b> {change.message}
@@ -111,7 +113,7 @@ function Refused({ change }: { change: RefusedChange }) {
         <p className="flex min-w-0 flex-wrap gap-x-2 text-xs text-muted">
           <TimeAgo iso={change.at} />
           {href ? (
-            <a href={href} target="_blank" rel="noreferrer noopener" className="min-w-0 truncate underline underline-offset-2">
+            <a href={href} target="_blank" rel="noreferrer noopener" className="min-w-0 truncate underline">
               {href.replace(/^https?:\/\/(www\.)?/, '')}
             </a>
           ) : null}

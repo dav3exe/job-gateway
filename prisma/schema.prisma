@@ -437,6 +437,8 @@ model DashboardDevice {
   secretHash String   @unique
   /// The website it paired from, for example https://app.example.com.
   origin     String
+  /// It shows the website's own notifications, so the desktop app does not repeat them.
+  pushOn     Boolean  @default(false)
   createdAt  DateTime @default(now())
 }
 

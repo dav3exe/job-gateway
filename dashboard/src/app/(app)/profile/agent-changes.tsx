@@ -39,7 +39,7 @@ export function AgentChanges() {
         ))}
       </ul>
       {!all && items.length > SHOWN ? (
-        <div className="border-t border-line-soft px-4 py-1.5">
+        <div className="border-t border-line-soft px-5 py-1.5">
           <Button type="button" variant="text" size="text" className="min-h-8 text-[0.8125rem]" onClick={() => { setAll(true); }}>
             Show {items.length - SHOWN} older {items.length - SHOWN === 1 ? 'change' : 'changes'}
           </Button>
@@ -55,7 +55,7 @@ function ChangeRow({ change }: { change: ProfileChange }) {
   const [pending, startTransition] = useTransition();
   const { what, how } = changeWords(change);
   return (
-    <li className="flex flex-wrap items-start gap-x-4 gap-y-0.5 border-t border-line-soft px-4 py-2 first:border-t-0">
+    <li className="flex flex-wrap items-start gap-x-4 gap-y-0.5 border-t border-line-soft px-5 py-2 first:border-t-0">
       <div className="min-w-0 flex-1 basis-72">
         <p className="text-sm [overflow-wrap:anywhere]">
           <span className="font-bold">{what}</span> {how}

@@ -51,14 +51,13 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
         <PageHeader title="Suggestions">Skills that people ask us to add. Open the link and read it before you answer.</PageHeader>
         <TabRow
           label="Filter suggestions"
-          joined
           className="mt-4"
           tabs={SUGGESTION_STATUSES.map((key) => ({ key, href: hrefOf(key), label: WORDS[key].tab, current: key === status, count: counts[key] }))}
         />
       </div>
       <Module title={WORDS[status].tab}>
         {items.length === 0 ? (
-          <p className="p-4 text-[0.8125rem] text-pretty text-muted">{WORDS[status].empty}</p>
+          <p className="p-5 text-[0.8125rem] text-pretty text-muted">{WORDS[status].empty}</p>
         ) : (
           <ul className="text-[0.8125rem]">
             {items.map((item) => (
@@ -74,7 +73,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
 
 function SuggestionRow({ item }: { item: SuggestionItem }) {
   return (
-    <li id={`suggestion-${item.id}`} className="scroll-mt-4 border-b border-line-soft p-4 last:border-b-0 sm:px-5">
+    <li id={`suggestion-${item.id}`} className="scroll-mt-4 border-b border-line-soft p-5 last:border-b-0 sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4">
         <h3 className="min-w-0 text-sm font-bold break-words">{item.name}</h3>
         <p className="num text-xs text-muted">
@@ -83,7 +82,7 @@ function SuggestionRow({ item }: { item: SuggestionItem }) {
       </div>
       <p className="text-xs break-all text-muted">From {item.suggestedBy}</p>
       <p className="mt-1 max-w-[70ch] text-pretty break-words whitespace-pre-line">{item.reason}</p>
-      <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-block max-w-full break-all text-ink underline underline-offset-2">
+      <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer nofollow" className="mt-1 inline-block max-w-full break-all text-ink underline">
         {item.sourceUrl}
         <span className="sr-only"> (opens in a new tab)</span>
       </a>

@@ -22,7 +22,7 @@ export default function VersionsPage() {
           <strong>Mac with Apple Silicon (M1 or later):</strong> <a href={APP_DOWNLOADS.macArm}>Job-Gateway-mac-arm64.dmg</a>
         </li>
         <li>
-          <strong>Mac with Intel:</strong> <a href={APP_DOWNLOADS.macIntel}>Job-Gateway-mac-x64.dmg</a>. Search by meaning does not run on Intel Macs; everything else does.
+          <strong>Mac with Intel:</strong> <a href={APP_DOWNLOADS.macIntel}>Job-Gateway-mac-x64.dmg</a>. Search does not run on Intel Macs; everything else does.
         </li>
       </ul>
       <p>

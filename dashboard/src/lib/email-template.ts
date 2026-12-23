@@ -38,6 +38,7 @@ export type EmailBlock =
   | { kind: 'box'; title: string; text: string; button?: EmailButton }
   | { kind: 'list'; title: string; items: string[] }
   | { kind: 'link'; label: string; url: string }
+  | { kind: 'step'; title: string; text: string; button?: EmailButton; link?: { label: string; url: string } }
   | { kind: 'buttons'; buttons: EmailButton[] };
 
 export interface EmailContent {
@@ -45,8 +46,8 @@ export interface EmailContent {
   preheader: string;
   /** Small words at the right of the top bar, such as "Draft waiting". */
   label: string;
-  /** The module's head, and an optional short aside at its right ("7 drafts"). */
-  title: string;
+  /** The module's head, and an optional short aside at its right ("7 drafts"). Without one the headline starts it. */
+  title?: string;
   aside?: string;
   headline: string;
   blocks: EmailBlock[];
@@ -98,17 +99,23 @@ function block(item: EmailBlock): string {
     }
     case 'link':
       return `<p style="margin:0;font-family:${FONT};font-size:14px"><a href="${escapeHtml(item.url)}" style="color:${INK};font-weight:700;text-decoration:underline">${escapeHtml(item.label)}</a></p>`;
+    case 'step': {
+      const link = item.link ? `<p style="margin:0;padding-top:6px;font-family:${FONT};font-size:14px"><a href="${escapeHtml(item.link.url)}" style="color:${INK};text-decoration:underline">${escapeHtml(item.link.label)}</a></p>` : '';
+      return `<div style="border-top:1px solid ${SOFT};padding-top:16px">${text(item.title, 'font-weight:700')}${text(item.text, 'font-size:14px;line-height:1.5;padding-top:2px')}${item.button ? `<div style="padding-top:12px">${button(item.button)}</div>` : ''}${link}</div>`;
+    }
     case 'buttons':
       return `<div style="padding-top:4px">${item.buttons.map(button).join('&nbsp; ')}</div>`;
   }
 }
 
 /** The whole email. `site` is the site's address; the logo is served from it (public/logo.png). */
-export function renderEmail(content: EmailContent, links: { site: string; unsubscribe: string; settings: string }): string {
+export function renderEmail(content: EmailContent, links: { site: string; unsubscribe: string | null; settings: string }): string {
   const body = [`<h1 style="margin:0;font-family:${FONT};font-size:22px;line-height:1.3;font-weight:700;color:${INK}">${escapeHtml(content.headline)}</h1>`, ...content.blocks.map(block)]
     .map((part) => `<tr><td style="padding:0 16px 16px">${part}</td></tr>`)
     .join('');
   const aside = content.aside ? `<td align="right" style="padding:9px 16px;font-family:${FONT};font-size:12px;color:${MUTED};border-bottom:1px solid ${LINE}">${escapeHtml(content.aside)}</td>` : '';
+  // An email sent once has nothing to turn off.
+  const choices = links.unsubscribe === null ? '' : ` <a href="${escapeHtml(links.unsubscribe)}" style="color:${MUTED};text-decoration:underline">Turn these emails off</a> · <a href="${escapeHtml(links.settings)}" style="color:${MUTED};text-decoration:underline">Notification settings</a>`;
   const host = links.site.replace(/^https?:\/\//, '');
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -124,11 +131,11 @@ export function renderEmail(content: EmailContent, links: { site: string; unsubs
     '</tr></table></td></tr>',
     // The module.
     `<tr><td bgcolor="#ffffff" style="background:#ffffff;border:1px solid ${LINE};border-top:0">`,
-    `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="padding:9px 16px;border-bottom:1px solid ${LINE};font-family:${FONT};font-size:14px;font-weight:700;color:${INK}"><span style="display:inline-block;width:4px;height:14px;background:${RED};vertical-align:middle"></span>&nbsp; <span style="vertical-align:middle">${escapeHtml(content.title)}</span></td>${aside}</tr></table>`,
+    content.title === undefined ? '' : `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="padding:9px 16px;border-bottom:1px solid ${LINE};font-family:${FONT};font-size:14px;font-weight:700;color:${INK}"><span style="display:inline-block;width:4px;height:14px;background:${RED};vertical-align:middle"></span>&nbsp; <span style="vertical-align:middle">${escapeHtml(content.title)}</span></td>${aside}</tr></table>`,
     `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-collapse:collapse"><tr><td style="height:24px;line-height:24px;font-size:0">&nbsp;</td></tr>${body}<tr><td style="height:8px;line-height:8px;font-size:0">&nbsp;</td></tr></table>`,
     '</td></tr>',
     // The footer.
-    `<tr><td style="padding:16px 4px 0;font-family:${FONT};font-size:12px;line-height:1.5;color:${MUTED}">${escapeHtml(content.why)} <a href="${escapeHtml(links.unsubscribe)}" style="color:${MUTED};text-decoration:underline">Turn these emails off</a> · <a href="${escapeHtml(links.settings)}" style="color:${MUTED};text-decoration:underline">Notification settings</a><br>Job Gateway · ${escapeHtml(host)}</td></tr>`,
+    `<tr><td style="padding:16px 4px 0;font-family:${FONT};font-size:12px;line-height:1.5;color:${MUTED}">${escapeHtml(content.why)}${choices}<br>Job Gateway · ${escapeHtml(host)}</td></tr>`,
     '</table></td></tr></table></body></html>',
   ].join('');
 }

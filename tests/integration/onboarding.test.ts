@@ -193,7 +193,7 @@ describe('GET /api/onboarding', () => {
   it('makes WhatsApp and choosing chats optional when WhatsApp is off and Telegram is not on', async () => {
     link = { status: 'off', code: null };
     const status = await onboarding();
-    expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false, detail: expect.stringMatching(/WHATSAPP_ENABLED=false/) as unknown });
+    expect(status.byId.whatsapp).toMatchObject({ state: 'optional', required: false, detail: 'Turned off for this gateway' });
     expect(status.byId.chats).toMatchObject({ state: 'optional', required: false });
     expect(status).toMatchObject({ done: 0, required: 3 });
   });

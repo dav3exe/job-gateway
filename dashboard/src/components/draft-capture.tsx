@@ -73,7 +73,7 @@ function CaptureScreenshot({ capture }: { capture: DraftCapture }) {
           // eslint-disable-next-line @next/next/no-img-element
           <img src={link.url} alt={`Screenshot: ${title}`} onError={onError} className="block h-auto w-full" />
         ) : (
-          <p className="p-4 text-[0.8125rem] text-muted">{link.failed ? 'This screenshot could not be loaded.' : 'Loading…'}</p>
+          <p className="p-5 text-[0.8125rem] text-muted">{link.failed ? 'This screenshot could not be loaded.' : 'Loading…'}</p>
         )}
       </MediaDialog>
     </>
@@ -95,7 +95,7 @@ export function DraftCaptures({ captures, waiting }: { captures: readonly DraftC
           <p>
             <span className="font-bold">{TITLES[capture.stage]}</span>
             <span className="text-muted"> on </span>
-            <a href={capture.pageUrl} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">
+            <a href={capture.pageUrl} target="_blank" rel="noopener noreferrer" className="break-all underline">
               {hostOf(capture.pageUrl)}
             </a>
           </p>

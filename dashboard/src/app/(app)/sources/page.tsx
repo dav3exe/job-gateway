@@ -20,7 +20,7 @@ const paramsSchema = z.object({
    */
   groupsFrom: z.string().max(500).optional().catch(undefined),
   channelsFrom: z.string().max(500).optional().catch(undefined),
-  /** Job sites filter: those that need you (overdue, never swept, needs you) or the paused ones. */
+  /** Job sites filter: those that need you (late, not searched yet, needs you) or the paused ones. */
   sites: z.enum(['attention', 'paused']).optional().catch(undefined),
 });
 
