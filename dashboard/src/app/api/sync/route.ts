@@ -1,5 +1,6 @@
 import { noticeDraftsLater } from '@/lib/after-response';
 import { fail, ok, readJson, requireGateway } from '@/lib/api-response';
+import { raiseSyncFlag } from '@/lib/sync-flag';
 import { applyPush, pullChanges } from '@/services/website-sync.service';
 import { syncPushSchema } from '@/shared/sync.schema';
 
@@ -21,7 +22,8 @@ export async function POST(request: Request) {
   try {
     const { gateway, db } = await requireGateway(request);
     const body = syncPushSchema.parse(await readJson(request, MAX_PUSH_CHARS));
-    const result = await applyPush(db, gateway, body);
+    const { kept, ...result } = await applyPush(db, gateway, body);
+    if (kept > 0) raiseSyncFlag(gateway.userId);
     // Drafts the gateway's agent wrote reach the copy here; a phone hears about them like a hosted agent's.
     noticeDraftsLater(gateway.userId, { settle: false });
     return ok(result);
