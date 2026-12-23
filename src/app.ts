@@ -17,6 +17,7 @@ import { callerOf, requireApiKey } from './middleware/api-key.js';
 import { dashboardCors, LOOPBACK_HOSTNAMES, requireLocalHost } from './middleware/local-access.js';
 import { createRouter } from './routes/index.js';
 import { createEventsController } from './controllers/events.controller.js';
+import { createNoteController } from './controllers/note.controller.js';
 import { createProfileController } from './controllers/profile.controller.js';
 import { createReplyController } from './controllers/reply.controller.js';
 import { createListingController } from './controllers/listing.controller.js';
@@ -48,6 +49,7 @@ import { CaptureService } from './services/capture.service.js';
 import { createSourceController } from './controllers/source.controller.js';
 import { OnboardingService } from './services/onboarding.service.js';
 import { ExpectedReplyService } from './services/expected-reply.service.js';
+import { NoteService } from './services/note.service.js';
 import { ProfileService } from './services/profile.service.js';
 import { ReplyService } from './services/reply.service.js';
 import { ListingService } from './services/listing.service.js';
@@ -117,6 +119,7 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
   const jobController = createJobController(jobQueries, new DraftService(prisma, jobQueries, events, captures), captures, logger);
   const expectedReplies = new ExpectedReplyService(prisma);
   const profile = new ProfileService(prisma, profileDir, logger);
+  const notes = new NoteService(prisma);
   const presence = new AgentPresence();
   const pairingController = createPairingController(pairing, logger);
   const fileLinkController = createFileLinkController(fileLinks, logger);
@@ -129,9 +132,10 @@ export function createApp({ prisma, whatsapp, optionalSources, apiKey, agentApiK
     dictation: createDictationController(speech, new DictationQueueService(events), logger),
     emailAccounts: createEmailAccountController(emailAccounts, logger),
     events: createEventsController(events, logger, presence),
-    instructions: createInstructionsController(new InstructionsService(prisma, profile), logger),
+    instructions: createInstructionsController(new InstructionsService(prisma, profile, notes), logger),
     jobs: jobController,
     listings: createListingController(new ListingService(prisma, jobQueries), logger),
+    notes: createNoteController(notes, logger),
     profile: createProfileController(profile, logger),
     replies: createReplyController(new ReplyService(prisma, jobQueries, expectedReplies), expectedReplies, logger),
     fileLinks: fileLinkController,

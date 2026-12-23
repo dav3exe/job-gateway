@@ -27,6 +27,7 @@ import {
   type SendPolicy,
   type SettableStatus,
 } from '@/schemas/gateway.schema';
+import { noteSchema, notesSchema, notesSeenSchema, type NoteScope } from '@/schemas/note.schema';
 import { profileChangesSchema, profileSchema, type DocumentKind, type ProfileData } from '@/schemas/profile.schema';
 import { retentionPreviewSchema, retentionStatusSchema } from '@/schemas/retention.schema';
 
@@ -175,6 +176,13 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
       body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
     ) => call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
     removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
+    /** How the owner likes things done, for every agent. */
+    notes: () => call('/api/notes', notesSchema),
+    addNote: (note: { text: string; scope: NoteScope }) => call('/api/notes', noteSchema, { method: 'POST', body: JSON.stringify(note) }),
+    updateNote: (id: string, note: { text: string; scope: NoteScope }) => call(`/api/notes/${encodeURIComponent(id)}`, noteSchema, { method: 'PATCH', body: JSON.stringify(note) }),
+    removeNote: (id: string) => call(`/api/notes/${encodeURIComponent(id)}/remove`, noteSchema, { method: 'POST', body: JSON.stringify({}) }),
+    restoreNote: (id: string) => call(`/api/notes/${encodeURIComponent(id)}/restore`, noteSchema, { method: 'POST' }),
+    markNotesSeen: () => call('/api/notes/seen', notesSeenSchema, { method: 'POST' }),
     /** The owner's profile for job applications. */
     profile: () => call('/api/profile', profileSchema),
     updateProfile: (changes: Partial<ProfileData>) => call('/api/profile', profileSchema, { method: 'PATCH', body: JSON.stringify(changes) }),

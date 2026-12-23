@@ -8,6 +8,7 @@ import type { createEventsController } from '../controllers/events.controller.js
 import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
+import type { createNoteController } from '../controllers/note.controller.js';
 import type { createProfileController } from '../controllers/profile.controller.js';
 import type { createReplyController } from '../controllers/reply.controller.js';
 import type { createListingController } from '../controllers/listing.controller.js';
@@ -31,6 +32,7 @@ export interface Controllers {
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   listings: ReturnType<typeof createListingController>;
+  notes: ReturnType<typeof createNoteController>;
   profile: ReturnType<typeof createProfileController>;
   replies: ReturnType<typeof createReplyController>;
   notices: ReturnType<typeof createNoticeController>;
@@ -46,7 +48,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, profile, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notes, notices, pairing, profile, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -120,6 +122,15 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.get('/profile/documents/:id', profile.document);
   router.patch('/profile/documents/:id', profile.updateDocument);
   router.delete('/profile/documents/:id', ownerOnly, profile.removeDocument);
+
+  // How the owner likes things done (P2): agents read these with the instructions, and save, reword or remove one in the
+  // owner's words. Before /notes/:id, so "seen" is not read as an id.
+  router.get('/notes', notes.list);
+  router.post('/notes', notes.save);
+  router.post('/notes/seen', ownerOnly, notes.markSeen);
+  router.patch('/notes/:id', ownerOnly, notes.update);
+  router.post('/notes/:id/remove', notes.remove);
+  router.post('/notes/:id/restore', ownerOnly, notes.restore);
 
   // Employers' replies found in the inboxes the owner allows (O1-d): the emails only, never which inbox. Who they are
   // waiting to hear from comes with the address they applied with, so that list is the owner's.

@@ -9,7 +9,7 @@ const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 /** What the desktop app and the website keep, who else handles it, and how to reach the person who runs Job Gateway. */
 export default function PrivacyPage() {
   return (
-    <ReadingPage title="Privacy policy" intro="Last updated 22 December 2026." current="/privacy">
+    <ReadingPage title="Privacy policy" intro="Last updated 23 December 2026." current="/privacy">
       <h2>The short version</h2>
       <ul>
         <li>
@@ -38,6 +38,7 @@ export default function PrivacyPage() {
         <li>job alert emails, and the inboxes you add with what is needed to sign in to them;</li>
         <li>if you turn on &ldquo;Check for replies to my applications&rdquo;, the emails it finds from companies you applied to (see below);</li>
         <li>your WhatsApp and Telegram sign-ins;</li>
+        <li>your profile, your CV and other documents, and the notes on how you like things done (see below);</li>
         <li>the jobs and leads found in your chats and emails, and the drafts your agent writes for them.</li>
       </ul>
       <p>The app contacts our website only to:</p>
@@ -47,6 +48,26 @@ export default function PrivacyPage() {
         <li>keep the website jobs in step with your phone, if you link the app to your account (see below).</li>
       </ul>
       <p>It also checks GitHub for new versions of the app and downloads the speech and search models it needs.</p>
+
+      <h2>Your profile and how you like things done</h2>
+      <p>
+        Your profile has the details needed for job applications: your contact details, work history, education, skills, certificates, languages, and your CV and other documents.
+        &ldquo;How you like things done&rdquo; is a list of preferences you gave one of your AI agents, so the others know them too.
+      </p>
+      <ul>
+        <li>The app keeps both on your computer, not in your account on our website.</li>
+        <li>
+          The AI agents you connect can read and change both. What an agent reads goes to the company that runs it, under that company&rsquo;s own privacy policy.
+        </li>
+        <li>
+          Your agent uses your details to fill in applications and write to employers for you, so those employers receive them. When it fills in a form on a job website, a copy of
+          that form may be kept in your account, as described under &ldquo;What the website stores&rdquo;.
+        </li>
+        <li>
+          When an agent changes something, the app keeps what was there before, what you said and which agent did it, so you can undo the change. This record can stay on your computer
+          until you choose &ldquo;Delete all data&rdquo; in the app, which also deletes your profile, your documents and the notes.
+        </li>
+      </ul>
 
       <h2>If you let the app check for replies to your applications</h2>
       <p>This is off for every inbox until you turn it on for that inbox on the Sources page. You can turn it off there at any time.</p>

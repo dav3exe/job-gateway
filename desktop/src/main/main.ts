@@ -263,7 +263,7 @@ async function deleteAllData(): Promise<{ deleted: boolean }> {
     title: 'Delete all data',
     message: 'Delete everything the gateway stored on this computer?',
     detail:
-      'This removes saved messages, jobs, pictures, voice notes, the WhatsApp and Telegram links, alert inboxes, paired browsers and the agent key. It cannot be undone. The gateway then starts again, empty. The downloaded speech and search models are kept: they hold none of your data.',
+      'This removes saved messages, jobs, pictures, voice notes, your profile and its documents, the notes on how you like things done, the WhatsApp and Telegram links, alert inboxes, paired browsers and the agent key. It cannot be undone. The gateway then starts again, empty. The downloaded speech and search models are kept: they hold none of your data.',
   };
   const { response } = window ? await dialog.showMessageBox(window, options) : await dialog.showMessageBox(options);
   if (response !== 1) return { deleted: false };

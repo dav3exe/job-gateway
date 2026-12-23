@@ -29,6 +29,7 @@ import { NoticesModule } from '@/components/notices-module';
 import { NotificationsModule } from '@/components/notifications-module';
 import { RouteSkeleton } from '@/components/page-skeletons';
 import { SkillsModule } from '@/components/skills-module';
+import { NotesModule } from './notes-module';
 import { UndoDecision } from './undo-decision';
 
 const FILTERS = [
@@ -179,6 +180,8 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
           {instructions ? <Follows instructions={instructions} /> : <p className="px-4 py-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
         </Module>
       )}
+
+      {source === 'gateway' ? <NotesModule /> : null}
 
       {source === 'gateway' ? <NoticesModule /> : null}
 
