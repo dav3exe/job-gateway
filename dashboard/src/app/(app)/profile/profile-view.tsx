@@ -7,6 +7,7 @@ import { useState } from 'react';
 import { LoadFailed } from '@/components/load-failed';
 import { RouteSkeleton } from '@/components/page-skeletons';
 import { browserGateway } from '@/lib/gateway-browser';
+import { GatewayError } from '@/lib/gateway-core';
 import { isUnfilled, needsText } from '@/lib/profile';
 import { gatewayKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
@@ -23,6 +24,22 @@ export function ProfileView() {
   // An agent may be filling it in while the owner looks.
   const query = useQuery({ queryKey: gatewayKeys.profile(), queryFn: () => browserGateway.profile(), refetchInterval: 15_000 });
   const [startWith, setStartWith] = useState<StartWith | null>(null);
+  // An app from before profiles has no such page to read.
+  if (query.error instanceof GatewayError && query.error.status === 404) {
+    return (
+      <section className="module mx-auto mt-6 max-w-xl" aria-labelledby="old-app-heading">
+        <h1 id="old-app-heading" className="module-head">
+          Update the app to add your profile
+        </h1>
+        <div className="flex flex-col items-start gap-3 px-5 py-4 text-[0.8125rem]">
+          <p>Your profile needs a newer Job Gateway app. Open the app on this computer, find Updates and press Check now. Then come back to this page.</p>
+          <Link href="/" className="font-medium underline">
+            Back to Home
+          </Link>
+        </div>
+      </section>
+    );
+  }
   if (query.isError) return <LoadFailed error={query.error} onRetry={() => query.refetch()} />;
   if (!query.data) return <RouteSkeleton />;
   const profile = query.data;
