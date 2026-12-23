@@ -1,5 +1,6 @@
 import type { AgentPresence } from '../lib/agent-presence.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import type { ProfileDto, ProfileNeed, ProfileService } from './profile.service.js';
 import { isTelegramJid } from '../telegram/normalize.js';
 import type { WhatsappAdapter } from '../whatsapp/whatsapp-adapter.js';
 
@@ -11,7 +12,7 @@ import type { WhatsappAdapter } from '../whatsapp/whatsapp-adapter.js';
 export type StepState = 'done' | 'needs_you' | 'waiting' | 'optional';
 
 export interface OnboardingStep {
-  id: 'whatsapp' | 'chats' | 'inboxes' | 'sites' | 'instructions' | 'agent';
+  id: 'whatsapp' | 'chats' | 'inboxes' | 'sites' | 'instructions' | 'agent' | 'profile';
   state: StepState;
   required: boolean;
   /** A short fact for the step's line, such as "2 chats watched" or "Scan the code". */
@@ -33,6 +34,21 @@ export interface OnboardingStatus {
 
 const plural = (count: number, word: string, many = `${word}s`) => `${String(count)} ${count === 1 ? word : many}`;
 
+const NEEDS: Record<ProfileNeed, string> = { fullName: 'full name', email: 'email', experience: "CV, or one job you've had" };
+
+function profileStep({ done, empty, missing, needsCheck }: ProfileDto): OnboardingStep {
+  const detail = done
+    ? 'Filled in'
+    : empty
+      ? 'Your agent fills it in, then you check it'
+      : missing.length > 0
+        ? `Still needs your ${missing.map((need) => NEEDS[need]).join(', and your ')}`
+        : needsCheck
+          ? 'Check what your agent filled in'
+          : '';
+  return { id: 'profile', state: done ? 'done' : 'needs_you', required: true, detail };
+}
+
 /** Where a new owner stands, worked out from data the gateway already has; nothing is stored. */
 export class OnboardingService {
   constructor(
@@ -41,10 +57,12 @@ export class OnboardingService {
     private readonly presence?: AgentPresence,
     /** Set when Telegram is turned on; with neither chat app on, choosing chats is not required. */
     private readonly telegram?: { status(): 'off' | 'open' | 'paused' },
+    /** Without it there is no profile step. */
+    private readonly profile?: Pick<ProfileService, 'get'>,
   ) {}
 
   async status(): Promise<OnboardingStatus> {
-    const [watched, inboxes, sites, general, jobs] = await Promise.all([
+    const [watched, inboxes, sites, general, jobs, profile] = await Promise.all([
       this.prisma.chat.findMany({
         where: { monitored: true },
         select: { id: true, jid: true, name: true, type: true, role: true, _count: { select: { messages: true } } },
@@ -53,6 +71,7 @@ export class OnboardingService {
       this.prisma.source.count({ where: { enabled: true } }),
       this.prisma.platformSetting.findUnique({ where: { platform: 'general' }, select: { instructions: true } }),
       this.prisma.jobPost.count({ where: { status: { not: 'duplicate' } } }),
+      this.profile?.get(),
     ]);
 
     // Job sources are the groups and channels the owner chose (role job_source); their own saved chats do not count.
@@ -115,6 +134,8 @@ export class OnboardingService {
         required: true,
         detail: working ? 'Working' : listening > 0 ? 'Listening' : 'No agent listening yet',
       },
+      // Last: the agent fills it in, so it has to be running first.
+      ...(profile ? [profileStep(profile)] : []),
     ];
     const required = steps.filter((step) => step.required);
     const done = required.filter((step) => step.state === 'done').length;

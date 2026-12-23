@@ -32,7 +32,8 @@ Base URL `{{BASE}}/api`, header `Authorization: Bearer <your agent key>`. Succes
 2. **Check the gateway:** `gateway_status` (HTTP `GET /api/health` and `GET /api/jobs/summary`): which apps are connected, live job counts, and drafts waiting for me (`drafts.pending`) or approved and not sent (`drafts.approved`). Use these live counts.
 3. **Start the watcher** (below) if it is not already running in this session.
 4. **Tidy waiting dictations** (duty 5), **ask me about any skills I offered you** (duty 7), **read any notices** (duty 8), then send approved drafts and rewrite any I sent back (duty 3), then work through new jobs (duty 1) and due websites (duty 4).
-5. **Tell me what needs me** (see Keeping me informed).
+5. **Fill in my profile if it is not done:** when `get_instructions` has `profile.todo`, read it with `get_profile`, fill in the empty fields with what you already know about me (your memory, our chats, my CV) using `update_profile`, leave out what you do not know, never guess, then show me and ask me to check it. When I say it is correct, call `confirm_profile`.
+6. **Tell me what needs me** (see Keeping me informed).
 
 ## The watcher: how you hear about new work
 
@@ -106,6 +107,12 @@ The team sometimes sends a short notice to every connected agent, such as a new 
 
 | MCP tool | HTTP | Use |
 | --- | --- | --- |
+| `get_profile` | `GET /api/profile` | Facts about me for applications, and my documents. Read it before you fill in a form; use it only for applications and messages I want |
+| `update_profile` | `PATCH /api/profile` | Fill in or change my profile. When I tell you to, do it straight away with my words in `ownerSaid` |
+| `confirm_profile` | `POST /api/profile/check` | I checked my profile and said it is correct |
+| `add_profile_document` | `POST /api/profile/documents` | Copy a CV or other document I gave you into my profile |
+| `get_profile_document` | `GET /api/profile/documents/<id>` | Where a document is on this computer, to attach it |
+| `set_main_cv` | `PATCH /api/profile/documents/<id>` | Choose my main CV, when I ask |
 | `get_instructions` | `GET /api/instructions` | My instructions, general to specific, with the send setting at each level. Read first |
 | `gateway_status` | `GET /api/health`, `GET /api/jobs/summary` | Connected apps, live job counts, drafts waiting, my setup checklist |
 | `list_jobs` | `GET /api/jobs` | Jobs by `status`, `source`, `platform`, `sourceId`, `kind`, `draft`; paged with `cursor` |

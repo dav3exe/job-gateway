@@ -8,6 +8,7 @@ import type { createEventsController } from '../controllers/events.controller.js
 import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
+import type { createProfileController } from '../controllers/profile.controller.js';
 import type { createReplyController } from '../controllers/reply.controller.js';
 import type { createListingController } from '../controllers/listing.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
@@ -30,6 +31,7 @@ export interface Controllers {
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   listings: ReturnType<typeof createListingController>;
+  profile: ReturnType<typeof createProfileController>;
   replies: ReturnType<typeof createReplyController>;
   notices: ReturnType<typeof createNoticeController>;
   messages: ReturnType<typeof createMessageController>;
@@ -44,7 +46,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, profile, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -106,6 +108,18 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.post('/listings/dismiss', listings.dismiss);
   router.get('/listings/:id', listings.get);
   router.post('/listings/:id/report', listings.report);
+
+  // The owner's profile (P2), for filling in applications. Agents read and change it too; what they changed is kept,
+  // and only the owner undoes a change or removes a document. The file is the raw request body, up to 10 MB.
+  router.get('/profile', profile.get);
+  router.patch('/profile', profile.update);
+  router.post('/profile/check', profile.check);
+  router.get('/profile/changes', ownerOnly, profile.changes);
+  router.post('/profile/changes/:id/undo', ownerOnly, profile.undo);
+  router.post('/profile/documents', express.raw({ type: 'application/octet-stream', limit: '10mb' }), profile.addDocument);
+  router.get('/profile/documents/:id', profile.document);
+  router.patch('/profile/documents/:id', profile.updateDocument);
+  router.delete('/profile/documents/:id', ownerOnly, profile.removeDocument);
 
   // Employers' replies found in the inboxes the owner allows (O1-d): the emails only, never which inbox. Who they are
   // waiting to hear from comes with the address they applied with, so that list is the owner's.

@@ -555,3 +555,51 @@ model Notice {
   readAt      DateTime?
   createdAt   DateTime  @default(now())
 }
+
+/// Facts about the owner that agents use to fill in applications (milestone P2). One row, "self". Kept on this
+/// computer only: it is never part of the copy of website jobs in the owner's account.
+model OwnerProfile {
+  id         String    @id @default("self")
+  /// The whole profile, in the shape of profileDataSchema (src/schemas/profile.schema.ts).
+  data       Json
+  /// An agent filled something in from what it knew, and the owner has not said it is correct yet.
+  needsCheck Boolean   @default(false)
+  checkedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+}
+
+/// One field an agent changed, with what it was, so the owner can see it and take it back.
+model ProfileChange {
+  id        String    @id @default(cuid())
+  /// The field of the profile: phone, work, skills, ...
+  field     String
+  before    Json?
+  after     Json?
+  /// The owner's own words asking for it. Null when the agent filled in an empty profile from what it knew.
+  ownerSaid String?
+  /// What the agent calls itself. All agents share one key, so this is not proof.
+  agentName String?
+  at        DateTime  @default(now())
+  undoneAt  DateTime?
+
+  @@index([at])
+}
+
+/// A CV, cover letter or certificate. The file is in the profile folder, in a folder named by this id.
+model ProfileDocument {
+  id        String   @id @default(cuid())
+  /// cv | cover_letter | certificate | reference | other
+  kind      String
+  /// As the owner named it, made safe: an employer sees this name on an upload.
+  fileName  String
+  mimetype  String
+  bytes     Int
+  /// The CV agents send unless a job needs another one. At most one.
+  isMain    Boolean  @default(false)
+  /// owner | agent
+  addedBy   String
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+}
