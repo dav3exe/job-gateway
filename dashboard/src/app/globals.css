@@ -591,6 +591,79 @@
       transform: translateX(16px);
     }
   }
+  /*
+   * A job website (site-row.tsx). Stacked on a phone; from 56 rem of list width one line, with the bar under the time.
+   * Space comes from each part's own margin, so a part that is not there leaves no gap.
+   */
+  .site-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto 2.5rem;
+    grid-template-areas: "name name menu" "state go go" "bar bar bar" "note note note" "more more more";
+    align-items: center;
+    column-gap: 0.75rem;
+    padding: 1rem 1.25rem;
+    border-bottom: 1px solid var(--color-line-soft);
+  }
+  .site-row:last-child {
+    border-bottom: 0;
+  }
+  .site-name {
+    grid-area: name;
+  }
+  /* Its dots line up with the right edge of what is under them. */
+  .site-menu {
+    grid-area: menu;
+    margin-right: -0.75rem;
+    margin-left: 0.75rem;
+  }
+  .site-state {
+    grid-area: state;
+    margin-top: 0.75rem;
+  }
+  .site-go {
+    grid-area: go;
+    justify-self: end;
+    margin-top: 0.75rem;
+  }
+  .site-bar {
+    grid-area: bar;
+    margin-top: 0.5rem;
+  }
+  .site-note {
+    grid-area: note;
+    min-width: 0;
+    margin-top: 0.625rem;
+  }
+  .site-more {
+    grid-area: more;
+    margin-top: 0.5rem;
+  }
+  @container (min-width: 56rem) {
+    .site-row {
+      grid-template-columns: minmax(0, 5fr) minmax(14rem, 4fr) minmax(0, 5fr) 8.5rem 2.5rem;
+      grid-template-areas: "name state note go menu" "name bar note go menu" "more more more more more";
+      column-gap: 1.5rem;
+      padding-block: 0.875rem;
+    }
+    .site-state,
+    .site-go,
+    .site-note {
+      margin-top: 0;
+    }
+    .site-menu {
+      margin-inline: 0;
+    }
+    .site-go {
+      text-align: right;
+    }
+    /* Together in the middle, however tall the note beside them. */
+    .site-state {
+      align-self: end;
+    }
+    .site-bar {
+      align-self: start;
+    }
+  }
   /* How long until a website is searched again: fills as the time passes. */
   .time-bar {
     display: block;
