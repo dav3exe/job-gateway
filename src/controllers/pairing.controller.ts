@@ -1,7 +1,7 @@
 import type { Request, Response } from 'express';
 import type { Logger } from 'pino';
 import { AppError, sendError } from '../lib/errors.js';
-import { confirmPairingBodySchema, idParamSchema, startPairingBodySchema } from '../schemas/api.schema.js';
+import { confirmPairingBodySchema, currentDeviceBodySchema, idParamSchema, startPairingBodySchema } from '../schemas/api.schema.js';
 import type { PairingService } from '../services/pairing.service.js';
 
 /**
@@ -48,6 +48,19 @@ export function createPairingController(pairing: PairingService | undefined, log
     list: async (_req: Request, res: Response): Promise<void> => {
       try {
         res.json({ data: { items: await service().list() } });
+      } catch (error) {
+        sendError(res, error, logger);
+      }
+    },
+
+    /** A paired browser about itself; the owner key alone is no browser. */
+    setCurrent: async (req: Request, res: Response): Promise<void> => {
+      try {
+        const { pushOn } = currentDeviceBodySchema.parse(req.body);
+        const deviceId: unknown = res.locals.deviceId;
+        if (typeof deviceId !== 'string') throw new AppError(400, 'VALIDATION_ERROR', 'Only a paired browser can set this.');
+        await service().setPush(deviceId, pushOn);
+        res.status(204).end();
       } catch (error) {
         sendError(res, error, logger);
       }

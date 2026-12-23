@@ -3,11 +3,12 @@ import { Prisma, type SavedGateway } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import { decodeCursor, pageOf } from '@/lib/cursor';
 import type { Db, DbClient } from '@/lib/db';
-import { syncActionSchema, type SyncChange, type SyncInstruction, type SyncJob, type SyncPull, type syncPushSchema, type SyncSite } from '@/shared/sync.schema';
+import { SYNC_STEPS, syncActionSchema, type SyncChange, type SyncInstruction, type SyncJob, type SyncPull, type syncPushSchema, type SyncSite } from '@/shared/sync.schema';
+import { ANSWERABLE_STATUSES } from '@/shared/website.schema';
 import type { z } from 'zod';
 import { isOpen } from './agent-key.service';
 import { copyState, lockCopy } from './website-changes.service';
-import { MAX_JOBS } from './website-jobs.service';
+import { MAX_JOBS, stepsOf } from './website-jobs.service';
 import { screenshotPaths } from './screenshots.service';
 import { deleteBlobs } from '@/lib/blob-store';
 
@@ -115,6 +116,9 @@ export async function exportPage(db: Db, gateway: SavedGateway, after?: string):
       postedAt: iso(job.postedAt),
       status: job.status as SyncJob['status'],
       statusChangedAt: iso(job.statusChangedAt),
+      outcome: job.outcome as SyncJob['outcome'],
+      outcomeAt: iso(job.outcomeAt),
+      history: stepsOf(job).slice(-SYNC_STEPS),
       note: job.note,
       extracted: job.extracted as SyncJob['extracted'],
       dedupeKey: job.dedupeKey,
@@ -217,6 +221,9 @@ async function saveJobs(tx: DbClient, userId: string, jobs: SyncJob[]): Promise<
       postedAt: dateOf(job.postedAt),
       status: job.status,
       statusChangedAt: dateOf(job.statusChangedAt),
+      // A gateway that knows no outcomes leaves these out, and what is here stays.
+      ...(job.outcome === undefined ? {} : { outcome: job.outcome, outcomeAt: dateOf(job.outcomeAt ?? null) }),
+      ...(job.history ? { history: job.history } : {}),
       note: job.note,
       extracted: jsonOrNull(job.extracted),
       dedupeKey: job.dedupeKey,
@@ -250,8 +257,43 @@ async function saveJobs(tx: DbClient, userId: string, jobs: SyncJob[]): Promise<
   return replaced;
 }
 
-/** One batch from the gateway, all or nothing. Sending the same batch twice gives the same copy. */
-export async function applyPush(db: Db, gateway: SavedGateway, push: Push, now = new Date()): Promise<{ sites: number; jobs: number; syncedAt: string | null }> {
+/** How an app from before a kind of change refuses it (the gateway's website-sync.service.ts; installed copies keep these words). */
+const APP_TOO_OLD = 'Your Job Gateway app does not know this change yet. Update the app on your computer.';
+
+/**
+ * Answers about applications that only this copy has. An app from before answers refused them, so once it is updated
+ * it sends those jobs with none, which must not read as the owner taking the answer back: that would have left a step
+ * in its history. Each is noted for the gateway to record, which also keeps this batch from touching the job. One the
+ * gateway refused for a real reason is left to its word. Returns how many.
+ */
+async function keepAnswers(tx: DbClient, userId: string, jobs: SyncJob[], waiting: Set<string>): Promise<number> {
+  const unanswered = jobs.filter(
+    ({ url, status, outcome, history }) =>
+      outcome === null && history !== undefined && history.length < SYNC_STEPS && ANSWERABLE_STATUSES.includes(status) && !waiting.has(url) && !history.some((step) => step.type === 'outcome'),
+  );
+  if (unanswered.length === 0) return 0;
+  const answered = await tx.websiteJob.findMany({ where: { userId, url: { in: unanswered.map((job) => job.url) }, outcome: { not: null } }, select: { url: true, outcome: true, outcomeAt: true } });
+  if (answered.length === 0) return 0;
+  const refusals = (await tx.websiteChange.findMany({ where: { userId, refused: { not: null } } })).flatMap((row) => {
+    const { data } = syncActionSchema.safeParse(row.action);
+    return data?.kind === 'job.outcome' ? [{ id: row.id, by: row.by, url: data.url, tooOld: row.refused === APP_TOO_OLD }] : [];
+  });
+  let kept = 0;
+  for (const { url, outcome, outcomeAt } of answered) {
+    const refused = refusals.filter((row) => row.url === url);
+    if (refused.some((row) => !row.tooOld)) continue;
+    const action = syncActionSchema.parse({ kind: 'job.outcome', url, body: { outcome, ...(outcomeAt ? { at: outcomeAt.toISOString() } : {}) } });
+    // It waits again, so what the owner was told about it is no longer so.
+    await tx.websiteChange.deleteMany({ where: { userId, id: { in: refused.map((row) => row.id) } } });
+    await tx.websiteChange.create({ data: { userId, by: refused[0]?.by ?? 'owner', action: action as Prisma.InputJsonValue } });
+    waiting.add(url);
+    kept += 1;
+  }
+  return kept;
+}
+
+/** One batch from the gateway, all or nothing. Sending the same batch twice gives the same copy. `kept`: answers it did not know, now waiting for it. */
+export async function applyPush(db: Db, gateway: SavedGateway, push: Push, now = new Date()): Promise<{ sites: number; jobs: number; syncedAt: string | null; kept: number }> {
   const { userId } = gateway;
   const forget: string[] = [];
   const result = await db.$transaction(
@@ -267,12 +309,13 @@ export async function applyPush(db: Db, gateway: SavedGateway, push: Push, now =
 
       const waiting = await waitingFor(tx, userId);
       if (push.base) await saveBase(tx, userId, push.base, waiting);
+      const kept = await keepAnswers(tx, userId, push.jobs, waiting.jobs);
       const jobs = push.jobs.filter((job) => !waiting.jobs.has(job.url));
       if (jobs.length > 0) forget.push(...(await saveJobs(tx, userId, jobs)));
 
       const { syncedAt } = await tx.savedGateway.update({ where: { id: gateway.id }, data: { lastSeenAt: now, ...(gateway.syncedAt ? {} : { syncStartedAt: now }), ...(push.last ? { syncedAt: now } : {}) }, select: { syncedAt: true } });
       const [sites, jobCount] = await Promise.all([tx.websiteSource.count({ where: { userId } }), tx.websiteJob.count({ where: { userId } })]);
-      return { sites, jobs: jobCount, syncedAt: iso(syncedAt) };
+      return { sites, jobs: jobCount, syncedAt: iso(syncedAt), kept };
     },
     { timeout: 25_000, maxWait: 10_000 },
   );

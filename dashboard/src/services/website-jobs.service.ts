@@ -7,7 +7,8 @@ import type { CreateWebsiteJob, ListWebsiteJobs } from '@/schemas/website-store.
 import { extractEmails, extractLinks } from '@/shared/extract';
 import { combinedText, fingerprint, REPOST_WINDOW_DAYS, repeatOf } from '@/shared/job-text';
 import { resolveSendPolicy, type SendPolicyTable } from '@/shared/send-policy';
-import { captureFieldSchema, captureStageSchema, jobStatusSchema, OUTREACH_STATUSES, type JobStatus, type UpdateJobBody } from '@/shared/website.schema';
+import { SYNC_STEPS, syncStepSchema, type SyncStep } from '@/shared/sync.schema';
+import { ANSWERABLE_STATUSES, BEFORE_APPLYING, captureFieldSchema, captureStageSchema, jobStatusSchema, OUTREACH_STATUSES, type JobStatus, type SetOutcomeBody, type UpdateJobBody } from '@/shared/website.schema';
 import { storedWritingChecksSchema } from '@/shared/writing-checks';
 import { sendPolicies } from './website-instructions.service';
 import type { Caller } from './website-sources.service';
@@ -69,6 +70,8 @@ function toDto(job: WebsiteJobRow, policies: SendPolicyTable) {
     createdAt: job.createdAt.toISOString(),
     updatedAt: job.updatedAt.toISOString(),
     statusChangedAt: job.statusChangedAt?.toISOString() ?? null,
+    outcome: job.outcome,
+    outcomeAt: job.outcomeAt?.toISOString() ?? null,
     post: {
       messageId: null,
       originMessageId: null,
@@ -91,6 +94,23 @@ function toDto(job: WebsiteJobRow, policies: SendPolicyTable) {
   };
 }
 export type WebsiteJobDto = ReturnType<typeof toDto>;
+
+type JobSteps = Pick<WebsiteJobRow, 'history' | 'status' | 'statusChangedAt' | 'createdAt' | 'createdBy'>;
+const storedStepsSchema = z.array(syncStepSchema).catch([]);
+const step = (type: SyncStep['type'], from: string | null, to: string | null, by: SyncStep['by'], at: Date, backfilled = false): SyncStep => ({ type, from, to, by, at: at.toISOString(), backfilled, fromEmail: false });
+
+/** A job's steps, oldest first. For one from before steps were kept, what its dates still say. */
+export function stepsOf(job: JobSteps): SyncStep[] {
+  const kept = job.history === null ? [] : storedStepsSchema.parse(job.history);
+  if (kept.length > 0) return kept;
+  const found = step('found', null, job.status === 'duplicate' ? 'duplicate' : 'new', job.createdBy === 'owner' ? 'owner' : 'agent', job.createdAt);
+  return job.statusChangedAt && job.status !== 'new' ? [found, step('status', null, job.status, null, job.statusChangedAt, true)] : [found];
+}
+
+/** GET /api/v1/jobs/:id/history, in the gateway's shape. Whose email an answer came from is never here. */
+export async function jobHistory(db: DbClient, userId: string, id: string) {
+  return { items: stepsOf(await findJob(db, userId, id)).map((item) => ({ ...item, email: null })) };
+}
 
 const jobNotFound = () => new ApiError(404, 'NOT_FOUND', 'Job not found.');
 
@@ -149,6 +169,8 @@ export async function createJob(db: DbClient, userId: string, body: CreateWebsit
   const dedupeKey = fingerprint(text);
   const originalId = await findOriginal(db, userId, text, dedupeKey);
   const status = originalId ? 'duplicate' : body.status;
+  const decided = status !== 'new' && status !== 'duplicate';
+  const now = new Date();
   try {
     const row = await db.websiteJob.create({
       data: {
@@ -164,7 +186,9 @@ export async function createJob(db: DbClient, userId: string, body: CreateWebsit
         dedupeKey,
         duplicateOfId: originalId,
         // A job reported as already acted on counts as decided.
-        statusChangedAt: status !== 'new' && status !== 'duplicate' ? new Date() : null,
+        statusChangedAt: decided ? now : null,
+        createdAt: now,
+        history: [step('found', null, originalId ? 'duplicate' : 'new', caller, now), ...(decided ? [step('status', 'new', status, caller, now)] : [])],
         note: body.note,
         extracted: {
           ...body.extracted,
@@ -236,21 +260,67 @@ export async function jobSummary(db: DbClient, userId: string, kind?: 'job' | 'o
   };
 }
 
-export async function updateJob(db: DbClient, userId: string, id: string, body: UpdateJobBody): Promise<WebsiteJobDto> {
-  const existing = await findJob(db, userId, id);
-  checkStatusFitsKind(body.status ?? existing.status, body.kind ?? existing.kind);
-  const statusChanged = body.status !== undefined && body.status !== existing.status;
-  const { count } = await db.websiteJob.updateMany({
-    where: { id, userId },
-    data: {
-      status: body.status,
-      statusChangedAt: statusChanged ? new Date() : undefined,
-      note: body.note,
-      extracted: body.extracted === null ? Prisma.DbNull : body.extracted,
-      kind: body.kind,
-      contact: body.contact,
-    },
+const CHANGE_TRIES = 3;
+
+/**
+ * Writes a new status or answer with its step. It applies only to the state that was read (and that `check` allowed):
+ * when another change lands in between, it reads again.
+ */
+async function changeState(
+  db: DbClient,
+  userId: string,
+  id: string,
+  { status, outcome, at, by, redate = false }: { status?: string | undefined; outcome?: string | null | undefined; at: Date; by: Caller; redate?: boolean },
+  data: Prisma.WebsiteJobUncheckedUpdateManyInput,
+  check: (job: WebsiteJobRow) => void,
+): Promise<WebsiteJobDto> {
+  for (let attempt = 1; ; attempt += 1) {
+    const job = await findJob(db, userId, id);
+    check(job);
+    const steps = stepsOf(job);
+    const before = steps.length;
+    const change: Prisma.WebsiteJobUncheckedUpdateManyInput = { ...data };
+    if (status !== undefined && status !== job.status) {
+      steps.push(step('status', job.status, status, by, at));
+      change.status = status;
+      change.statusChangedAt = at;
+    }
+    // The application was never made after all, so its answer goes too.
+    const answer = status !== undefined && BEFORE_APPLYING.includes(status) ? null : outcome;
+    if (answer !== undefined && answer !== job.outcome) {
+      steps.push(step('outcome', job.outcome, answer, by, at));
+      change.outcome = answer;
+      change.outcomeAt = answer === null ? null : at;
+    } else if (redate && answer && job.outcomeAt) {
+      // A correction, not a new step: the step already there takes the right date.
+      const last = steps.findLast((item) => item.type === 'outcome' && item.to === answer);
+      if (last) last.at = at.toISOString();
+      change.outcomeAt = at;
+      change.history = steps;
+    }
+    if (steps.length > before) change.history = steps.slice(-SYNC_STEPS);
+    const { count } = await db.websiteJob.updateMany({ where: { id, userId, status: job.status, outcome: job.outcome }, data: change });
+    if (count > 0) return getJob(db, userId, id);
+    if (attempt === CHANGE_TRIES) throw new ApiError(409, 'CONFLICT', 'This job changed at the same moment. Try again.');
+  }
+}
+
+export async function updateJob(db: DbClient, userId: string, id: string, body: UpdateJobBody, by: Caller): Promise<WebsiteJobDto> {
+  const { status, note, extracted, kind, contact } = body;
+  return changeState(db, userId, id, { status, at: new Date(), by }, { note, extracted: extracted === null ? Prisma.DbNull : extracted, kind, contact }, (job) => {
+    checkStatusFitsKind(status ?? job.status, kind ?? job.kind);
   });
-  if (count === 0) throw jobNotFound();
-  return getJob(db, userId, id);
+}
+
+/** How an application or outreach went; null takes it back. The same answer again changes nothing, or its date when `at` is given. */
+export async function setOutcome(db: DbClient, userId: string, id: string, { outcome, at }: SetOutcomeBody, by: Caller): Promise<WebsiteJobDto> {
+  return changeState(db, userId, id, { outcome, at: at ?? new Date(), by, redate: at !== undefined }, {}, (job) => {
+    if (outcome === null) return;
+    if (outcome === 'replied' && job.kind === 'opportunity') {
+      throw new ApiError(400, 'VALIDATION_ERROR', 'For an opportunity, record a reply as its status: set status "replied" instead.');
+    }
+    if (!ANSWERABLE_STATUSES.includes(job.status)) {
+      throw new ApiError(409, 'CONFLICT', `This one is still "${job.status}". Mark it applied (or contacted, for an opportunity) before recording how it went.`);
+    }
+  });
 }

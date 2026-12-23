@@ -17,6 +17,8 @@ import { desktopPort, type DesktopMessage } from './lib/desktop-port.js';
 import { BackfillService } from './services/backfill.service.js';
 import { mediaRouter } from './lib/media-router.js';
 import { TelegramAdapter } from './telegram/telegram-adapter.js';
+import { EmailReplyService } from './email/email-reply.service.js';
+import { ExpectedReplyService } from './services/expected-reply.service.js';
 import { EmailAlertService } from './email/email-alert.service.js';
 import { EmailAccountService } from './services/email-account.service.js';
 import { JobQueryService } from './services/job-query.service.js';
@@ -126,6 +128,7 @@ async function main(): Promise<void> {
   // WhatsApp and Telegram deliver into the same pipeline.
   const sink = {
     onChats: (chats: Parameters<typeof ingest.upsertChats>[0]) => ingest.upsertChats(chats),
+    onOwnNumber: (jids: string[]) => ingest.setOwnNumber(jids),
     onEvents: async (events: Parameters<typeof ingest.ingest>[0], origin: Parameters<typeof ingest.ingest>[1]) => {
       const stats = await ingest.ingest(events, origin);
       if (stats.stored + stats.mediaAttached + stats.edited + stats.revoked + stats.duplicates > 0) {
@@ -193,11 +196,15 @@ async function main(): Promise<void> {
   // Job alert inboxes live in the database (added on the dashboard's Sources page). The one in .env, if
   // any, is copied in once with its read position; after that the dashboard is where it is changed.
   const alerts = new EmailAlertService(prisma, new JobQueryService(prisma, events), encryptionKey, logger);
+  const replies = new EmailReplyService(prisma, new ExpectedReplyService(prisma), encryptionKey, logger, events);
   const emailAccounts = new EmailAccountService(prisma, {
     encryptionKey,
     defaultSenders: env.EMAIL_ALERT_SENDERS,
     onChange: (id) => {
       alerts.checkSoon(id);
+    },
+    onRepliesChange: (id) => {
+      replies.checkSoon(id);
     },
   });
   if (env.EMAIL_ALERTS_ENABLED) {
@@ -356,9 +363,16 @@ async function main(): Promise<void> {
 
   // Every inbox that is on, each EMAIL_CHECK_MINUTES. With none it only reads the (empty) list.
   const checkEmail = () => {
-    alerts.checkAll().catch((error: unknown) => {
-      logger.error({ err: error }, 'Job alert email check failed');
-    });
+    alerts
+      .checkAll()
+      .catch((error: unknown) => {
+        logger.error({ err: error }, 'Job alert email check failed');
+      })
+      // After the alerts, so one inbox is never opened twice at once.
+      .then(() => replies.checkAll())
+      .catch((error: unknown) => {
+        logger.error({ err: error }, 'The check for replies failed');
+      });
   };
   checkEmail();
   const emailTimer = setInterval(checkEmail, env.EMAIL_CHECK_MINUTES * 60_000);

@@ -20,20 +20,20 @@ function SelectTrigger({ className, children, ...props }: ComponentProps<typeof 
     <SelectPrimitive.Trigger className={cn(fieldClasses, 'flex cursor-pointer items-center justify-between gap-2 text-left', className)} {...props}>
       {children}
       <SelectPrimitive.Icon asChild>
-        <ChevronDown aria-hidden size={16} strokeWidth={1.5} className="shrink-0" />
+        <ChevronDown aria-hidden size={16} strokeWidth={1.5} className="shrink-0 text-muted" />
       </SelectPrimitive.Icon>
     </SelectPrimitive.Trigger>
   );
 }
 
-/** The list panel: white, ink border, no shadow, as wide as the trigger at least. */
+/** The list panel: white, lifted off the page, as wide as the trigger at least. */
 function SelectContent({ className, children, sideOffset = 4, ...props }: ComponentProps<typeof SelectPrimitive.Content>) {
   return (
     <SelectPrimitive.Portal>
       <SelectPrimitive.Content
         position="popper"
         sideOffset={sideOffset}
-        className={cn('z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-y-auto border border-ink bg-white p-1.5', className)}
+        className={cn('overlay z-50 max-h-(--radix-select-content-available-height) min-w-(--radix-select-trigger-width) overflow-y-auto border border-line bg-white p-1.5 shadow-[0_12px_32px_-8px_rgb(17_17_17/0.22)]', className)}
         {...props}
       >
         <SelectPrimitive.Viewport>{children}</SelectPrimitive.Viewport>
@@ -45,7 +45,7 @@ function SelectContent({ className, children, sideOffset = 4, ...props }: Compon
 function SelectItem({ className, children, ...props }: ComponentProps<typeof SelectPrimitive.Item>) {
   return (
     <SelectPrimitive.Item
-      className={cn('flex min-h-9 cursor-pointer items-center justify-between gap-3 px-1.5 text-[0.8125rem] outline-none transition-colors duration-200 ease-out data-[disabled]:cursor-not-allowed data-[disabled]:text-muted data-[highlighted]:bg-paper', className)}
+      className={cn('flex min-h-9 cursor-pointer items-center justify-between gap-3 px-2.5 text-[0.8125rem] outline-none transition-colors duration-200 ease-out data-[disabled]:cursor-not-allowed data-[disabled]:text-muted data-[highlighted]:bg-paper', className)}
       {...props}
     >
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>

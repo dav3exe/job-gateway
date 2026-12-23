@@ -21,15 +21,16 @@ export function GatewayQueryProvider({ children }: { children: ReactNode }) {
 
 /** What an account without a gateway cannot use yet, and why, by page. */
 const NEEDS_GATEWAY: Record<string, { title: string; intro: string }> = {
+  '/profile': { title: 'Your profile', intro: 'Your profile is kept by the Job Gateway app on your computer, so your agents there can fill in job applications for you. Install it to add your details.' },
   '/messages': { title: 'Messages', intro: 'Your WhatsApp and Telegram messages are read by the Job Gateway app on your computer, and they stay there. Install it to see them here.' },
   '/search': { title: 'Search', intro: 'Search looks through the chats, flyers and voice notes kept by the Job Gateway app on your computer. Install it to search them here.' },
   '/gateway': { title: 'Gateway', intro: 'You are using job websites only. Install the Job Gateway app to also get jobs from WhatsApp, Telegram and job alert emails, and to search websites more often.' },
 };
 
 /** What each page is called while its gateway is off. */
-const TITLES: Record<string, string> = { '/': 'Home', '/jobs': 'Jobs', '/agent': 'Your agent', '/search': 'Search', '/messages': 'Messages', '/sources': 'Sources', '/gateway': 'Gateway' };
+const TITLES: Record<string, string> = { '/': 'Home', '/profile': 'Your profile', '/jobs': 'Jobs', '/agent': 'Your agent', '/search': 'Search', '/messages': 'Messages', '/sources': 'Sources', '/gateway': 'Gateway' };
 /** Pages about the gateway's own data, which a copy never holds. */
-const NOT_IN_COPY = new Set(['/messages', '/search', '/gateway']);
+const NOT_IN_COPY = new Set(['/profile', '/messages', '/search', '/gateway']);
 
 /**
  * Shows the page once it is known where to read from: from the gateway when this browser is paired, or from our
@@ -40,7 +41,8 @@ export function GatewayGate({ children }: { children: ReactNode }) {
   const source = useDataSource();
   const pathname = usePathname();
   const paired = usePaired();
-  const saved = useSavedGateways(source === 'failed');
+  // Only reads what settling the source already asked for: asking here too would start over on each failure, for ever.
+  const saved = useSavedGateways(false);
   if (source === 'unknown') return <RouteSkeleton />;
   if (source === 'failed') return <LoadFailed error={saved.error} onRetry={() => saved.refetch()} />;
   if (source === 'connect') return <ConnectGateway />;

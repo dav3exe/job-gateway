@@ -53,20 +53,20 @@ export function MessageItem({ message, score, variant = 'row', highlighted = fal
         className={`flex scroll-mt-16 ${mine ? 'justify-end' : 'justify-start'}`}
       >
         <div
-          className={`flex w-fit max-w-[min(34rem,88%)] min-w-0 flex-col gap-1.5 border px-2.5 py-2 ${mine ? 'border-line bg-paper' : 'border-line bg-white'} ${highlighted ? 'shadow-[inset_0_0_0_1px_var(--color-ink)]' : ''}`}
+          className={`flex w-fit max-w-[min(34rem,88%)] min-w-0 flex-col gap-1.5 px-3.5 py-2.5 ${mine ? 'bg-[#e6e6ec]' : 'bg-white shadow-[0_1px_2px_rgb(17_17_17/0.07)]'} ${highlighted ? 'outline-2 outline-ink' : ''}`}
         >
           {label ? <p className="text-[0.6875rem] font-bold text-muted">{label}</p> : null}
           {image ? <ImagePreview mediaId={image} alt={imageAlt} /> : null}
           {voice ? <VoiceNote title={voice.title} messageId={message.id} seconds={message.media?.seconds} returnHref={voice.back} inline /> : null}
           {message.text ? <p className="text-[0.8125rem] leading-relaxed break-words whitespace-pre-line">{message.text}</p> : null}
-          <MachineText message={message} className={mine ? 'bg-white' : 'bg-paper'} />
+          <MachineText message={message} className={mine ? 'bg-white/70' : 'bg-paper'} />
           {document}
           {!message.text && !message.ocrText && !message.transcript && !media ? (
             <p className="text-[0.8125rem] text-muted">{message.deletedAt ? 'Deleted by the sender.' : 'No readable text.'}</p>
           ) : null}
           {message.job ? (
-            <Link href={`/jobs?job=${encodeURIComponent(message.job.id)}`} className="text-xs font-bold underline underline-offset-2">
-              Became a job: {message.job.title ?? 'see the job'}
+            <Link href={`/jobs?job=${encodeURIComponent(message.job.id)}`} className="text-xs font-medium underline">
+              {message.job.title ? `Became a job: ${message.job.title}` : 'See the job from this message'}
             </Link>
           ) : null}
           <p className="num self-end text-[0.6875rem] text-muted">

@@ -1,10 +1,11 @@
 import { z } from 'zod';
 import type { SourcePlatform } from '@/components/source-icon';
 import type { PictureChat, PictureSite } from '@/components/source-picture';
+import { selfChatName } from './job-view';
 import type { Chat, EmailInbox, Instructions, JobSite, SendPolicy } from '@/schemas/gateway.schema';
 
 /**
- * What "Instructions for your agent" can be set for, as written in /gateway?for=: general (everything), an
+ * What "Instructions for your agent" can be set for, as written in /agent?view=instructions&for=: general (everything), an
  * app, or one watched chat, job website or alert inbox.
  */
 export const instructionsForSchema = z.union([
@@ -68,7 +69,7 @@ export function instructionsChoices(instructions: Instructions, chats: Chat[], s
   const follow = (app: SourcePlatform) => ({ label: PLATFORM_LABELS[app], policy: platform[app]?.effectiveSendPolicy ?? general.effectiveSendPolicy });
 
   const choices: InstructionsChoice[] = [
-    { value: 'general', group: 'Everything', label: 'General (everything)', subject: 'everything', icon: null, instructions: general.instructions, sendPolicy: general.sendPolicy, inherits: null },
+    { value: 'general', group: 'All jobs', label: 'Everything', subject: 'everything', icon: null, instructions: general.instructions, sendPolicy: general.sendPolicy, inherits: null },
   ];
   for (const app of ['whatsapp', 'telegram', 'web', 'email'] as const) {
     const setting = platform[app];
@@ -80,14 +81,14 @@ export function instructionsChoices(instructions: Instructions, chats: Chat[], s
       icon: app,
       instructions: setting?.instructions ?? null,
       sendPolicy: setting?.sendPolicy ?? null,
-      inherits: { label: 'General', policy: general.effectiveSendPolicy },
+      inherits: { label: 'Everything', policy: general.effectiveSendPolicy },
     });
   }
   const byName = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: 'base' });
   for (const app of ['whatsapp', 'telegram'] as const) {
     const ofApp = chats.filter((chat) => chat.monitored && (chat.platform === 'telegram' ? 'telegram' : 'whatsapp') === app);
     for (const chat of ofApp.sort((a, b) => byName(a.name ?? '', b.name ?? ''))) {
-      const name = chat.name ?? (chat.role === 'self' ? 'Your second number' : 'Unnamed chat');
+      const name = chat.role === 'self' ? selfChatName(chat) : (chat.name ?? 'Unnamed chat');
       choices.push({
         value: `chat:${chat.id}`,
         group: `${PLATFORM_LABELS[app]} chats`,

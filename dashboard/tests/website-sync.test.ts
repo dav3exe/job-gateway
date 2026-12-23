@@ -74,6 +74,9 @@ const owner = {
   dismiss: async (id: string) => read(await (await import('@/app/api/v1/changes/[id]/route')).DELETE(request('x', 'DELETE'), at(id))),
 };
 
+const outcomeOf = async (id: string, body: unknown) => read(await (await import('@/app/api/v1/jobs/[id]/outcome/route')).PUT(request('x', 'PUT', body), at(id)));
+const historyOf = async (id: string) => (await read(await (await import('@/app/api/v1/jobs/[id]/history/route')).GET(request('x', 'GET'), at(id)))).body.data.items;
+
 const TIME = '2026-12-17T08:00:00.000Z';
 const TEXT = 'I built the payments service at my last job and would like to do the same for your team. Can we talk this week?';
 const site = (url = 'https://jobs.example.com', more: Partial<SyncSite> = {}): SyncSite => ({
@@ -135,6 +138,96 @@ describe('the key', () => {
     const through = async (path: string) => (await proxy(new NextRequest(`https://app.example.com${path}`, { headers: { Authorization: `Bearer ${key}` } }))).headers.get('x-middleware-next');
     expect([await through('/api/sync'), await through('/api/sync/flag'), await through('/api/sync/export')]).toEqual(['1', '1', '1']);
     expect([await through('/api/gateways'), await through('/api/synced')]).toEqual([null, null]);
+  });
+});
+
+describe('how applications went', () => {
+  const found = { type: 'found' as const, from: null, to: 'new', by: 'agent' as const, at: TIME, backfilled: false, fromEmail: false };
+  const answered = { type: 'outcome' as const, from: null, to: 'interview', by: 'agent' as const, at: TIME, backfilled: false, fromEmail: true };
+
+  it('the gateway’s answers and steps show here, without whose email they came from', async () => {
+    await synced([job(1, { status: 'applied', outcome: 'interview', outcomeAt: TIME, history: [found, answered] })]);
+    const id = await idOf(1);
+    expect(await test.db.websiteJob.findUniqueOrThrow({ where: { id } })).toMatchObject({ outcome: 'interview', outcomeAt: new Date(TIME) });
+    expect(await historyOf(id)).toEqual([{ ...found, email: null }, { ...answered, email: null }]);
+  });
+
+  it('an answer given on the phone shows at once and waits for the gateway', async () => {
+    const key = await synced([job(1, { status: 'applied', outcome: null, outcomeAt: null, history: [found] })]);
+    const id = await idOf(1);
+    expect(await outcomeOf(id, { outcome: 'offer', at: TIME })).toMatchObject({ status: 200, body: { data: { outcome: 'offer' } } });
+    expect(await actions(key)).toEqual([{ kind: 'job.outcome', url: job(1).url, body: { outcome: 'offer', at: TIME } }]);
+    expect((await historyOf(id)).map((item: { type: string }) => item.type)).toEqual(['found', 'outcome']);
+  });
+
+  it('a gateway that knows no answers yet never wipes one out', async () => {
+    const key = await synced([job(1, { status: 'applied', outcome: 'offer', outcomeAt: TIME })]);
+    await push(key, { jobs: [job(1, { status: 'applied', note: 'From an older app' })], last: true });
+    expect(await test.db.websiteJob.findUniqueOrThrow({ where: { id: await idOf(1) } })).toMatchObject({ outcome: 'offer', note: 'From an older app' });
+  });
+
+  describe('given on the phone while the app was too old for them', () => {
+    const TOO_OLD = 'Your Job Gateway app does not know this change yet. Update the app on your computer.';
+    const outcomeNow = async () => (await test.db.websiteJob.findUniqueOrThrow({ where: { id: await idOf(1) } })).outcome;
+    /** The phone says interview, and an app from before answers refuses it. */
+    async function refused(): Promise<{ key: string; change: string }> {
+      const key = await synced([job(1, { status: 'applied' })]);
+      await outcomeOf(await idOf(1), { outcome: 'interview', at: TIME });
+      const change = ((await pull(key)).body.data.changes as { id: string }[])[0]!.id;
+      await push(key, { handled: [{ id: change, refused: TOO_OLD }], jobs: [job(1, { status: 'applied' })], last: true });
+      return { key, change };
+    }
+    const updated = job(1, { status: 'applied', note: 'From the updated app', outcome: null, outcomeAt: null, history: [found] });
+
+    it('reach the app once it is updated, instead of being wiped by it', async () => {
+      const { key } = await refused();
+      expect(await outcomeNow()).toBe('interview');
+      const before = (await flag(key)).body.data.flag;
+
+      expect((await push(key, { jobs: [updated], last: true })).body.data).not.toHaveProperty('kept');
+      expect(await outcomeNow()).toBe('interview');
+      expect(await actions(key)).toEqual([{ kind: 'job.outcome', url: job(1).url, body: { outcome: 'interview', at: TIME } }]);
+      expect((await flag(key)).body.data.flag).not.toBe(before);
+      expect((await owner.changes()).body.data).toMatchObject({ waiting: 1, refused: [] });
+
+      const [change] = (await pull(key)).body.data.changes as { id: string }[];
+      await push(key, { handled: [{ id: change!.id, refused: null }], jobs: [{ ...updated, outcome: 'interview', outcomeAt: TIME, history: [found, { ...answered, by: 'owner', fromEmail: false }] }], last: true });
+      expect(await test.db.websiteJob.findUniqueOrThrow({ where: { id: await idOf(1) } })).toMatchObject({ outcome: 'interview', note: 'From the updated app' });
+      expect((await owner.changes()).body.data).toMatchObject({ waiting: 0, refused: [] });
+    });
+
+    it('also when the owner had closed the message about it', async () => {
+      const { key, change } = await refused();
+      await owner.dismiss(change);
+      await push(key, { jobs: [updated], last: true });
+      expect(await outcomeNow()).toBe('interview');
+      expect(await actions(key)).toHaveLength(1);
+    });
+
+    it('go when the owner takes one back on the computer', async () => {
+      const key = await synced([job(1, { status: 'applied', outcome: 'interview', outcomeAt: TIME, history: [found, answered] })]);
+      await push(key, { jobs: [{ ...updated, history: [found, answered, { ...answered, from: 'interview', to: null }] }], last: true });
+      expect(await outcomeNow()).toBeNull();
+      expect(await actions(key)).toEqual([]);
+    });
+
+    it('are not asked for again when an app that knows them refuses', async () => {
+      const key = await synced([job(1, { status: 'applied', outcome: null, outcomeAt: null, history: [found] })]);
+      await outcomeOf(await idOf(1), { outcome: 'offer', at: TIME });
+      const [change] = (await pull(key)).body.data.changes as { id: string }[];
+      await push(key, { handled: [{ id: change!.id, refused: 'Job not found.' }], jobs: [updated], last: true });
+      expect(await outcomeNow()).toBeNull();
+      expect(await actions(key)).toEqual([]);
+      expect((await owner.changes()).body.data.refused).toHaveLength(1);
+    });
+  });
+
+  it('go with everything else when a gateway joins', async () => {
+    const { body } = await owner.addJob({ url: job(1).url, title: 'Role 1', description: 'A listing long enough to be kept.', status: 'applied' });
+    expect(body).toHaveProperty('data');
+    await outcomeOf(body.data.id, { outcome: 'not_selected', at: TIME });
+    const key = await makeSyncKey(test.db, dave, gateway);
+    expect((await exported(key)).body.data.jobs[0]).toMatchObject({ outcome: 'not_selected', outcomeAt: TIME, history: [{ type: 'found' }, { type: 'status', to: 'applied' }, { type: 'outcome', to: 'not_selected' }] });
   });
 });
 

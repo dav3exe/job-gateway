@@ -1,31 +1,16 @@
 import { Suspense } from 'react';
 import type { Metadata } from 'next';
-import { z } from 'zod';
-import { doneSchema } from '@/lib/done-notice';
 import { authMode } from '@/lib/env';
-import { pagingParamsSchema, readPaging } from '@/lib/paging';
-import { AgentLoading, AgentView } from './agent-view';
+import { AgentLoading } from './agent-view';
+import { AgentPageContent } from './agent-page';
 
 export const metadata: Metadata = { title: 'Your agent · Job gateway' };
 
-const paramsSchema = z.object({
-  status: z.enum(['applied', 'shortlisted', 'skipped']).optional().catch(undefined),
-  done: doneSchema.optional().catch(undefined),
-  /** Which instructions to open, without a gateway (with one they are on the Gateway page). */
-  for: z.string().max(80).optional().catch(undefined),
-  ...pagingParamsSchema,
-});
-
-async function AgentContent({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
-  const parsed = paramsSchema.parse(await searchParams);
-  return <AgentView status={parsed.status} done={parsed.done} asked={parsed.for} paging={readPaging(parsed)} accounts={authMode() === 'accounts'} />;
-}
-
-/** The address is read on the server; the page's gateway data is read in the browser (AgentView). */
-export default function AgentPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
+/** The address is read in the browser too, so a switcher never waits for the server; the page's gateway data is read in the browser (AgentView). */
+export default function AgentPage() {
   return (
     <Suspense fallback={<AgentLoading />}>
-      <AgentContent searchParams={searchParams} />
+      <AgentPageContent accounts={authMode() === 'accounts'} />
     </Suspense>
   );
 }

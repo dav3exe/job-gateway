@@ -51,7 +51,7 @@ export function WindowsDownload({ primary, onPick }: { primary: boolean; onPick?
 
 const CHIPS = [
   { href: APP_DOWNLOADS.macArm, name: 'Apple Silicon', detail: 'M1 or later. "Chip: Apple M…" in About This Mac.' },
-  { href: APP_DOWNLOADS.macIntel, name: 'Intel', detail: '"Processor: Intel" in About This Mac. Search by meaning does not run on these.' },
+  { href: APP_DOWNLOADS.macIntel, name: 'Intel', detail: '"Processor: Intel" in About This Mac. Search does not run on these.' },
 ] as const;
 
 /** A browser cannot tell the two kinds of Mac apart, so the Mac button asks which one before the download starts. */
@@ -74,7 +74,7 @@ export function MacDownload({ primary, onPick }: { primary: boolean; onPick?: ()
             </Button>
           </DialogClose>
         </div>
-        <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+        <div className="flex flex-col gap-3 p-5 text-[0.8125rem]">
           <p id="mac-chip-help" className="text-muted">
             To check: Apple menu, then <span className="font-bold text-ink">About This Mac</span>.
           </p>
@@ -149,7 +149,7 @@ export function DownloadAppBody({ primary = false, intro }: { primary?: boolean;
   const macFirst = system === 'mac';
 
   return (
-    <div className="flex flex-col gap-4 p-4 text-[0.8125rem]">
+    <div className="flex flex-col gap-4 p-5 text-[0.8125rem]">
       {intro}
       {system === 'other' ? <p className="text-muted">The app runs on Windows and Mac computers. Open this page on the computer you want it on.</p> : null}
       <div className="flex flex-wrap gap-2">
@@ -180,10 +180,10 @@ export function DownloadAppBody({ primary = false, intro }: { primary?: boolean;
         )}
       </div>
       <p className="flex flex-wrap gap-x-4 gap-y-1">
-        <Link href="/testers" className="font-medium underline underline-offset-2">
+        <Link href="/testers" className="font-medium underline">
           Notes for testers
         </Link>
-        <Link href="/versions" className="font-medium underline underline-offset-2">
+        <Link href="/versions" className="font-medium underline">
           Versions and updates
         </Link>
       </p>

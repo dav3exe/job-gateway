@@ -87,6 +87,7 @@ const form = { channel: 'form', to: 'https://jobs.example.com/apply', text: emai
 describe('who may call it', () => {
   const routes: [string, string, unknown?][] = [
     ['GET', 'jobs'], ['POST', 'jobs', listing(1)], ['GET', 'jobs/summary'], ['GET', 'jobs/ID'], ['PATCH', 'jobs/ID', { status: 'skipped' }],
+    ['PUT', 'jobs/ID/outcome', { outcome: 'interview' }], ['GET', 'jobs/ID/history'],
     ['PUT', 'jobs/ID/draft', email], ['POST', 'jobs/ID/draft/approve', { version: 1 }], ['POST', 'jobs/ID/draft/changes', { version: 1, note: 'Shorter' }],
     ['POST', 'jobs/ID/draft/sent', { version: 1 }],
     ['PUT', 'jobs/ID/draft/capture', { version: 1, stage: 'before_submit', pageUrl: 'https://jobs.example.com/apply', fields: [] }],
@@ -209,6 +210,47 @@ describe('jobs', () => {
     expect((await call('PATCH', `jobs/${job.id}`, { status: 'contacted' })).status).toBe(400);
     expect((await call('PATCH', `jobs/${job.id}`, { status: 'duplicate' })).status).toBe(400);
     expect((await call('PATCH', `jobs/${job.id}`, {})).status).toBe(400);
+  });
+});
+
+describe('how an application went', () => {
+  const steps = async (id: string) => ((await call('GET', `jobs/${id}/history`)).body.data as unknown as { items: { type: string; from: string | null; to: string | null; by: string | null; at: string; backfilled: boolean }[] }).items;
+  const answerWith = (id: string, body: object) => call('PUT', `jobs/${id}/outcome`, body);
+
+  it('is recorded with its day, changed and taken back, each as a step', async () => {
+    const { id } = await addJob();
+    expect(await answerWith(id, { outcome: 'interview' })).toMatchObject({ status: 409, body: { code: 'CONFLICT' } });
+    await call('PATCH', `jobs/${id}`, { status: 'applied' });
+    expect((await answerWith(id, { outcome: 'interview', at: '2026-12-01T12:00:00.000Z' })).body.data).toMatchObject({ status: 'applied', outcome: 'interview', outcomeAt: '2026-12-01T12:00:00.000Z' });
+    // The same answer with another day corrects it; without one it changes nothing.
+    await answerWith(id, { outcome: 'interview', at: '2026-12-02T12:00:00.000Z' });
+    await answerWith(id, { outcome: 'interview' });
+    expect((await call('GET', `jobs/${id}`)).body.data).toMatchObject({ outcomeAt: '2026-12-02T12:00:00.000Z' });
+    await answerWith(id, { outcome: null });
+    expect((await steps(id)).map(({ type, from, to, by }) => [type, from, to, by])).toEqual([
+      ['found', null, 'new', 'owner'], ['status', 'new', 'applied', 'owner'], ['outcome', null, 'interview', 'owner'], ['outcome', 'interview', null, 'owner'],
+    ]);
+  });
+
+  it('goes when the application turns out never to have been made', async () => {
+    const { id } = await addJob(1, { status: 'applied' });
+    await answerWith(id, { outcome: 'offer' });
+    expect((await call('PATCH', `jobs/${id}`, { status: 'new' })).body.data).toMatchObject({ outcome: null, outcomeAt: null });
+  });
+
+  it('refuses a day to come, an unknown answer, and "replied" for a lead, whose reply is its status', async () => {
+    const { id } = await addJob(1, { kind: 'opportunity', contact: '@lead', status: 'contacted' });
+    for (const body of [{ outcome: 'replied' }, { outcome: 'hired' }, { outcome: 'offer', at: new Date(Date.now() + 86_400_000).toISOString() }]) {
+      expect(await answerWith(id, body)).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR' } });
+    }
+  });
+
+  it('a job from before steps were kept says what its dates still tell', async () => {
+    const { id } = await addJob(1, { status: 'applied' });
+    await test.db.$executeRaw`UPDATE "website_jobs" SET "history" = NULL WHERE "id" = ${id}`;
+    expect(await steps(id)).toMatchObject([{ type: 'found', backfilled: false }, { type: 'status', to: 'applied', by: null, backfilled: true }]);
+    await answerWith(id, { outcome: 'replied' });
+    expect((await steps(id)).map((item) => item.type)).toEqual(['found', 'status', 'outcome']);
   });
 });
 

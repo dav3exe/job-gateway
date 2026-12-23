@@ -7,6 +7,7 @@ import { FormField } from '@/components/form-field';
 import { mailServerFor } from '@/lib/mail-servers';
 import { addEmailInboxFormSchema, BLANK_SERVER, isEmail, showsServerFields, type AddEmailInboxFormInput } from '@/schemas/email-inbox.schema';
 import { useSourceActions } from './use-source-actions';
+import { InboxUses } from './inbox-uses';
 import { MailServerSection } from './mail-server-section';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,12 +17,12 @@ import { Textarea } from '@/components/ui/textarea';
 const SUBGRID_FIELD = '@md:row-span-4 @md:grid @md:grid-rows-subgrid @md:gap-1';
 
 /**
- * Add one job alert inbox: its address, an app password and the alert senders to read. The mail server
+ * Add one inbox: its address, an app password, what it is for, and for job alerts who sends them. The mail server
  * comes from the address when the gateway knows it (Gmail, Yahoo); otherwise its fields open.
  */
-export function EmailInboxForm({ defaultSenders }: { defaultSenders: string[] }) {
+export function EmailInboxForm({ defaultSenders, canCheckReplies }: { defaultSenders: string[]; canCheckReplies: boolean }) {
   // Also given to the fields as defaultValue, so the page arrives with them filled, not only once React runs.
-  const empty: AddEmailInboxFormInput = { address: '', password: '', senders: defaultSenders.join('\n'), customServer: false, ...BLANK_SERVER };
+  const empty: AddEmailInboxFormInput = { address: '', password: '', use: { alerts: true, replies: false }, senders: defaultSenders.join('\n'), customServer: false, ...BLANK_SERVER };
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const { addEmailInbox } = useSourceActions();
   const [pending, startTransition] = useTransition();
@@ -38,6 +39,7 @@ export function EmailInboxForm({ defaultSenders }: { defaultSenders: string[] })
   } = useForm<AddEmailInboxFormInput>({ resolver: zodResolver(addEmailInboxFormSchema), defaultValues: empty });
   const address = useWatch({ control, name: 'address' });
   const customServer = useWatch({ control, name: 'customServer' });
+  const use = useWatch({ control, name: 'use' });
   const addressReady = isEmail(address);
   const known = addressReady ? mailServerFor(address) : null;
   const serverOpen = showsServerFields(address, customServer);
@@ -74,7 +76,7 @@ export function EmailInboxForm({ defaultSenders }: { defaultSenders: string[] })
       }
       if (result.field) {
         setError(result.field, { message: result.message });
-        setFocus(result.field);
+        if (result.field !== 'use') setFocus(result.field);
       } else {
         setStatus(result);
       }
@@ -89,7 +91,7 @@ export function EmailInboxForm({ defaultSenders }: { defaultSenders: string[] })
         subgrid, so both boxes start on one line whatever their hints' length.
       */}
       <div className="grid gap-3 @md:grid-cols-2 @md:grid-rows-[repeat(4,auto)] @md:gap-y-1">
-        <FormField id="inbox-address" label="Email address" hint="The inbox your job alerts arrive in." error={errors.address?.message} className={SUBGRID_FIELD}>
+        <FormField id="inbox-address" label="Email address" hint={canCheckReplies ? 'The inbox your job alerts arrive in, or the one you apply for jobs with.' : 'The inbox your job alerts arrive in.'} error={errors.address?.message} className={SUBGRID_FIELD}>
           {(control) => <Input {...control} type="email" inputMode="email" autoComplete="off" spellCheck={false} {...register('address')} />}
         </FormField>
         <FormField
@@ -111,9 +113,22 @@ export function EmailInboxForm({ defaultSenders }: { defaultSenders: string[] })
           {/* autoComplete new-password: the browser must not fill in a saved sign-in password here. */ (control) => <Input {...control} type="password" autoComplete="new-password" spellCheck={false} {...register('password')} />}
         </FormField>
       </div>
-      <FormField id="inbox-senders" label="Alert senders to read" hint="One address per line. Only mail from these is read; the rest of the inbox is never opened." error={errors.senders?.message}>
-        {(control) => <Textarea {...control} rows={4} spellCheck={false} className="resize-y" defaultValue={empty.senders} {...register('senders')} />}
-      </FormField>
+      {canCheckReplies ? (
+        <InboxUses
+          id="inbox"
+          value={use}
+          onChange={(value) => {
+            setValue('use', value, { shouldValidate: errors.use !== undefined });
+          }}
+          canCheckReplies
+          error={errors.use?.message ?? errors.use?.root?.message}
+        />
+      ) : null}
+      {use.alerts ? (
+        <FormField id="inbox-senders" label="Who sends your job alerts?" hint="One email address per line. To find new jobs, only emails from these addresses are read." error={errors.senders?.message}>
+          {(control) => <Textarea {...control} rows={4} spellCheck={false} className="resize-y" defaultValue={empty.senders} {...register('senders')} />}
+        </FormField>
+      ) : null}
       <MailServerSection
         known={known}
         addressReady={addressReady}

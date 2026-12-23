@@ -2,13 +2,17 @@ import { signAccountLink } from '@/lib/account-link-token';
 import { fail, ok, requireAccount } from '@/lib/api-response';
 import { accountLinkKey } from '@/lib/env';
 import { recordGatewaySchema } from '@/schemas/account.schema';
+import { getAccount } from '@/services/account.service';
 import { listGateways, recordGateway } from '@/services/saved-gateways.service';
 
 /** The signed-in account's gateways, last reached first (at most 50). */
 export async function GET() {
   try {
     const { userId, db } = await requireAccount();
-    return ok({ items: await listGateways(db, userId) });
+    const items = await listGateways(db, userId);
+    // Every browser without a gateway asks this as it opens, so one whose account was deleted elsewhere is signed out here.
+    if (items.length === 0) await getAccount(db, userId);
+    return ok({ items });
   } catch (error) {
     return fail(error, 'Listing gateways');
   }

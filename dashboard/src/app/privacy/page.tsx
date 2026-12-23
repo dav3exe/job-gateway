@@ -9,7 +9,7 @@ const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 /** What the desktop app and the website keep, who else handles it, and how to reach the person who runs Job Gateway. */
 export default function PrivacyPage() {
   return (
-    <ReadingPage title="Privacy policy" intro="Last updated 21 December 2026." current="/privacy">
+    <ReadingPage title="Privacy policy" intro="Last updated 24 December 2026." current="/privacy">
       <h2>The short version</h2>
       <ul>
         <li>
@@ -34,9 +34,11 @@ export default function PrivacyPage() {
       <h2>What stays on your computer</h2>
       <p>The desktop app (the &ldquo;gateway&rdquo;) keeps these in your computer&rsquo;s app data folder, and never sends them to us:</p>
       <ul>
-        <li>messages, voice notes, pictures and files from the chats you watch, and their transcripts;</li>
+        <li>messages, voice notes, pictures and files from the chats you watch, and their transcripts. The chats where you message yourself (on WhatsApp, and Saved Messages on Telegram) are always watched;</li>
         <li>job alert emails, and the inboxes you add with what is needed to sign in to them;</li>
+        <li>if you turn on &ldquo;Check for replies to my applications&rdquo;, the emails it finds from companies you applied to (see below);</li>
         <li>your WhatsApp and Telegram sign-ins;</li>
+        <li>your profile, your CV and other documents, and the notes on how you like things done (see below);</li>
         <li>the jobs and leads found in your chats and emails, and the drafts your agent writes for them.</li>
       </ul>
       <p>The app contacts our website only to:</p>
@@ -46,6 +48,44 @@ export default function PrivacyPage() {
         <li>keep the website jobs in step with your phone, if you link the app to your account (see below).</li>
       </ul>
       <p>It also checks GitHub for new versions of the app and downloads the speech and search models it needs.</p>
+
+      <h2>Your profile and how you like things done</h2>
+      <p>
+        Your profile has the details needed for job applications: your contact details, work history, education, skills, certificates, languages, and your CV and other documents.
+        &ldquo;How you like things done&rdquo; is a list of preferences you gave one of your AI agents, so the others know them too.
+      </p>
+      <ul>
+        <li>The app keeps both on your computer, not in your account on our website.</li>
+        <li>
+          The AI agents you connect can read and change both. What an agent reads goes to the company that runs it, under that company&rsquo;s own privacy policy.
+        </li>
+        <li>
+          Your agent uses your details to fill in applications and write to employers for you, so those employers receive them. When it fills in a form on a job website, a copy of
+          that form may be kept in your account, as described under &ldquo;What the website stores&rdquo;.
+        </li>
+        <li>
+          When an agent changes something, the app keeps what was there before, what you said and which agent did it, so you can undo the change. This record can stay on your computer
+          until you choose &ldquo;Delete all data&rdquo; in the app, which also deletes your profile, your documents and the notes.
+        </li>
+      </ul>
+
+      <h2>If you let the app check for replies to your applications</h2>
+      <p>This is off for every inbox until you turn it on for that inbox on the Sources page. You can turn it off there at any time.</p>
+      <ul>
+        <li>
+          Your email provider searches the inbox and its spam folder for emails from the companies you applied to in the last 120 days, and emails that name them. The app downloads only the emails that
+          match. It leaves them unread, and never sends, moves or deletes anything.
+        </li>
+        <li>
+          Your AI agent reads the emails that may be replies: the sender, subject, date and text. That means they go to the company that runs your AI agent, under its own
+          privacy policy. Your agent never gets your email password or access to the inbox. The app holds back sign-in codes and password emails when it recognises them.
+        </li>
+        <li>
+          When an email is an answer, the app keeps its sender, subject and date with the job, on your computer. It deletes the text once your agent has read the email and said
+          what it means, or after 14 days. For any other email, it keeps no sender, subject or text. It keeps only a code, the date it arrived, where it was in your inbox and whether it was about an application, so the same email isn&rsquo;t shown twice.
+        </li>
+        <li>We never receive any of these emails.</li>
+      </ul>
 
       <h2>What the website stores</h2>
       <p>When you sign up, the website stores the following, in a database run for us by Neon:</p>
@@ -65,6 +105,10 @@ export default function PrivacyPage() {
           drafts your agent writes (who it goes to, the subject and the text), with when you approved and sent them.
         </li>
         <li>
+          <strong>How your applications went:</strong> for jobs from job websites, the answer you got (a reply, an interview, an offer or a no), its date, and a history of the job
+          with who recorded each step. If the answer came from an email, we don&rsquo;t store who sent it or what it says.
+        </li>
+        <li>
           <strong>Application forms:</strong> when your agent fills in a form on a job website, what it typed (each field&rsquo;s label and value) and a screenshot of the
           page, before and after it submits, so you can see the form before you approve it. Screenshots are kept by Vercel and deleted 30 days after the
           application is sent, or 60 days after they arrive if it never is.
@@ -73,7 +117,7 @@ export default function PrivacyPage() {
           <strong>Your agent key,</strong> if you make one, stored so it cannot be read back.
         </li>
         <li>
-          <strong>Notification settings:</strong> which emails you want, and for each browser you allow, what is needed to send it notifications.
+          <strong>Notification settings:</strong> which emails you want, and for each browser you allow, what is needed to send it notifications. We also email you once when you sign up, to help you start.
         </li>
         <li>
           <strong>Skills you suggest:</strong> the name, link and reason you give. The Job Gateway team sees your email address next to each suggestion.
@@ -124,11 +168,14 @@ export default function PrivacyPage() {
         <li>
           To remove the website jobs copy from your account, use the <strong>Gateway</strong> page. Nothing on your computer is deleted.
         </li>
-        <li>To delete your account and everything stored with it, email {mail}. We delete it within 30 days.</li>
+        <li>
+          To delete your account and everything the website keeps for you, choose <strong>Delete my account</strong> at the bottom of the <strong>Gateway</strong> page. It is deleted
+          straight away. If you can&rsquo;t sign in, email {mail} and we delete it within 30 days.
+        </li>
       </ul>
 
       <h2>Your choices</h2>
-      <p>You can ask to see, correct, download or delete the data we hold about you by emailing {mail}.</p>
+      <p>You can delete your account yourself, as described above. To see, correct or download the data we hold about you, email {mail}.</p>
 
       <h2>Keeping it safe</h2>
       <p>

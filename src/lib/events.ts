@@ -15,6 +15,8 @@ export interface GatewayEventMap {
   'source.due': { sourceId: string; name: string; state: string; everyHours: number; lastCheckedAt: string | null; reason?: string | null; route?: string | null; gatewayHelp?: boolean };
   /** The gateway read a site's jobs feed and found listings it had not seen (W1): the agent judges them. */
   'listings.new': { sourceId: string; name: string; count: number };
+  /** Emails that may be employers' replies were found in the owner's inboxes: the agent reads and answers them. */
+  'replies.new': { count: number };
   /** The owner offered a skill to the agent, or asked for one to be removed: explain it, ask them, then report_skill. */
   'skill.offered': { offerId: string; slug: string; action: 'install' | 'remove' };
   /** The agent reported what happened to an offer (the dashboard refreshes the skill's state). */

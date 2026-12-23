@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/lib/api-error';
-import { signInWithGoogle } from '@/services/account.service';
+import { deleteAccount, signInWithGoogle } from '@/services/account.service';
 import { listGateways, MAX_GATEWAYS, recordGateway, removeGateway } from '@/services/saved-gateways.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
@@ -42,6 +42,8 @@ describe('Google accounts', () => {
     const again = await signInWithGoogle(test.db, { sub: 'google-dave', email: 'dave@example.com' });
 
     expect(again.userId).toBe(first.userId);
+    // Only the first one is a sign-up, so the welcome email goes out once.
+    expect([first.isNew, again.isNew]).toEqual([true, false]);
     expect(await test.rows('users')).toBe(1);
   });
 
@@ -120,6 +122,13 @@ describe('saved gateways', () => {
     expect(error.status).toBe(409);
     expect(error.code).toBe('TOO_MANY_GATEWAYS');
     expect(known.name).toBe('Gateway 0');
+  });
+
+  it('refuses to record a gateway for an account deleted in another browser', async () => {
+    const { userId } = await newAccount();
+    await deleteAccount(test.db, userId);
+    const error = await refusal(recordGateway(test.db, userId, { gatewayId: GATEWAY_A, name: 'Chrome on Windows' }));
+    expect([error.status, error.code]).toEqual([401, 'ACCOUNT_DELETED']);
   });
 
   it('removes an account’s gateways with the account', async () => {

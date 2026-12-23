@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { BackLink } from '@/components/back-link';
 import { onOurServer, useDataSource, useJobsApi } from '@/components/data-source';
 import { JobDetail } from '@/components/job-detail';
 import { JobDetailsPanel } from '@/components/job-details-panel';
@@ -10,21 +11,24 @@ import { LoadFailed } from '@/components/load-failed';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
 import { Pager } from '@/components/pager';
-import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
 import type { SourcePlatform } from '@/components/source-icon';
+import { SkelRows } from '@/components/skeleton';
 import { SourceMultiSelect } from '@/components/source-multi-select';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow, type Tab } from '@/components/tab-row';
 import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/paging';
 import { gatewayKeys } from '@/lib/query-keys';
+import { useArrivals } from '@/hooks/use-arrivals';
+import { useListPlace } from '@/hooks/use-list-place';
 import { hasNoSources, openStep } from '@/lib/setup';
 import { setupLinks } from '@/lib/setup-links';
+import { cn } from '@/lib/utils';
 import type { Job, JobStatus } from '@/schemas/gateway.schema';
 import { CaughtUp } from './caught-up';
 import { JOB_SOURCES } from './job-sources';
 import Loading from './loading';
 
-/** Jobs per page: short enough that the Selected job panel stays close below on a phone. */
+/** Jobs per page. */
 const PAGE_SIZE = 15;
 
 export type View = 'jobs' | 'opportunities';
@@ -50,8 +54,8 @@ const COUNTS: Record<View, Count[]> = {
 };
 
 const INTRO: Record<View, string> = {
-  jobs: 'Every job found in your chats, websites and alert emails. Open one to read the full post, then shortlist, mark applied or skip.',
-  opportunities: 'Teams your agent found that might need someone like you, even without a job post. Reach out, then mark each one contacted or replied.',
+  jobs: 'Pick a job to read it, then decide: shortlist it, mark it applied, or skip it.',
+  opportunities: 'Teams that might need someone like you, even without a job post. Reach out, then mark each one contacted or replied.',
 };
 
 
@@ -109,10 +113,13 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const links = setupLinks(source);
   const kind: 'job' | 'opportunity' = view === 'opportunities' ? 'opportunity' : 'job';
   const platform = from.length > 0 ? from.join(',') : undefined;
+  const byApplied = !draft && address.status === 'applied';
   const listParams = {
     limit: PAGE_SIZE,
     // Drafts waiting for you are listed whatever their status and kind, matching the count that links here.
     ...(draft ? { draft } : { status: address.status, kind }),
+    // Jobs you applied to are listed by when you applied, the day their rows show.
+    ...(byApplied ? { sort: 'decided' as const } : {}),
     ...(paging.cursor ? { cursor: paging.cursor } : {}),
     ...(platform ? { platform } : {}),
   };
@@ -126,10 +133,12 @@ export function JobsView({ address }: { address: JobsAddress }) {
   // A gateway older than onboarding has no such route; the setup hint is simply not shown then.
   const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => api.onboarding().catch(() => null) });
   const wantShortlist = pickForMe && listQuery.data?.items.length === 0 && !paging.cursor && !listQuery.isPlaceholderData;
-  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: wantShortlist });
+  const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: pickForMe });
   const useShortlist = wantShortlist && (shortlistQuery.data?.items.length ?? 0) > 0;
   const status: JobStatus = useShortlist ? 'shortlisted' : address.status;
   const list = useShortlist ? shortlistQuery.data : listQuery.data;
+  /** The rows on screen are still the last tab's, or it is not known yet which list this one opens on. */
+  const changing = (!useShortlist && listQuery.isPlaceholderData) || (wantShortlist && shortlistQuery.isPending);
   /** Nothing new and nothing shortlisted: next steps instead of an empty list and a blank job panel. */
   const caughtUp = view === 'jobs' && !draft && status === 'new' && list?.items.length === 0 && (!wantShortlist || shortlistQuery.isSuccess);
   const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => api.health().catch(() => null), enabled: caughtUp });
@@ -142,6 +151,11 @@ export function JobsView({ address }: { address: JobsAddress }) {
     enabled: Boolean(selectedId) && Boolean(list) && !inList,
   });
 
+  // Another filter or page is another list: only a job that joins the one on screen has arrived.
+  const arrived = useArrivals(JSON.stringify([address.status, view, draft, from, paging.cursor]), listQuery.isPlaceholderData ? [] : (listQuery.data?.items.map((item) => item.id) ?? []));
+
+  useListPlace(selectedId);
+
   const queries = [summaryQuery, otherQuery, everythingQuery, listQuery, onboardingQuery];
   const failed = queries.find((query) => query.isError);
   if (failed) return <LoadFailed error={failed.error} onRetry={() => Promise.all(queries.map((query) => query.refetch()))} />;
@@ -151,7 +165,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
   // A job opened by its address waits for its own read: shown without it, the panel would pick the first row
   // and write that into the address instead.
   const selectedLoading = Boolean(selectedId) && !inList && selectedQuery.isPending;
-  if (!summary || !otherSummary || !everything || !list || onboardingQuery.isPending || (wantShortlist && shortlistQuery.isPending) || selectedLoading) return <Loading />;
+  if (!summary || !otherSummary || !everything || !list || onboardingQuery.isPending || selectedLoading) return <Loading />;
   const onboarding = onboardingQuery.data ?? null;
   const health = healthQuery.data ?? null;
   const newest = newestQuery.data ?? null;
@@ -192,36 +206,38 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const listCount = from.length > 0 ? null : draft ? everything.drafts.pending : summary[status];
   const selected: Job | undefined =
     list.items.find((item) => item.id === selectedId) ?? (selectedId ? (selectedQuery.data ?? undefined) : undefined) ?? list.items[0];
+  // Below 1024 px the list and the job are two views, as on Messages: the list until a job is picked, then only the job.
+  const reading = selectedId !== undefined && !caughtUp;
 
   return (
-    // At desktop width the page is exactly the height left under the top bar (2.5 rem) and main's padding
-    // (0.5 rem above, 4 rem below for the voice note player), so it fits one screen and the list and job scroll inside.
-    <div className="page-shell flex flex-col lg:h-[calc(100dvh-7rem)]">
-      <PageHeader title="Jobs">
-        <p>{hosted && view === 'jobs' ? 'Every job your agent found on your websites. Open one to read it, then shortlist, mark applied or skip.' : INTRO[view]}</p>
-      </PageHeader>
+    // At desktop width the two modules fill what is left of the window. The job always shows in full, so the page scrolls
+    // only by what a long job needs; the list never makes it scroll (Tolu, 22 Dec 2026).
+    <div className="page-shell is-fitted flex flex-col">
+      <div className={reading ? 'max-lg:sr-only' : undefined}>
+        <PageHeader title="Jobs" wide>
+          <p>{INTRO[view]}</p>
+        </PageHeader>
+      </div>
 
-      <TabRow label="Jobs or opportunities" tabs={viewTabs} />
+      {/* One row from 1024 px, so the jobs start higher; two rows below. */}
+      <div className={cn('flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-2.5', reading && 'max-lg:hidden')}>
+        <TabRow label="Jobs or opportunities" tabs={viewTabs} />
 
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-        <TabRow
-          label="Status"
-          joined
-          tabs={counts.map((count) => ({
-            key: count.status,
-            href: href(count.status, { view, from }),
-            current: !draft && status === count.status,
-            label: (
-              <>
-                <span className="sm:hidden">{count.short}</span>
-                <span className="hidden sm:inline">{count.label}</span>
-              </>
-            ),
-            count: summary[count.status],
-          }))}
-        />
-        {/* Keyed on the applied sources, so Back (which restores this page) shows what the list really uses. */}
-        {hosted ? null : <SourceMultiSelect key={from.join(',')} options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />}
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+          <TabRow
+            label="Status"
+            tabs={counts.filter((count) => count.status !== 'duplicate' || status === 'duplicate' || summary.duplicate > 0).map((count) => ({
+              key: count.status,
+              href: href(count.status, { view, from }),
+              current: !draft && status === count.status,
+              label: count.label,
+              // A zero says nothing the empty list does not.
+              count: summary[count.status] || undefined,
+            }))}
+          />
+          {/* Keyed on the applied sources, so Back (which restores this page) shows what the list really uses. */}
+          {hosted ? null : <SourceMultiSelect key={from.join(',')} options={[...JOB_SOURCES]} selected={from} name="from" mode="navigate" />}
+        </div>
       </div>
 
       {caughtUp ? (
@@ -235,81 +251,95 @@ export function JobsView({ address }: { address: JobsAddress }) {
           filtered={from.length > 0}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-2 lg:min-h-0 lg:flex-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1fr)]">
-          <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:col-span-5 lg:flex lg:min-h-0 lg:flex-col">
-            {list.items.length === 0 ? (
-              <p className="p-3 text-[0.8125rem] text-muted">
-                {draft
-                  ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
-                  : view === 'opportunities'
-                    ? status === 'new'
-                      ? 'No leads to contact. A lead is a team worth reaching out to, such as a new project, even if it posted no job. Your agent records leads when your instructions ask it to.'
-                      : 'No opportunities with this status yet.'
-                    : 'No jobs with this status yet.'}
-                {draft ? null : noSources ? (
+        <div className="grid grid-cols-1 gap-4 lg:flex-1 lg:grid-cols-12">
+          {/* Lifted out of the flow at desktop width, so its rows never set the page's height: it is as tall as the job
+              beside it, at most the window, and stays in view while a long job scrolls. */}
+          <div className={cn('lg:relative lg:col-span-5', reading && 'max-lg:hidden')}>
+            <div className="lg:absolute lg:inset-0">
+              <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:sticky lg:top-18 lg:flex lg:max-h-[min(100%,calc(100dvh-5.5rem))] lg:flex-col">
+                {list.items.length === 0 && changing ? (
+                  <SkelRows count={7} />
+                ) : list.items.length === 0 ? (
+                  <p className="px-5 py-4 text-[0.8125rem] text-muted">
+                    {draft
+                      ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
+                      : view === 'opportunities'
+                        ? status === 'new'
+                          ? 'No leads to contact. A lead is a team worth reaching out to, such as a new project, even if it posted no job. Your agent records leads when your instructions ask it to.'
+                          : 'No opportunities with this status yet.'
+                        : 'No jobs with this status yet.'}
+                    {draft ? null : noSources ? (
+                      <>
+                        {' '}
+                        <Link href={links.setup} className="font-medium text-ink underline">
+                          Set up where jobs come from
+                        </Link>
+                      </>
+                    ) : view === 'opportunities' && status === 'new' ? (
+                      <>
+                        {' '}
+                        <Link href={links.instructions} className="font-medium text-ink underline">
+                          Tell your agent what leads to look for
+                        </Link>
+                      </>
+                    ) : null}
+                  </p>
+                ) : (
                   <>
-                    {' '}
-                    <Link href={links.setup} className="font-bold text-ink underline underline-offset-2">
-                      Set up where jobs come from
-                    </Link>
+                    {status !== address.status ? (
+                      <p className="border-b border-line-soft px-5 py-2.5 text-xs text-muted">Nothing new right now, so here is your shortlist.</p>
+                    ) : null}
+                    <ul key={paging.cursor ?? 'first'} aria-busy={changing} className={cn('scroll-panel transition-opacity duration-150 lg:min-h-0 lg:flex-1 lg:overflow-y-auto', changing && 'opacity-50')}>
+                      {list.items.map((item) => (
+                        <li key={item.id}>
+                          {/* In a list filtered to one status, the badge would repeat on every row. */}
+                          <JobRow
+                            job={item}
+                            href={href(status, { view, job: item.id, from, paging, draft })}
+                            scroll={false}
+                            when={byApplied ? (item.statusChangedAt ?? undefined) : undefined}
+                            selected={selected?.id === item.id}
+                            arrived={arrived.has(item.id)}
+                            showBadge={Boolean(draft) || item.status !== status}
+                          />
+                        </li>
+                      ))}
+                    </ul>
                   </>
-                ) : view === 'opportunities' && status === 'new' ? (
-                  <>
-                    {' '}
-                    <Link href={links.instructions} className="font-bold text-ink underline underline-offset-2">
-                      Tell your agent what leads to look for
-                    </Link>
-                  </>
-                ) : null}
-              </p>
-            ) : (
-              <>
-                {status !== address.status ? (
-                  <p className="border-b border-line-soft px-3 py-2 text-xs text-muted">Nothing new right now, so here is your shortlist.</p>
-                ) : null}
-                <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-                  {list.items.map((item) => (
-                    <li key={item.id}>
-                      {/* In a list filtered to one status, the badge would repeat on every row. */}
-                      <JobRow
-                        job={item}
-                        href={href(status, { view, job: item.id, from, paging, draft })}
-                        scroll={false}
-                        selected={selected?.id === item.id}
-                        showBadge={Boolean(draft) || item.status !== status}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              </>
-            )}
-            <Pager
-              label="Job pages"
-              page={pageNumber(paging)}
-              newerHref={(() => {
-                const newer = newerPage(paging);
-                return newer ? href(status, { view, job: selectedId, from, paging: newer, draft }) : null;
-              })()}
-              olderHref={list.nextCursor ? href(status, { view, job: selectedId, from, paging: olderPage(paging, list.nextCursor), draft }) : null}
-            />
-          </Module>
+                )}
+                <Pager
+                  label="Job pages"
+                  page={pageNumber(paging)}
+                  newerHref={(() => {
+                    const newer = newerPage(paging);
+                    return newer ? href(status, { view, job: selectedId, from, paging: newer, draft }) : null;
+                  })()}
+                  olderHref={list.nextCursor ? href(status, { view, job: selectedId, from, paging: olderPage(paging, list.nextCursor), draft }) : null}
+                />
+              </Module>
+            </div>
+          </div>
 
+          <div className={cn('flex min-w-0 flex-col gap-4 lg:col-span-7', reading ? 'has-arrived-page' : 'max-lg:hidden')}>
+          <BackLink href={href(status, { view, from, paging, draft })} label={listTitle}>
+            {selected && selected.status !== 'new' ? <StatusBadge status={selected.status} kind={selected.kind} /> : null}
+          </BackLink>
           <Module
             id="selected-job"
             title={view === 'opportunities' ? 'Selected lead' : 'Selected job'}
             aside={selected ? selected.status === 'new' ? 'Not decided yet' : <StatusBadge status={selected.status} kind={selected.kind} /> : null}
-            className={`scroll-mt-2 lg:col-span-7 lg:flex lg:min-h-0 lg:flex-col ${selected ? 'is-active' : ''}`}
+            className="scroll-mt-2 max-lg:[&>.module-head]:sr-only lg:flex-1"
           >
             {selected ? (
-              // At desktop width the whole job scrolls inside its module, so the page itself fits one screen.
-              <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
-                <JobDetail job={selected} />
+              <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId} changing={changing}>
+                {/* Another job starts afresh: its own tab, with nothing left open. */}
+                <JobDetail key={selected.id} job={selected} />
               </JobDetailsPanel>
             ) : (
-              <p className="p-3 text-[0.8125rem] text-muted">{view === 'opportunities' ? 'Pick a lead from the list to see its details.' : 'Pick a job from the list to see its details.'}</p>
+              <p className="px-5 py-4 text-[0.8125rem] text-muted">{view === 'opportunities' ? 'Pick a lead from the list to see its details.' : 'Pick a job from the list to see its details.'}</p>
             )}
           </Module>
-          {selectedId ? <RevealOnSmallScreens targetId="selected-job" selectionKey={selectedId} /> : null}
+          </div>
         </div>
       )}
     </div>

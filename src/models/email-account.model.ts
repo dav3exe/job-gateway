@@ -4,9 +4,9 @@ import type { PrismaClient } from '../lib/prisma.js';
 export type { EmailAccount };
 
 /** Every inbox, oldest first (the order they were added). There are few: the service caps them. */
-export function findEmailAccounts(prisma: PrismaClient, filters: { enabled?: boolean } = {}): Promise<EmailAccount[]> {
+export function findEmailAccounts(prisma: PrismaClient, filters: { enabled?: boolean; checkReplies?: boolean } = {}): Promise<EmailAccount[]> {
   return prisma.emailAccount.findMany({
-    where: filters.enabled !== undefined ? { enabled: filters.enabled } : {},
+    where: filters,
     orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
   });
 }

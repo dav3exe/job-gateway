@@ -6,6 +6,7 @@ import { useMemo } from 'react';
 import { z } from 'zod';
 import { useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
 import { GatewayError, type GatewayApi } from '@/lib/gateway-core';
+import { inboxIsOn } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
 import { jobSiteFormSchema, toWebUrl, type JobSiteFormInput, type JobSiteFormResult } from '@/schemas/job-site.schema';
 import {
@@ -38,7 +39,7 @@ async function addJobSite(api: GatewayApi, input: JobSiteFormInput): Promise<Job
   if (!url) return { ok: false, field: 'url', message: 'Enter a web address, like indeed.com.' };
   try {
     const site = await api.addJobSite({ url, ...(parsed.data.searchFor ? { searchFor: parsed.data.searchFor } : {}) });
-    const reader = site.sweptBy === 'gateway' && site.gatewayHelp !== false ? 'The gateway reads its job feed itself and wakes your agent only for new listings.' : 'Your agent searches it the next time it looks for jobs.';
+    const reader = site.sweptBy === 'gateway' && site.gatewayHelp !== false ? 'Job Gateway reads new listings itself and calls your agent for those.' : 'Your agent searches it the next time it looks for jobs.';
     return { ok: true, message: `Added ${site.name}. ${reader}` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'url', message: 'That site is already on the list.' };
@@ -65,7 +66,7 @@ async function setSiteSweepHours(api: GatewayApi, id: string, hours: number): Pr
   if (!parsed.success || !(SWEEP_HOURS as readonly number[]).includes(hours)) return { ok: false, message: 'Pick one of the listed intervals.' };
   try {
     const site = await api.updateJobSite(parsed.data, { sweepEveryHours: hours });
-    return { ok: true, message: `${site.name} is swept every ${String(hours)} ${hours === 1 ? 'hour' : 'hours'}.` };
+    return { ok: true, message: `${site.name} is searched every ${String(hours)} ${hours === 1 ? 'hour' : 'hours'}.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the interval.') };
   }
@@ -79,7 +80,7 @@ async function setSiteGatewayHelp(api: GatewayApi, id: string, gatewayHelp: bool
     const site = await api.updateJobSite(parsed.data, { gatewayHelp });
     return {
       ok: true,
-      message: gatewayHelp ? `The gateway helps with ${site.name} from its next sweep.` : `Only your agent reads ${site.name} from its next sweep.`,
+      message: gatewayHelp ? `Job Gateway helps with ${site.name} from the next search.` : `Only your agent searches ${site.name} from now on.`,
     };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save who reads it.') };
@@ -93,11 +94,11 @@ async function sweepSiteNow(api: GatewayApi, id: string, source: DataSource): Pr
   try {
     const site = await api.sweepJobSite(parsed.data);
     if (source === 'hosted') return { ok: true, message: `${site.name} is searched in your agent’s next run.` };
-    if (source === 'copy') return { ok: true, message: `Your gateway asks your agent to sweep ${site.name} within the hour.` };
-    if (site.sweptBy === 'gateway' && !site.handedBack) return { ok: true, message: `The gateway reads ${site.name} within a minute.` };
-    return { ok: true, message: `Asked your agent to sweep ${site.name} now.` };
+    if (source === 'copy') return { ok: true, message: `Your agent is asked to search ${site.name} within the hour.` };
+    if (site.sweptBy === 'gateway' && !site.handedBack) return { ok: true, message: `Job Gateway searches ${site.name} within a minute.` };
+    return { ok: true, message: `Asked your agent to search ${site.name} now.` };
   } catch (error) {
-    return { ok: false, message: failure(error, 'Could not ask for a sweep.') };
+    return { ok: false, message: failure(error, 'Could not ask for a search.') };
   }
 }
 
@@ -151,7 +152,7 @@ async function removeJobSite(api: GatewayApi, id: string): Promise<ActionResult>
 
 
 /** The form fields an error can be put on. */
-const ADD_INBOX_FIELDS = ['address', 'password', 'senders', 'host', 'port'] as const satisfies readonly (keyof AddEmailInboxFormInput)[];
+const ADD_INBOX_FIELDS = ['address', 'password', 'use', 'senders', 'host', 'port'] as const satisfies readonly (keyof AddEmailInboxFormInput)[];
 const EDIT_INBOX_FIELDS = ['password', 'senders', 'host', 'port'] as const satisfies readonly (keyof EditEmailInboxFormInput)[];
 
 /** Adds a job alert inbox. The gateway checks it at its next check and shows the result under Last checked. */
@@ -162,12 +163,18 @@ async function addEmailInbox(api: GatewayApi, input: AddEmailInboxFormInput): Pr
     const field = ADD_INBOX_FIELDS.find((name) => name === issue?.path[0]);
     return { ok: false, message: issue?.message ?? 'Check the form.', ...(field ? { field } : {}) };
   }
-  const { address, password, senders, customServer, host, port } = parsed.data;
+  const { address, password, use, senders, customServer, host, port } = parsed.data;
   // With the fields hidden no server is sent: the gateway takes the one it knows for the address.
   const server = showsServerFields(address, customServer) ? { host: host.trim(), port: Number(port.trim()) } : {};
   try {
-    const inbox = await api.addEmailInbox({ address, password, senders: toSenderList(senders), ...server });
-    return { ok: true, message: inbox.enabled ? `Added ${inbox.address}. The gateway checks it at its next check; see Last checked.` : `Added ${inbox.address}.` };
+    const inbox = await api.addEmailInbox({
+      address,
+      password,
+      ...(use.alerts ? { senders: toSenderList(senders) } : { enabled: false }),
+      ...(use.replies ? { checkReplies: true } : {}),
+      ...server,
+    });
+    return { ok: true, message: `Added ${inbox.address}. The first check takes about a minute.` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'address', message: error.message };
     return { ok: false, message: failure(error, 'Could not add the inbox.') };
@@ -189,19 +196,19 @@ async function updateEmailInbox(api: GatewayApi, id: string, input: EditEmailInb
   const server = customServer ? { host: host.trim(), port: Number(port.trim()) } : {};
   try {
     const inbox = await api.updateEmailInbox(parsedId.data, { senders: toSenderList(senders), ...server, ...(password ? { password } : {}) });
-    return { ok: true, message: password && inbox.enabled ? 'Saved. The gateway uses the new password at its next check; see Last checked.' : 'Saved.' };
+    return { ok: true, message: password && inboxIsOn(inbox) ? 'Saved. Checking the inbox with the new password now.' : 'Saved.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the inbox.') };
   }
 }
 
-/** Turns checking an inbox on or off. Jobs already found through it stay. */
-async function setEmailInboxEnabled(api: GatewayApi, id: string, enabled: boolean): Promise<ActionResult> {
+/** Saves what an inbox is used for. Jobs already found through it stay, and so do recorded answers. */
+async function setEmailInboxUse(api: GatewayApi, id: string, use: { alerts: boolean; replies?: boolean }): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown inbox.' };
   try {
-    const inbox = await api.updateEmailInbox(parsed.data, { enabled });
-    return { ok: true, message: enabled ? `Checking ${inbox.address} again.` : `Stopped checking ${inbox.address}. It stays on the list.` };
+    const inbox = await api.updateEmailInbox(parsed.data, { enabled: use.alerts, ...(use.replies === undefined ? {} : { checkReplies: use.replies }) });
+    return { ok: true, message: inboxIsOn(inbox) ? 'Saved.' : 'Saved. Job Gateway no longer checks this inbox, and it stays on the list.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };
   }
@@ -251,7 +258,7 @@ export function useSourceActions() {
       setChatAppOn: thenRefresh(setChatAppOn),
       addEmailInbox: thenRefresh(addEmailInbox),
       updateEmailInbox: thenRefresh(updateEmailInbox),
-      setEmailInboxEnabled: thenRefresh(setEmailInboxEnabled),
+      setEmailInboxUse: thenRefresh(setEmailInboxUse),
       removeEmailInbox: thenRefresh(removeEmailInbox),
     };
   }, [api, client, router, source]);

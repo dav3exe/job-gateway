@@ -17,12 +17,12 @@ const APP_FOUND = new Set<ConnectStatus>(['found', 'pairing', 'paired']);
 function StepNumber({ n, done, current }: { n: number; done: boolean; current: boolean }) {
   if (done) {
     return (
-      <span className="grid size-6 shrink-0 place-items-center border-[1.5px] border-ink bg-white">
+      <span className="grid size-6 shrink-0 place-items-center bg-paper text-ink">
         <Check aria-hidden size={14} strokeWidth={2.5} />
       </span>
     );
   }
-  return <span className={cn('num grid size-6 shrink-0 place-items-center text-xs font-bold text-white', current ? 'bg-red' : 'bg-ink')}>{n}</span>;
+  return <span className={cn('num grid size-6 shrink-0 place-items-center text-xs font-bold text-white', current ? 'bg-red' : 'bg-faint')}>{n}</span>;
 }
 
 /**
@@ -31,7 +31,7 @@ function StepNumber({ n, done, current }: { n: number; done: boolean; current: b
  */
 function Step({ n, title, fact, done, current, children }: { n: number; title: string; fact?: string; done: boolean; current: boolean; children?: React.ReactNode }) {
   return (
-    <li className="border-b border-line-soft px-4 py-3.5 last:border-b-0 sm:px-5" aria-current={current ? 'step' : undefined}>
+    <li className="border-b border-line-soft px-5 py-3.5 last:border-b-0 sm:px-5" aria-current={current ? 'step' : undefined}>
       <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
         <StepNumber n={n} done={done} current={current} />
         <h3 className={cn('text-[0.9375rem] font-bold', done && 'text-muted')}>
@@ -98,7 +98,7 @@ function MacFirstOpen() {
 function InstallBody({ current }: { current: boolean }) {
   const system = useDesktopSystem();
   const [chosen, setChosen] = useState<'windows' | 'mac' | null>(null);
-  const intro = <p className="text-muted">Needed to read your WhatsApp and Telegram chats and job alert emails. What it reads stays on your computer.</p>;
+  const intro = <p className="text-muted">It reads your WhatsApp and Telegram chats and job alert emails. What it reads stays on your computer.</p>;
   // Read after hydration: until then the step shows only what is the same for everyone.
   if (system === null) return intro;
   if (system === 'other') {
@@ -146,7 +146,7 @@ export function GetStartedChecklist({ signUp, error }: { signUp: string | 'done'
   const count = order.filter((id) => done[id]).length;
 
   return (
-    <section className="module is-active self-start" aria-labelledby="get-set-up">
+    <section className="module self-start" aria-labelledby="get-set-up">
       <h2 id="get-set-up" className="module-head">
         Get set up
         <span className="head-aside num">
@@ -178,9 +178,8 @@ export function GetStartedChecklist({ signUp, error }: { signUp: string | 'done'
                   </div>
                 ) : null}
                 <p className="text-muted">
-                  Only looking for jobs on job websites? Signing up is all you need: your agent searches the sites you add, from any browser or phone. Google shares only your
-                  email address with us.{' '}
-                  <Link href="/privacy" className="font-medium underline underline-offset-2">
+                  Only looking for jobs on job websites? Signing up is all you need. Google shares only your email address with us.{' '}
+                  <Link href="/privacy" className="font-medium underline">
                     How we handle your data
                   </Link>
                 </p>
@@ -189,7 +188,7 @@ export function GetStartedChecklist({ signUp, error }: { signUp: string | 'done'
           }
           if (id === 'install') {
             return (
-              <Step key={id} n={n} title={done.install ? 'App found on this computer' : 'Install the desktop app'} fact={done.install ? undefined : 'Windows and Mac · about 320 MB'} done={done.install} current={isCurrent}>
+              <Step key={id} n={n} title={done.install ? 'App found on this computer' : 'Install the desktop app'} fact={done.install ? undefined : 'Windows and Mac, about 320 MB'} done={done.install} current={isCurrent}>
                 <InstallBody current={isCurrent} />
               </Step>
             );
@@ -204,7 +203,7 @@ export function GetStartedChecklist({ signUp, error }: { signUp: string | 'done'
               current={isCurrent}
             >
               {connection.status === 'ask' || connection.status === 'looking' || connection.status === 'missing' ? (
-                <p>Open the app and type the 6 digit code it shows, so the dashboard can show the jobs from your chats and emails.</p>
+                <p>The app shows a 6 digit code. Type it here once, and this website can show the jobs from your chats and emails.</p>
               ) : null}
               <ConnectStepBody connection={connection} current={isCurrent} />
             </Step>

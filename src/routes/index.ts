@@ -4,10 +4,14 @@ import type { createWebsiteSyncController } from '../controllers/website-sync.co
 import type { createChatController } from '../controllers/chat.controller.js';
 import type { createDictationController } from '../controllers/dictation.controller.js';
 import type { createEmailAccountController } from '../controllers/email-account.controller.js';
+import type { createAttentionController } from '../controllers/attention.controller.js';
 import type { createEventsController } from '../controllers/events.controller.js';
 import type { createFileLinkController } from '../controllers/file-link.controller.js';
 import type { createInstructionsController } from '../controllers/instructions.controller.js';
 import type { createJobController } from '../controllers/job.controller.js';
+import type { createNoteController } from '../controllers/note.controller.js';
+import type { createProfileController } from '../controllers/profile.controller.js';
+import type { createReplyController } from '../controllers/reply.controller.js';
 import type { createListingController } from '../controllers/listing.controller.js';
 import type { createMessageController } from '../controllers/message.controller.js';
 import type { createPairingController } from '../controllers/pairing.controller.js';
@@ -24,11 +28,15 @@ export interface Controllers {
   chats: ReturnType<typeof createChatController>;
   dictation: ReturnType<typeof createDictationController>;
   emailAccounts: ReturnType<typeof createEmailAccountController>;
+  attention: ReturnType<typeof createAttentionController>;
   events: ReturnType<typeof createEventsController>;
   fileLinks: ReturnType<typeof createFileLinkController>;
   instructions: ReturnType<typeof createInstructionsController>;
   jobs: ReturnType<typeof createJobController>;
   listings: ReturnType<typeof createListingController>;
+  notes: ReturnType<typeof createNoteController>;
+  profile: ReturnType<typeof createProfileController>;
+  replies: ReturnType<typeof createReplyController>;
   notices: ReturnType<typeof createNoticeController>;
   messages: ReturnType<typeof createMessageController>;
   pairing: ReturnType<typeof createPairingController>;
@@ -42,7 +50,7 @@ export interface Controllers {
  * Every route here sits behind the API key middleware mounted in app.ts. Both keys may read and may
  * create or update jobs and sources; ownerOnly routes need the owner key (API_KEY).
  */
-export function createRouter({ accountLink, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notices, pairing, retention, session, skills, sources, websiteSync }: Controllers): Router {
+export function createRouter({ accountLink, attention, chats, dictation, emailAccounts, events, fileLinks, instructions, jobs, listings, messages, notes, notices, pairing, profile, replies, retention, session, skills, sources, websiteSync }: Controllers): Router {
   const router = Router();
 
   router.get('/health', session.health);
@@ -80,6 +88,9 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.get('/jobs/summary', jobs.summary);
   router.get('/jobs/:id', jobs.get);
   router.patch('/jobs/:id', jobs.update);
+  router.put('/jobs/:id/outcome', jobs.setOutcome);
+  router.get('/jobs/:id/history', jobs.history);
+  router.put('/jobs/:id/reply-clues', replies.setClues);
   // One outreach or application draft per job. The agent saves and marks sent; only the owner approves.
   router.put('/jobs/:id/draft', jobs.saveDraft);
   router.post('/jobs/:id/draft/approve', ownerOnly, jobs.approveDraft);
@@ -101,6 +112,33 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
   router.post('/listings/dismiss', listings.dismiss);
   router.get('/listings/:id', listings.get);
   router.post('/listings/:id/report', listings.report);
+
+  // The owner's profile (P2), for filling in applications. Agents read and change it too; what they changed is kept,
+  // and only the owner undoes a change or removes a document. The file is the raw request body, up to 10 MB.
+  router.get('/profile', profile.get);
+  router.patch('/profile', profile.update);
+  router.post('/profile/check', profile.check);
+  router.get('/profile/changes', ownerOnly, profile.changes);
+  router.post('/profile/changes/:id/undo', ownerOnly, profile.undo);
+  router.post('/profile/documents', express.raw({ type: 'application/octet-stream', limit: '10mb' }), profile.addDocument);
+  router.get('/profile/documents/:id', profile.document);
+  router.patch('/profile/documents/:id', profile.updateDocument);
+  router.delete('/profile/documents/:id', ownerOnly, profile.removeDocument);
+
+  // How the owner likes things done (P2): agents read these with the instructions, and save, reword or remove one in the
+  // owner's words. Before /notes/:id, so "seen" is not read as an id.
+  router.get('/notes', notes.list);
+  router.post('/notes', notes.save);
+  router.post('/notes/seen', ownerOnly, notes.markSeen);
+  router.patch('/notes/:id', ownerOnly, notes.update);
+  router.post('/notes/:id/remove', notes.remove);
+  router.post('/notes/:id/restore', ownerOnly, notes.restore);
+
+  // Employers' replies found in the inboxes the owner allows (O1-d): the emails only, never which inbox. Who they are
+  // waiting to hear from comes with the address they applied with, so that list is the owner's.
+  router.get('/replies', replies.list);
+  router.get('/replies/expected', ownerOnly, replies.expected);
+  router.post('/replies/:id/report', replies.report);
 
   router.get('/sources', sources.list);
   router.get('/sources/sweeps', sources.sweepSummary);
@@ -124,7 +162,9 @@ export function createRouter({ accountLink, chats, dictation, emailAccounts, eve
 
   // Browsers paired for the hosted dashboard (pairing itself is in app.ts, before the key check).
   router.get('/devices', ownerOnly, pairing.list);
+  router.put('/devices/current', ownerOnly, pairing.setCurrent);
   router.delete('/devices/:id', ownerOnly, pairing.remove);
+  router.get('/attention', ownerOnly, attention.get);
 
   // The website account this gateway's agent works for (docs/plans/mobile.md, M1-A).
   router.get('/account-link', ownerOnly, accountLink.get);

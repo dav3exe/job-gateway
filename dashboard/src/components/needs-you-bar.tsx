@@ -12,6 +12,8 @@ export interface NeedsYouItem {
   key: string;
   message: ReactNode;
   action?: { href: string; label: string };
+  /** Words for the dismiss button, for something that comes back: its key then changes with the day. */
+  later?: string;
 }
 
 /**
@@ -26,25 +28,27 @@ export function NeedsYouBar({ items, dismissed }: { items: NeedsYouItem[]; dismi
   const more = waiting.length - 1;
 
   return (
-    <section aria-label="Needs you" className="module flex flex-wrap items-center gap-x-4 gap-y-2 py-2 pr-2 pl-3 text-[0.8125rem]">
-      <span className="flex shrink-0 items-center gap-1.5 font-bold">
-        <span aria-hidden className="h-3.5 w-1 bg-red" />
-        Needs you
-      </span>
-      <p className="min-w-0 flex-1 basis-60">
-        {item.message}
-        {more > 0 ? <span className="num text-muted"> · {more} more</span> : null}
-      </p>
-      <div className="flex shrink-0 items-center gap-1.5">
+    <section aria-label="Needs you" className="module needs-owner flex flex-wrap items-center gap-x-6 gap-y-3 px-5 py-3.5 text-[0.8125rem]">
+      <div className="min-w-0 flex-1 basis-72">
+        <p className="text-xs font-medium text-red-deep">
+          Needs you{more > 0 ? <span className="num text-muted">, and {more} more after this</span> : null}
+        </p>
+        <p className="mt-0.5 text-pretty">{item.message}</p>
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
         {item.action ? (
           <Button asChild variant="primary">
             <Link href={item.action.href}>{item.action.label}</Link>
           </Button>
         ) : null}
         <form action={dismissNeedsYou.bind(null, item.key)}>
-          <Button type="submit" size="icon" aria-label="Dismiss">
-            <X aria-hidden className="size-4" strokeWidth={1.5} />
-          </Button>
+          {item.later ? (
+            <Button type="submit">{item.later}</Button>
+          ) : (
+            <Button type="submit" size="icon" aria-label="Dismiss">
+              <X aria-hidden className="size-4" strokeWidth={1.5} />
+            </Button>
+          )}
         </form>
       </div>
     </section>

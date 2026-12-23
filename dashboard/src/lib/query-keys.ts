@@ -10,6 +10,7 @@ export const gatewayKeys = {
   /** Everything built from jobs: lists, decisions, drafts, counts. Job mutations invalidate this. */
   jobs: () => [...gatewayKeys.all, 'jobs'] as const,
   job: (id: string) => [...gatewayKeys.jobs(), 'detail', id] as const,
+  jobHistory: (id: string) => [...gatewayKeys.jobs(), 'history', id] as const,
   jobList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.jobs(), 'list', params] as const,
   /** One page of the Agent page's decisions (see decisionPage there). */
   decisions: (status: string | undefined, cursor: string | undefined) => [...gatewayKeys.jobs(), 'decisions', { status, cursor }] as const,
@@ -32,6 +33,11 @@ export const gatewayKeys = {
   websiteSync: () => [...gatewayKeys.all, 'website-sync'] as const,
   jobSites: () => [...gatewayKeys.all, 'job-sites'] as const,
   emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
+  notes: () => [...gatewayKeys.all, 'notes'] as const,
+  profile: () => [...gatewayKeys.all, 'profile'] as const,
+  /** Not under profile(), so saving the profile does not read them again by itself. */
+  profileChanges: () => [...gatewayKeys.all, 'profile-changes'] as const,
+  expectedReplies: () => [...gatewayKeys.all, 'expected-replies'] as const,
   /** How long messages are kept; the preview for a window the owner is choosing sits under it. */
   retention: () => [...gatewayKeys.all, 'retention'] as const,
   retentionPreview: (days: number) => [...gatewayKeys.retention(), 'preview', days] as const,
@@ -50,6 +56,7 @@ export const gatewayKeys = {
 
 /** Kept on our server for the signed-in account, outside the gateway's family so its minute refresh leaves them alone. */
 export const accountKeys = {
+  me: () => ['account', 'me'] as const,
   gateways: () => ['account', 'gateways'] as const,
   agentKey: () => ['account', 'agent-key'] as const,
   /** The skills this person suggested, and what became of each (S3). */

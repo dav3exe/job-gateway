@@ -28,7 +28,7 @@ interface NewsModuleProps {
 function Progress({ latest }: { latest: NewsProgress }) {
   const date = new Date(latest.createdAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
   return (
-    <p className="border-b border-line-soft px-4 py-3 text-[0.8125rem] text-pretty">
+    <p className="border-b border-line-soft px-5 py-3 text-[0.8125rem] text-pretty">
       <span className="font-bold">{latest.headline}</span> <span className="text-muted">({date})</span>
       <br />
       <span className="num">{latest.waiting === 0 ? `Sent to everyone: ${String(latest.sent)}.` : `Sent to ${String(latest.sent)}, ${String(latest.waiting)} still to go.`}</span>
@@ -73,7 +73,7 @@ export function NewsModule({ latest }: NewsModuleProps) {
   return (
     <Module id="news" title="News and updates email" headHidden>
       {latest ? <Progress latest={latest} /> : null}
-      <form noValidate onSubmit={(event) => void askToSend(event)} className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+      <form noValidate onSubmit={(event) => void askToSend(event)} className="flex flex-col gap-3 p-5 text-[0.8125rem]">
         <p className="text-pretty text-muted">
           A release or a new desktop version, emailed to everyone with news emails on. It goes out with the daily run, at most 250 emails a day.
         </p>
@@ -120,7 +120,7 @@ export function NewsModule({ latest }: NewsModuleProps) {
               </Button>
             </DialogClose>
           </div>
-          <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+          <div className="flex flex-col gap-3 p-5 text-[0.8125rem]">
             <p id="news-confirm-about" className="text-pretty">
               Everyone with news emails on gets it, starting with the next daily run. It cannot be taken back once it has gone out. If an earlier one is still going out, this one replaces it.
             </p>

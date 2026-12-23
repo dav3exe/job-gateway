@@ -16,7 +16,7 @@ export function SavedGateways() {
   if (!saved.data?.length) return null;
   return (
     <Module title="Already in your account">
-      <p className="max-w-[70ch] px-4 pt-3 text-[0.8125rem] text-pretty">
+      <p className="max-w-[70ch] px-5 pt-3 text-[0.8125rem] text-pretty">
         Everything is kept on the computer that runs your gateway. Open this page there, in Chrome or Edge, and pair the browser below to see it.
       </p>
       <ul className="mt-2">
@@ -36,7 +36,7 @@ function SavedGateway({ gateway }: { gateway: SavedGatewayDto }) {
     onSuccess: () => client.invalidateQueries({ queryKey: accountKeys.gateways() }),
   });
   return (
-    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line-soft px-4 py-3 text-[0.8125rem]">
+    <li className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line-soft px-5 py-3 text-[0.8125rem]">
       <p className="min-w-0">
         <span className="font-bold">
           Last seen <TimeAgo iso={gateway.lastSeenAt} />

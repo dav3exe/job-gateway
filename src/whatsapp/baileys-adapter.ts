@@ -5,6 +5,7 @@ import makeWASocket, {
   type BaileysEventMap,
   type WAMessage,
   type WASocket,
+  jidNormalizedUser,
 } from '@whiskeysockets/baileys';
 import pino, { type Logger } from 'pino';
 import qrcode from 'qrcode-terminal';
@@ -248,6 +249,8 @@ export class BaileysAdapter implements WhatsappAdapter {
       this.currentStatus = 'open';
       this.reconnectAttempt = 0;
       logger.info({ newLogin: update.isNewLogin === true }, 'WhatsApp connected');
+      const own = ownJids(socket.user);
+      if (own.length > 0) this.enqueue(async () => this.options.sink.onOwnNumber?.(own));
       this.enqueue(() => this.syncGroups(socket));
       this.options.sink.onConnected?.();
       return;
@@ -289,6 +292,12 @@ export class BaileysAdapter implements WhatsappAdapter {
     await this.options.sink.onChats(refs);
     this.options.logger.info({ groups: refs.length }, 'Group list synced');
   }
+}
+
+/** The account's phone and LID identities, without the device number ("123:4@lid" is "123@lid"). */
+export function ownJids(user: { id: string; lid?: string } | undefined): string[] {
+  const jids = [user?.id, user?.lid].filter((jid): jid is string => Boolean(jid)).map((jid) => jidNormalizedUser(jid));
+  return [...new Set(jids.filter(Boolean))];
 }
 
 function statusCodeOf(error: unknown): number | undefined {

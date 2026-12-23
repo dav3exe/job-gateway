@@ -40,7 +40,7 @@ export function MaintenanceModule({ on, forced, changedAt }: MaintenanceModulePr
 
   return (
     <Module id="maintenance" title="Maintenance mode" headHidden>
-      <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+      <div className="flex flex-col gap-3 p-5 text-[0.8125rem]">
         <p className="max-w-[70ch] text-pretty text-muted">
           While an update is half done. On, everyone but admins sees a page saying the site is under maintenance: no sign-up, no downloads, and every API call (gateways and agents too) is refused until you turn it off. You keep this admin page.
         </p>

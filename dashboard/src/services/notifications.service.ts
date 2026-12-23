@@ -3,6 +3,8 @@ import { sendNotification, WebPushError } from 'web-push';
 import type { DbClient } from '@/lib/db';
 import { emailConfig, pushConfig, siteUrl, type EmailConfig, type PushConfig } from '@/lib/notify-config';
 import { renderEmail, type EmailContent } from '@/lib/email-template';
+import { agentPageHref } from '@/lib/agent-pages';
+import { CONTACT_EMAIL } from '@/lib/contact';
 import { unsubscribeToken, type EmailKind } from '@/lib/unsubscribe-token';
 
 /**
@@ -33,7 +35,8 @@ export interface Notice {
   pushText: string;
   /** Where the button and the notification lead, on this site. */
   path: string;
-  kind: EmailKind;
+  /** `welcome` is sent once and cannot be turned off, so it has no unsubscribe link. */
+  kind: EmailKind | 'welcome';
   email: EmailContent;
 }
 
@@ -77,16 +80,15 @@ const plural = (count: number, one: string, many: string) => `${String(count)} $
 
 /** Why each kind of email comes, in its footer. */
 const WHY: Record<EmailKind, string> = {
-  drafts: 'You get this because draft emails are on for your account.',
+  drafts: 'You get this because draft emails are on.',
   daily: 'You get this once a day, and only when there is something new.',
-  news: 'You get this because news and updates are on for your account.',
+  news: 'You get this because news emails are on.',
 };
 
 /** Sends one email through Brevo's API. True when Brevo took it. */
 async function sendEmail(config: EmailConfig, to: string, userId: string, notice: Notice): Promise<boolean> {
-  const query = new URLSearchParams({ u: userId, k: notice.kind, t: unsubscribeToken(userId, notice.kind) });
-  const unsubscribeUrl = `${siteUrl()}/unsubscribe?${query.toString()}`;
-  const oneClickUrl = `${siteUrl()}/api/notifications/unsubscribe?${query.toString()}`;
+  const query = notice.kind === 'welcome' ? null : new URLSearchParams({ u: userId, k: notice.kind, t: unsubscribeToken(userId, notice.kind) }).toString();
+  const unsubscribeUrl = query === null ? null : `${siteUrl()}/unsubscribe?${query}`;
   try {
     const response = await fetch('https://api.brevo.com/v3/smtp/email', {
       method: 'POST',
@@ -98,7 +100,7 @@ async function sendEmail(config: EmailConfig, to: string, userId: string, notice
         htmlContent: renderEmail(notice.email, { site: siteUrl(), unsubscribe: unsubscribeUrl, settings: `${siteUrl()}/agent#notifications` }),
         tags: [`notice-${notice.kind}`],
         // Mail apps show their own "unsubscribe" button with these, and Gmail and Yahoo expect them.
-        headers: { 'List-Unsubscribe': `<${oneClickUrl}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' },
+        ...(query === null ? {} : { headers: { 'List-Unsubscribe': `<${siteUrl()}/api/notifications/unsubscribe?${query}>`, 'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click' } }),
       }),
       signal: AbortSignal.timeout(10_000),
     });
@@ -156,6 +158,34 @@ export async function tell(
   return { emailed, pushed };
 }
 
+/** The one email a new account gets: what Job Gateway does and the first steps, in order. */
+export function welcomeNotice(): Notice {
+  const site = siteUrl();
+  return {
+    subject: 'Welcome to Job Gateway',
+    pushText: 'Add a job website to start.',
+    path: '/sources?tab=sites#add-site',
+    kind: 'welcome',
+    email: {
+      preheader: 'Add a job website and connect your AI agent to start.',
+      headline: 'Your account is ready',
+      blocks: [
+        { kind: 'text', text: 'Job Gateway puts the jobs you find online in one list. Your AI agent goes through them, picks the ones that fit you and writes the applications. Nothing is sent until you approve it, unless you choose otherwise.' },
+        { kind: 'part', title: '1. Add a job website', text: 'Paste the address of a page where you look for jobs.', button: { label: 'Add a job website', url: `${site}/sources?tab=sites#add-site` } },
+        { kind: 'part', title: '2. Connect your AI agent', text: 'Make a key on the Agent page and give it to your AI, such as Claude Code.', links: [{ label: 'Open the Agent page', url: `${site}${agentPageHref('instructions')}#agent-key` }] },
+        { kind: 'part', title: '3. Get jobs from your chats and email too', text: 'This is optional. Install the app on your computer to read the WhatsApp, Telegram and alert emails you choose.', links: [{ label: 'Get the app', url: `${site}/gateway` }] },
+        { kind: 'part', title: 'Stuck?', links: [{ label: `Email ${CONTACT_EMAIL}`, url: `mailto:${CONTACT_EMAIL}?subject=Job%20Gateway%20help` }] },
+      ],
+      why: 'You got this because you just signed up with this address. We send it once.',
+    },
+  };
+}
+
+/** Emails a new account its welcome. Nothing is pushed: no browser has allowed that yet. */
+export async function sendWelcome(db: DbClient, user: { id: string; email: string }): Promise<boolean> {
+  return (await tell(db, user, welcomeNotice(), true, { push: false })).emailed;
+}
+
 /** Whether anything can be sent at all; without keys nothing is read either. */
 export const canNotify = (): boolean => emailConfig() !== null || pushConfig() !== null;
 
@@ -186,8 +216,9 @@ export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = 
   const shown = drafts.slice(0, TITLES_SHOWN);
   const more = drafts.length - shown.length;
   const first = jobName(drafts[0] ?? { extracted: null, url: 'a website job' });
-  const rows = shown.map((job) => ({ title: jobName(job), meta: draftRoute(job), badge: 'waiting' as const }));
-  const approve = { kind: 'buttons' as const, buttons: [{ label: 'Read and approve', url: `${siteUrl()}/agent#approval` }] };
+  const url = `${siteUrl()}/agent#approval`;
+  const rows = shown.map((job) => ({ title: jobName(job), meta: draftRoute(job), url }));
+  const approve = { kind: 'buttons' as const, buttons: [{ label: 'Read and approve', url }] };
   const notice: Notice =
     drafts.length === 1
       ? {
@@ -197,11 +228,9 @@ export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = 
           kind: 'drafts',
           email: {
             preheader: 'Your agent wrote a draft. It waits for your approval.',
-            label: 'Draft waiting',
-            title: 'Waiting for your approval',
-            aside: '1 draft',
-            headline: `Your agent wrote a draft for ${first}`,
-            blocks: [{ kind: 'text', text: 'Nothing is sent until you approve it. Read it, change it if you like, then let your agent send it.' }, { kind: 'rows', rows }, approve],
+            needsOwner: true,
+            headline: 'A draft is waiting for you',
+            blocks: [{ kind: 'text', text: 'Your agent wrote this. Nothing is sent until you approve it.' }, { kind: 'rows', rows }, approve],
             why: WHY.drafts,
           },
         }
@@ -212,12 +241,10 @@ export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = 
           kind: 'drafts',
           email: {
             preheader: `${shown.map(jobName).slice(0, 2).join(', ')}${drafts.length > 2 ? ` and ${String(drafts.length - 2)} more` : ''}`,
-            label: 'Drafts waiting',
-            title: 'Waiting for your approval',
-            aside: `${String(drafts.length)} drafts`,
+            needsOwner: true,
             headline: `${String(drafts.length)} drafts are waiting for you`,
             blocks: [
-              { kind: 'text', text: 'Your agent finished a run and wrote these. Nothing is sent until you approve each one.' },
+              { kind: 'text', text: 'Your agent wrote these. Nothing is sent until you approve it.' },
               { kind: 'rows', rows, ...(more > 0 ? { more: `and ${String(more)} more` } : {}) },
               approve,
             ],
@@ -253,14 +280,14 @@ export async function sendDailySummaries(db: DbClient, now = new Date()): Promis
       db.websiteJob.findMany({
         where: { userId: user.id, status: 'new', createdAt: { gt: since } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { url: true, extracted: true },
+        select: { id: true, url: true, extracted: true },
         take: TITLES_SHOWN,
       }),
     ]);
     if (found === 0 && waiting === 0) continue;
     const jobs = plural(found, 'new job', 'new jobs');
     const drafts = `${plural(waiting, 'draft is', 'drafts are')} waiting for your approval`;
-    const toDrafts = { label: 'Open your drafts', url: `${siteUrl()}/agent#approval` };
+    const toDrafts = { label: waiting === 1 ? 'Read your draft' : `Read your ${String(waiting)} drafts`, url: `${siteUrl()}/agent#approval` };
     const notice: Notice = {
       subject: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
       pushText: [found > 0 ? `${capitalise(jobs)} on your job websites.` : '', waiting > 0 ? `${capitalise(drafts)}.` : ''].filter(Boolean).join(' '),
@@ -268,15 +295,12 @@ export async function sendDailySummaries(db: DbClient, now = new Date()): Promis
       kind: 'daily',
       email: {
         preheader: [capitalise(jobs), plural(waiting, 'draft waiting', 'drafts waiting'), plural(applied, 'application sent', 'applications sent')].join(', '),
-        label: 'Daily summary',
-        title: 'Today on Job Gateway',
         headline: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
         blocks: [
-          { kind: 'counts', cells: [{ label: 'New jobs', value: found, red: true }, { label: 'Drafts waiting', value: waiting }, { label: 'Applied', value: applied }] },
+          { kind: 'counts', cells: [{ label: 'New jobs', value: found, red: true }, { label: 'Drafts', value: waiting }, { label: 'Applied', value: applied }] },
           ...(newest.length > 0
-            ? [{ kind: 'rows' as const, rows: newest.map((job) => ({ title: jobName(job), meta: hostOf(job.url), badge: 'new' as const })), ...(found > newest.length ? { more: `and ${String(found - newest.length)} more` } : {}) }]
+            ? [{ kind: 'rows' as const, rows: newest.map((job) => ({ title: jobName(job), meta: hostOf(job.url), url: `${siteUrl()}/jobs?status=new&job=${job.id}` })), ...(found > newest.length ? { more: `and ${String(found - newest.length)} more` } : {}) }]
             : []),
-          ...(found > 0 && waiting > 0 ? [{ kind: 'text' as const, text: `${capitalise(drafts)}.` }] : []),
           {
             kind: 'buttons',
             buttons: found > 0 ? [{ label: 'See the new jobs', url: `${siteUrl()}/jobs` }, ...(waiting > 0 ? [{ ...toDrafts, primary: false }] : [])] : [toDrafts],
@@ -309,15 +333,13 @@ export async function sendTestNotice(db: DbClient, userId: string, now = new Dat
       kind: 'drafts',
       email: {
         preheader: 'Notifications work.',
-        label: 'Test',
-        title: 'Test',
         headline: 'Notifications work',
         blocks: [
-          { kind: 'text', text: 'This is the test you asked for. Draft and daily emails from Job Gateway will look like this and come from this address.' },
+          { kind: 'text', text: 'This is the test you asked for. Emails about your drafts and new jobs will look like this and come from this address.' },
           { kind: 'text', text: 'If this landed in Spam or Promotions, mark it as not spam so the next ones reach your inbox.' },
           { kind: 'buttons', buttons: [{ label: 'Open Job Gateway', url: siteUrl() }] },
         ],
-        why: 'You get this because you pressed Send a test.',
+        why: 'You got this because you pressed Send me a test.',
       },
     },
     true,

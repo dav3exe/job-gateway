@@ -18,7 +18,7 @@ export default async function MaintenancePage() {
   if (!(await isUnderMaintenance())) redirect('/');
   const admin = authMode() === 'accounts' && (await isAdmin());
   return (
-    <main id="main" className="grid min-h-dvh place-items-center bg-paper px-4 py-10">
+    <main id="main" className="grid min-h-dvh place-items-center bg-page px-4 py-10">
       <div className="flex w-full max-w-md flex-col items-center gap-6">
         {/* The product name is in the heading below, so the logo is decoration to screen readers. */}
         <Image src="/logo.png" alt="" width={80} height={80} priority className="size-20 rounded-2xl" />
@@ -26,7 +26,7 @@ export default async function MaintenancePage() {
           <h1 id="maintenance-heading" className="module-head">
             Under maintenance
           </h1>
-          <div className="flex flex-col gap-3 p-4 text-sm">
+          <div className="flex flex-col gap-3 p-5 text-[0.9375rem]">
             <p className="text-base font-bold text-pretty">Job Gateway is under maintenance right now.</p>
             <p className="text-pretty">We are finishing an update, so the website and the app downloads are paused for a little while.</p>
             <p className="text-pretty text-muted">Please do not download or install the app until this page is gone. Your jobs and settings are safe. Check back soon.</p>

@@ -12,11 +12,11 @@ function PopoverTrigger(props: ComponentProps<typeof PopoverPrimitive.Trigger>) 
   return <PopoverPrimitive.Trigger {...props} />;
 }
 
-/** A ruled ink-bordered white panel, the same as the other overlays. */
+/** A white panel lifted off the page, the same as the other overlays. */
 function PopoverContent({ className, align = 'start', sideOffset = 4, ...props }: ComponentProps<typeof PopoverPrimitive.Content>) {
   return (
     <PopoverPrimitive.Portal>
-      <PopoverPrimitive.Content align={align} sideOffset={sideOffset} className={cn('z-50 w-56 border border-ink bg-white p-1.5 outline-none', className)} {...props} />
+      <PopoverPrimitive.Content align={align} sideOffset={sideOffset} className={cn('overlay z-50 w-56 border border-line bg-white p-1.5 shadow-[0_12px_32px_-8px_rgb(17_17_17/0.22)] outline-none', className)} {...props} />
     </PopoverPrimitive.Portal>
   );
 }

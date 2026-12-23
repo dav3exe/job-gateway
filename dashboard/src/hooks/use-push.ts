@@ -1,6 +1,8 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { browserGateway } from '@/lib/gateway-browser';
+import { readPairing } from '@/lib/gateway-pairing';
 import { removeBrowserPush, saveBrowserPush } from '@/lib/hosted-client';
 
 /**
@@ -38,6 +40,24 @@ function keyBytes(base64url: string): Uint8Array<ArrayBuffer> {
 async function currentSubscription(): Promise<PushSubscription | null> {
   const registration = await navigator.serviceWorker.getRegistration(SW_PATH);
   return (await registration?.pushManager.getSubscription()) ?? null;
+}
+
+/**
+ * Tells this computer's gateway, when this browser is paired with one, whether the website's notifications show here,
+ * so the desktop app does not say the same thing twice. An older gateway has no such route; nothing is lost.
+ */
+async function tellGateway(on: boolean): Promise<void> {
+  if (readPairing()) await browserGateway.setBrowserPush(on).catch(() => undefined);
+}
+
+/** Once per visit, for a browser paired after its notifications were turned on. */
+export function useTellGateway(paired: boolean): void {
+  useEffect(() => {
+    if (!paired || !hasPush()) return;
+    void currentSubscription()
+      .then((subscription) => tellGateway(subscription !== null && Notification.permission === 'granted'))
+      .catch(() => undefined);
+  }, [paired]);
 }
 
 /** Where this browser stands now. A browser already signed up is told to the server again: it forgets browsers the
@@ -80,6 +100,7 @@ export function usePush(publicKey: string | null): { state: PushState; turnOn: (
     }
     const subscription = (await registration.pushManager.getSubscription()) ?? (await registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
     await saveBrowserPush(subscription.toJSON());
+    void tellGateway(true);
     setState('on');
   }, [publicKey]);
 
@@ -89,6 +110,7 @@ export function usePush(publicKey: string | null): { state: PushState; turnOn: (
       await removeBrowserPush(subscription.endpoint);
       await subscription.unsubscribe();
     }
+    void tellGateway(false);
     setState('off');
   }, []);
 

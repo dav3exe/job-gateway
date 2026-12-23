@@ -79,8 +79,8 @@ export default async function AdminPage({ searchParams }: { searchParams: Promis
           </p>
         ) : null}
         <TabRow
+          fromServer
           label="Admin tools"
-          joined
           className="mt-4"
           tabs={tabs.map((item) => ({ ...item, href: item.key === 'skills' ? '/admin' : `/admin?tab=${item.key}`, current: item.key === tab }))}
         />

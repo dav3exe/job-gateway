@@ -37,7 +37,7 @@ export function ImagePreview({ mediaId, alt, buttonLabel }: { mediaId: string; a
           // eslint-disable-next-line @next/next/no-img-element
           <img src={src} alt={alt} onError={onError} className="mx-auto block max-h-[calc(92dvh-3rem)] w-auto object-contain" />
         ) : (
-          <p className="p-4 text-[0.8125rem] text-muted">{link.failed ? 'This image could not be loaded.' : 'Loading…'}</p>
+          <p className="p-5 text-[0.8125rem] text-muted">{link.failed ? 'This image could not be loaded.' : 'Loading…'}</p>
         )}
       </MediaDialog>
     </>
@@ -88,11 +88,11 @@ export function DocumentTile({ mediaId, fileName, mimetype, fileSize }: { mediaI
       </button>
       <MediaDialog open={open} onClose={() => { setOpen(false); }} label={fileName}>
         {open && !src ? (
-          <p className="p-4 text-[0.8125rem] text-muted">{link.failed ? 'This document could not be loaded.' : 'Loading…'}</p>
+          <p className="p-5 text-[0.8125rem] text-muted">{link.failed ? 'This document could not be loaded.' : 'Loading…'}</p>
         ) : open && frameSrc && viewable(mimetype) ? (
           <iframe src={frameSrc} title={fileName} className="block h-[calc(92dvh-3rem)] w-full border-0" />
         ) : (
-          <div className="flex flex-col items-start gap-3 p-4 text-[0.8125rem]">
+          <div className="flex flex-col items-start gap-3 p-5 text-[0.8125rem]">
             <p>This kind of file ({extension}) cannot be shown inside the browser.</p>
             <Button asChild>
               {/* From another site the browser ignores `download`: `download=1` makes the gateway send it as a named download. */}
