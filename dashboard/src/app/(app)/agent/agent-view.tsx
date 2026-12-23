@@ -53,7 +53,6 @@ export function AgentView({ view, status, done, asked, paging, accounts }: Agent
       <TabRow
         label="Agent pages"
         size="page"
-        scroll={false}
         tabs={views.map((key) => ({ key, href: agentPageHref(key), current: key === current, label: PAGES[key].label, alert: key === 'work' ? drafts.data?.items.length : undefined }))}
       />
       <DoneLine done={done} />

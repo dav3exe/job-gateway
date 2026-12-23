@@ -50,6 +50,7 @@ export default async function SuggestionsPage({ searchParams }: { searchParams: 
         <BackToSkills label="Admin" href="/admin?tab=suggestions" />
         <PageHeader title="Suggestions">Skills that people ask us to add. Open the link and read it before you answer.</PageHeader>
         <TabRow
+          fromServer
           label="Filter suggestions"
           className="mt-4"
           tabs={SUGGESTION_STATUSES.map((key) => ({ key, href: hrefOf(key), label: WORDS[key].tab, current: key === status, count: counts[key] }))}

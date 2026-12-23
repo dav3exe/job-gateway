@@ -9,7 +9,7 @@ const mail = <a href={`mailto:${CONTACT_EMAIL}`}>{CONTACT_EMAIL}</a>;
 /** What the desktop app and the website keep, who else handles it, and how to reach the person who runs Job Gateway. */
 export default function PrivacyPage() {
   return (
-    <ReadingPage title="Privacy policy" intro="Last updated 23 December 2026." current="/privacy">
+    <ReadingPage title="Privacy policy" intro="Last updated 24 December 2026." current="/privacy">
       <h2>The short version</h2>
       <ul>
         <li>

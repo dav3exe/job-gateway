@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { usePathname, useRouter, useSearchParams } from 'next/navigation';
+import { usePathname, useSearchParams } from 'next/navigation';
 import { useId, useState } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { fieldClasses } from '@/components/ui/input';
@@ -26,7 +26,6 @@ interface Props {
 
 /** A dropdown with a tick box per source; ticking none or all means every source. */
 export function SourceMultiSelect({ options, selected, name, mode }: Props) {
-  const router = useRouter();
   const idBase = useId();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -48,7 +47,8 @@ export function SourceMultiSelect({ options, selected, name, mode }: Props) {
     for (const key of ['cursor', 'trail', 'page', 'job']) params.delete(key);
     const text = params.toString();
     setOpen(false);
-    router.push(text ? `${pathname}?${text}` : pathname, { scroll: false });
+    // The pages with this filter read their address in the browser (useAddress), so changing it is enough.
+    window.history.pushState(null, '', text ? `${pathname}?${text}` : pathname);
   };
 
   return (
