@@ -39,7 +39,7 @@ async function addJobSite(api: GatewayApi, input: JobSiteFormInput): Promise<Job
   if (!url) return { ok: false, field: 'url', message: 'Enter a web address, like indeed.com.' };
   try {
     const site = await api.addJobSite({ url, ...(parsed.data.searchFor ? { searchFor: parsed.data.searchFor } : {}) });
-    const reader = site.sweptBy === 'gateway' && site.gatewayHelp !== false ? 'The gateway reads its job feed itself and wakes your agent only for new listings.' : 'Your agent searches it the next time it looks for jobs.';
+    const reader = site.sweptBy === 'gateway' && site.gatewayHelp !== false ? 'Job Gateway reads new listings itself and calls your agent for those.' : 'Your agent searches it the next time it looks for jobs.';
     return { ok: true, message: `Added ${site.name}. ${reader}` };
   } catch (error) {
     if (error instanceof GatewayError && error.code === 'CONFLICT') return { ok: false, field: 'url', message: 'That site is already on the list.' };
@@ -66,7 +66,7 @@ async function setSiteSweepHours(api: GatewayApi, id: string, hours: number): Pr
   if (!parsed.success || !(SWEEP_HOURS as readonly number[]).includes(hours)) return { ok: false, message: 'Pick one of the listed intervals.' };
   try {
     const site = await api.updateJobSite(parsed.data, { sweepEveryHours: hours });
-    return { ok: true, message: `${site.name} is swept every ${String(hours)} ${hours === 1 ? 'hour' : 'hours'}.` };
+    return { ok: true, message: `${site.name} is searched every ${String(hours)} ${hours === 1 ? 'hour' : 'hours'}.` };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the interval.') };
   }
@@ -80,7 +80,7 @@ async function setSiteGatewayHelp(api: GatewayApi, id: string, gatewayHelp: bool
     const site = await api.updateJobSite(parsed.data, { gatewayHelp });
     return {
       ok: true,
-      message: gatewayHelp ? `The gateway helps with ${site.name} from its next sweep.` : `Only your agent reads ${site.name} from its next sweep.`,
+      message: gatewayHelp ? `Job Gateway helps with ${site.name} from the next search.` : `Only your agent searches ${site.name} from now on.`,
     };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save who reads it.') };
@@ -94,11 +94,11 @@ async function sweepSiteNow(api: GatewayApi, id: string, source: DataSource): Pr
   try {
     const site = await api.sweepJobSite(parsed.data);
     if (source === 'hosted') return { ok: true, message: `${site.name} is searched in your agent’s next run.` };
-    if (source === 'copy') return { ok: true, message: `Your gateway asks your agent to sweep ${site.name} within the hour.` };
-    if (site.sweptBy === 'gateway' && !site.handedBack) return { ok: true, message: `The gateway reads ${site.name} within a minute.` };
-    return { ok: true, message: `Asked your agent to sweep ${site.name} now.` };
+    if (source === 'copy') return { ok: true, message: `Your agent is asked to search ${site.name} within the hour.` };
+    if (site.sweptBy === 'gateway' && !site.handedBack) return { ok: true, message: `Job Gateway searches ${site.name} within a minute.` };
+    return { ok: true, message: `Asked your agent to search ${site.name} now.` };
   } catch (error) {
-    return { ok: false, message: failure(error, 'Could not ask for a sweep.') };
+    return { ok: false, message: failure(error, 'Could not ask for a search.') };
   }
 }
 

@@ -20,8 +20,8 @@ export function NotificationsModule({ className }: { className?: string }) {
   const settings = useQuery({ queryKey: accountKeys.notifications(), queryFn: readNotifications });
   return (
     <Module id="notifications" title="Notifications" className={className}>
-      <div className="flex flex-col gap-4 p-4 text-[0.8125rem]">
-        <p className="max-w-[70ch] text-muted">We tell you when your agent has a draft waiting for your approval, and once a day what it found on your job websites.</p>
+      <div className="flex flex-col gap-4 p-5 text-[0.8125rem]">
+        <p className="max-w-[70ch] text-muted">We tell you when a draft needs your approval, and once a day what your agent found on job websites.</p>
         {settings.isPending ? (
           <p className="text-muted">Loading…</p>
         ) : settings.isError ? (
@@ -47,7 +47,7 @@ function EmailSettings({ settings }: { settings: NotificationSettings }) {
     mutationFn: setEmailNotifications,
     onSuccess: (next) => client.setQueryData(accountKeys.notifications(), next),
   });
-  if (!settings.email.available) return <p className="text-muted">Emails are not set up on this site yet.</p>;
+  if (!settings.email.available) return <p className="text-muted">This site can&apos;t send emails yet.</p>;
   const rows = [
     { key: 'drafts' as const, label: 'When a draft waits for my approval', on: settings.email.drafts },
     { key: 'daily' as const, label: 'A daily summary of new jobs', on: settings.email.daily },
@@ -110,7 +110,7 @@ function ThisDevice({ publicKey }: { publicKey: string | null }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <h3 className="font-medium">Notifications on this phone or computer</h3>
+      <h3 className="font-medium">On this phone or computer</h3>
       {publicKey === null ? (
         <p className="text-muted">Not set up on this site yet. Email still reaches you.</p>
       ) : push.state === 'checking' ? (
@@ -122,7 +122,7 @@ function ThisDevice({ publicKey }: { publicKey: string | null }) {
           <p className={push.state === 'on' ? '' : 'text-muted'}>{DEVICE_WORDS[push.state]}</p>
           {push.state === 'off' ? (
             <div>
-              <Button type="button" variant="primary" disabled={busy} aria-busy={busy} onClick={() => void run(push.turnOn)}>
+              <Button type="button" disabled={busy} aria-busy={busy} onClick={() => void run(push.turnOn)}>
                 {busy ? 'Turning on…' : 'Turn on notifications'}
               </Button>
             </div>

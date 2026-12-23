@@ -30,7 +30,7 @@ export function SentApplicationLink({ job }: { job: Job }) {
         {lead ? 'See your message' : 'See your application'}
       </Button>
       <MediaDialog open={open} onClose={() => { setOpen(false); }} label={lead ? 'Your message' : 'Your application'}>
-        <div className="flex flex-col gap-5 p-4 text-[0.8125rem]">
+        <div className="flex flex-col gap-5 p-5 text-[0.8125rem]">
           <p className="text-muted [overflow-wrap:anywhere]">{sentLine(sent)}</p>
           {form?.hasScreenshot ? <Picture job={job} capture={form} what="application" alt="The form as it was sent" /> : null}
           {form && !form.hasScreenshot ? <p className="bg-paper p-2.5">Your agent didn&rsquo;t attach a screenshot. This is what it filled in.</p> : null}
@@ -111,7 +111,7 @@ function Picture({ job, capture, what, title = 'Screenshot', alt }: { job: Job; 
         // eslint-disable-next-line @next/next/no-img-element
         <img src={link.url} alt={alt} onError={link.onError} className="block h-auto w-full border border-line" />
       ) : (
-        <p className="bg-paper p-4 text-muted">{link.failed ? 'This screenshot could not be loaded.' : 'Loading…'}</p>
+        <p className="bg-paper p-5 text-muted">{link.failed ? 'This screenshot could not be loaded.' : 'Loading…'}</p>
       )}
     </section>
   );

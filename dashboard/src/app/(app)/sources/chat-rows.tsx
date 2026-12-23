@@ -8,7 +8,7 @@ export const KIND_WORDS: Record<string, string> = { group: 'group', channel: 'ch
 export const platformOf = (platform: string) => (platform === 'telegram' ? 'telegram' : 'whatsapp');
 
 /** One source in a list: picture, name and meta, and its button at the right end. */
-export const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-4 py-3 last:border-b-0';
+export const ROW = 'flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line-soft px-5 py-3 last:border-b-0';
 
 /** A chat you are not watching: the app's icon (no picture is kept for it), its name and kind, and Watch. */
 export function UnwatchedChatRow({ chat, id }: { chat: Chat; id?: string | undefined }) {

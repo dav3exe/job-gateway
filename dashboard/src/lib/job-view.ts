@@ -45,7 +45,7 @@ export function originLabel(origin: { role: string | null; chatName?: string | n
 /** Where a post was found: the chat or site, and whether the agent found it or it was a flyer. */
 export function foundIn(job: Job): string {
   const where = originLabel({ role: job.post.source, chatName: job.post.chatName, isForwarded: job.post.isForwarded });
-  return job.createdBy === 'agent' ? `${where} · found by agent` : job.post.type === 'image' ? `${where} · flyer` : where;
+  return job.post.type === 'image' ? `${where} · flyer` : where;
 }
 
 /** Where a post came from, led by "Opportunity" for a lead to reach out to rather than apply to. */

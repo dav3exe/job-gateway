@@ -17,6 +17,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { TabRow } from '@/components/tab-row';
 import type { Done } from '@/lib/done-notice';
 import { formatFull } from '@/lib/format';
+import { shortDay } from '@/lib/job-history';
 import type { GatewayApi } from '@/lib/gateway-core';
 import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
 import { jobTitle, sourceLabel } from '@/lib/job-view';
@@ -42,7 +43,7 @@ const FILTERS = [
 export type Filter = (typeof FILTERS)[number]['value'];
 
 /** Decisions per page (docs/ui-redesign-plan.md, Agent page). */
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 /** Drafts shown at once; more wait behind these. */
 const DRAFT_LIMIT = 20;
 /** Gateway calls at most to fill one page of decisions when many jobs were put back to New. */
@@ -50,21 +51,6 @@ const MAX_DECISION_CALLS = 5;
 
 const PLATFORM_NAMES: Record<InstructionPlatform, string> = { whatsapp: 'WhatsApp', telegram: 'Telegram', web: 'Job websites', email: 'Alert emails' };
 const SENDING: Record<SendPolicy, string> = { draft: 'Draft only, you approve', send: 'May send' };
-
-/**
- * The table needs about 48 rem (decision, job, reason, time and Undo side by side). In a narrower box
- * (a phone) each decision stacks instead: decision at the left and time at the top right, then the job,
- * then the reason across the full width, then Undo, so nothing sits off screen. The box is a size
- * container, so this follows the table's own width, and relative, so nothing inside it can widen the page.
- */
-const STACK = {
-  box: '@container relative',
-  table: 'w-full border-collapse text-[0.8125rem] @max-3xl:block',
-  head: '@max-3xl:hidden',
-  body: '@max-3xl:block',
-  row: 'border-b border-line-soft align-top last:border-b-0 @max-3xl:grid @max-3xl:grid-cols-[minmax(0,1fr)_auto] @max-3xl:items-center @max-3xl:gap-x-2 @max-3xl:gap-y-1 @max-3xl:px-4 @max-3xl:py-2',
-  cell: 'px-2.5 py-2 @3xl:first:pl-4 @3xl:last:pr-4 @max-3xl:p-0',
-} as const;
 
 /** The job on the Jobs page, selected (the link agreed in the redesign plan). */
 function jobHref(job: Job): string {
@@ -139,9 +125,10 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
   const decisions = decided?.items ?? [];
 
   return (
-    <div className="page-shell flex flex-col">
+    <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
+      <div className="flex flex-col gap-3 lg:col-span-12">
       <PageHeader title="Your agent">
-        <p>Drafts waiting for your approval, the instructions your agent follows, and every decision it has made.</p>
+        <p>Approve what it wrote, tell it what you want, and check what it decided.</p>
         {drafts?.items.length === 0 ? (
           <p id="approval" className="scroll-mt-2">
             Nothing is waiting for your approval.
@@ -149,26 +136,83 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
         ) : null}
       </PageHeader>
       <DoneLine done={done} />
+      </div>
+
+      {/* What waits and what was decided on the left; how the agent is set up on the right. */}
+      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-span-7">
 
       {drafts === null ? (
         <Module id="approval" title="Waiting for your approval" className="scroll-mt-2">
-          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-[0.8125rem] text-muted">
+          <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 text-[0.8125rem] text-muted">
             <p>The drafts waiting for your approval could not be loaded, so none are shown right now.</p>
             <RetryButton onRetry={() => draftsQuery.refetch()} />
           </div>
         </Module>
       ) : drafts.items.length > 0 ? (
-        <Module id="approval" title={`Waiting for your approval (${String(drafts.items.length)}${moreDrafts ? '+' : ''})`} className="scroll-mt-2">
-          {/* Only the first draft's Approve is red: one primary button per view. */}
+        <Module id="approval" title="Waiting for your approval" aside={`${String(drafts.items.length)}${moreDrafts ? '+' : ''} ${drafts.items.length === 1 ? 'draft' : 'drafts'}`} needsOwner className="scroll-mt-2">
+          {/* One draft open at a time, so ten of them are still a short list. Only the first Approve is red. */}
           {drafts.items.map((job, index) =>
             job.draft ? (
-              <DraftPanel key={job.id} jobId={job.id} draft={job.draft} variant="approval" quiet={index > 0} forJob={{ title: jobTitle(job), href: jobHref(job) }} />
+              <DraftPanel key={job.id} jobId={job.id} draft={job.draft} variant="approval" quiet={index > 0} open={index === 0} forJob={{ title: jobTitle(job), href: jobHref(job) }} />
             ) : null,
           )}
-          {moreDrafts ? <p className="border-t border-line-soft px-4 py-2 text-xs text-muted">More drafts are waiting. Approve or send back some of these to see the rest.</p> : null}
+          {moreDrafts ? <p className="border-t border-line-soft px-5 py-3 text-xs text-muted">More drafts are waiting. Approve or send back some of these to see the rest.</p> : null}
         </Module>
       ) : null}
 
+      <Module title="What it decided">
+        <TabRow
+          label="Filter decisions"
+          className="mx-5 my-3"
+          tabs={FILTERS.map((filter) => ({ key: filter.label, href: agentHref(filter.value), current: status === filter.value, label: filter.label }))}
+        />
+        {decided === null ? (
+          <p role="alert" className="px-5 py-4 text-[0.8125rem] text-muted">
+            The decisions could not be loaded.{' '}
+            <Link href={agentHref(status)} className="font-medium text-ink underline">
+              Open the first page
+            </Link>
+          </p>
+        ) : decisions.length === 0 ? (
+          <p className="px-5 py-4 text-[0.8125rem] text-muted">No decisions here yet. When your agent or you shortlist, apply to or skip a job, it shows here with the reason.</p>
+        ) : (
+          <ul>
+            {decisions.map((job) => (
+              <li key={job.id} className="flex items-start gap-3 border-b border-line-soft px-5 py-3.5 last:border-b-0">
+                <div className="min-w-0 flex-1">
+                  <Link href={jobHref(job)} className="block truncate text-[0.8125rem] font-bold no-underline hover:underline">
+                    {jobTitle(job)}
+                  </Link>
+                  <p className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted">
+                    <SourceIcon platform={job.post.platform} className="size-3 shrink-0" />
+                    <span className="truncate">{sourceLabel(job)}</span>
+                    {job.statusChangedAt ? (
+                      <time dateTime={job.statusChangedAt} title={formatFull(job.statusChangedAt)} className="num shrink-0">
+                        · {shortDay(job.statusChangedAt)}
+                      </time>
+                    ) : null}
+                  </p>
+                  {job.note ? <p className="mt-1 text-xs text-pretty">{job.note}</p> : null}
+                </div>
+                <div className="flex shrink-0 items-center gap-3">
+                  {/* Filtered to one status, the badge would repeat on every row (DESIGN.md, Status badges). */}
+                  {status ? null : <StatusBadge status={job.status} />}
+                  <UndoDecision jobId={job.id} jobTitle={jobTitle(job)} status={job.status} changedAt={job.statusChangedAt} />
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+        <Pager
+          label="Decision pages"
+          page={pageNumber(paging)}
+          newerHref={newer ? agentHref(status, newer) : null}
+          olderHref={decided?.nextCursor ? agentHref(status, olderPage(paging, decided.nextCursor)) : null}
+        />
+      </Module>
+      </div>
+
+      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-span-5">
       {hosted ? (
         <>
           <ScrollToHash />
@@ -176,8 +220,8 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
           <HostedInstructions instructions={instructions} sites={sitesQuery.data?.items ?? null} asked={asked} onRetry={() => instructionsQuery.refetch()} copy={source === 'copy'} />
         </>
       ) : (
-        <Module title="What your agent follows" action={{ href: '/gateway#instructions', label: 'Edit on Gateway' }}>
-          {instructions ? <Follows instructions={instructions} /> : <p className="px-4 py-3 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
+        <Module title="What you told your agent" action={{ href: '/gateway#instructions', label: 'Change' }}>
+          {instructions ? <Follows instructions={instructions} /> : <p className="px-5 py-4 text-[0.8125rem] text-muted">The gateway did not answer, so the instructions cannot be shown right now.</p>}
         </Module>
       )}
 
@@ -189,79 +233,8 @@ export function AgentView({ status, done, asked, paging, accounts }: { status: F
 
       {accounts ? <SkillsModule gateway={source === 'gateway'} /> : null}
 
-      <Module title="Every decision">
-        <TabRow
-          label="Filter decisions"
-          joined
-          className="border-b border-line-soft px-4 py-1.5"
-          tabs={FILTERS.map((filter) => ({ key: filter.label, href: agentHref(filter.value), current: status === filter.value, label: filter.label }))}
-        />
-        {decided === null ? (
-          <p role="alert" className="px-4 py-3 text-[0.8125rem] text-muted">
-            The decisions could not be loaded.{' '}
-            <Link href={agentHref(status)} className="font-bold text-ink underline underline-offset-2">
-              Open the first page
-            </Link>
-          </p>
-        ) : decisions.length === 0 ? (
-          <p className="px-4 py-3 text-[0.8125rem] text-muted">No decisions here yet. When your agent or you shortlist, apply to or skip a job, it shows here with the reason.</p>
-        ) : (
-          <div className={STACK.box}>
-            <table className={STACK.table}>
-              <thead className={STACK.head}>
-                <tr className="border-b border-line text-left text-xs text-muted">
-                  {/* Filtered to one status, the badge would repeat on every row (DESIGN.md, Status badges). */}
-                  {status ? null : (
-                    <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">
-                      Decision
-                    </th>
-                  )}
-                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">Job</th>
-                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">The agent&apos;s reason</th>
-                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">When</th>
-                  <th scope="col" className="px-2.5 py-1.5 font-bold first:pl-4 last:pr-4">
-                    <span className="sr-only">Undo</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody className={STACK.body}>
-                {decisions.map((job) => (
-                  <tr key={job.id} className={STACK.row}>
-                    {status ? null : (
-                      <td className={`${STACK.cell} @max-3xl:order-1`}>
-                        <StatusBadge status={job.status} />
-                      </td>
-                    )}
-                    <td className={`${STACK.cell} @3xl:max-w-[18rem] @max-3xl:order-3 @max-3xl:col-span-2`}>
-                      <Link href={jobHref(job)} className="font-bold">
-                        {jobTitle(job)}
-                      </Link>
-                      <span className="flex items-center gap-1 text-xs text-muted">
-                        <SourceIcon platform={job.post.platform} className="size-3" />
-                        {sourceLabel(job)}
-                      </span>
-                    </td>
-                    <td className={`${STACK.cell} text-muted @max-3xl:order-4 @max-3xl:col-span-2`}>{job.note ?? 'No reason given'}</td>
-                    <td className={`num ${STACK.cell} text-xs whitespace-nowrap text-muted @max-3xl:order-2 @max-3xl:justify-self-end`}>
-                      {job.statusChangedAt ? formatFull(job.statusChangedAt) : ''}
-                    </td>
-                    <td className={`${STACK.cell} text-right @max-3xl:order-5 @max-3xl:col-span-2 @max-3xl:justify-self-end`}>
-                      <UndoDecision jobId={job.id} jobTitle={jobTitle(job)} status={job.status} changedAt={job.statusChangedAt} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        <Pager
-          label="Decision pages"
-          page={pageNumber(paging)}
-          newerHref={newer ? agentHref(status, newer) : null}
-          olderHref={decided?.nextCursor ? agentHref(status, olderPage(paging, decided.nextCursor)) : null}
-        />
-      </Module>
       {source === 'hosted' ? <MoreWithApp /> : null}
+      </div>
     </div>
   );
 }
@@ -287,7 +260,7 @@ function HostedInstructions({
   if (!instructions) {
     return (
       <Module id="instructions" title="Instructions for your agent" className="scroll-mt-2">
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-[0.8125rem] text-muted">
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-4 text-[0.8125rem] text-muted">
           <p>Your instructions could not be loaded.</p>
           <RetryButton onRetry={onRetry} />
         </div>
@@ -311,22 +284,21 @@ function Follows({ instructions }: { instructions: Instructions }) {
   ].filter(Boolean);
 
   return (
-    <dl className="grid grid-cols-1 gap-x-3 gap-y-1 px-4 py-3 text-[0.8125rem] sm:grid-cols-[9rem_1fr]">
-      <dt className="text-muted">General instructions</dt>
+    <dl className="grid grid-cols-1 gap-x-3 gap-y-1 px-5 py-4 text-[0.8125rem] sm:grid-cols-[7rem_1fr]">
+      <dt className="text-muted">Instructions</dt>
       <dd className="mb-1.5 sm:mb-0">
         {instructions.general.instructions ? (
           <ExpandableText>{instructions.general.instructions}</ExpandableText>
         ) : (
-          <span className="text-muted">No instructions yet, so your agent uses its own judgement.</span>
+          <span className="text-muted">Nothing yet, so your agent decides for itself.</span>
         )}
       </dd>
       <dt className="text-muted">Sending</dt>
       <dd className="mb-1.5 sm:mb-0">{SENDING[instructions.general.effectiveSendPolicy]}</dd>
-      <dt className="text-muted">Their own instructions</dt>
+      {ownPlatforms.length === 0 && extra.length === 0 ? null : (
+        <>
+      <dt className="text-muted">Different for</dt>
       <dd>
-        {ownPlatforms.length === 0 && extra.length === 0 ? (
-          <span className="text-muted">No chat or website has its own instructions, so they all follow the general ones.</span>
-        ) : (
           <ul className="flex flex-col gap-0.5">
             {ownPlatforms.map((level) => (
               <li key={level.platform} className="flex flex-wrap items-center gap-x-1.5">
@@ -337,8 +309,9 @@ function Follows({ instructions }: { instructions: Instructions }) {
             ))}
             {extra.length > 0 ? <li className="num">{new Intl.ListFormat('en-GB', { type: 'conjunction' }).format(extra.filter((part): part is string => part !== null))}</li> : null}
           </ul>
-        )}
       </dd>
+        </>
+      )}
     </dl>
   );
 }

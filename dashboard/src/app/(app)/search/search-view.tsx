@@ -37,7 +37,7 @@ type SourceKey = (typeof SOURCES)[number]['key'];
 export type SearchApp = Exclude<SourceKey, 'all'>;
 
 /** Searches the owner can try from the resting page. */
-const EXAMPLES = ['remote backend roles', 'internships for new graduates', 'jobs that pay in dollars'];
+const EXAMPLES = ['night shift nursing', 'remote bookkeeping', 'driving jobs, home on weekends'];
 
 const SELECTED_ID = 'selected-result';
 
@@ -127,22 +127,21 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
   return (
     <div className="page-shell flex flex-col">
       <PageHeader title="Search">
-        <p>Find an old post by what it is about, even if it used different words.</p>
+        <p>Describe what you remember. It finds the post even if it used other words.</p>
       </PageHeader>
-      <div className="flex flex-col gap-2">
-        <form action="/search" role="search" className="flex gap-1.5">
+      <div className="flex flex-col items-start gap-5 [&>form]:w-full">
+        <form action="/search" role="search" className="flex max-w-4xl gap-2">
           {app ? <input type="hidden" name="app" value={app} /> : null}
           <label htmlFor="q" className="sr-only">
             What are you looking for?
           </label>
-          <Input id="q" name="q" type="search" defaultValue={q ?? ''} placeholder="e.g. remote backend roles" className="min-w-0 flex-1" />
-          <Button type="submit" variant="primary">
+          <Input id="q" name="q" type="search" defaultValue={q ?? ''} placeholder="Night shift nursing jobs near Toronto" className="min-h-12 min-w-0 flex-1" />
+          <Button type="submit" variant="primary" className="min-h-12 px-6">
             Search
           </Button>
         </form>
         <TabRow
           label="Where to search"
-          joined
           scroll={false}
           tabs={SOURCES.map((item) => ({
             key: item.key,
@@ -163,13 +162,10 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
       </div>
 
       {!query ? (
-        <Module title="What you can find">
-          <div className="flex flex-col gap-2 p-3 text-[0.8125rem]">
-            <p className="max-w-2xl">
-              Posts from the chats you watch, text read from flyers, what was said in voice notes, and jobs from websites and alert emails. Search matches meaning, so a post still turns up when it uses different words for the same thing.
-            </p>
-            <p className="text-xs font-bold text-muted">Try one of these</p>
-            <ul className="flex flex-wrap gap-1.5">
+        <Module title="Try a search">
+          <div className="flex flex-col gap-3 p-5 text-[0.8125rem]">
+            <p className="max-w-2xl text-muted">It looks through your chats, flyers, voice notes, job websites and alert emails.</p>
+            <ul className="flex flex-wrap gap-2">
               {EXAMPLES.map((example) => (
                 <li key={example}>
                   <Button asChild size="sm">
@@ -181,34 +177,30 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
           </div>
         </Module>
       ) : off === 'computer' ? (
-        <Module title="Search by meaning cannot run here">
-          <p className="p-3 text-[0.8125rem]">
-            The computer your gateway runs on cannot search by meaning (Intel Macs cannot). Everything else works, and your agent can still find posts by the words in them.
+        <Module title="Search does not work on this computer">
+          <p className="px-5 py-4 text-[0.8125rem]">
+            Macs with an Intel chip can&apos;t run this search. Everything else works, and your agent can still find posts for you: just ask it.
           </p>
         </Module>
       ) : off === 'models' ? (
-        <Module title="Search by meaning is off">
-          <p className="p-3 text-[0.8125rem]">
-            The gateway cannot search by meaning yet. In the Job Gateway app, choose <span className="font-bold">Download models</span> in its window. If you run the gateway from its folder instead, run{' '}
-            <code className="bg-paper px-1">npm run models:download</code> there, then start the gateway again.
+        <Module title="Search needs one download first">
+          <p className="px-5 py-4 text-[0.8125rem]">
+            Open the Job Gateway app on this computer and press <span className="font-bold">Download</span> under Voice notes and search. It takes a few minutes, and you only do it once.
           </p>
         </Module>
       ) : hits.length === 0 ? (
         <Module title="No results">
-          <p className="p-3 text-[0.8125rem] text-muted">
-            Nothing close to &ldquo;{query}&rdquo;{app ? ' here' : ''}. Try other words{app ? ' or search everywhere' : ''}. Only posts from the chats, inboxes and job sites you chose are kept, so if you have just set up there may be little to find yet.{' '}
-            <Link href="/sources" className="underline underline-offset-2">
+          <p className="px-5 py-4 text-[0.8125rem] text-muted">
+            Nothing close to &ldquo;{query}&rdquo;{app ? ' here' : ''}. Try other words{app ? ' or search everywhere' : ''}. If you have just set up, there may be little to find yet.{' '}
+            <Link href="/sources" className="underline">
               Choose sources
             </Link>
           </p>
         </Module>
       ) : (
-        <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
           {/* min-w-0 on both panes: a grid item is as wide as its longest line otherwise, and long titles pushed the phone page sideways. */}
-          <Module title="Results" className="min-w-0">
-            <p className="num border-b border-line-soft px-2.5 py-1.5 text-xs text-muted">
-              {hits.length} result{hits.length === 1 ? '' : 's'}
-            </p>
+          <Module title="Results" aside={<span className="num">{hits.length}</span>} className="min-w-0">
             <ul aria-label={`Results for ${query}`}>
               {hits.map((hit) => (
                 <li key={hitId(hit)}>
@@ -300,27 +292,27 @@ async function contextOf(message: Message): Promise<Message[]> {
 function SelectedMessageRead({ message }: { message: Message }) {
   const read = useQuery({ queryKey: gatewayKeys.searchContext(message.id), queryFn: () => selectedContext(message) });
   if (read.isError) return <LoadFailed error={read.error} onRetry={() => read.refetch()} />;
-  if (!read.data) return <SkelModule title="Selected"><ConversationBody /></SkelModule>;
+  if (!read.data) return <SkelModule title="What it says"><ConversationBody /></SkelModule>;
   return <SelectedMessage message={message} chat={read.data.chat} context={read.data.context} />;
 }
 
 function SelectedMessage({ message, chat, context }: { message: Message; chat: Chat | null; context: Message[] }) {
   const name = originLabel({ role: message.chatRole, chatName: message.chatName, isForwarded: message.isForwarded });
   return (
-    <Module title="Selected">
-      <div className="flex items-center gap-2.5 border-b border-line-soft p-2.5">
+    <Module title="What it says">
+      <div className="flex items-center gap-5 border-b border-line-soft p-5">
         <SourcePicture platform={message.platform} chat={chat ?? { id: message.chatId }} size="lg" />
         <div className="min-w-0">
           <p className="truncate text-[0.8125rem] font-bold">{message.chatName?.trim() || name}</p>
           <p className="num text-xs text-muted">{formatFull(message.sentAt)}</p>
         </div>
       </div>
-      <div className="flex flex-col gap-2 p-2.5">
+      <div className="flex flex-col gap-3 bg-page p-5">
         {context.map((item) => (
           <MessageItem key={item.id} message={item} variant="bubble" highlighted={context.length > 1 && item.id === message.id} />
         ))}
       </div>
-      <div className="flex flex-wrap gap-1.5 border-t border-line-soft p-2.5">
+      <div className="flex flex-wrap gap-1.5 border-t border-line-soft p-5">
         <Button asChild>
           <Link href={inChatHref(message)}>Show in the chat</Link>
         </Button>
@@ -338,10 +330,10 @@ function SelectedMessage({ message, chat, context }: { message: Message; chat: C
 function SelectedJob({ job, words }: { job: Job; words: string[] }) {
   const company = jobCompany(job);
   return (
-    <Module title="Selected">
-      <div className="flex flex-col gap-1.5 p-2.5">
+    <Module title="What it says">
+      <div className="flex flex-col gap-1.5 p-5">
         <div className="flex items-start gap-2">
-          <p className="text-sm font-bold">{jobTitle(job)}</p>
+          <p className="text-[1.125rem] leading-snug font-bold">{jobTitle(job)}</p>
           <span className="ml-auto shrink-0">
             <StatusBadge status={job.status} />
           </span>
@@ -357,7 +349,7 @@ function SelectedJob({ job, words }: { job: Job; words: string[] }) {
           </ExpandableText>
         ) : null}
       </div>
-      <div className="border-t border-line-soft p-2.5">
+      <div className="border-t border-line-soft p-5">
         <Button asChild>
           <Link href={jobHref(job.id)}>Open the job</Link>
         </Button>

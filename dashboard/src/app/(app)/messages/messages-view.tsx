@@ -148,17 +148,16 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
           readers but gives its room to the messages, so Back is the first thing at the top. */}
       <div className={chosen ? 'max-lg:sr-only' : undefined}>
         <PageHeader title="Messages">
-          <p>Messages from the chats you watch, with the text on flyers and in voice notes written out for you.</p>
+          <p>The chats you watch, with flyers and voice notes written out for you.</p>
         </PageHeader>
       </div>
-      <div className="grid grid-cols-1 items-start gap-4 sm:gap-6 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(20rem,26rem)_minmax(0,1fr)]">
         {/* On phones the list and the conversation are two views: the list until a chat is chosen. */}
         <div className={chosen ? 'hidden lg:block' : ''}>
           <Module title={isVoice ? 'Voice notes' : 'Chats'}>
-            <div className="flex flex-col gap-2 border-b border-line-soft p-2.5">
+            <div className="flex flex-col gap-2.5 border-b border-line-soft px-5 py-3.5">
               <TabRow
                 label="Which chats"
-                joined
                 scroll={false}
                 tabs={FILTERS.map((item) => ({
                   key: item.key,
@@ -201,7 +200,7 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
             />
           ) : (
             <Module title="Conversation">
-              <p className="p-3 text-[0.8125rem] text-muted">Choose a chat on the left to read it here.</p>
+              <p className="px-5 py-4 text-[0.8125rem] text-muted">Choose a chat on the left to read it here.</p>
             </Module>
           )}
         </div>
@@ -213,15 +212,15 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
 function ChatList({ chats, total, selectedId, place }: { chats: Chat[]; total: number | null; selectedId: string | undefined; place: { filter: Filter; q?: string | undefined } }) {
   if (chats.length === 0) {
     return (
-      <p className="p-3 text-[0.8125rem] text-muted">
+      <p className="px-5 py-4 text-[0.8125rem] text-muted">
         {place.q ? (
           <>No watched chat has &ldquo;{place.q}&rdquo; in its name. </>
         ) : place.filter === 'yours' ? (
-          <>None of your own chats are set up yet. On Sources, mark your second WhatsApp number or your Telegram Saved Messages as yours, and what you send there shows here. </>
+          <>None of your own chats are set up yet. What you send to your second WhatsApp number or your Telegram Saved Messages shows here. </>
         ) : (
-          <>No messages here yet. Messages from the WhatsApp and Telegram chats you watch appear here, with the text on flyers and in voice notes written out for you. </>
+          <>No messages here yet. They appear here as soon as you watch a chat. </>
         )}
-        <Link href="/sources#chats" className="underline underline-offset-2">
+        <Link href="/sources#chats" className="underline">
           Choose chats to watch
         </Link>
       </p>
@@ -254,7 +253,7 @@ function ChatList({ chats, total, selectedId, place }: { chats: Chat[]; total: n
         ))}
       </ul>
       {total !== null && total > chats.length ? (
-        <p className="num px-2.5 py-2 text-xs text-muted">
+        <p className="num px-5 py-3 text-xs text-muted">
           The {chats.length} chats with the newest messages, of {total}. Find a chat to reach the others.
         </p>
       ) : null}
@@ -291,13 +290,13 @@ function VoiceList({
     // An older page can come back empty (its notes' chat was unwatched); Newer still leads back.
     return paging.cursor ? (
       <>
-        <p className="p-3 text-[0.8125rem] text-muted">No more voice notes on this page.</p>
+        <p className="px-5 py-4 text-[0.8125rem] text-muted">No more voice notes on this page.</p>
         {pager}
       </>
     ) : (
-      <p className="p-3 text-[0.8125rem] text-muted">
+      <p className="px-5 py-4 text-[0.8125rem] text-muted">
         No voice notes yet. Voice notes sent in the chats you watch appear here, with what was said written out for you.{' '}
-        <Link href="/sources#chats" className="underline underline-offset-2">
+        <Link href="/sources#chats" className="underline">
           Choose chats to watch
         </Link>
       </p>
@@ -439,9 +438,9 @@ function Conversation({
   if (!read.found) {
     return (
       <Module title={chat ? chatName(chat) : 'Chat not found'}>
-        <p className="p-3 text-[0.8125rem] text-muted">
+        <p className="px-5 py-4 text-[0.8125rem] text-muted">
           {read.unwatched ? 'You do not watch this chat any more, so its messages are not shown. ' : 'This chat is not on this gateway any more. '}
-          <Link href={messagesHref(place)} className="underline underline-offset-2">
+          <Link href={messagesHref(place)} className="underline">
             Back to your chats
           </Link>
         </p>
@@ -471,14 +470,14 @@ function Conversation({
         Back
       </Link>
     <Module title={name} action={{ href: '/sources#chats', label: 'Chat settings' }}>
-      <div className="flex items-center gap-2.5 border-b border-line-soft p-2.5">
+      <div className="flex items-center gap-3 border-b border-line-soft px-5 py-3">
         {chat ? <SourcePicture platform={asPlatform(chat.platform)} chat={chat} size="lg" /> : null}
         <div className="min-w-0 text-xs text-muted">
           {chat ? <p>{chatKind(chat)}</p> : null}
           {chat ? (
             <p className="num">
               {chat.messageCount} message{chat.messageCount === 1 ? '' : 's'} kept
-              {chat.jobCount > 0 ? ` · ${String(chat.jobCount)} job${chat.jobCount === 1 ? '' : 's'} found here` : ''}
+              {chat.jobCount > 0 ? `, ${String(chat.jobCount)} job${chat.jobCount === 1 ? '' : 's'} found here` : ''}
             </p>
           ) : null}
         </div>
@@ -490,17 +489,16 @@ function Conversation({
         olderHref={page.nextCursor ? here(olderPage(paging, page.nextCursor)) : null}
       />
       {page.items.length === 0 ? (
-        <p className="p-3 text-[0.8125rem] text-muted">No messages in this chat yet. New messages appear here as they arrive; older ones were sent before you started watching it.</p>
+        <p className="px-5 py-4 text-[0.8125rem] text-muted">No messages in this chat yet. New messages appear here as they arrive; older ones were sent before you started watching it.</p>
       ) : (
         // Reversed column: the conversation opens scrolled to its newest message, as chat apps do.
-        // Focusable so the keyboard can scroll it. Its top edge is a full line, so messages scrolling under
-        // the page bar read as passing behind an edge, not as half loaded (Tolu, 11 Dec 2026).
-        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-20rem))] flex-col-reverse overflow-y-auto border-t border-line bg-page focus-visible:-outline-offset-2">
+        // Focusable so the keyboard can scroll it.
+        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-21rem))] flex-col-reverse overflow-y-auto bg-page focus-visible:-outline-offset-2">
         {/* The page grey behind the bubbles, as in the mockup, so the conversation reads as a chat, not a list. */}
-        <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-3 p-3 sm:p-4">
+        <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-3 p-3 sm:p-5">
           {days.map((day) => (
             <li key={day.label} className="flex flex-col gap-3">
-              <h3 className="self-center border border-line bg-white px-2 py-0.5 text-[0.6875rem] font-bold text-muted">
+              <h3 className="self-center px-2 py-0.5 text-[0.6875rem] font-medium text-muted">
                 {day.label}
               </h3>
               {day.messages.map((message) => (

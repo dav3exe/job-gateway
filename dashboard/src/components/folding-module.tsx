@@ -1,8 +1,11 @@
-import { Minus, Plus } from 'lucide-react';
+import { ChevronDown } from 'lucide-react';
+import { cn } from '@/lib/utils';
 
 interface FoldingModuleProps {
   id: string;
   title: string;
+  /** A few words at the right of the head, such as the setting now. */
+  aside?: React.ReactNode;
   /** Open when the page loads. */
   defaultOpen?: boolean;
   className?: string;
@@ -10,17 +13,17 @@ interface FoldingModuleProps {
 }
 
 /**
- * A module whose body folds away: the same hairline box and red-tabbed head, with a plus or minus at the
- * end of the head saying whether it is open. Native <details>, so it opens by keyboard and screen readers
- * announce it as expandable without any script; ScrollToHash opens it when a link points at it or inside it.
+ * A module whose body folds away, with a chevron that turns when it opens. Native <details>, so it opens by
+ * keyboard and screen readers announce it as expandable without any script; ScrollToHash opens it when a link
+ * points at it or inside it.
  */
-export function FoldingModule({ id, title, defaultOpen = false, className = '', children }: FoldingModuleProps) {
+export function FoldingModule({ id, title, aside, defaultOpen = false, className, children }: FoldingModuleProps) {
   return (
-    <details id={id} open={defaultOpen} className={`module group scroll-mt-2 ${className}`}>
-      <summary className="module-head cursor-pointer list-none border-b-0 group-open:border-b transition-colors duration-200 ease-out hover:bg-paper [&::-webkit-details-marker]:hidden">
+    <details id={id} open={defaultOpen} className={cn('module group scroll-mt-2', className)}>
+      <summary className="module-head cursor-pointer list-none border-b-transparent transition-colors duration-150 ease-out group-open:border-b-line-soft hover:bg-paper [&::-webkit-details-marker]:hidden">
         <h2 className="contents">{title}</h2>
-        <Plus aria-hidden size={16} strokeWidth={1.5} className="ml-auto group-open:hidden" />
-        <Minus aria-hidden size={16} strokeWidth={1.5} className="ml-auto hidden group-open:block" />
+        {aside ? <span className="head-aside">{aside}</span> : null}
+        <ChevronDown aria-hidden size={18} strokeWidth={1.75} className={cn('fold-chevron shrink-0 text-muted', !aside && 'ml-auto')} />
       </summary>
       {children}
     </details>

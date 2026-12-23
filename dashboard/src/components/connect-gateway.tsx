@@ -22,8 +22,8 @@ export function ConnectGateway({ title = 'Connect this browser', intro }: { titl
             (copy
               ? 'You are reading the website jobs your gateway copied to your account. To see your chats and alert emails too, open this page on the computer that runs the app and connect the browser there.'
               : accounts
-                ? 'Install the desktop app to add jobs from your chats and job alert emails. Your agent can already search job websites for you.'
-                : 'The dashboard reads your jobs and chats straight from the Job Gateway app on this computer. Install it if you have not yet, then connect this browser once.')}
+                ? 'Install the desktop app to add jobs from your chats and job alert emails. Job websites already work without it.'
+                : 'Your jobs and chats come straight from the Job Gateway app on this computer. Install it, then connect this browser once.')}
         </p>
       </PageHeader>
       {accounts && !intro ? <SavedGateways /> : null}

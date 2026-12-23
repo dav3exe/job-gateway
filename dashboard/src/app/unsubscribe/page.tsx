@@ -16,14 +16,14 @@ export default async function UnsubscribePage({ searchParams }: { searchParams: 
   const done = emailKindSchema.safeParse(params.done);
   const link = unsubscribeQuerySchema.safeParse(params);
   return (
-    <main className="grid min-h-dvh place-items-center bg-paper px-4">
+    <main className="grid min-h-dvh place-items-center bg-page px-4">
       <div className="flex w-full max-w-sm flex-col items-center gap-6">
-        <Image src="/logo.png" alt="" width={64} height={64} priority className="size-16 rounded-2xl" />
+        <Image src="/logo.png" alt="" width={64} height={64} priority className="size-16" />
         <section className="module w-full" aria-labelledby="unsubscribe-heading">
           <h1 id="unsubscribe-heading" className="module-head">
             Email settings
           </h1>
-          <div className="flex flex-col gap-4 p-4 text-sm">
+          <div className="flex flex-col gap-4 p-5 text-[0.9375rem]">
             {done.success ? (
               <p role="status">Done. You will not get {WHAT[done.data]} any more. You can turn them back on from the Agent page.</p>
             ) : link.success ? (

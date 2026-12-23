@@ -53,22 +53,21 @@ export function SkillsModule({ gateway }: { gateway: boolean }) {
           : { can: false, why: 'Your gateway did not say which skills your agent has.', retry: () => states.refetch() }
         : { can: true, states: new Map(states.data.map((state) => [state.slug, state])) };
   return (
-    <Module id="skills" title="Skills for your agent" aside={count > 0 ? `${String(count)} ${count === 1 ? 'skill' : 'skills'}` : undefined} className="scroll-mt-2">
+    <Module id="skills" title="Skills for your agent" className="scroll-mt-2">
       {skills.isPending ? (
-        <p className="px-4 py-3 text-[0.8125rem] text-muted">Loading…</p>
+        <p className="px-5 py-3 text-[0.8125rem] text-muted">Loading…</p>
       ) : skills.isError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3 text-[0.8125rem] text-muted">
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 py-3 text-[0.8125rem] text-muted">
           <p>The skills could not be loaded.</p>
           <RetryButton onRetry={() => skills.refetch()} />
         </div>
       ) : count === 0 ? (
-        <p className="max-w-[70ch] px-4 py-3 text-[0.8125rem] text-pretty text-muted">No skills yet. When our team has checked one, it shows here.</p>
+        <p className="max-w-[70ch] px-5 py-3 text-[0.8125rem] text-pretty text-muted">No skills yet. When our team has checked one, it shows here.</p>
       ) : (
         <>
-          <div className="flex flex-col gap-2 px-4 py-3 text-[0.8125rem]">
+          <div className="flex flex-col gap-2 px-5 py-3 text-[0.8125rem]">
             <p className="max-w-[70ch] text-pretty">
-              A skill teaches your agent to do one task well. Our team reads every line of a skill before it shows here. Add one, and your agent will explain it and ask
-              you before setting it up.
+              A skill teaches your agent to do one task well. We check every one, and your agent asks you before setting it up.
             </p>
             {!adding.can && adding.why ? (
               <div className="flex flex-wrap items-center gap-x-3 gap-y-2 text-muted" role={adding.retry ? 'alert' : undefined}>
@@ -94,7 +93,7 @@ function SkillGroups({ skills, states }: { skills: PublishedSkill[]; states: Map
     .filter((group) => group.rows.length > 0)
     .map((group) => (
       <section key={group.title ?? 'all'} aria-label={group.title ?? undefined}>
-        {group.title ? <h3 className="border-t border-line-soft bg-paper px-4 py-2 text-xs font-bold text-muted">{group.title}</h3> : null}
+        {group.title ? <h3 className="border-t border-line-soft px-5 pt-4 pb-1.5 text-xs font-medium text-muted">{group.title}</h3> : null}
         <ul>
           {group.rows.map(({ skill, view }) => (
             <SkillRow key={skill.slug} skill={skill} view={view} />
@@ -123,17 +122,17 @@ function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | nu
       <details className="group">
         <summary
           className={cn(
-            'cursor-pointer list-none px-4 py-3 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden',
+            'cursor-pointer list-none px-5 py-3 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden',
             view && 'pr-32',
           )}
         >
           <span className="flex items-center gap-1.5 font-bold">
             <span className="min-w-0 break-words">{skill.name}</span>
-            <ChevronDown aria-hidden size={14} strokeWidth={1.75} className="shrink-0 text-muted group-open:rotate-180" />
+            <ChevronDown aria-hidden size={14} strokeWidth={1.75} className="fold-chevron shrink-0 text-muted" />
           </span>
           <span className="block max-w-[70ch] text-pretty break-words text-muted">{skill.summary}</span>
         </summary>
-        <div className="flex flex-col gap-3 px-4 pt-1 pb-4">
+        <div className="flex flex-col gap-3 px-5 pt-1 pb-4">
           <p className="max-w-[70ch] text-[0.8125rem] break-words whitespace-pre-line">{skill.whatItDoes}</p>
           <p className="num text-xs text-muted">
             Version {skill.version}
@@ -151,7 +150,7 @@ function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | nu
         <Button
           type="button"
           size="sm"
-          className="absolute top-3 right-4 min-w-22"
+          className="absolute top-3 right-5 min-w-20"
           aria-label={`${view?.actionLabel ?? ''}: ${skill.name}`}
           disabled={send.isPending}
           aria-busy={send.isPending}
@@ -160,9 +159,9 @@ function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | nu
           {send.isPending ? 'Sending…' : view?.actionLabel}
         </Button>
       ) : null}
-      <div role="status">{view?.line ? <p className="max-w-[calc(70ch+2rem)] px-4 pb-3 text-[0.8125rem] text-pretty break-words">{view.line}</p> : null}</div>
+      <div role="status">{view?.line ? <p className="max-w-[calc(70ch+2rem)] px-5 pb-3 text-[0.8125rem] text-pretty break-words">{view.line}</p> : null}</div>
       {send.isError ? (
-        <p role="alert" className="max-w-[calc(70ch+2rem)] px-4 pb-3 text-[0.8125rem] text-pretty text-red">
+        <p role="alert" className="max-w-[calc(70ch+2rem)] px-5 pb-3 text-[0.8125rem] text-pretty text-red">
           {send.error instanceof Error ? send.error.message : 'That did not work. Try again.'}
         </p>
       ) : null}

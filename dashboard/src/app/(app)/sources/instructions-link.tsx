@@ -17,10 +17,10 @@ interface InstructionsLinkProps {
 /** "Own instructions · May send", or null when the source follows the general ones. */
 export function instructionsSummary(instructions: string | null, sendPolicy: SendPolicy | null): string | null {
   const parts = [
-    instructions ? 'Own instructions' : null,
-    sendPolicy === 'send' ? 'May send' : sendPolicy === 'draft' ? 'Agent drafts for you' : null,
+    instructions ? 'Has its own instructions' : null,
+    sendPolicy === 'send' ? 'Agent sends' : sendPolicy === 'draft' ? 'You approve first' : null,
   ].filter((part): part is string => part !== null);
-  return parts.length > 0 ? parts.join(' · ') : null;
+  return parts.length > 0 ? parts.join(', ') : null;
 }
 
 /**
@@ -34,7 +34,7 @@ export function InstructionsLink({ forValue, instructions, sendPolicy, name }: I
   const own = summary !== null;
 
   return (
-    <Link href={href} className={`underline underline-offset-2 ${own ? 'text-ink' : 'text-muted'}`}>
+    <Link href={href} className={`underline ${own ? 'text-ink' : 'text-muted'}`}>
       {summary ?? 'Add instructions'}
       <span className="sr-only"> for {name}, on the Gateway page</span>
     </Link>

@@ -24,17 +24,17 @@ export function StartView({ error, next }: { error: string | null; next: string 
   return (
     <PairingScope scope={GUEST_SCOPE}>
       <GatewayQueryProvider>
-        <div className="min-h-dvh bg-paper">
+        <div className="min-h-dvh bg-page">
           <PublicHeader signIn={google} />
-          <main id="main" className="mx-auto flex w-full max-w-[76rem] flex-col gap-6 px-4 pt-8 pb-16 sm:px-6 sm:pt-10">
-            <div className="flex max-w-[48rem] flex-col gap-2">
-              <h1 className="text-[1.75rem] leading-tight font-bold text-balance sm:text-[2.25rem]">Every job post you care about, in one list your AI agent works through.</h1>
-              <p className="max-w-[70ch] text-base text-muted text-pretty">
-                Job Gateway collects job posts from the WhatsApp groups, Telegram channels, job websites and job alert emails you choose, for any kind of work. Your agent never
-                sends anything without your approval.
+          <main id="main" className="mx-auto flex w-full max-w-[76rem] flex-col gap-8 px-4 pt-10 pb-20 sm:px-6 sm:gap-10 sm:pt-16">
+            <div className="flex max-w-[52rem] flex-col gap-4">
+              <h1 className="text-[2.25rem] leading-[1.08] font-bold tracking-[-0.03em] text-balance sm:text-[3.25rem]">Every job post you care about, in one list.</h1>
+              <p className="max-w-[62ch] text-[1.0625rem] leading-relaxed text-muted text-pretty">
+                Job Gateway collects them from your WhatsApp groups, Telegram channels, job websites and alert emails. Your AI agent picks the ones that fit and writes the
+                applications. Nothing is sent until you approve it.
               </p>
             </div>
-            <div className="grid items-start gap-2 lg:grid-cols-2">
+            <div className="grid items-start gap-5 lg:grid-cols-2">
               <GetStartedChecklist signUp={google} error={error} />
               <SampleJobs />
             </div>

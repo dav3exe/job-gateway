@@ -77,7 +77,7 @@ export function AgentInstructionsPanel({ choices, initial, notice, path = '/gate
 
   return (
     <Module id="instructions" title="Instructions for your agent" className={className}>
-      <div className="flex flex-col gap-3 p-4 text-[0.8125rem]">
+      <div className="flex flex-col gap-3 p-5 text-[0.8125rem]">
         <div className="instructions-row">
           <Label htmlFor="instructions-for" className="font-normal text-muted">
             For

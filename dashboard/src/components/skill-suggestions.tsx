@@ -39,12 +39,12 @@ export function SkillSuggestions() {
     <>
       {items.length > 0 ? (
         <section aria-labelledby="my-suggestions">
-          <h3 id="my-suggestions" className="border-t border-line-soft bg-paper px-4 py-2 text-xs font-bold text-muted">
+          <h3 id="my-suggestions" className="border-t border-line-soft bg-paper px-5 py-2 text-xs font-bold text-muted">
             You suggested
           </h3>
           <ul>
             {items.map((item) => (
-              <li key={item.id} className="border-t border-line-soft px-4 py-3 text-[0.8125rem]">
+              <li key={item.id} className="border-t border-line-soft px-5 py-3 text-[0.8125rem]">
                 <p className="font-bold break-words">{item.name}</p>
                 <p className="max-w-[70ch] text-pretty break-words whitespace-pre-line text-muted">{standing(item)}</p>
               </li>
@@ -53,12 +53,12 @@ export function SkillSuggestions() {
         </section>
       ) : null}
       {suggestions.isError ? (
-        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft px-4 py-3 text-[0.8125rem] text-muted">
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-line-soft px-5 py-3 text-[0.8125rem] text-muted">
           <p>Your suggestions could not be loaded.</p>
           <RetryButton onRetry={() => suggestions.refetch()} />
         </div>
       ) : null}
-      <div className="border-t border-line-soft px-4 py-3 text-[0.8125rem]">
+      <div className="border-t border-line-soft px-5 py-3 text-[0.8125rem]">
         {open ? (
           <SuggestForm
             onCancel={() => setOpen(false)}

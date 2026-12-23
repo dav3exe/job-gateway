@@ -7,7 +7,7 @@ export default function Loading() {
       <SkelHeader title="Admin" intro={0} />
       <SkelTabs widths={['w-20', 'w-28', 'w-24', 'w-24']} />
       <div aria-hidden="true" className="module">
-        <div className="flex items-center justify-between border-b border-line px-4 py-3">
+        <div className="flex items-center justify-between border-b border-line px-5 py-3">
           <Skel className="h-3.5 w-20" />
           <Skel className="h-3.5 w-28" />
         </div>

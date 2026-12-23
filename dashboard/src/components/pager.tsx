@@ -29,7 +29,7 @@ export function Pager({
 }) {
   if (!newerHref && !olderHref) return null;
   return (
-    <nav aria-label={label} className="flex items-center justify-between gap-2 border-t border-line-soft px-2.5 py-2 text-xs">
+    <nav aria-label={label} className="flex items-center justify-between gap-2 border-t border-line-soft px-5 py-3 text-xs">
       <PagerButton href={newerHref} keepScroll={keepScroll} label={backLabel} />
       <span className="num text-muted">Page {page}</span>
       <PagerButton href={olderHref} keepScroll={keepScroll} label={forwardLabel} />

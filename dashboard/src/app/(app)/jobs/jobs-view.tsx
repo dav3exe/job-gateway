@@ -17,6 +17,7 @@ import { StatusBadge } from '@/components/status-badge';
 import { TabRow, type Tab } from '@/components/tab-row';
 import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/paging';
 import { gatewayKeys } from '@/lib/query-keys';
+import { useArrivals } from '@/hooks/use-arrivals';
 import { hasNoSources, openStep } from '@/lib/setup';
 import { setupLinks } from '@/lib/setup-links';
 import type { Job, JobStatus } from '@/schemas/gateway.schema';
@@ -50,8 +51,8 @@ const COUNTS: Record<View, Count[]> = {
 };
 
 const INTRO: Record<View, string> = {
-  jobs: 'Every job found in your chats, websites and alert emails. Open one to read the full post, then shortlist, mark applied or skip.',
-  opportunities: 'Teams your agent found that might need someone like you, even without a job post. Reach out, then mark each one contacted or replied.',
+  jobs: 'Pick a job to read it, then decide: shortlist it, mark it applied, or skip it.',
+  opportunities: 'Teams that might need someone like you, even without a job post. Reach out, then mark each one contacted or replied.',
 };
 
 
@@ -145,6 +146,9 @@ export function JobsView({ address }: { address: JobsAddress }) {
     enabled: Boolean(selectedId) && Boolean(list) && !inList,
   });
 
+  // Another filter or page is another list: only a job that joins the one on screen has arrived.
+  const arrived = useArrivals(JSON.stringify([address.status, view, draft, from, paging.cursor]), listQuery.isPlaceholderData ? [] : (listQuery.data?.items.map((item) => item.id) ?? []));
+
   const queries = [summaryQuery, otherQuery, everythingQuery, listQuery, onboardingQuery];
   const failed = queries.find((query) => query.isError);
   if (failed) return <LoadFailed error={failed.error} onRetry={() => Promise.all(queries.map((query) => query.refetch()))} />;
@@ -201,28 +205,23 @@ export function JobsView({ address }: { address: JobsAddress }) {
     // only by what a long job needs; the list never makes it scroll (Tolu, 22 Dec 2026).
     <div className="page-shell is-fitted flex flex-col">
       <PageHeader title="Jobs" wide>
-        <p>{hosted && view === 'jobs' ? 'Every job your agent found on your websites. Open one to read it, then shortlist, mark applied or skip.' : INTRO[view]}</p>
+        <p>{INTRO[view]}</p>
       </PageHeader>
 
       {/* One row from 1024 px, so the jobs start higher; two rows below. */}
-      <div className="flex flex-col gap-4 sm:gap-6 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-6 lg:gap-y-2">
+      <div className="flex flex-col gap-2.5 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5 lg:gap-y-2.5">
         <TabRow label="Jobs or opportunities" tabs={viewTabs} />
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <TabRow
             label="Status"
-            joined
-            tabs={counts.map((count) => ({
+            tabs={counts.filter((count) => count.status !== 'duplicate' || status === 'duplicate' || summary.duplicate > 0).map((count) => ({
               key: count.status,
               href: href(count.status, { view, from }),
               current: !draft && status === count.status,
-              label: (
-                <>
-                  <span className="sm:hidden">{count.short}</span>
-                  <span className="hidden sm:inline">{count.label}</span>
-                </>
-              ),
-              count: summary[count.status],
+              label: count.label,
+              // A zero says nothing the empty list does not.
+              count: summary[count.status] || undefined,
             }))}
           />
           {/* Keyed on the applied sources, so Back (which restores this page) shows what the list really uses. */}
@@ -241,14 +240,14 @@ export function JobsView({ address }: { address: JobsAddress }) {
           filtered={from.length > 0}
         />
       ) : (
-        <div className="grid grid-cols-1 gap-2 lg:flex-1 lg:grid-cols-12">
+        <div className="grid grid-cols-1 gap-4 lg:flex-1 lg:grid-cols-12">
           {/* Lifted out of the flow at desktop width, so its rows never set the page's height: it is as tall as the job
               beside it, at most the window, and stays in view while a long job scrolls. */}
           <div className="lg:relative lg:col-span-5">
             <div className="lg:absolute lg:inset-0">
-              <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:sticky lg:top-12 lg:flex lg:max-h-[min(100%,calc(100dvh-4rem))] lg:flex-col">
+              <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:sticky lg:top-18 lg:flex lg:max-h-[min(100%,calc(100dvh-5.5rem))] lg:flex-col">
                 {list.items.length === 0 ? (
-                  <p className="p-3 text-[0.8125rem] text-muted">
+                  <p className="px-5 py-4 text-[0.8125rem] text-muted">
                     {draft
                       ? 'No drafts waiting. When your agent writes an application or outreach message for you to approve, it shows here.'
                       : view === 'opportunities'
@@ -259,14 +258,14 @@ export function JobsView({ address }: { address: JobsAddress }) {
                     {draft ? null : noSources ? (
                       <>
                         {' '}
-                        <Link href={links.setup} className="font-bold text-ink underline underline-offset-2">
+                        <Link href={links.setup} className="font-medium text-ink underline">
                           Set up where jobs come from
                         </Link>
                       </>
                     ) : view === 'opportunities' && status === 'new' ? (
                       <>
                         {' '}
-                        <Link href={links.instructions} className="font-bold text-ink underline underline-offset-2">
+                        <Link href={links.instructions} className="font-medium text-ink underline">
                           Tell your agent what leads to look for
                         </Link>
                       </>
@@ -275,7 +274,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
                 ) : (
                   <>
                     {status !== address.status ? (
-                      <p className="border-b border-line-soft px-3 py-2 text-xs text-muted">Nothing new right now, so here is your shortlist.</p>
+                      <p className="border-b border-line-soft px-5 py-2.5 text-xs text-muted">Nothing new right now, so here is your shortlist.</p>
                     ) : null}
                     <ul key={paging.cursor ?? 'first'} className="scroll-panel lg:min-h-0 lg:flex-1 lg:overflow-y-auto">
                       {list.items.map((item) => (
@@ -287,6 +286,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
                             scroll={false}
                             when={byApplied ? (item.statusChangedAt ?? undefined) : undefined}
                             selected={selected?.id === item.id}
+                            arrived={arrived.has(item.id)}
                             showBadge={Boolean(draft) || item.status !== status}
                           />
                         </li>
@@ -311,7 +311,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
             id="selected-job"
             title={view === 'opportunities' ? 'Selected lead' : 'Selected job'}
             aside={selected ? selected.status === 'new' ? 'Not decided yet' : <StatusBadge status={selected.status} kind={selected.kind} /> : null}
-            className={`scroll-mt-2 lg:col-span-7 ${selected ? 'is-active' : ''}`}
+            className="scroll-mt-2 lg:col-span-7"
           >
             {selected ? (
               <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId}>
@@ -319,7 +319,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
                 <JobDetail key={selected.id} job={selected} />
               </JobDetailsPanel>
             ) : (
-              <p className="p-3 text-[0.8125rem] text-muted">{view === 'opportunities' ? 'Pick a lead from the list to see its details.' : 'Pick a job from the list to see its details.'}</p>
+              <p className="px-5 py-4 text-[0.8125rem] text-muted">{view === 'opportunities' ? 'Pick a lead from the list to see its details.' : 'Pick a job from the list to see its details.'}</p>
             )}
           </Module>
           {selectedId ? <RevealOnSmallScreens targetId="selected-job" selectionKey={selectedId} /> : null}

@@ -37,7 +37,7 @@ export function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaul
   if (!inboxes) {
     return (
       <Module id="alert-inboxes" title="Your email inboxes" className="scroll-mt-4">
-        <p className="px-4 py-3 text-[0.8125rem] text-red">Your inboxes could not be loaded. Restart the gateway so it picks up this feature, then reload this page.</p>
+        <p className="px-5 py-3 text-[0.8125rem] text-red">Your inboxes could not be loaded. Restart Job Gateway, then reload this page.</p>
       </Module>
     );
   }
@@ -46,22 +46,25 @@ export function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaul
   const columns = canCheckReplies ? COLUMNS.both : COLUMNS.alertsOnly;
   return (
     <Module id="alert-inboxes" title="Your email inboxes" aside={<span className="num">{items.length === 1 ? '1 inbox' : `${String(items.length)} inboxes`}</span>} className="scroll-mt-4">
-      <p className="max-w-[80ch] px-4 py-3 text-[0.8125rem] text-muted">
-        {canCheckReplies
-          ? 'Job Gateway can find new jobs in your job alert emails and check whether companies have replied to your applications.'
-          : 'Job Gateway can find new jobs in your job alert emails.'}
-        {items.length > 0 ? ' Press Edit to choose what it does with each inbox.' : ' Add the inbox those emails arrive in to start.'}
-      </p>
-      <AddSourcePanel id="add-inbox" label="Add an inbox" defaultOpen={items.length === 0}>
+      <AddSourcePanel
+        id="add-inbox"
+        label="Add an inbox"
+        defaultOpen={items.length === 0}
+        summary={
+          <p className="max-w-[60ch] text-[0.8125rem] text-muted">
+            {canCheckReplies ? 'We can find new jobs in your job alert emails, and look for replies to your applications.' : 'We can find new jobs in your job alert emails.'}
+          </p>
+        }
+      >
         <EmailInboxForm key={String(canCheckReplies)} defaultSenders={inboxes.defaultSenders} canCheckReplies={canCheckReplies} />
       </AddSourcePanel>
       {expected.data && items.some((inbox) => inbox.checkReplies) ? <WaitingCompanies items={expected.data.items} /> : null}
       {items.length > 0 ? (
-        <div className="@container relative border-t border-line">
-          <div aria-hidden className={cn('hidden items-end gap-x-4 px-4 py-2 text-[0.8125rem] leading-tight font-bold @min-[44rem]:grid', columns)}>
+        <div className="@container relative">
+          <div aria-hidden className={cn('hidden items-end gap-x-4 px-5 py-2 text-xs leading-tight font-medium text-muted @min-[44rem]:grid', columns)}>
             <span>Inbox</span>
             <span>Finds new jobs</span>
-            {canCheckReplies ? <span>Checks for replies to applications</span> : null}
+            {canCheckReplies ? <span>Looks for replies</span> : null}
           </div>
           <ul>
             {items.map((inbox) => (
@@ -70,8 +73,8 @@ export function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaul
           </ul>
         </div>
       ) : null}
-      <p className="border-t border-line px-4 py-3 text-[0.8125rem] text-muted">
-        Your emails stay unread, and Job Gateway never sends, moves or deletes them. Your agent can&apos;t see your password.
+      <p className="border-t border-line-soft px-5 py-3 text-xs text-muted">
+        Your emails stay unread. We never send, move or delete them, and your agent can&apos;t see your password.
       </p>
     </Module>
   );
@@ -79,7 +82,7 @@ export function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaul
 
 function OnOff({ on }: { on: boolean }) {
   return (
-    <span aria-hidden className={cn(WIDE, 'items-center gap-1.5 text-sm', on ? 'font-bold' : 'text-muted')}>
+    <span aria-hidden className={cn(WIDE, 'items-center gap-1.5 text-sm', on ? 'font-medium' : 'text-muted')}>
       {on ? <Check className="size-3.5" strokeWidth={2.5} /> : null}
       {on ? 'On' : 'Off'}
     </span>
@@ -95,7 +98,7 @@ function InboxRow({ inbox, canCheckReplies, columns }: { inbox: EmailInbox; canC
   const on = inboxIsOn(inbox);
   return (
     <li className="border-t border-line-soft">
-      <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-4 py-2', columns)}>
+      <div className={cn('grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1.5 px-5 py-3', columns)}>
         <div className="flex min-w-0 items-center gap-3">
           <SourcePicture platform="email" emailService={emailServiceOf(inbox.host, inbox.address)} decorative />
           <div className="min-w-0">
@@ -176,7 +179,7 @@ function EditInbox({ id, inbox, canCheckReplies, onStatus, onClose }: { id: stri
   };
 
   return (
-    <div id={id} role="group" aria-label={`Edit ${inbox.address}`} aria-busy={pending} className="mx-4 mb-3 border border-ink p-3.5">
+    <div id={id} role="group" aria-label={`Edit ${inbox.address}`} aria-busy={pending} className="mx-5 mb-3 border border-ink p-3.5">
       <InboxUses id={id} value={use} onChange={setUse} canCheckReplies={canCheckReplies} />
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex gap-1.5">

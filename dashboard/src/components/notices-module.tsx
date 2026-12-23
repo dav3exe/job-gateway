@@ -18,7 +18,7 @@ export function NoticesModule() {
     <Module id="notices" title="From the Job Gateway team" className="scroll-mt-2">
       <ul className="text-[0.8125rem]">
         {notices.data.map((notice) => (
-          <li key={notice.id} className="border-b border-line-soft px-4 py-3 last:border-b-0">
+          <li key={notice.id} className="border-b border-line-soft px-5 py-3 last:border-b-0">
             <p className="font-bold break-words">{notice.title}</p>
             <p className="max-w-[70ch] text-pretty break-words whitespace-pre-line">{notice.body}</p>
             <p className="num mt-1 text-xs text-muted">

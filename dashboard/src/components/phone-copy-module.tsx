@@ -77,7 +77,7 @@ export function PhoneCopyModule({ className }: { className?: string }) {
   const { mine, other, old, sync, on } = copy;
   return (
     <Module id="phone-copy" title="Website jobs on your phone" aside={on ? (syncedAt ? 'On' : 'Starting') : 'Off'} className={className}>
-      <div className="flex max-w-prose flex-col gap-3 p-4 text-[0.8125rem]">
+      <div className="flex max-w-prose flex-col gap-3 p-5 text-[0.8125rem]">
         {old ? (
           <p className="text-muted">Update the Job Gateway app to keep a copy of your website jobs in your account, and read them on your phone.</p>
         ) : other ? (
@@ -100,7 +100,7 @@ export function PhoneCopyModule({ className }: { className?: string }) {
             </p>
             {sync?.problem ? (
               <p role="status" className="text-red">
-                The last update did not work: {sync.problem} Your gateway tries again by itself.
+                The last update did not work: {sync.problem} It tries again by itself.
               </p>
             ) : null}
             <p className="text-muted">Your chats, messages and emails are never copied.</p>
@@ -108,19 +108,19 @@ export function PhoneCopyModule({ className }: { className?: string }) {
           </>
         ) : (
           <>
-            <p>Keep a copy of your website jobs in your account, so you can see them and approve drafts on your phone, even when this computer is off.</p>
+            <p>See your website jobs and approve drafts on your phone, even when this computer is off. For that, we keep a copy in your account.</p>
             <ul className="flex list-disc flex-col gap-1 pl-5">
               <li>
-                <b>Copied:</b> your job websites, the jobs found on them with their drafts, and your general and website instructions.
+                <b>Copied:</b> your job websites, the jobs found there with their drafts, answers and history, and the instructions for them.
               </li>
               <li>
                 <b>Never copied:</b> chats, messages and emails, or any job that came from them.
               </li>
             </ul>
-            <p className="text-muted">You can stop it at any time, which deletes the copy.</p>
+            <p className="text-muted">You can turn it off at any time, which deletes the copy.</p>
             <div>
               <Button type="button" disabled={start.isPending} aria-busy={start.isPending} onClick={() => start.mutate(mine.id)}>
-                {start.isPending ? 'Starting…' : 'Keep a copy'}
+                {start.isPending ? 'Starting…' : 'Turn on'}
               </Button>
             </div>
           </>
@@ -151,14 +151,14 @@ function StopCopy({ id, onStopped, alsoHere = false }: { id: string; onStopped: 
     return (
       <div>
         <Button type="button" size="sm" onClick={() => setConfirming(true)}>
-          Stop and delete the copy…
+          Turn off and delete the copy…
         </Button>
       </div>
     );
   }
   return (
     <div className="flex flex-col gap-2">
-      <p>Delete the copy from your account? Changes made on it that the gateway has not taken in yet are lost. Nothing on the gateway&apos;s computer is deleted.</p>
+      <p>Delete the copy from your account? Changes you made on your phone that this computer has not received yet are lost. Nothing on this computer is deleted.</p>
       <div className="flex flex-wrap items-center gap-2">
         <Button type="button" autoFocus disabled={stop.isPending} aria-busy={stop.isPending} onClick={() => stop.mutate()}>
           {stop.isPending ? 'Deleting…' : 'Delete the copy'}

@@ -153,7 +153,7 @@ export function ConnectStepBody({ connection, current }: { connection: GatewayCo
             </Button>
           </div>
           <details>
-            <summary className="cursor-pointer font-medium underline underline-offset-2">Opened the app and still not found? What to check</summary>
+            <summary className="cursor-pointer font-medium underline">Opened the app and still not found? What to check</summary>
             <ul className="mt-2 flex list-disc flex-col gap-1 pl-5 text-muted">
               <li>Make sure the Job Gateway app is open. If you run it from the project folder instead, run <code className="num">npm.cmd start</code> there.</li>
               <li>If your browser asked whether this site may reach apps on this device and you chose Block, allow it again: click the icon at the left of the address bar.</li>
@@ -170,7 +170,7 @@ export function ConnectStepBody({ connection, current }: { connection: GatewayCo
     case 'found':
       return (
         <>
-          <p>The app is running on this computer. Ask it for a code: it shows the code only in its own window, so only someone at this computer can connect.</p>
+          <p>The app is running. Press the button, and a 6 digit code appears in the app&apos;s own window. Then type it here.</p>
           {connection.ended ? (
             <p role="alert" className="text-red">
               {connection.ended}
@@ -189,7 +189,7 @@ export function ConnectStepBody({ connection, current }: { connection: GatewayCo
               aria-busy={connection.start.isPending}
               onClick={() => connection.start.mutate()}
             >
-              {connection.start.isPending ? 'Asking…' : 'Get a pairing code'}
+              {connection.start.isPending ? 'Asking…' : 'Show me the code'}
             </Button>
           </div>
         </>

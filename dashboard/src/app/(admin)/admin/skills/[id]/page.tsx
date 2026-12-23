@@ -48,7 +48,6 @@ export default async function SkillPage({ params }: Props) {
         {live && draft ? (
           <TabRow
             label="Versions of this skill"
-            joined
             className="mt-4"
             tabs={[
               { key: 'published', href: `/admin/skills/${live.id}`, label: 'Published', current: live.id === version.id },

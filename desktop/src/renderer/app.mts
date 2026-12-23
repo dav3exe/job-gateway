@@ -20,6 +20,8 @@ const ui = {
   telegramOpen: false,
   /** The list of what to be told about. */
   noticesOpen: false,
+  /** Folds that are open, by key. */
+  open: new Set<string>(),
   /** What is typed in the window's fields, kept across redraws (never the password). */
   fields: new Map<string, string>(),
 };
@@ -137,40 +139,55 @@ function ago(iso: string | null): string {
 
 const RUN_WORDS: Record<PanelState['run'], string> = {
   starting: 'Starting',
-  running: 'Running',
-  stopped: 'Stopped',
-  failed: 'Stopped, needs you',
+  running: 'On',
+  stopped: 'Off',
+  failed: 'Needs you',
 };
 
-function statusModule(state: PanelState): HTMLElement {
+/** Something opened by its own words and kept open across redraws (native <details>). */
+function fold(key: string, label: string, ...children: Child[]): HTMLElement {
+  const details = h('details', { class: 'fold', open: ui.open.has(key) }, h('summary', { 'data-key': key }, label, icon('chevron')), h('div', { class: 'fold-body' }, ...children));
+  details.addEventListener('toggle', () => {
+    if ((details as HTMLDetailsElement).open) ui.open.add(key);
+    else ui.open.delete(key);
+  });
+  return details;
+}
+
+/** The top of the window: whether it is on, in a sentence, and the one thing to do next. */
+function statusHeader(state: PanelState): HTMLElement {
   const running = state.run === 'running' || state.run === 'starting';
-  const badge =
-    state.run === 'running'
-      ? h('span', { class: 'badge badge-on' }, 'On')
-      : state.run === 'failed'
-        ? h('span', { class: 'badge badge-alarm' }, 'Needs you')
-        : h('span', { class: 'badge badge-off' }, state.run === 'starting' ? 'Starting' : 'Off');
-  return module(
-    'Gateway',
-    { id: 'status', aside: badge },
+  const title = { starting: 'Starting…', running: 'Job Gateway is on', stopped: 'Job Gateway is off', failed: 'Job Gateway stopped' }[state.run];
+  return h(
+    'header',
+    { class: 'page-header', id: 'status' },
     h(
       'div',
-      { class: 'module-body' },
-      h(
-        'div',
-        { class: 'state-line' },
-        h('p', { class: 'state-word' }, RUN_WORDS[state.run]),
-        state.run === 'running' && state.startedAt ? h('span', { class: 'muted num' }, `since ${time(state.startedAt)}`) : null,
-      ),
+      { class: 'page-title' },
+      h('h1', {}, title),
+      h('p', {}, running ? 'It reads only what is listed here, and what it reads stays on this computer.' : 'Nothing is being read. Your saved jobs and settings stay on this computer.'),
       state.runNote ? h('p', { class: 'alarm-text' }, state.runNote) : null,
       state.installWarning ? h('p', { class: 'alarm-text' }, state.installWarning) : null,
-      h(
-        'p',
-        { class: 'muted' },
-        running
-          ? 'While it is running, it reads only the chats, websites and inboxes listed on this page. Stop it and all reading stops straight away.'
-          : 'Nothing is being read. Your saved jobs and settings stay on this computer.',
-      ),
+    ),
+    h(
+      'div',
+      { class: 'actions' },
+      running
+        ? button('Open my jobs', 'open-jobs', () => panel.openWebsite(), { primary: signInNote(state) === null })
+        : button('Turn on', 'start', () => panel.start(), { primary: true, icon: 'power' }),
+      running ? button('Turn off', 'stop', () => panel.stop()) : null,
+    ),
+  );
+}
+
+/** Rarely needed facts, in the settings. */
+function aboutRow(state: PanelState): HTMLElement {
+  return h(
+    'li',
+    { class: 'row row-fold' },
+    fold(
+      'about',
+      'Technical details',
       h(
         'dl',
         { class: 'facts' },
@@ -180,16 +197,10 @@ function statusModule(state: PanelState): HTMLElement {
         h('dd', {}, state.dataDir),
         h('dt', {}, 'Last message'),
         h('dd', { class: 'num' }, state.live ? ago(state.live.lastMessageReceivedAt) : '–'),
+        h('dt', {}, 'On since'),
+        h('dd', { class: 'num' }, state.startedAt ? time(state.startedAt) : '–'),
       ),
-      h(
-        'div',
-        { class: 'actions' },
-        running
-          ? button('Stop the gateway', 'stop', () => panel.stop(), { icon: 'power' })
-          : button('Start the gateway', 'start', () => panel.start(), { primary: true, icon: 'power' }),
-        button('Open data folder', 'open-data', () => panel.openDataFolder(), { icon: 'folder' }),
-        button('Quit', 'quit', () => panel.quit()),
-      ),
+      h('div', { class: 'actions' }, button('Open data folder', 'open-data', () => panel.openDataFolder(), { small: true }), button('Quit Job Gateway', 'quit', () => panel.quit(), { small: true })),
     ),
   );
 }
@@ -286,27 +297,27 @@ function modelsModule(state: PanelState): HTMLElement {
         { class: 'meter', role: 'progressbar', 'aria-label': 'Model download', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(percent) },
         fill,
       ),
-      h('p', { class: 'muted' }, 'You can close this window and the download keeps going. The gateway restarts by itself when it finishes.'),
+      h('p', { class: 'muted' }, 'You can close this window and the download keeps going. Job Gateway restarts by itself when it finishes.'),
     );
   } else if (present && !ready) {
     body = h(
       'div',
       { class: 'module-body' },
-      h('p', {}, 'A one-time download of about 790 MB from Hugging Face, with every file checked. After that they run offline on this computer, so your voice notes never leave it.'),
+      h('p', {}, 'Both need one download of about 790 MB. After that they work on this computer, so your voice notes never leave it.'),
       error ? h('p', { class: 'alarm-text', role: 'alert' }, error) : null,
-      h('div', { class: 'actions' }, button(error ? 'Try again' : 'Download models', 'models', () => panel.downloadModels())),
+      h('div', { class: 'actions' }, button(error ? 'Try again' : 'Download', 'models', () => panel.downloadModels())),
     );
   }
   return module(
     'Voice notes and search',
-    { id: 'models', aside: present ? (ready ? 'Ready' : undefined) : 'Checking…' },
+    { id: 'models', aside: present ? undefined : 'Checking…' },
     h(
       'ul',
       {},
-      row('Voice notes to text', present?.speech, 'Turns English voice notes into text. Notes in other languages are labelled instead of guessed at'),
+      row('Voice notes to text', present?.speech, 'Writes out what is said in English voice notes'),
       noSearch
-        ? row('Search by meaning', false, 'This computer cannot run it. Everything else works.', 'Not available')
-        : row('Search by meaning', present?.search, 'Finds jobs that match what you search for, even when they use different words'),
+        ? row('Search', false, 'This computer cannot run it. Everything else works.', 'Not available')
+        : row('Search', present?.search, 'Finds a post even if it used other words'),
     ),
     body,
   );
@@ -457,7 +468,7 @@ function websiteCopyRow(live: PanelState['live']): HTMLElement | null {
 function connectionsModule(state: PanelState): HTMLElement {
   const live = state.live;
   const email = live?.emailAlerts;
-  const agentNote = !live ? '–' : live.agentListening ? 'An agent is listening for new jobs' : 'No agent is listening for new jobs';
+  const agentNote = !live ? '–' : live.agentListening ? 'Running, and waiting for new jobs' : 'Not running';
   return module(
     'Connections',
     { id: 'connections' },
@@ -481,10 +492,10 @@ function connectionsModule(state: PanelState): HTMLElement {
               ? '–'
               : email.inboxes === 0
                 ? 'No inboxes added'
-                : `${String(email.inboxes)} inbox${email.inboxes === 1 ? '' : 'es'} on${email.failing > 0 ? ` · ${String(email.failing)} failing` : ''}`,
+                : `${String(email.inboxes)} inbox${email.inboxes === 1 ? '' : 'es'} on${email.failing > 0 ? `, ${String(email.failing)} not working` : ''}`,
           ),
         ),
-        email && email.failing > 0 ? h('span', { class: 'badge badge-alarm' }, 'Failing') : null,
+        email && email.failing > 0 ? h('span', { class: 'badge badge-alarm' }, 'Not working') : null,
       ),
       h(
         'li',
@@ -505,7 +516,7 @@ function readsModule(state: PanelState): HTMLElement {
     items.length > 0 ? h('ul', {}, ...items) : h('p', { class: 'empty' }, empty),
   ];
   if (!live) {
-    return module('What it reads', { id: 'reads' }, h('p', { class: 'empty' }, 'Start the gateway to see what it reads.'));
+    return module('What it reads', { id: 'reads' }, h('p', { class: 'empty' }, 'Turn Job Gateway on to see what it reads.'));
   }
   return module(
     'What it reads',
@@ -514,16 +525,16 @@ function readsModule(state: PanelState): HTMLElement {
       'div',
       { class: 'list-scroll' },
       ...section(
-        'Watched chats',
+        'Chats',
         live.chats.map((chat) =>
           h(
             'li',
             { class: 'row' },
             chat.platform === 'telegram' ? mark('telegram') : mark('whatsapp'),
-            h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, chat.name), h('p', { class: 'row-note' }, chat.role === 'self' ? 'Your own chat' : 'Job posts')),
+            h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, chat.name), chat.role === 'self' ? h('p', { class: 'row-note' }, 'Your own chat') : null),
           ),
         ),
-        'No chats are watched. Choose them on the dashboard’s Sources page.',
+        'None yet. Choose them on the website, under Sources.',
       ),
       ...section(
         'Job websites',
@@ -532,24 +543,24 @@ function readsModule(state: PanelState): HTMLElement {
             'li',
             { class: 'row' },
             icon('globe'),
-            h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, site.name), h('p', { class: 'row-note' }, site.url)),
+            h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, site.name), null),
             site.enabled ? null : h('span', { class: 'badge badge-off' }, 'Off'),
           ),
         ),
-        'No websites added.',
+        'None yet.',
       ),
       ...section(
-        'Job alert inboxes',
+        'Email inboxes',
         live.inboxes.map((inbox) =>
           h(
             'li',
             { class: 'row' },
             icon('mail'),
             h('div', { class: 'row-main' }, h('p', { class: 'row-title' }, inbox.label)),
-            inbox.failing ? h('span', { class: 'badge badge-alarm' }, 'Failing') : inbox.enabled ? null : h('span', { class: 'badge badge-off' }, 'Off'),
+            inbox.failing ? h('span', { class: 'badge badge-alarm' }, 'Not working') : inbox.enabled ? null : h('span', { class: 'badge badge-off' }, 'Off'),
           ),
         ),
-        'No inboxes added.',
+        'None yet.',
       ),
     ),
   );
@@ -560,8 +571,8 @@ function pairingModule(state: PanelState): HTMLElement | null {
   if (!pairing) return null;
   const seconds = Math.max(0, Math.round((Date.parse(pairing.expiresAt) - Date.now()) / 1000));
   return module(
-    'A browser wants to pair',
-    { id: 'pairing', className: 'is-active', aside: h('span', { class: 'num' }, `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')} left`) },
+    'A browser wants to connect',
+    { id: 'pairing', className: 'needs-owner', aside: h('span', { class: 'num' }, `${String(Math.floor(seconds / 60))}:${String(seconds % 60).padStart(2, '0')} left`) },
     h(
       'div',
       { class: 'module-body' },
@@ -580,7 +591,7 @@ function pairingModule(state: PanelState): HTMLElement | null {
         ),
       ),
       resultLine('copy-pairing-code'),
-      h('p', {}, `${pairing.name} on ${pairing.origin} asked to use this gateway. Type this code there only if you opened that page yourself.`),
+      h('p', {}, `${pairing.name} on ${pairing.origin} asked to connect. Type this code there only if you opened that page yourself.`),
       h('p', { class: 'muted' }, 'If you did not, ignore it: the code ends by itself.'),
     ),
   );
@@ -589,10 +600,10 @@ function pairingModule(state: PanelState): HTMLElement | null {
 function browsersModule(state: PanelState): HTMLElement {
   const browsers = state.live?.browsers ?? [];
   return module(
-    'Paired browsers',
+    'Connected browsers',
     { id: 'browsers', aside: state.live ? String(browsers.length) : undefined },
     browsers.length === 0
-      ? h('p', { class: 'empty' }, 'No browser is paired yet. To pair one, open the dashboard website and type the code this window shows you.')
+      ? h('p', { class: 'empty' }, 'None yet. Open the website, press Show me the code, and type the code that appears here.')
       : h(
           'ul',
           {},
@@ -606,7 +617,7 @@ function browsersModule(state: PanelState): HTMLElement {
                 'div',
                 { class: 'row-main' },
                 h('p', { class: 'row-title' }, browser.name),
-                h('p', { class: 'row-note' }, `${browser.origin} · used ${ago(browser.lastUsedAt)}`),
+                h('p', { class: 'row-note' }, `${new URL(browser.origin).host}, used ${ago(browser.lastUsedAt)}`),
                 resultLine(key),
               ),
               h(
@@ -632,16 +643,16 @@ function browsersModule(state: PanelState): HTMLElement {
 function signInNote(state: PanelState): string | null {
   const account = state.live?.account;
   if (!account || account.agentAllowed) return null;
-  if (account.reason === 'removed') return 'This gateway was removed from your account, so your agent is waiting. Sign in again to start it.';
+  if (account.reason === 'removed') return 'This computer was removed from your account, so your agent is waiting. Sign in again to start it.';
   if (account.reason === 'expired') return 'The website could not be reached for a week, so your agent is waiting. Open it and sign in to start it again.';
-  return 'Sign in with Google on the website to start your agent. Use Chrome or Edge on this computer, and pair that browser if it asks. Your chats and emails stay here.';
+  return 'First, sign in with Google on the website. Use Chrome or Edge on this computer. Your chats and emails stay here.';
 }
 
 function agentModule(state: PanelState): HTMLElement {
   const waiting = signInNote(state);
   return module(
     'Connect your agent',
-    { id: 'agent', ...(waiting ? { className: 'is-active' } : {}) },
+    { id: 'agent', ...(waiting ? { className: 'needs-owner' } : {}) },
     h(
       'div',
       { class: 'module-body' },
@@ -649,12 +660,15 @@ function agentModule(state: PanelState): HTMLElement {
       waiting
         ? h('div', { class: 'actions' }, button('Sign in on the website', 'open-website', () => panel.openWebsite(), { primary: true }))
         : null,
+      ...(waiting
+        ? []
+        : [
       h(
         'p',
         {},
-        'Copy the instructions and paste them into the AI you use on this computer (Claude Code, Codex, Cursor or any other that can run commands or use MCP). They tell it how to connect, every tool it can use and how to work through your jobs.',
+        'Copy these instructions and paste them into the AI you use on this computer, for example Claude Code, Codex or Cursor. It then works through your jobs for you.',
       ),
-      h('p', { class: 'row-note' }, 'They include your agent key, so paste them only into your own AI. A website chat cannot reach the gateway.'),
+      h('p', { class: 'row-note' }, "They hold your private key, so paste them only into your own AI. An AI chat on a website can't use them."),
       h(
         'div',
         { class: 'actions' },
@@ -665,27 +679,31 @@ function agentModule(state: PanelState): HTMLElement {
             const result = await panel.copyAgentInstructions();
             ui.results.set('copy-instructions', { text: result.message, error: !result.ok });
           },
-          { icon: 'copy', disabled: waiting !== null },
+          { icon: 'copy', primary: !state.live?.agentListening },
         ),
       ),
       resultLine('copy-instructions'),
+          ]),
     ),
   );
 }
 
 function activityModule(state: PanelState): HTMLElement {
-  return module(
-    'Activity',
-    { id: 'activity', aside: 'Newest first' },
-    state.activity.length === 0
-      ? h('p', { class: 'empty' }, 'Nothing yet.')
-      : h(
-          'ol',
-          { class: 'log', 'aria-label': 'What the gateway did, newest first' },
-          ...state.activity.map((entry) =>
-            h('li', { class: `is-${entry.level}` }, h('time', { datetime: entry.at }, time(entry.at)), h('span', {}, entry.text)),
+  const [latest] = state.activity;
+  return h(
+    'section',
+    { class: 'module', id: 'activity', 'aria-label': 'Activity' },
+    fold(
+      'activity',
+      latest ? `Activity: ${latest.text}` : 'Activity',
+      state.activity.length === 0
+        ? h('p', { class: 'empty' }, 'Nothing yet.')
+        : h(
+            'ol',
+            { class: 'log', 'aria-label': 'What Job Gateway did, newest first' },
+            ...state.activity.map((entry) => h('li', { class: `is-${entry.level}` }, h('time', { datetime: entry.at }, time(entry.at)), h('span', {}, entry.text))),
           ),
-        ),
+    ),
   );
 }
 
@@ -771,7 +789,7 @@ function notificationsRow({ notifications: { supported, on, kinds } }: PanelStat
       h(
         'p',
         { class: 'row-note' },
-        !supported ? 'This computer cannot show them.' : on ? 'On. This computer tells you when something needs you, even when this window is closed' : 'Off. Open Job Gateway to see what needs you',
+        !supported ? 'This computer cannot show them.' : on ? 'On. We tell you when something needs you, even when this window is closed' : 'Off. Open Job Gateway to see what needs you',
       ),
       supported && on ? toggle : null,
       open
@@ -812,7 +830,7 @@ function settingsModule(state: PanelState): HTMLElement {
           'div',
           { class: 'row-main' },
           h('p', { class: 'row-title' }, 'Start when I sign in'),
-          h('p', { class: 'row-note' }, state.startAtLogin ? 'On. It starts in the tray when you sign in to this computer, without opening this window' : 'Off. You start the gateway yourself'),
+          h('p', { class: 'row-note' }, state.startAtLogin ? 'On. It starts quietly, without opening this window' : 'Off. You open Job Gateway yourself'),
         ),
         switchControl('Start when I sign in', 'login', state.startAtLogin, (next) => panel.setStartAtLogin(next)),
       ),
@@ -823,8 +841,8 @@ function settingsModule(state: PanelState): HTMLElement {
         h(
           'div',
           { class: 'row-main' },
-          h('p', { class: 'row-title' }, 'Import an existing gateway'),
-          h('p', { class: 'row-note' }, 'If you ran the gateway from its project folder before, bring its jobs, messages, links and keys here. Stop that copy first.'),
+          h('p', { class: 'row-title' }, 'Bring in an older copy'),
+          h('p', { class: 'row-note' }, 'If you ran Job Gateway from its project folder before, bring its jobs and messages here. Stop that copy first.'),
           resultLine('import'),
         ),
         h(
@@ -848,7 +866,7 @@ function settingsModule(state: PanelState): HTMLElement {
           'div',
           { class: 'row-main' },
           h('p', { class: 'row-title' }, 'Delete all data'),
-          h('p', { class: 'row-note' }, 'Removes everything the gateway saved on this computer, including the WhatsApp link. You will be asked to confirm first.'),
+          h('p', { class: 'row-note' }, 'Removes everything saved on this computer, including the WhatsApp link. We ask you to confirm first.'),
           resultLine('delete'),
         ),
         h(
@@ -859,12 +877,13 @@ function settingsModule(state: PanelState): HTMLElement {
             'delete',
             async () => {
               const { deleted } = await panel.deleteAllData();
-              if (deleted) ui.results.set('delete', { text: 'Everything was deleted. The gateway started again, empty.', error: false });
+              if (deleted) ui.results.set('delete', { text: 'Everything was deleted. Job Gateway started again, empty.', error: false });
             },
             { small: true, icon: 'trash' },
           ),
         ),
       ),
+      aboutRow(state),
     ),
   );
 }
@@ -878,24 +897,18 @@ function draw(): void {
 
   runStatus.replaceChildren(
     h('span', { class: `dot ${state.run === 'running' ? 'is-on' : state.run === 'failed' ? 'is-alarm' : ''}`, 'aria-hidden': 'true' }),
-    `Gateway ${RUN_WORDS[state.run].toLowerCase()}`,
+    RUN_WORDS[state.run],
   );
   page.replaceChildren(
-    h(
-      'header',
-      { class: 'page-header' },
-      h('h1', {}, 'Your gateway'),
-      h('p', {}, 'It runs on this computer, reads only what is listed here, and keeps what it reads on this computer.'),
-    ),
+    statusHeader(state),
     pairingModule(state) ?? '',
     h(
       'div',
       { class: 'mosaic' },
-      // Left, in the order a new owner goes: is it running, start the agent (sign in), link the apps, the browsers that
-      // paired. Right, what to keep an eye on: what it reads, what happened, the optional models, this computer's
-      // settings. On a narrow window the left column comes first, so the steps stay in that order.
-      h('div', { class: 'stack span-5' }, statusModule(state), agentModule(state), connectionsModule(state), browsersModule(state)),
-      h('div', { class: 'stack span-7' }, readsModule(state), activityModule(state), modelsModule(state), settingsModule(state)),
+      // Left, in the order a new owner goes: start the agent (sign in), link the apps, the browsers that
+      // paired. Right: what it reads, the optional download, this computer's settings and what happened. On a narrow window the left column comes first, so the steps stay in that order.
+      h('div', { class: 'stack span-5' }, agentModule(state), connectionsModule(state), browsersModule(state)),
+      h('div', { class: 'stack span-7' }, readsModule(state), modelsModule(state), settingsModule(state), activityModule(state)),
     ),
   );
   page.setAttribute('aria-busy', 'false');
@@ -904,13 +917,20 @@ function draw(): void {
   if (focusedKey) page.querySelector<HTMLElement>(`[data-key="${CSS.escape(focusedKey)}"]`)?.focus();
 }
 
+/** What the page was last drawn from. */
+let drawn = '';
+
 async function refresh(): Promise<void> {
   last = await panel.state();
   if (ui.linking && last.live?.whatsapp.status !== 'open') ui.linkCode = await panel.linkCode();
   if (last.live?.whatsapp.status === 'open') ui.linking = false;
   if (last.live?.telegram.status === 'open' && !last.telegram.login) ui.telegramOpen = false;
+  // The same as on screen: redrawing would only cut off a hover or a fold that is opening. Times move once a minute.
+  const shown = JSON.stringify([last, ui.linking, ui.telegramOpen, ui.linkCode, Math.floor(Date.now() / 60_000)]);
+  if (shown === drawn && !last.pairing) return;
   // Never redraw under someone typing: it would move the caret (and a password field would empty).
   if (document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'checkbox' && page?.contains(document.activeElement)) return;
+  drawn = shown;
   draw();
 }
 

@@ -31,14 +31,14 @@ export function WaitingCompanies({ items }: { items: ExpectedReply[] }) {
 
   if (count === 0) {
     return (
-      <div className="border-t border-line-soft bg-paper px-4 py-2.5 text-sm">
+      <div className="border-t border-line-soft bg-paper px-5 py-2.5 text-sm">
         <p>{missing ?? "You're not waiting to hear from any company yet. Once you apply for a job, we'll look for the reply."}</p>
       </div>
     );
   }
   return (
     <div className="border-t border-line-soft bg-paper">
-      <div className="flex flex-wrap items-center gap-x-3 px-4 py-1">
+      <div className="flex flex-wrap items-center gap-x-3 px-5 py-1">
         <p className="text-sm font-bold">
           Waiting to hear from <span className="num">{count}</span> {count === 1 ? 'company' : 'companies'}
         </p>
@@ -57,7 +57,7 @@ export function WaitingCompanies({ items }: { items: ExpectedReply[] }) {
           {open ? 'Hide list' : 'Show list'}
         </Button>
       </div>
-      <div id={id} hidden={!open} className="px-4 pb-3.5">
+      <div id={id} hidden={!open} className="px-5 pb-3.5">
         {count >= SEARCH_FROM ? (
           <div className="mb-2.5 max-w-80">
             <Label htmlFor={`${id}-find`} className="mb-1 block">Find a company</Label>

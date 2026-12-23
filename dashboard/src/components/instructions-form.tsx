@@ -255,7 +255,7 @@ export function InstructionsForm({ id, subject, instructions, sendPolicy, inheri
       </FormField>
       <div className="instructions-row" role="group" aria-labelledby={`${policyId}-label`}>
         <span id={`${policyId}-label`} className="text-muted">
-          Sending
+          Who sends
         </span>
         {/* Who sends an application or message: you approve each one first, or the agent sends it itself. One line where it fits. */}
         <Controller

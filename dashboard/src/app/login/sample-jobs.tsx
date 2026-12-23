@@ -11,9 +11,8 @@ const SAMPLE: { title: string; where: string; from: string; when: string; status
   { title: 'Registered Nurse (RN), night shifts', where: 'Chicago, IL', from: 'WhatsApp group', when: '09:42', status: 'new', why: 'Message drafted, waiting for your approval' },
   { title: 'Sales Representative', where: 'Vancouver, BC', from: 'Job alert email', when: '08:15', status: 'shortlisted', why: 'Fits your experience' },
   { title: 'Administrative Assistant', where: 'Toronto, ON', from: 'Telegram channel', when: '07:58', status: 'skipped', why: 'Asks for 5 years of experience' },
-  { title: 'Bookkeeper', where: 'Calgary, AB', from: 'WhatsApp group', when: 'Yesterday', status: 'skipped', why: 'Outside the area you set' },
-  { title: 'AI Engineer', where: 'Hybrid, Seattle, WA', from: 'Job alert email', when: 'Yesterday', status: 'applied', why: 'Applied after you approved' },
-  { title: 'Truck Driver (CDL Class A)', where: 'Dallas, TX', from: 'Job website', when: 'Yesterday', status: 'duplicate', why: 'Seen in another post' },
+  { title: 'AI Engineer', where: 'Hybrid, Seattle, WA', from: 'Job alert email', when: 'Yesterday', status: 'applied', why: 'Sent after you approved it' },
+  { title: 'Truck Driver (CDL Class A)', where: 'Dallas, TX', from: 'Job website', when: 'Yesterday', status: 'applied', why: 'They replied: interview on Tuesday' },
 ];
 
 /** The sample list beside the sign-up steps: rows like the Jobs page's, with nothing to click. */
@@ -22,15 +21,15 @@ export function SampleJobs() {
     <section className="module self-start" aria-labelledby="sample-jobs">
       <h2 id="sample-jobs" className="module-head">
         What you will see
-        <span className="border border-line px-1.5 text-[0.6875rem] font-bold text-muted">Sample</span>
+        <span className="head-aside">Example</span>
       </h2>
       <ul>
         {SAMPLE.map((job) => (
-          <li key={job.title} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-line-soft px-4 py-3 last:border-b-0 sm:px-5">
+          <li key={job.title} className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-x-3 gap-y-1 border-b border-line-soft px-5 py-3.5 last:border-b-0">
             <div className="min-w-0">
               <p className="text-[0.875rem] font-bold">{job.title}</p>
               <p className="text-xs text-muted">
-                {job.where} · {job.from} · <span className="num">{job.when}</span>
+                {job.where}, {job.from.toLowerCase().replace('whatsapp', 'WhatsApp').replace('telegram', 'Telegram')} · <span className="num">{job.when}</span>
               </p>
             </div>
             <StatusBadge status={job.status} />

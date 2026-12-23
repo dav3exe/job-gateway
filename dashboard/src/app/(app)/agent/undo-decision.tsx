@@ -24,7 +24,9 @@ export function UndoDecision({ jobId, jobTitle, status, changedAt }: { jobId: st
     <span className="inline-flex flex-col items-end gap-0.5">
       <Button
         type="button"
-        size="sm"
+        variant="text"
+        size="text"
+        className="min-h-6"
         disabled={pending}
         aria-busy={pending}
         aria-label={`Undo the decision on ${jobTitle}`}
