@@ -2,6 +2,7 @@
 
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useEffect } from 'react';
 import { ArrowLeft, Layers, Mic, Search, Smartphone, Users } from 'lucide-react';
 import { LoadFailed } from '@/components/load-failed';
 import { MessageItem, TYPE_LABELS } from '@/components/message-item';
@@ -198,6 +199,7 @@ export function MessagesView({ address: parsed }: { address: MessagesAddress }) 
               chatId={chatId}
               listed={chats.find((chat) => chat.id === chatId) ?? null}
               messageId={parsed.message ?? (isVoice && !chosen ? voiceNotes[0]?.id : undefined)}
+              asked={parsed.message !== undefined}
               sentAt={parsed.message ? parsed.at : isVoice && !chosen ? voiceNotes[0]?.sentAt : undefined}
               paging={parsed.paging}
               place={place}
@@ -414,12 +416,23 @@ async function readConversation(chatId: string, listed: Chat | null, messageId: 
   return { found: true, chat, page, paging };
 }
 
+/** Scrolls the conversation's own box to a message, and leaves the page where it is. */
+function ShowInConversation({ id }: { id: string }) {
+  useEffect(() => {
+    const message = document.getElementById(id);
+    const box = message?.closest('[data-conversation]');
+    if (message && box) box.scrollBy({ top: message.getBoundingClientRect().top - box.getBoundingClientRect().top, behavior: 'instant' });
+  }, [id]);
+  return null;
+}
+
 /** One chat as a conversation: oldest at the top, newest at the foot, a line for each day. */
 function Conversation({
   chatId,
   listed,
   messageId,
   sentAt,
+  asked: linkedTo,
   paging: asked,
   place,
 }: {
@@ -427,6 +440,8 @@ function Conversation({
   listed: Chat | null;
   messageId: string | undefined;
   sentAt: string | undefined;
+  /** The address names the message. Otherwise it is only the first voice note, shown because Voice was pressed. */
+  asked: boolean;
   paging: Paging;
   place: { filter: Filter; q?: string | undefined };
 }) {
@@ -497,7 +512,7 @@ function Conversation({
       ) : (
         // Reversed column: the conversation opens scrolled to its newest message, as chat apps do.
         // Focusable so the keyboard can scroll it.
-        <div tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-21rem))] flex-col-reverse overflow-y-auto bg-page focus-visible:-outline-offset-2">
+        <div data-conversation tabIndex={0} aria-label={`Messages in ${name}`} className="flex max-h-[max(22rem,calc(100dvh-21rem))] flex-col-reverse overflow-y-auto bg-page focus-visible:-outline-offset-2">
         {/* The page grey behind the bubbles, as in the mockup, so the conversation reads as a chat, not a list. */}
         <ol aria-label={`Messages in ${name}, oldest first`} className="flex flex-col gap-3 p-3 sm:p-5">
           {days.map((day) => (
@@ -513,8 +528,13 @@ function Conversation({
         </ol>
         </div>
       )}
-      {/* The linked message is scrolled to once it is here, whether or not the address ends in #msg-…. */}
-      {messageId && page.items.some((item) => item.id === messageId) ? <ScrollToHash id={`msg-${messageId}`} changeKey={`${chatId}-${messageId}`} always /> : null}
+      {/* The linked message is scrolled to once it is here, whether or not the address ends in #msg-…. One nobody asked
+          for is brought into view inside the conversation only: pressing a tab never moves the page. */}
+      {!messageId || !page.items.some((item) => item.id === messageId) ? null : linkedTo ? (
+        <ScrollToHash id={`msg-${messageId}`} changeKey={`${chatId}-${messageId}`} always />
+      ) : (
+        <ShowInConversation id={`msg-${messageId}`} />
+      )}
     </Module>
     </div>
   );
