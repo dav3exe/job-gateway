@@ -41,7 +41,8 @@ export function GatewayGate({ children }: { children: ReactNode }) {
   const source = useDataSource();
   const pathname = usePathname();
   const paired = usePaired();
-  const saved = useSavedGateways(source === 'failed');
+  // Only reads what settling the source already asked for: asking here too would start over on each failure, for ever.
+  const saved = useSavedGateways(false);
   if (source === 'unknown') return <RouteSkeleton />;
   if (source === 'failed') return <LoadFailed error={saved.error} onRetry={() => saved.refetch()} />;
   if (source === 'connect') return <ConnectGateway />;
