@@ -18,8 +18,10 @@ export interface Tab {
   current: boolean;
   /** Shown after the label in tabular numerals, e.g. "Chats 12". */
   count?: number;
-  /** Items in this tab waiting on the owner: adds "N needs you" in red when above zero. */
+  /** Items in this tab waiting on the owner: adds "2 need you" in red when above zero. */
   needsYou?: number;
+  /** The same as a small red count, where the words have no room. */
+  alert?: number;
 }
 
 interface TabRowProps {
@@ -28,14 +30,16 @@ interface TabRowProps {
   tabs: Tab[];
   /** false keeps the page where it is when a tab is chosen (tabs inside a long page). */
   scroll?: boolean;
+  /** `page` is the larger one, for choosing between a page's own pages; on phones it fills the width. */
+  size?: 'filter' | 'page';
   className?: string;
 }
 
 /** The row of filter tabs: links that keep the choice in the URL. An ink block slides to the current one. */
-export function TabRow({ label, tabs, scroll, className }: TabRowProps) {
+export function TabRow({ label, tabs, scroll, size = 'filter', className }: TabRowProps) {
   const row = useSlidingMark<HTMLElement>(tabs.find((tab) => tab.current)?.key ?? '');
   return (
-    <nav ref={row} aria-label={label} className={cn('filter-row', className)}>
+    <nav ref={row} aria-label={label} className={cn('filter-row', size === 'page' && 'is-page', className)}>
       {tabs.map((tab) => (
         <Link
           key={tab.key}
@@ -48,7 +52,13 @@ export function TabRow({ label, tabs, scroll, className }: TabRowProps) {
           <span>{tab.label}</span>
           {tab.count !== undefined ? <span className="num">{tab.count}</span> : null}
           {/* Red only with its words, and only when something actually waits. */}
-          {tab.needsYou !== undefined && tab.needsYou > 0 ? <span className="filter-tab-alert num">{tab.needsYou} needs you</span> : null}
+          {tab.needsYou !== undefined && tab.needsYou > 0 ? <span className="filter-tab-alert num">{tab.needsYou} {tab.needsYou === 1 ? 'needs' : 'need'} you</span> : null}
+          {tab.alert ? (
+            <span className="tab-count num">
+              {tab.alert}
+              <span className="sr-only"> {tab.alert === 1 ? 'needs' : 'need'} you</span>
+            </span>
+          ) : null}
         </Link>
       ))}
     </nav>

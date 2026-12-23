@@ -4,7 +4,9 @@ import { useQuery } from '@tanstack/react-query';
 import { Bot } from 'lucide-react';
 import Loading from '../loading';
 import Link from 'next/link';
-import { AgentInstructionsPanel } from '@/components/agent-instructions-panel';
+import { useRouter } from 'next/navigation';
+import { useEffect } from 'react';
+import { instructionsHref } from '@/lib/agent-pages';
 import { CopyCommand } from '@/components/copy-command';
 import { LoadFailed } from '@/components/load-failed';
 import { MessageHistoryModule } from '@/components/message-history-module';
@@ -20,7 +22,6 @@ import { TimeAgo } from '@/components/time-ago';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { formatFull } from '@/lib/format';
 import { browserGateway } from '@/lib/gateway-browser';
-import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
 import { inboxCheckedAt, inboxIsOn, inboxProblem } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
 
@@ -55,43 +56,39 @@ function ConnectionRow({ id, label, icon, children }: { id?: string; label: stri
 }
 
 /**
- * The Gateway page, read from the gateway in the browser (H4). `asked` is the address's ?for= value and
- * `setupHidden` this browser's cookie, both read on the server (page.tsx).
+ * The Gateway page, read from the gateway in the browser (H4). `setupHidden` is this browser's
+ * cookie, read on the server (page.tsx).
  */
-export function GatewayView({ asked, setupHidden }: { asked: string | undefined; setupHidden: boolean }) {
+export function GatewayView({ setupHidden }: { setupHidden: boolean }) {
+  const router = useRouter();
+  // The instructions moved to the Agent page (23 Dec 2026); a link from before names only the section, which no server sees.
+  useEffect(() => {
+    if (window.location.hash === '#instructions') router.replace(instructionsHref());
+  }, [router]);
   const healthQuery = useQuery({ queryKey: gatewayKeys.health(), queryFn: () => browserGateway.health() });
   const capabilitiesQuery = useQuery({ queryKey: gatewayKeys.capabilities(), queryFn: () => browserGateway.capabilities() });
   const summaryQuery = useQuery({ queryKey: gatewayKeys.summary(undefined, undefined), queryFn: () => browserGateway.summary() });
-  const instructionsQuery = useQuery({ queryKey: gatewayKeys.instructions(), queryFn: () => browserGateway.instructions() });
   // A gateway started before inboxes existed has no such route; the summary line below covers it.
   const inboxesQuery = useQuery({ queryKey: gatewayKeys.emailInboxes(), queryFn: () => browserGateway.emailInboxes().catch(() => null) });
   const sweepsQuery = useQuery({ queryKey: gatewayKeys.sweepSummary(), queryFn: () => browserGateway.sweepSummary().catch(() => null) });
   const onboardingQuery = useQuery({ queryKey: gatewayKeys.onboarding(), queryFn: () => browserGateway.onboarding().catch(() => null) });
-  const watchedQuery = useQuery({ queryKey: gatewayKeys.watchedChats(), queryFn: () => browserGateway.watchedChats().catch(() => null) });
-  const sitesQuery = useQuery({ queryKey: gatewayKeys.jobSites(), queryFn: () => browserGateway.jobSites().catch(() => null) });
-  const needed = [healthQuery, capabilitiesQuery, summaryQuery, instructionsQuery];
+  const needed = [healthQuery, capabilitiesQuery, summaryQuery];
   const failed = needed.find((query) => query.isError);
   if (failed) return <LoadFailed error={failed.error} onRetry={() => Promise.all(needed.map((query) => query.refetch()))} />;
   const health = healthQuery.data;
   const capabilities = capabilitiesQuery.data;
   const summary = summaryQuery.data;
-  const instructions = instructionsQuery.data;
-  const optional = [inboxesQuery, sweepsQuery, onboardingQuery, watchedQuery, sitesQuery];
-  if (!health || !capabilities || !summary || !instructions || optional.some((query) => query.isPending)) return <Loading />;
+  const optional = [inboxesQuery, sweepsQuery, onboardingQuery];
+  if (!health || !capabilities || !summary || optional.some((query) => query.isPending)) return <Loading />;
   const inboxes = inboxesQuery.data ?? null;
   const sweeps = sweepsQuery.data ?? null;
   const onboarding = onboardingQuery.data ?? null;
-  const watched = watchedQuery.data ?? null;
-  const sites = sitesQuery.data ?? null;
   const connected = health.whatsapp === 'open';
   const whatsappOff = health.whatsapp === 'off';
   // Paused by the owner on Sources (still linked): not a fault, so not red.
   const whatsappPaused = health.whatsapp === 'paused';
   const telegramOn = health.telegram === 'open';
   const email = health.emailAlerts;
-
-  const choices = instructionsChoices(instructions, watched?.items ?? [], sites?.items ?? [], inboxes?.items ?? []);
-  const { initial, notice } = openingChoice(asked, choices, { chat: watched === null, site: sites === null, inbox: inboxes === null });
 
   const capabilityRows = Object.entries(capabilities).map(([source, capability]) => ({ source, capability, ...(CAPTURE_SOURCES[source] ?? { app: 'web' as const, label: source }) }));
   const captureApps = [...new Set(capabilityRows.map((row) => row.app))];
@@ -130,13 +127,13 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
   return (
     <div className="page-shell grid grid-cols-1 items-start lg:grid-cols-12">
       <div className="lg:col-span-12">
-        <PageHeader title="Gateway">See what is connected, and tell your agent what you want.</PageHeader>
+        <PageHeader title="Gateway">See what is connected to Job Gateway on this computer.</PageHeader>
       </div>
       <ScrollToHash />
       {onboarding && !onboarding.complete ? <SetupChecklist onboarding={onboarding} hidden={setupHidden} /> : null}
       {agentOn ? null : startAgent}
 
-      <Module title="Connections" className="self-start lg:col-span-5">
+      <Module title="Connections" className="lg:col-span-12">
         <dl className="text-[0.8125rem]">
           <ConnectionRow label="WhatsApp" icon={<SourceIcon platform="whatsapp" decorative />}>
             {whatsappOff ? (
@@ -264,8 +261,6 @@ export function GatewayView({ asked, setupHidden }: { asked: string | undefined;
           </ConnectionRow>
         </dl>
       </Module>
-
-      <AgentInstructionsPanel choices={choices} initial={initial} notice={notice} className="scroll-mt-2 self-start lg:col-span-7" />
 
       <PhoneCopyModule className="scroll-mt-2 lg:col-span-12" />
 

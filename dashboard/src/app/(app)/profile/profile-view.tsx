@@ -40,7 +40,7 @@ export function ProfileView() {
       {first ? <FirstVisit profile={profile} onStart={setStartWith} /> : <Filled profile={profile} startWith={startWith} />}
       <p className="max-w-[80ch] text-xs text-muted">
         Kept on this computer. Your AI agents can read and change it, and what they read goes to the company that runs them. Don&apos;t add passwords, card or ID numbers. To say which jobs you want, use{' '}
-        <Link href="/gateway#instructions" className="text-ink underline">your instructions</Link>.
+        <Link href="/agent?view=instructions#instructions" className="text-ink underline">your instructions</Link>.
       </p>
     </div>
   );

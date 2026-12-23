@@ -92,39 +92,19 @@ function JobsSkeleton({ shape }: { shape: Shape }) {
   );
 }
 
-function AgentSkeleton({ shape }: { shape: Shape }) {
+const AGENT_TITLES: Record<string, string> = { instructions: 'What you want', skills: 'Skills', notifications: 'Notifications' };
+
+function AgentSkeleton() {
+  const view = useSearchParams().get('view') ?? '';
   return (
-    <SkelPage label="your agent" className="grid grid-cols-1 items-start lg:grid-cols-12">
-      <Head title="Your agent" intro={1} className="lg:col-span-12" />
-      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-span-7">
-        <SkelModule title="What it decided">
-          <SkelRows count={8} badge />
-        </SkelModule>
+    <SkelPage label="your agent" className="flex flex-col">
+      <SkelHeader title="Your agent" intro={1} />
+      <div aria-hidden="true">
+        <SkelTabs widths={['w-24', 'w-28', 'w-20', 'w-28']} />
       </div>
-      <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-span-5">
-        {shape === 'website' ? (
-          <SkelModule title="Agent key">
-            <div className="flex flex-col gap-4 px-5 py-4">
-              <SkelLines lines={4} />
-              <Skel className="h-10 w-28" />
-            </div>
-          </SkelModule>
-        ) : null}
-        <SkelModule title={shape === 'website' ? 'Instructions for your agent' : 'What you told your agent'}>
-          <div className="px-5 py-4">
-            <SkelLines lines={3} />
-          </div>
-        </SkelModule>
-        <SkelModule title="Notifications">
-          <div className="flex flex-col gap-4 px-5 py-4">
-            <SkelLines lines={3} />
-            <Skel className="h-10 w-40" />
-          </div>
-        </SkelModule>
-        <SkelModule title="Skills for your agent">
-          <SkelRows count={2} badge />
-        </SkelModule>
-      </div>
+      <SkelModule title={AGENT_TITLES[view] ?? 'What it decided'}>
+        <SkelRows count={8} badge />
+      </SkelModule>
     </SkelPage>
   );
 }
@@ -218,26 +198,16 @@ function GatewaySkeleton() {
         <SkelRows count={5} badge />
       </SkelModule>
       <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-12">
-        <SkelModule title="Connections" className="lg:col-span-5">
+        <SkelModule title="Connections" className="lg:col-span-12">
           <SkelRows count={4} picture badge={false} />
         </SkelModule>
-        <SkelModule title="Instructions for your agent" className="lg:col-span-7">
+        <SkelModule title="Website jobs on your phone" className="lg:col-span-12">
           <div className="flex flex-col gap-4 px-5 py-4">
-            <Skel className="h-10 w-56" />
-            <Skel className="h-32 w-full" />
-            <div className="flex gap-2">
-              <Skel className="h-10 w-20" />
-              <Skel className="h-10 w-24" />
-            </div>
+            <SkelLines lines={3} className="max-w-xl" />
+            <Skel className="h-10 w-32" />
           </div>
         </SkelModule>
       </div>
-      <SkelModule title="Website jobs on your phone">
-        <div className="flex flex-col gap-4 px-5 py-4">
-          <SkelLines lines={3} className="max-w-xl" />
-          <Skel className="h-10 w-32" />
-        </div>
-      </SkelModule>
     </SkelPage>
   );
 }
@@ -357,7 +327,7 @@ export function RouteSkeleton() {
     case '/jobs':
       return <JobsSkeleton shape={shape} />;
     case '/agent':
-      return <AgentSkeleton shape={shape} />;
+      return <AgentSkeleton />;
     case '/sources':
       return <SourcesSkeleton shape={shape} />;
     case '/gateway':

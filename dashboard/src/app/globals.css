@@ -476,6 +476,12 @@
   .row-link[aria-current="true"] {
     background: #e9e9ee;
   }
+  /* Below 1024 px a list shows alone, with nothing open beside it to mark. */
+  @media (max-width: 63.99rem) {
+    .row-link[aria-current="true"]:not(:hover) {
+      background: transparent;
+    }
+  }
   .row-chevron {
     color: var(--color-faint);
     transition: transform 200ms var(--ease-land), color 150ms ease-out;
@@ -542,6 +548,61 @@
   }
   .filter-tab[aria-current="page"] .filter-tab-alert {
     color: #fff;
+  }
+  /* The switcher between a page's own pages: larger, and edge to edge on a phone. */
+  .filter-row.is-page .filter-tab {
+    min-height: 2.5rem;
+    padding: 0 1.25rem;
+    font-size: 0.875rem;
+  }
+  @media (max-width: 39.99rem) {
+    .filter-row.is-page {
+      display: flex;
+      flex-wrap: nowrap;
+      width: 100%;
+    }
+    .filter-row.is-page .filter-tab {
+      flex: 1 1 auto;
+      justify-content: center;
+      padding: 0 0.25rem;
+      font-size: 0.8125rem;
+    }
+  }
+  .filter-tab .tab-count,
+  .filter-tab[aria-current="page"] .tab-count {
+    min-width: 1.125rem;
+    padding: 0 0.3125rem;
+    background: var(--color-red);
+    color: #fff;
+    font-size: 0.6875rem;
+    line-height: 1.125rem;
+    font-weight: 700;
+    text-align: center;
+  }
+  /* Something opened from a list slides in where it takes the list's place (below 1024 px). */
+  @media (max-width: 63.99rem) and (prefers-reduced-motion: no-preference) {
+    .has-arrived-page {
+      animation: page-arrives 220ms var(--ease-land);
+    }
+  }
+  @keyframes page-arrives {
+    from {
+      opacity: 0.35;
+      transform: translateX(16px);
+    }
+  }
+  /* How long until a website is searched again: fills as the time passes. */
+  .time-bar {
+    display: block;
+    height: 4px;
+    overflow: hidden;
+    background: var(--color-line-soft);
+  }
+  .time-bar > span {
+    display: block;
+    height: 100%;
+    transform-origin: left;
+    transition: transform 500ms ease-out;
   }
 }
 

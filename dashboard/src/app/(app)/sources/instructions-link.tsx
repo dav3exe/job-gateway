@@ -1,12 +1,11 @@
 'use client';
 
 import Link from 'next/link';
-import { useDataSource } from '@/components/data-source';
-import { instructionsHref } from '@/lib/setup-links';
+import { instructionsHref } from '@/lib/agent-pages';
 import type { SendPolicy } from '@/schemas/gateway.schema';
 
 interface InstructionsLinkProps {
-  /** The source as the Gateway page's For dropdown names it: chat:<id>, site:<id> or inbox:<id>. */
+  /** The source as the Agent page's instructions box names it: chat:<id>, site:<id> or inbox:<id>. */
   forValue: `chat:${string}` | `site:${string}` | `inbox:${string}`;
   instructions: string | null;
   sendPolicy: SendPolicy | null;
@@ -25,18 +24,18 @@ export function instructionsSummary(instructions: string | null, sendPolicy: Sen
 
 /**
  * Whether a source has its own agent instructions or Sending choice, in words, as a link to the one
- * instructions editor on the Gateway page with that source chosen. A source without its own gets a
+ * instructions editor on the Agent page with that source chosen. A source without its own gets a
  * quiet "Add instructions", so the way to write them is always one click away.
  */
 export function InstructionsLink({ forValue, instructions, sendPolicy, name }: InstructionsLinkProps) {
-  const href = instructionsHref(useDataSource(), forValue);
+  const href = instructionsHref(forValue);
   const summary = instructionsSummary(instructions, sendPolicy);
   const own = summary !== null;
 
   return (
     <Link href={href} className={`underline ${own ? 'text-ink' : 'text-muted'}`}>
       {summary ?? 'Add instructions'}
-      <span className="sr-only"> for {name}, on the Gateway page</span>
+      <span className="sr-only"> for {name}, on the Agent page</span>
     </Link>
   );
 }

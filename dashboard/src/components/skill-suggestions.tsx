@@ -5,12 +5,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
+import { Module } from '@/components/module';
 import { RetryButton } from '@/components/retry-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { mySuggestions, suggestSkill } from '@/lib/hosted-client';
 import { accountKeys } from '@/lib/query-keys';
+import { cn } from '@/lib/utils';
 import { suggestionSchema, type MySuggestion, type SuggestionInput } from '@/schemas/skill-suggestion.schema';
 
 /** Answers come days apart, and every read wakes the free database. */
@@ -28,7 +30,7 @@ function standing({ name, status, note, skillName }: MySuggestion): string {
   return `Our team will not add this one. ${note ?? ''}`.trim();
 }
 
-/** The foot of the skills box (S3): suggest a skill, and what became of the ones this person suggested. */
+/** Under the skills (S3): suggest a skill, and what became of the ones this person suggested. */
 export function SkillSuggestions() {
   const client = useQueryClient();
   const suggestions = useQuery({ queryKey: accountKeys.skillSuggestions(), queryFn: mySuggestions, staleTime: STALE_MS });
@@ -36,10 +38,10 @@ export function SkillSuggestions() {
   const [sent, setSent] = useState<string | null>(null);
   const items = suggestions.data ?? [];
   return (
-    <>
+    <Module title="Missing a skill?">
       {items.length > 0 ? (
         <section aria-labelledby="my-suggestions">
-          <h3 id="my-suggestions" className="border-t border-line-soft bg-paper px-5 py-2 text-xs font-bold text-muted">
+          <h3 id="my-suggestions" className="bg-paper px-5 py-2 text-xs font-bold text-muted">
             You suggested
           </h3>
           <ul>
@@ -58,7 +60,7 @@ export function SkillSuggestions() {
           <RetryButton onRetry={() => suggestions.refetch()} />
         </div>
       ) : null}
-      <div className="border-t border-line-soft px-5 py-3 text-[0.8125rem]">
+      <div className={cn('px-5 py-4 text-[0.8125rem]', (items.length > 0 || suggestions.isError) && 'border-t border-line-soft')}>
         {open ? (
           <SuggestForm
             onCancel={() => setOpen(false)}
@@ -73,15 +75,15 @@ export function SkillSuggestions() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p role="status" className="min-w-0 text-pretty break-words">
-              {sent ? `Thank you. ${sent} is with our team now.` : 'Know a skill that should be here?'}
+              {sent ? `Thank you. ${sent} is with our team now.` : 'Send us a link to a skill you would like. We check it before anyone can add it.'}
             </p>
-            <Button type="button" size="sm" onClick={() => setOpen(true)}>
+            <Button type="button" onClick={() => setOpen(true)}>
               {sent ? 'Suggest another' : 'Suggest a skill'}
             </Button>
           </div>
         )}
       </div>
-    </>
+    </Module>
   );
 }
 

@@ -41,7 +41,7 @@ interface DraftPanelProps {
    */
   variant?: 'detail' | 'approval';
   /** The job this draft is for, linked to it (approval variant). */
-  forJob?: { title: string; href: string };
+  forJob?: { title: string; href: string; company?: string | null; place?: string | null; foundIn?: string; why?: string | null };
   /** Another control is the view's one primary (red) button, for example an earlier draft in the list. */
   quiet?: boolean;
   /** Unfolded at first (approval variant). */
@@ -139,18 +139,33 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
           <span className="min-w-0 flex-1">
             <span id={`${idBase}-title`} className="block truncate text-[0.8125rem] font-bold">{forJob?.title ?? 'A job'}</span>
             <span className="block truncate text-xs text-muted">
+              {forJob?.company ? `${forJob.company} · ` : ''}
               {draft.channel ? (CHANNELS[draft.channel] ?? draft.channel) : 'Message'}
               {draft.to ? ` to ${draft.to}` : ''}
             </span>
           </span>
           <ChevronDown aria-hidden className="fold-chevron size-4.5 shrink-0 text-muted" strokeWidth={1.75} />
         </summary>
-        <div className="flex flex-col gap-3 px-5 pt-1 pb-5">
+        {/* The draft, with what the owner needs to judge it beside it (above it on a phone). */}
+        <div className="grid grid-cols-1 gap-x-8 gap-y-5 px-5 pt-1 pb-5 lg:grid-cols-[minmax(0,1fr)_18rem]">
         {forJob ? (
-          <Link href={forJob.href} className="self-start text-xs font-medium underline">
-            Read the job post
-          </Link>
+          <div className="text-[0.8125rem] lg:order-last lg:border-l lg:border-line-soft lg:pl-8">
+            <dl className="mb-3 grid grid-cols-2 gap-x-4 gap-y-2.5 lg:grid-cols-1">
+              {([['Company', forJob.company], ['Where', forJob.place], ['Found on', forJob.foundIn], ['Why your agent picked it', forJob.why]] as const).map(([label, value]) =>
+                value ? (
+                  <div key={label} className="min-w-0 [overflow-wrap:anywhere]">
+                    <dt className="text-xs text-muted">{label}</dt>
+                    <dd>{value}</dd>
+                  </div>
+                ) : null,
+              )}
+            </dl>
+            <Link href={forJob.href} className="font-medium underline">
+              Read the job post
+            </Link>
+          </div>
         ) : null}
+        <div className="flex min-w-0 flex-col gap-3">
 
         {mode === 'back' ? (
           <>
@@ -195,6 +210,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
         <p role="status" className={`text-xs empty:hidden ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
           {result?.message}
         </p>
+        </div>
         </div>
       </details>
     );

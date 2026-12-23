@@ -56,8 +56,8 @@ async function saveSourceInstructions(api: GatewayApi, kind: 'chat' | 'site' | '
 }
 
 /**
- * Saves the instructions chosen in the Gateway page's "For" dropdown: general, an app, or one watched chat,
- * job website or alert inbox (the same values as /gateway?for=).
+ * Saves the instructions chosen on the Agent page: general, an app, or one watched chat,
+ * job website or alert inbox (the same values as ?for= on the Agent page).
  */
 async function saveInstructionsFor(api: GatewayApi, target: string, input: InstructionsSaveInput): Promise<ActionResult> {
   const parsedTarget = instructionsForSchema.safeParse(target);
