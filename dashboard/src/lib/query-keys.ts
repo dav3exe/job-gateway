@@ -33,6 +33,7 @@ export const gatewayKeys = {
   websiteSync: () => [...gatewayKeys.all, 'website-sync'] as const,
   jobSites: () => [...gatewayKeys.all, 'job-sites'] as const,
   emailInboxes: () => [...gatewayKeys.all, 'email-inboxes'] as const,
+  notes: () => [...gatewayKeys.all, 'notes'] as const,
   profile: () => [...gatewayKeys.all, 'profile'] as const,
   /** Not under profile(), so saving the profile does not read them again by itself. */
   profileChanges: () => [...gatewayKeys.all, 'profile-changes'] as const,
