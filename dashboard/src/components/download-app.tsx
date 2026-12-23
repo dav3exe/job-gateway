@@ -51,7 +51,7 @@ export function WindowsDownload({ primary, onPick }: { primary: boolean; onPick?
 
 const CHIPS = [
   { href: APP_DOWNLOADS.macArm, name: 'Apple Silicon', detail: 'M1 or later. "Chip: Apple M…" in About This Mac.' },
-  { href: APP_DOWNLOADS.macIntel, name: 'Intel', detail: '"Processor: Intel" in About This Mac. Search by meaning does not run on these.' },
+  { href: APP_DOWNLOADS.macIntel, name: 'Intel', detail: '"Processor: Intel" in About This Mac. Search does not run on these.' },
 ] as const;
 
 /** A browser cannot tell the two kinds of Mac apart, so the Mac button asks which one before the download starts. */

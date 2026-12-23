@@ -190,7 +190,7 @@ export function ConnectionState() {
   );
 }
 
-/** A red count on the Sources tab when job sites are overdue, never swept or need you; nothing otherwise. */
+/** A red count on the Sources tab when job sites are late, not searched yet or need you; nothing otherwise. */
 export function SweepBadge() {
   const source = useDataSource();
   const api = useJobsApi();

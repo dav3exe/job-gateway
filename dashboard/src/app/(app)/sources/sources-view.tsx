@@ -77,7 +77,7 @@ const NOT_WATCHING_ID = 'not-watching';
 const SITE_TABLE = {
   table: 'w-full border-collapse text-[0.8125rem] @max-4xl:block @4xl:table-fixed',
   body: '@max-4xl:block',
-  /** Column widths: Sweep fits its longest one-line state, the actions fit Sweep now (96 px) and More (32 px). */
+  /** Column widths: Status fits its longest one-line state, the actions fit Search now (104 px) and More (32 px). */
   cols: ['', 'w-[16.5rem]', 'w-[5.5rem]', 'w-[7.5rem]', 'w-[10rem]'],
 } as const;
 
@@ -348,7 +348,7 @@ function chatsHref(at: { q: string | undefined; app: string | undefined; page: n
 
 /**
  * Suggested and All chats: the chats you can start watching. A chat that the watched list (read a moment
- * earlier) shows in Watching is left out of both, so no chat offers Stop watching and Watch for jobs at once.
+ * earlier) shows in Watching is left out of both, so no chat offers Stop watching and Watch at once.
  */
 function ChatChoices({
   watchedIds,
@@ -722,7 +722,7 @@ function SitesTab({
   );
 }
 
-/** "4 sites watched · 1 overdue · 1 never swept", with each problem linked to its row. */
+/** "4 websites, 1 late, 1 not searched yet", with each problem linked to its row. */
 function SweepSummaryLine({ sites }: { sites: JobSite[] }) {
   const watched = sites.filter((site) => site.sweep.state !== 'paused');
   if (watched.length === 0) return null;

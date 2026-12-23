@@ -23,7 +23,7 @@ const TICK_MS = 30_000;
 
 /**
  * Below 56 rem of list width each row wraps into two lines that size themselves: the site fills the first
- * line beside its buttons (134 px: Sweep now, a 6 px gap, More), then the sweep takes what is left of the
+ * line beside its buttons (142 px: Search now, a 6 px gap, More), then the status takes what is left of the
  * second line beside the interval and the note icon, which sits in a 32 px box under More. The table itself
  * (SITE_TABLE) lives in page.tsx. The buttons come last in the markup (the laptop's column order), so on
  * phones the site and the buttons take order -1 to share the first line.
@@ -292,7 +292,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
           </div>
         </td>
 
-        {/* Actions, fixed widths so they line up: Sweep now (Watch when the site is off) and More. */}
+        {/* Actions, fixed widths so they line up: Search now (Watch when the site is off) and More. */}
         <td className={cn(CELL, 'pr-5 @max-4xl:-order-1 @max-4xl:shrink-0')}>
           <div className="flex items-center justify-end gap-1.5">
             {site.enabled ? (

@@ -67,7 +67,7 @@ An outcome needs status `applied`, or `contacted` or `replied` for an opportunit
 
 - Outcome buttons and the timeline on the job, in the current look, with loading, error and undo states.
 - The hosted dashboard is updated before people update their desktop app. `outcome` is therefore optional in its Zod schema, and the buttons stay hidden when the gateway does not send the field.
-- The buttons are also hidden when the page shows the account's copy (a phone, or no gateway), until O1-c.
+- On the account's copy (a phone, or no gateway) the buttons and the history work too since O1-c (built 23 Dec 2026).
 
 ### Finding replies in the owner's email (asked for by Tolu, 22 Dec 2026)
 
@@ -97,6 +97,8 @@ Owners forget to record outcomes, and the replies are already in an inbox many o
 **Settled by default, for Tolu to change:** the agent records outcomes from email without asking first, since each shows its email and can be removed. Inbox and Spam are both searched, because replies often land in Spam. It checks every 30 minutes with the alerts.
 
 **Built 22 Dec 2026 (O1-d), where it differs from the above:** every one-word company name needs a second clue, not only everyday words, since no word list can tell them apart. Sign-in codes, password emails and job adverts are never offered to the agent, and links in an email are replaced by the name of the site they lead to. When the owner applied with an address that is not one of their inboxes, no inbox is searched for that company, and the list says so. An archived email is not found: only the inbox and spam are searched.
+
+**Built 23 Dec 2026 (O1-c):** the account keeps a website job's answer, its date and its steps (`website_jobs.history`, at most 50). An answer given on the phone is noted like any other change and done by the gateway at its next sync. When an employer's email told the agent, the account learns only that it was an email: not who sent it, its subject or its text. A gateway older than this leaves the fields out, and what the account has stays. Before this goes live, everyone gets an email about it, as the privacy policy promises.
 
 ### Steps
 

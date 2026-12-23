@@ -474,8 +474,7 @@
     background: var(--color-paper);
   }
   .row-link[aria-current="true"] {
-    background: var(--color-paper);
-    box-shadow: inset 3px 0 0 var(--color-ink);
+    background: #e9e9ee;
   }
   .row-chevron {
     color: var(--color-faint);

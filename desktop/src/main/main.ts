@@ -231,12 +231,12 @@ function updateTray(): void {
       ...updateTrayItems(),
       { type: 'separator' },
       gateway.run === 'running' || gateway.run === 'starting'
-        ? { label: 'Stop the gateway', click: () => void gateway.stop() }
-        : { label: 'Start the gateway', click: () => void startGateway() },
+        ? { label: 'Turn off', click: () => void gateway.stop() }
+        : { label: 'Turn on', click: () => void startGateway() },
       { label: 'Open data folder', click: () => void shell.openPath(dataDir()) },
       { type: 'separator' },
       {
-        label: 'Quit (stops the gateway)',
+        label: 'Quit (also turns it off)',
         click: () => {
           app.quit();
         },
@@ -382,7 +382,7 @@ ipcMain.handle('panel:open-data-folder', async () => {
 });
 ipcMain.handle('panel:copy-agent-instructions', async () => {
   await refreshLive();
-  if (!keys || !live) return { ok: false, message: 'Start the gateway first.' };
+  if (!keys || !live) return { ok: false, message: 'Turn Job Gateway on first.' };
   // The gateway refuses the key until then anyway; handing it out would only confuse the agent.
   if (!live.account.agentAllowed) return { ok: false, message: 'Sign in on the website first.' };
   const text = await agentInstructions({ key: keys.agentApiKey, port: PORT, exe: process.execPath, appDir: join(ROOT, 'app'), platform: process.platform });

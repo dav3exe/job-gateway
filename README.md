@@ -20,7 +20,7 @@ A local service that gathers job posts from everywhere you look for work into on
 
 Only **watched** (monitored) chats have their messages stored. Every other chat is listed (so it can be picked on the dashboard's Sources page) but its messages are dropped.
 
-- Choose chats on the dashboard's **Sources** page ("Watch for jobs" / "Stop watching").
+- Choose chats on the dashboard's **Sources** page ("Watch" / "Stop watching").
 - A WhatsApp group whose name contains `TARGET_GROUP_NAME` is watched automatically when it is first seen, with role `job_source`. After that your choice on the dashboard wins.
 - Your other WhatsApp number is watched with role `self`, either from `SELF_SEED_FILE` or when it sends the `SELF_MARKER` phrase ("testing 1 2 3"). Telegram Saved Messages is always watched with role `self`.
 
@@ -296,7 +296,7 @@ Watched Telegram chats go through the same pipeline as WhatsApp (storage, OCR, v
 
 ## Choosing chats to watch
 
-On the dashboard's Sources page, "Watch for jobs" makes a group a job source and "Stop watching" stops capturing it (stored messages stay). Watching starts from that moment: earlier posts of a newly watched WhatsApp group are not fetched. `TARGET_GROUP_NAME` only applies when a group is first seen, so it never overrides your choice.
+On the dashboard's Sources page, "Watch" makes a group a job source and "Stop watching" stops capturing it (stored messages stay). Watching starts from that moment: earlier posts of a newly watched WhatsApp group are not fetched. `TARGET_GROUP_NAME` only applies when a group is first seen, so it never overrides your choice.
 
 ## Opportunities and drafts
 
@@ -417,7 +417,7 @@ npm.cmd start
 
 `prepare-app` compiles the gateway from `src/` into `desktop/app/` (it leaves the repository's own `dist/` alone). `npm.cmd run screenshots` starts the app, saves pictures of the window at 480 to 1920 px wide in the data folder, and quits. For a test run beside a gateway already on port 4100, set `JOB_GATEWAY_PORT` and `JOB_GATEWAY_DATA_DIR` first. Websites allowed to pair: the hosted dashboard (`HOSTED_DASHBOARD_ORIGINS` in `desktop/src/main/origins.ts`: https://jobgateway.dav3exe.dev, and the older https://job-gateway-one.vercel.app), the dashboard dev server `http://127.0.0.1:4200` when the app runs from source (`npm.cmd start`, never in an installer), and any extra ones in `settings.json` in the data folder as `{ "dashboardOrigins": ["https://..."] }`. The list is read when the app starts.
 
-**Voice notes and search** has a Download models button: the same pinned, hash-checked files as `npm.cmd run models:download` (about 790 MB, from `src/lib/model-download.ts`), fetched by `src/model-worker.ts` in its own process with progress, into the data folder. The gateway restarts to use them. Delete all data keeps them, since they hold none of the user's data. Under the app the WhatsApp QR code is shown only in the window, never printed to the log.
+**Voice notes and search** has a Download button: the same pinned, hash-checked files as `npm.cmd run models:download` (about 790 MB, from `src/lib/model-download.ts`), fetched by `src/model-worker.ts` in its own process with progress, into the data folder. The gateway restarts to use them. Delete all data keeps them, since they hold none of the user's data. Under the app the WhatsApp QR code is shown only in the window, never printed to the log.
 
 **Telegram** links from the window too (Link Telegram on its row): the owner enters the API ID and hash from my.telegram.org once (kept encrypted with the keychain, in `telegram-app.bin`), scans a QR code with Telegram on their phone, and types their two-step password if they have one. `src/telegram-login-worker.ts` does the login in its own process; the QR code and password prompt go to the window over the process channel and nothing is printed or logged; only the session is kept, encrypted in the database. The gateway then restarts with Telegram on.
 

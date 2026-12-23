@@ -24,7 +24,7 @@ import { instructionsChoices, openingChoice } from '@/lib/instructions-for';
 import { inboxCheckedAt, inboxIsOn, inboxProblem } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
 
-/** What it can capture, grouped by app: each capability's app and the words for its source. */
+/** What Job Gateway can read, grouped by app: each capability's app and the words for its source. */
 const CAPTURE_SOURCES: Record<string, { app: SourcePlatform; label: string }> = {
   individual: { app: 'whatsapp', label: 'One-to-one chats' },
   group: { app: 'whatsapp', label: 'Groups' },
