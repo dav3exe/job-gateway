@@ -4,11 +4,11 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { Layers } from 'lucide-react';
+import { BackLink } from '@/components/back-link';
 import { LoadFailed } from '@/components/load-failed';
 import { MessageItem } from '@/components/message-item';
 import { Module } from '@/components/module';
 import { PageHeader } from '@/components/page-header';
-import { RevealOnSmallScreens } from '@/components/reveal-on-small-screens';
 import { SourceIcon } from '@/components/source-icon';
 import { SourcePicture } from '@/components/source-picture';
 import { StatusBadge } from '@/components/status-badge';
@@ -24,6 +24,8 @@ import { gatewayKeys } from '@/lib/query-keys';
 import { charCount, firstChars } from '@/lib/text';
 import { formatFull, formatWhen } from '@/lib/format';
 import { jobCompany, jobTitle, originLabel, sourceLabel } from '@/lib/job-view';
+import { cn } from '@/lib/utils';
+import { useListPlace } from '@/hooks/use-list-place';
 import type { Chat, Job, Message, SearchHit } from '@/schemas/gateway.schema';
 
 const SOURCES = [
@@ -39,7 +41,6 @@ export type SearchApp = Exclude<SourceKey, 'all'>;
 /** Searches the owner can try from the resting page. */
 const EXAMPLES = ['night shift nursing', 'remote bookkeeping', 'driving jobs, home on weekends'];
 
-const SELECTED_ID = 'selected-result';
 
 function searchHref({ q, app, result }: { q?: string | undefined; app?: SourceKey | undefined; result?: string | undefined }): string {
   const params = new URLSearchParams();
@@ -117,19 +118,24 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
     enabled: query !== undefined,
     placeholderData: keepPreviousData,
   });
+  useListPlace(result);
   if (query && search.isError) return <LoadFailed error={search.error} onRetry={() => search.refetch()} />;
   if (query && !search.data) return <SearchLoading />;
   const hits = query ? (search.data?.hits ?? []) : [];
   const off = query ? (search.data?.off ?? null) : null;
   const words = query ? queryWords(query) : [];
   const selected = hits.find((hit) => hitId(hit) === result) ?? hits[0];
+  // Below 1024 px the results and the one opened are two views, as on Jobs and Messages.
+  const reading = result !== undefined && hits.length > 0;
 
   return (
     <div className="page-shell flex flex-col">
-      <PageHeader title="Search">
-        <p>Describe what you remember. It finds the post even if it used other words.</p>
-      </PageHeader>
-      <div className="flex flex-col items-start gap-5 [&>form]:w-full">
+      <div className={reading ? 'max-lg:sr-only' : undefined}>
+        <PageHeader title="Search">
+          <p>Describe what you remember. It finds the post even if it used other words.</p>
+        </PageHeader>
+      </div>
+      <div className={cn('flex flex-col items-start gap-5 [&>form]:w-full', reading && 'max-lg:hidden')}>
         <form action="/search" role="search" className="flex max-w-4xl gap-2">
           {app ? <input type="hidden" name="app" value={app} /> : null}
           <label htmlFor="q" className="sr-only">
@@ -200,7 +206,7 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
       ) : (
         <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[minmax(20rem,30rem)_minmax(0,1fr)]">
           {/* min-w-0 on both panes: a grid item is as wide as its longest line otherwise, and long titles pushed the phone page sideways. */}
-          <Module title="Results" aside={<span className="num">{hits.length}</span>} className="min-w-0">
+          <Module title="Results" aside={<span className="num">{hits.length}</span>} className={cn('min-w-0', reading && 'max-lg:hidden')}>
             <ul aria-label={`Results for ${query}`}>
               {hits.map((hit) => (
                 <li key={hitId(hit)}>
@@ -210,10 +216,9 @@ export function SearchView({ q, app, result }: { q: string | undefined; app: Sea
             </ul>
           </Module>
           {selected ? (
-            <div id={SELECTED_ID} className="min-w-0 scroll-mt-2">
+            <div className={cn('flex min-w-0 flex-col gap-4', reading ? 'has-arrived-page' : 'max-lg:hidden')}>
+              <BackLink href={searchHref({ q: query, app })} label="Results" />
               {'job' in selected ? <SelectedJob job={selected.job} words={words} /> : <SelectedMessageRead message={selected.message} />}
-              {/* Only when a result was chosen: a fresh search keeps the list in view on a phone. */}
-              {result ? <RevealOnSmallScreens targetId={SELECTED_ID} selectionKey={result} /> : null}
             </div>
           ) : null}
         </div>
