@@ -12,7 +12,7 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { safeHref } from '@/lib/job-view';
-import { instructionsHref } from '@/lib/setup-links';
+import { instructionsHref } from '@/lib/agent-pages';
 import { cn } from '@/lib/utils';
 import { SWEEP_HOURS, type JobSite, type Sweep, type SweepState } from '@/schemas/gateway.schema';
 import { HOSTED_SWEEP_HOURS } from '@/schemas/website-store.schema';
@@ -36,7 +36,7 @@ type Result = { ok: boolean; message: string };
 
 /** Every state is a word, and red only where it needs the owner; its detail follows in muted text. */
 const STATES: Record<SweepState, { word: string; tone: Tone }> = {
-  scheduled: { word: 'Up to date', tone: 'ink' },
+  scheduled: { word: 'On schedule', tone: 'ink' },
   due: { word: 'Due now', tone: 'ink' },
   overdue: { word: 'Late', tone: 'red' },
   never: { word: 'Not searched yet', tone: 'red' },
@@ -101,22 +101,21 @@ function useNow(): number {
 }
 
 /** The server worked the state out when the page loaded; a scheduled site can fall due since. */
-function liveSweep(sweep: Sweep, now: number): { state: SweepState; detail: string | null; phoneDetail: string | null } {
+function liveSweep(sweep: Sweep, now: number): { state: SweepState; word: string; detail: string | null; progress: number } {
   const dueAt = sweep.nextDueAt ? new Date(sweep.nextDueAt).getTime() : null;
   const state: SweepState = sweep.state === 'scheduled' && dueAt !== null && dueAt <= now ? 'due' : sweep.state;
 
+  const passed = dueAt === null ? 0 : 1 - (dueAt - now) / (sweep.everyHours * 3_600_000);
+  // Empty before the first search and while paused; full once it is due.
+  const progress = state === 'scheduled' ? Math.min(1, Math.max(0, passed)) : state === 'paused' || state === 'never' ? 0 : 1;
+
   let detail: string | null = null;
-  if (state === 'scheduled' && dueAt !== null) detail = `next in ${shortSpan(dueAt - now)}`;
-  else if (state === 'overdue' && dueAt !== null) detail = `by ${shortSpan(now - dueAt)}`;
+  if (state === 'overdue' && dueAt !== null) detail = `by ${shortSpan(now - dueAt)}`;
   else if (state === 'due') detail = 'waiting for your agent';
   else if (state === 'needs_you') detail = 'sign in on the site';
   else if (state === 'paused') detail = null;
-  // Phones (Tolu, 10 Dec 2026): a short form that fits beside the interval, "in 26 h" or "Needs you to sign in".
-  let phoneDetail = detail;
-  if (state === 'scheduled' && dueAt !== null) phoneDetail = `in ${shortSpan(dueAt - now)}`;
-  else if (state === 'needs_you') phoneDetail = 'to sign in';
-  else if (state === 'due') phoneDetail = null;
-  return { state, detail, phoneDetail };
+  const word = state === 'scheduled' && dueAt !== null ? `Next in ${shortSpan(dueAt - now)}` : STATES[state].word;
+  return { state, word, detail, progress };
 }
 
 /** A job site's row, and under it, when the site asked for a sign-in, the note the page passes in. */
@@ -142,7 +141,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
   const canChooseReader = source === 'gateway' && site.gatewayHelp !== null;
   const counts = checkCounts(site);
 
-  const { state, detail, phoneDetail } = liveSweep(site.sweep, now);
+  const { state, word, detail, progress } = liveSweep(site.sweep, now);
   const tone = STATES[state].tone;
   const href = safeHref(site.url);
   const summary = instructionsSummary(site.instructions, site.sendPolicy);
@@ -216,23 +215,29 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
           </div>
         </th>
 
-        {/* Status: a small square, the state in a word and its timing on one line. */}
+        {/* Status: the state in a word with its timing, over a bar that fills towards the next search (Tolu, 23 Dec 2026). */}
         <td className={cn(CELL, '@max-4xl:min-w-0 @max-4xl:flex-1')}>
-          <div className="flex min-w-0 items-center gap-2">
-            <span aria-hidden className={cn('size-2 shrink-0', tone === 'red' ? 'bg-red' : tone === 'muted' ? 'bg-edge' : 'bg-ink')} />
-            <span className={cn('shrink-0 font-medium whitespace-nowrap', tone === 'red' && 'text-red-deep', tone === 'muted' && 'font-normal text-muted')}>{STATES[state].word}</span>
+          <div className="flex min-w-0 items-baseline gap-1.5">
+            <span className={cn('shrink-0 font-medium whitespace-nowrap', tone === 'red' && 'text-red-deep', tone === 'muted' && 'font-normal text-muted')} suppressHydrationWarning>
+              {word}
+            </span>
             {detail ? (
-              <span className="num min-w-0 truncate text-xs text-muted">
-                {/* Phones (a list under 32 rem) get the short form. */}
-                <span className="@max-lg:hidden" suppressHydrationWarning>
-                  {detail}
-                </span>
-                <span className="hidden @max-lg:inline" suppressHydrationWarning>
-                  {phoneDetail}
-                </span>
+              <span className="num min-w-0 truncate text-xs text-muted" suppressHydrationWarning>
+                {detail}
               </span>
             ) : null}
           </div>
+          <span
+            role="progressbar"
+            aria-label={`Time to the next search of ${site.name}`}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(progress * 100)}
+            className="time-bar mt-1.5 max-w-[15rem]"
+            suppressHydrationWarning
+          >
+            <span className={tone === 'red' ? 'bg-red' : 'bg-ink'} style={{ transform: `scaleX(${progress.toFixed(3)})` }} suppressHydrationWarning />
+          </span>
         </td>
 
         {/* Every: the interval, editable in place. */}
@@ -439,7 +444,7 @@ export function SiteRow({ site, alert }: { site: JobSite; alert: ReactNode }) {
                       </Button>
                     ) : null}
                     <Button asChild variant="menu" size="menu">
-                      <Link href={instructionsHref(source, `site:${site.id}`)}>
+                      <Link href={instructionsHref(`site:${site.id}`)}>
                         <FileText aria-hidden className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} />
                         <span className="min-w-0">
                           Instructions for your agent

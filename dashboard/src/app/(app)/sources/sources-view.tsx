@@ -26,6 +26,7 @@ import { SkelModule, SkelRows } from '@/components/skeleton';
 import { browserGateway } from '@/lib/gateway-browser';
 import { inboxProblem } from '@/lib/inboxes';
 import { gatewayKeys } from '@/lib/query-keys';
+import { selfChatName } from '@/lib/job-view';
 import { cn } from '@/lib/utils';
 import type { Chat, Health, JobSite } from '@/schemas/gateway.schema';
 import { AddSourcePanel } from './add-source-panel';
@@ -208,7 +209,7 @@ function GatewaySources({ address: parsed }: { address: SourcesAddress }) {
               {entry.count !== undefined ? <span className="num"> {entry.count}</span> : null}
               {'needsYou' in entry && entry.needsYou !== undefined && entry.needsYou > 0 ? (
                 <>
-                  <span className="filter-tab-alert num ml-1.5 whitespace-nowrap max-sm:sr-only">{entry.needsYou} needs you</span>
+                  <span className="filter-tab-alert num ml-1.5 whitespace-nowrap max-sm:sr-only">{entry.needsYou} {entry.needsYou === 1 ? 'needs' : 'need'} you</span>
                   <span aria-hidden className="ml-1.5 inline-block size-2 bg-red align-middle sm:hidden" />
                 </>
               ) : null}
@@ -250,7 +251,7 @@ function ChatsTab({
   watchingPage: number;
   from: Batch;
 }) {
-  // Your own two chats (second number, Saved Messages) stay first; every other watched group, channel and
+  // Your own chats (yourself on WhatsApp, another number of yours, Saved Messages) stay first; every other watched group, channel and
   // chat follows in alphabetical order across both apps, so a newly watched one lands in its place.
   const watchedChats = [...watched].sort(
     (a, b) =>
@@ -579,7 +580,7 @@ function ChatAppsBox({ health }: { health: Health | null }) {
 /** A watched chat: its picture, name, kind and role, its own instructions, this week's jobs and Stop watching. */
 function WatchedChatRow({ chat }: { chat: Chat }) {
   const self = chat.role === 'self';
-  const name = self && chat.platform !== 'telegram' ? 'Your own chat' : (chat.name ?? 'Unnamed group');
+  const name = self ? selfChatName(chat) : (chat.name ?? 'Unnamed group');
   const waiting = chat.messageCount === 0 && chat.role === 'job_source';
   return (
     <li className={ROW}>
