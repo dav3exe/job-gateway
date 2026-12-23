@@ -1,4 +1,4 @@
-import type { ChatApp, LinkCode, PanelApi, PanelState } from '../shared/types.js';
+import type { ChatApp, LinkCode, NoticeKinds, PanelApi, PanelState } from '../shared/types.js';
 import { LINE_ICONS, MARKS, type LineIcon } from './icons.mjs';
 
 declare global {
@@ -18,6 +18,8 @@ const ui = {
   linkCode: null as LinkCode | null,
   linking: false,
   telegramOpen: false,
+  /** The list of what to be told about. */
+  noticesOpen: false,
   /** What is typed in the window's fields, kept across redraws (never the password). */
   fields: new Map<string, string>(),
 };
@@ -735,6 +737,66 @@ function updateRow(state: PanelState): HTMLElement {
   );
 }
 
+const NOTICE_LABELS: [keyof NoticeKinds, string][] = [
+  ['drafts', 'A draft is waiting for my approval'],
+  ['answers', 'My agent finds an interview or a job offer in my email'],
+  ['signIn', 'A job website needs me to sign in'],
+  ['connections', 'WhatsApp, Telegram or an email inbox stops working'],
+  ['newJobs', 'New jobs have come in (one notification a day at most)'],
+];
+
+/** The Notifications row: one switch, and what to be told about, closed until asked for. */
+function notificationsRow({ notifications: { supported, on, kinds } }: PanelState): HTMLElement {
+  const open = on && ui.noticesOpen;
+  const toggle = h('button', { class: 'text-button', type: 'button', 'data-key': 'notices-open', 'aria-expanded': String(open) }, open ? 'Close' : 'Choose what to be told about');
+  toggle.addEventListener('click', () => {
+    ui.noticesOpen = !ui.noticesOpen;
+    draw();
+  });
+  const choice = ([kind, label]: [keyof NoticeKinds, string]) => {
+    const key = `notice-${kind}`;
+    const box = h('input', { type: 'checkbox', 'data-key': key, checked: kinds[kind], disabled: ui.busy.has(key) });
+    box.addEventListener('change', () => {
+      void act(key, () => panel.setNotifications({ kinds: { [kind]: !kinds[kind] } }));
+    });
+    return h('label', { class: 'check-row' }, box, h('span', {}, label));
+  };
+  return h(
+    'li',
+    { class: 'row row-top' },
+    h(
+      'div',
+      { class: 'row-main' },
+      h('p', { class: 'row-title' }, 'Notifications'),
+      h(
+        'p',
+        { class: 'row-note' },
+        !supported ? 'This computer cannot show them.' : on ? 'On. This computer tells you when something needs you, even when this window is closed' : 'Off. Open Job Gateway to see what needs you',
+      ),
+      supported && on ? toggle : null,
+      open
+        ? h(
+            'fieldset',
+            { class: 'checks' },
+            h('legend', {}, 'Tell me when'),
+            ...NOTICE_LABELS.map(choice),
+            button(
+              'Show a test notification',
+              'notice-test',
+              async () => {
+                await panel.testNotification();
+                ui.results.set('notice-test', { text: "Sent. If you don't see it, allow notifications from Job Gateway in your computer's settings.", error: false });
+              },
+              { small: true },
+            ),
+            resultLine('notice-test'),
+          )
+        : null,
+    ),
+    supported ? switchControl('Notifications', 'notices', on, (next) => panel.setNotifications({ on: next })) : null,
+  );
+}
+
 function settingsModule(state: PanelState): HTMLElement {
   return module(
     'On this computer',
@@ -754,6 +816,7 @@ function settingsModule(state: PanelState): HTMLElement {
         ),
         switchControl('Start when I sign in', 'login', state.startAtLogin, (next) => panel.setStartAtLogin(next)),
       ),
+      notificationsRow(state),
       h(
         'li',
         { class: 'row' },
@@ -847,7 +910,7 @@ async function refresh(): Promise<void> {
   if (last.live?.whatsapp.status === 'open') ui.linking = false;
   if (last.live?.telegram.status === 'open' && !last.telegram.login) ui.telegramOpen = false;
   // Never redraw under someone typing: it would move the caret (and a password field would empty).
-  if (document.activeElement instanceof HTMLInputElement && page?.contains(document.activeElement)) return;
+  if (document.activeElement instanceof HTMLInputElement && document.activeElement.type !== 'checkbox' && page?.contains(document.activeElement)) return;
   draw();
 }
 

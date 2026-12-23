@@ -12,6 +12,7 @@ import { accountUrl, dashboardOrigins } from './origins.js';
 import { agentInstructions } from './agent-instructions.js';
 import { installWarning } from './install-location.js';
 import { Updater } from './updater.js';
+import { Notifier } from './notifier.js';
 
 /** The hosted dashboard calls the gateway here, so it is the default; JOB_GATEWAY_PORT moves it (tests, a second copy). */
 const PORT = Number(process.env.JOB_GATEWAY_PORT ?? 4100);
@@ -23,6 +24,8 @@ const ROOT = join(__dirname, '..', '..');
 // JOB_GATEWAY_DATA_DIR keeps a test run's data apart from the real one.
 if (process.env.JOB_GATEWAY_DATA_DIR) app.setPath('userData', process.env.JOB_GATEWAY_DATA_DIR);
 if (!app.requestSingleInstanceLock()) app.quit();
+// Windows shows an app's notifications only under the id its installer gave the Start menu entry (package.json, appId).
+if (process.platform === 'win32') app.setAppUserModelId('dev.jobgateway.desktop');
 
 let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
@@ -74,6 +77,16 @@ const api = new GatewayApi(
   () => keys?.apiKey ?? '',
 );
 
+const notifier = new Notifier({
+  dir: dataDir(),
+  api,
+  running: () => gateway.run === 'running',
+  open: (path) => {
+    if (path === null) showWindow();
+    else void shell.openExternal(new URL(path, accountUrl(!app.isPackaged)).href);
+  },
+});
+
 async function refreshLive(): Promise<void> {
   if (gateway.run !== 'running') {
     live = null;
@@ -101,6 +114,7 @@ async function state(): Promise<PanelState> {
     models: models.state,
     telegram: { appSaved: telegramApp !== null, login: telegramLogin.state },
     update: updater.state,
+    notifications: notifier.state,
     installWarning: app.isPackaged ? installWarning(process.execPath, process.platform) : null,
   };
 }
@@ -276,9 +290,10 @@ async function deleteAllData(): Promise<{ deleted: boolean }> {
   }
   telegramLogin.cancel();
   telegramApp = null;
-  for (const name of ['gateway.log', 'keys.bin', 'telegram-app.bin', 'screenshots']) rmSync(join(dir, name), { recursive: true, force: true });
+  for (const name of ['gateway.log', 'keys.bin', 'telegram-app.bin', 'notifications.json', 'screenshots']) rmSync(join(dir, name), { recursive: true, force: true });
   keys = null;
   live = null;
+  notifier.forget();
   gateway.activity.length = 0;
   gateway.note('info', 'All data deleted');
   await startGateway();
@@ -354,6 +369,13 @@ ipcMain.handle('panel:set-start-at-login', (_event, on: unknown) => {
   // Windows passes --hidden at sign-in; macOS reports wasOpenedAtLogin instead.
   app.setLoginItemSettings({ openAtLogin: on === true, args: ['--hidden'] });
   changed();
+});
+ipcMain.handle('panel:set-notifications', (_event, change: unknown) => {
+  notifier.set(change);
+  changed();
+});
+ipcMain.handle('panel:test-notification', () => {
+  notifier.test();
 });
 ipcMain.handle('panel:open-data-folder', async () => {
   await shell.openPath(dataDir());
@@ -528,7 +550,10 @@ void app.whenReady().then(async () => {
   createWindow();
   createTray();
   void models.check();
-  if (!SCREENSHOTS) updater.start();
+  if (!SCREENSHOTS) {
+    updater.start();
+    notifier.start();
+  }
   const starting = startGateway();
   if (SCREENSHOTS) {
     await starting;

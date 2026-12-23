@@ -611,3 +611,52 @@ li.row:last-child {
 .is-error-text {
   color: var(--red);
 }
+
+/* A row whose controls stay at the top while it opens downwards. */
+.row-top {
+  align-items: flex-start;
+}
+/* Underlined words that open something. */
+.text-button {
+  min-height: 1.75rem;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 0.18em;
+  cursor: pointer;
+}
+.checks {
+  display: grid;
+  justify-items: start;
+  margin: 0.5rem 0 0;
+  padding: 0;
+  border: 0;
+}
+.checks legend {
+  padding: 0;
+  font-size: 0.8125rem;
+  font-weight: 700;
+}
+.checks .button {
+  margin-top: 0.5rem;
+}
+.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.625rem;
+  padding: 0.375rem 0;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.check-row input {
+  flex: none;
+  width: 1.125rem;
+  height: 1.125rem;
+  margin: 0.0625rem 0 0;
+  accent-color: var(--ink);
+}

@@ -368,3 +368,9 @@ export const checkListingUrlsBodySchema = z.strictObject({ urls: listingUrls });
 
 /** read_page: one page of the source's own site. */
 export const readPageQuerySchema = z.object({ url: z.string().trim().min(1).max(2000) });
+
+/** GET /api/attention: new jobs are counted from `since` (now when left out, so none). */
+export const attentionQuerySchema = z.object({ since: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional() });
+
+/** PUT /api/devices/current: this paired browser shows the website's own notifications, or stopped. */
+export const currentDeviceBodySchema = z.strictObject({ pushOn: z.boolean() });

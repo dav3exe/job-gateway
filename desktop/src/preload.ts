@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import type { ChatApp, PanelApi } from './shared/types.js';
+import type { ChatApp, NotificationChange, PanelApi } from './shared/types.js';
 
 /** The only things the window can ask for. It never gets a key or Node access. */
 const panel: PanelApi = {
@@ -16,6 +16,8 @@ const panel: PanelApi = {
   linkCode: () => ipcRenderer.invoke('panel:link-code'),
   removeBrowser: (id: string) => ipcRenderer.invoke('panel:remove-browser', id),
   setStartAtLogin: (on: boolean) => ipcRenderer.invoke('panel:set-start-at-login', on),
+  setNotifications: (change: NotificationChange) => ipcRenderer.invoke('panel:set-notifications', change),
+  testNotification: () => ipcRenderer.invoke('panel:test-notification'),
   openDataFolder: () => ipcRenderer.invoke('panel:open-data-folder'),
   copyAgentInstructions: () => ipcRenderer.invoke('panel:copy-agent-instructions'),
   openWebsite: () => ipcRenderer.invoke('panel:open-website'),

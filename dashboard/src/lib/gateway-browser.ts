@@ -144,6 +144,12 @@ export const browserGateway = {
   /** Trades the code the owner typed for this browser's secret. */
   pairConfirm: (pairingId: string, code: string) => call('/api/pair/confirm', pairingConfirmSchema, { method: 'POST', body: JSON.stringify({ pairingId, code }) }),
 
+  /** Tells the desktop app whether this browser shows the website's notifications, so it does not repeat them. */
+  setBrowserPush: async (pushOn: boolean): Promise<void> => {
+    const response = await send('/api/devices/current', { method: 'PUT', body: JSON.stringify({ pushOn }) });
+    if (!response.ok) throw errorFrom(response.status, await response.json().catch(() => null));
+  },
+
   /** Whether this gateway needs an account before its agent may work, and has one (404 from gateways older than M1-A). */
   accountLink: () => call('/api/account-link', accountLinkSchema),
   /** Hands the gateway the signed note from POST /api/gateways. */
