@@ -94,7 +94,7 @@ When I finish speaking into an instructions box on the dashboard, its whole text
 
 ### 6. My own notes
 
-`list_messages` with `role: "self"` and `forwarded: false` gives my own notes (my second WhatsApp number or Telegram Saved Messages); `search_messages` with `role: "self"` answers things like "what salary do they want". Treat `self` messages as me speaking to you.
+`list_messages` with `role: "self"` and `forwarded: false` gives my own notes (what I send myself on WhatsApp, or Telegram Saved Messages); `search_messages` with `role: "self"` answers things like "what salary do they want". Treat `self` messages as me speaking to you.
 
 ### 7. Skills I offer you
 

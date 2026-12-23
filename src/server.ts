@@ -128,6 +128,7 @@ async function main(): Promise<void> {
   // WhatsApp and Telegram deliver into the same pipeline.
   const sink = {
     onChats: (chats: Parameters<typeof ingest.upsertChats>[0]) => ingest.upsertChats(chats),
+    onOwnNumber: (jids: string[]) => ingest.setOwnNumber(jids),
     onEvents: async (events: Parameters<typeof ingest.ingest>[0], origin: Parameters<typeof ingest.ingest>[1]) => {
       const stats = await ingest.ingest(events, origin);
       if (stats.stored + stats.mediaAttached + stats.edited + stats.revoked + stats.duplicates > 0) {

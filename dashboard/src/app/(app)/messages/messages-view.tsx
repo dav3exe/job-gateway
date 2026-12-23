@@ -19,6 +19,7 @@ import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway } from '@/lib/gateway-browser';
 import { formatDay, formatWhen } from '@/lib/format';
 import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/paging';
+import { selfChatName } from '@/lib/job-view';
 import { gatewayKeys } from '@/lib/query-keys';
 import type { Chat, Message } from '@/schemas/gateway.schema';
 
@@ -82,8 +83,8 @@ function chatKind(chat: Chat): string {
   return `${app} ${kind}`;
 }
 
-function chatName(chat: Pick<Chat, 'name' | 'role'>): string {
-  return chat.name?.trim() || (chat.role === 'self' ? 'Your notes' : 'Unnamed chat');
+function chatName(chat: Pick<Chat, 'name' | 'role' | 'platform'>): string {
+  return chat.role === 'self' ? selfChatName(chat) : chat.name?.trim() || 'Unnamed chat';
 }
 
 /** The chat list's second line: who sent the newest message and its first words, or its kind when it has no text. */
@@ -216,7 +217,7 @@ function ChatList({ chats, total, selectedId, place }: { chats: Chat[]; total: n
         {place.q ? (
           <>No watched chat has &ldquo;{place.q}&rdquo; in its name. </>
         ) : place.filter === 'yours' ? (
-          <>None of your own chats are set up yet. What you send to your second WhatsApp number or your Telegram Saved Messages shows here. </>
+          <>None of your own chats are set up yet. What you send to yourself on WhatsApp or Telegram shows here. </>
         ) : (
           <>No messages here yet. They appear here as soon as you watch a chat. </>
         )}
@@ -315,7 +316,7 @@ function VoiceList({
               <SourcePicture platform={note.platform} chat={chats.find((chat) => chat.id === note.chatId) ?? { id: note.chatId }} />
               <span className="min-w-0">
                 <span className="flex items-baseline gap-2">
-                  <span className="truncate text-[0.8125rem] font-bold">{chatName({ name: note.chatName ?? null, role: note.chatRole })}</span>
+                  <span className="truncate text-[0.8125rem] font-bold">{chatName({ name: note.chatName ?? null, role: note.chatRole, platform: note.platform })}</span>
                   <time dateTime={note.sentAt} className="num ml-auto shrink-0 text-[0.6875rem] text-muted">
                     {formatWhen(note.sentAt)}
                   </time>

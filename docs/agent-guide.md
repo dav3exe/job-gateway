@@ -162,7 +162,7 @@ Check `list_dictations` at the start of every turn. To answer in time while you 
 
 ### 6. The owner's own notes
 
-`list_messages` with `role: "self"` and `forwarded: false` gives the owner's own notes and preferences (from their second WhatsApp number or Telegram Saved Messages). `search_messages` with `role: "self"` answers questions such as "what salary do they want". Treat `self` messages as the owner speaking to you directly.
+`list_messages` with `role: "self"` and `forwarded: false` gives the owner's own notes and preferences (what they send themselves on WhatsApp, or Telegram Saved Messages). `search_messages` with `role: "self"` answers questions such as "what salary do they want". Treat `self` messages as the owner speaking to you directly.
 
 ### 7. Skills the owner offers you
 
@@ -235,7 +235,7 @@ Every job has `post.platform` and `post.source`:
 | `post.platform` | `post.source` | What it is |
 | --- | --- | --- |
 | `whatsapp` | `job_source` | Posts in watched WhatsApp groups: third-party listings, text or image flyers |
-| `whatsapp` | `self` | The owner's second number: forwards (`isForwarded: true`) and notes |
+| `whatsapp` | `self` | The owner's chat with themselves (or another number of theirs): forwards (`isForwarded: true`) and notes |
 | `telegram` | `job_source` | Posts in watched Telegram groups and channels |
 | `telegram` | `self` | The owner's Telegram Saved Messages: forwards and notes |
 | `web` | `website` | Jobs an agent or the owner reported from a website (`post.url`, often a `sourceId`) |
