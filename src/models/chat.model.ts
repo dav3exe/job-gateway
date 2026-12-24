@@ -2,6 +2,7 @@ import type { Chat, Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { ChatType } from '../schemas/normalized-event.schema.js';
+import { KEEP_JOB_STATUSES } from './message.model.js';
 
 export type ChatRole = 'job_source' | 'self';
 
@@ -145,6 +146,16 @@ export function findChatById(prisma: PrismaClient, id: string) {
   return prisma.chat.findUnique({ where: { id }, include: { _count: { select: { messages: true } } } });
 }
 
+const jobChoiceSelect = { id: true, status: true, statusChangedAt: true } satisfies Prisma.JobPostSelect;
+type JobChoice = { status: string; statusChangedAt: Date | null };
+
+/** Whether job `a` is the one to keep over `b`, for one message: a job acted on wins, then the later status change. */
+function actedOnMore(a: JobChoice, b: JobChoice): boolean {
+  const keeps = (job: JobChoice) => (KEEP_JOB_STATUSES as readonly string[]).includes(job.status);
+  if (keeps(a) !== keeps(b)) return keeps(a);
+  return (a.statusChangedAt?.getTime() ?? 0) > (b.statusChangedAt?.getTime() ?? 0);
+}
+
 /**
  * Folds `dropId` into `keepId` in one transaction: messages move across (a message both rows
  * already hold is kept once, on the kept row), settings are combined, and the dropped row's
@@ -155,9 +166,30 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
     const keep = await tx.chat.findUniqueOrThrow({ where: { id: keepId } });
     const drop = await tx.chat.findUniqueOrThrow({ where: { id: dropId } });
     const kept = await tx.message.findMany({ where: { chatId: keepId }, select: { waMessageId: true } });
-    await tx.message.deleteMany({
-      where: { chatId: dropId, waMessageId: { in: kept.map((message) => message.waMessageId) } },
+    const shared = { chatId: dropId, waMessageId: { in: kept.map((message) => message.waMessageId) } };
+    // A dropped copy with a job, or with leads picked out of it, hands them to the kept copy before it goes.
+    const copies = await tx.message.findMany({
+      where: { ...shared, OR: [{ job: { isNot: null } }, { leads: { some: {} } }] },
+      select: { id: true, waMessageId: true, job: { select: jobChoiceSelect } },
     });
+    const keptCopies = new Map(
+      (
+        await tx.message.findMany({
+          where: { chatId: keepId, waMessageId: { in: copies.map((copy) => copy.waMessageId) } },
+          select: { id: true, waMessageId: true, job: { select: jobChoiceSelect } },
+        })
+      ).map((copy) => [copy.waMessageId, copy]),
+    );
+    for (const copy of copies) {
+      const keptCopy = keptCopies.get(copy.waMessageId);
+      if (!keptCopy) continue;
+      await tx.jobPost.updateMany({ where: { originMessageId: copy.id }, data: { originMessageId: keptCopy.id } });
+      if (!copy.job || (keptCopy.job && !actedOnMore(copy.job, keptCopy.job))) continue;
+      // messageId is unique: the kept copy's own job (the one acted on less) goes first. Its history stays, unlinked.
+      if (keptCopy.job) await tx.jobPost.delete({ where: { id: keptCopy.job.id } });
+      await tx.jobPost.update({ where: { id: copy.job.id }, data: { messageId: keptCopy.id } });
+    }
+    await tx.message.deleteMany({ where: shared });
     await tx.message.updateMany({ where: { chatId: dropId }, data: { chatId: keepId } });
     // Job history keeps the chat's id without a link to it, so nothing else would move it.
     await tx.jobEvent.updateMany({ where: { chatId: dropId }, data: { chatId: keepId } });

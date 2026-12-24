@@ -3,7 +3,8 @@ import { AppError } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { RETENTION_CHOICES } from '../lib/retention-choices.js';
 import type { JobStatus } from '../schemas/api.schema.js';
-import { KEEP_JOB_STATUSES, type RetentionResult, type RetentionService } from './retention.service.js';
+import { KEEP_JOB_STATUSES } from '../models/message.model.js';
+import type { RetentionResult, RetentionService } from './retention.service.js';
 
 /** Where a new install starts: recent job posts stay searchable, and nothing is kept for ever by default. */
 export const NEW_INSTALL_RETENTION_DAYS = 90;
