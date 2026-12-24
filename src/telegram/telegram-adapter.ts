@@ -10,8 +10,37 @@ import { normalizeTelegramMessage, SAVED_MESSAGES_NAME, telegramChatJid, telegra
 export const TELEGRAM_SESSION_ID = 'telegram:session';
 /** How long a chat picture may take, lookup and download together. */
 const PICTURE_TIMEOUT_MS = 10_000;
-/** Most messages fetched per watched chat when catching up after the gateway was off. */
+/** Messages asked for at a time per watched chat when catching up after the gateway was off. */
 const CATCH_UP_LIMIT = 100;
+/** Most pages fetched per chat in one catch-up, so a huge backlog cannot keep it going for ever. */
+const CATCH_UP_MAX_PAGES = 20;
+
+interface HistoryOffset {
+  id: number;
+  date: number;
+}
+type HistoryPage<T> = T[] & { next?: HistoryOffset | undefined };
+
+/**
+ * Every message one page function gives, oldest first. Telegram's getHistory answers newest first, and each page's
+ * next offset goes further back, so this keeps asking until a page comes back empty or with no next (nothing older
+ * is left above minId). A short page is not the end: deleted messages can make a full page come back short.
+ * complete is false when it stopped at maxPages: the oldest were left out, as the newest matter more.
+ */
+export async function historySince<T>(
+  getPage: (offset: HistoryOffset | undefined) => Promise<HistoryPage<T>>,
+  maxPages = CATCH_UP_MAX_PAGES,
+): Promise<{ messages: T[]; complete: boolean }> {
+  const pages: T[][] = [];
+  let offset: HistoryOffset | undefined;
+  for (let page = 0; page < maxPages; page += 1) {
+    const messages = await getPage(offset);
+    pages.push(messages);
+    if (messages.length === 0 || !messages.next) return { messages: pages.flat().reverse(), complete: true };
+    offset = messages.next;
+  }
+  return { messages: pages.flat().reverse(), complete: false };
+}
 
 export interface TelegramCredentials {
   apiId: number;
@@ -157,13 +186,22 @@ export class TelegramAdapter {
   /** Fetches messages that arrived in watched Telegram chats while the gateway was off. */
   private async catchUp(): Promise<void> {
     const { prisma, sink, logger } = this.options;
-    if (!this.client) return;
+    const client = this.client;
+    if (!client) return;
     const chats = await prisma.chat.findMany({ where: { monitored: true, jid: { startsWith: TELEGRAM_PREFIX } }, select: { id: true, jid: true } });
     for (const chat of chats) {
+      // Telegram gives a chat's messages rising ids in the order they were sent, so the newest stored by time has the
+      // highest id. Two sent in the same second can only make minId lower, and the one fetched again is a duplicate.
       const newest = await prisma.message.findFirst({ where: { chatId: chat.id }, orderBy: { sentAt: 'desc' }, select: { waMessageId: true } });
       const minId = newest ? Number(newest.waMessageId) : 0;
+      const peerId = Number(chat.jid.slice(TELEGRAM_PREFIX.length));
       try {
-        const messages = await this.client.getHistory(Number(chat.jid.slice(TELEGRAM_PREFIX.length)), { limit: CATCH_UP_LIMIT, minId });
+        // A chat with nothing stored yet gets only its latest page, as before, not months of old posts.
+        const { messages, complete } = await historySince(
+          (offset) => client.getHistory(peerId, { limit: CATCH_UP_LIMIT, minId, ...(offset ? { offset } : {}) }),
+          newest ? CATCH_UP_MAX_PAGES : 1,
+        );
+        if (!complete && newest) logger.warn({ chatId: chat.id, fetched: messages.length }, 'Telegram catch-up stopped at its limit; older missed messages in this chat were left out');
         const events = messages.flatMap((message) => normalizeTelegramMessage(toMessageLike(message, this.meId)) ?? []);
         if (events.length > 0) await sink.onEvents(events, 'offline');
       } catch (error) {
