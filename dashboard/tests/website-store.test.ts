@@ -216,9 +216,24 @@ describe('jobs', () => {
     expect(changed.statusChangedAt).not.toBeNull();
     const summary = summarySchema.parse((await call('GET', 'jobs/summary?since=2026-01-01T00:00:00Z')).body.data);
     expect(summary).toMatchObject({ new: 0, shortlisted: 1, since: { created: 1, decided: { shortlisted: 1 } } });
-    expect((await call('PATCH', `jobs/${job.id}`, { status: 'contacted' })).status).toBe(400);
+    expect(await call('PATCH', `jobs/${job.id}`, { status: 'contacted' })).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR', message: 'Status "contacted" is for opportunities. Set kind to "opportunity" first, or use applied for a job.' } });
     expect((await call('PATCH', `jobs/${job.id}`, { status: 'duplicate' })).status).toBe(400);
     expect((await call('PATCH', `jobs/${job.id}`, {})).status).toBe(400);
+  });
+
+  it('changes only from the status the agent saw, and refuses a stale one without changing anything', async () => {
+    const job = await addJob();
+    expect((await call('PATCH', `jobs/${job.id}`, { status: 'shortlisted', ifStatus: 'new' })).body.data).toMatchObject({ status: 'shortlisted' });
+    const stale = await call('PATCH', `jobs/${job.id}`, { status: 'skipped', note: 'Not for me', ifStatus: 'new' });
+    expect(stale).toMatchObject({ status: 409, body: { code: 'CONFLICT', message: expect.stringContaining('"shortlisted" now, not "new"') } });
+    expect((await call('GET', `jobs/${job.id}`)).body.data).toMatchObject({ status: 'shortlisted', note: null });
+  });
+
+  it('of two agents claiming one job at once, one gets it', async () => {
+    const job = await addJob();
+    const results = await Promise.all([1, 2].map(() => call('PATCH', `jobs/${job.id}`, { status: 'shortlisted', ifStatus: 'new' })));
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(results.find((result) => result.status === 409)?.body.code).toBe('CONFLICT');
   });
 });
 
@@ -312,6 +327,20 @@ describe('drafts', () => {
     await call('PATCH', `jobs/${id}`, { status: 'applied' });
     await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} I applied last week.` });
     expect(await waiting()).toMatchObject([1, { drafts: { pending: 1 } }]);
+  });
+
+  it('saves over the version that was seen, and refuses a stale one, keeping the stored text', async () => {
+    const { id } = await addJob();
+    expect((await call('PUT', `jobs/${id}/draft`, { ...email, version: 0 })).body.data.draft).toMatchObject({ version: 1, text: email.text });
+    const second = (await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} Second.`, version: 1 })).body.data.draft;
+    expect(second).toMatchObject({ version: 2, text: `${email.text} Second.` });
+
+    const stale = await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} Stale.`, version: 1 });
+    expect(stale).toMatchObject({ status: 409, body: { code: 'CONFLICT', message: expect.stringContaining('now version 2') } });
+    expect((await call('GET', `jobs/${id}`)).body.data.draft).toMatchObject({ version: 2, text: `${email.text} Second.` });
+
+    // Without a version it saves as it always did.
+    expect((await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} Third.` })).body.data.draft).toMatchObject({ version: 3, text: `${email.text} Third.` });
   });
 
   it('of two approvals at once, one wins', async () => {

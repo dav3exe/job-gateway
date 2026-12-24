@@ -302,9 +302,12 @@ export const retentionPreviewQuerySchema = z.strictObject({
 
 export const retentionBodySchema = z.strictObject({ days: retentionDaysSchema });
 
+/** Where a listing read from a job site's feed stands. */
+export const listingStateSchema = z.enum(['new', 'reported', 'dismissed']);
+
 /** Listings the gateway read from job sites' feeds (W1). "new" by default: the ones waiting for the agent. */
 export const listListingsQuerySchema = z.object({
-  state: z.enum(['new', 'reported', 'dismissed']).default('new'),
+  state: listingStateSchema.default('new'),
   sourceId: z.string().min(1).max(64).optional(),
   cursor: z.string().min(1).max(300).optional(),
   /** Default 20 rows; with brief, default and most 100. */

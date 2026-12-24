@@ -9,7 +9,7 @@ import { DRAFT_CLOSING_STATUSES } from '@/shared/draft-rules';
 import { combinedText, fingerprint, REPOST_WINDOW_DAYS, repeatOf } from '@/shared/job-text';
 import { resolveSendPolicy, type SendPolicyTable } from '@/shared/send-policy';
 import { SYNC_STEPS, syncStepSchema, type SyncStep } from '@/shared/sync.schema';
-import { ANSWERABLE_STATUSES, BEFORE_APPLYING, captureFieldSchema, captureStageSchema, jobStatusSchema, OUTREACH_STATUSES, type JobStatus, type SetOutcomeBody, type UpdateJobBody } from '@/shared/website.schema';
+import { ANSWERABLE_STATUSES, BEFORE_APPLYING, captureFieldSchema, captureStageSchema, jobStatusSchema, statusKindProblem, type JobStatus, type SetOutcomeBody, type UpdateJobBody } from '@/shared/website.schema';
 import { storedWritingChecksSchema } from '@/shared/writing-checks';
 import { sendPolicies } from './website-instructions.service';
 import type { Caller } from './website-sources.service';
@@ -132,11 +132,10 @@ export async function getJob(db: DbClient, userId: string, id: string): Promise<
   return toDto(job, policies);
 }
 
-/** contacted and replied describe reaching out to a lead, so only opportunities may have them. */
+/** The gateway's own rule (shared/website.schema.ts). */
 function checkStatusFitsKind(status: string, kind: string): void {
-  if ((OUTREACH_STATUSES as readonly string[]).includes(status) && kind !== 'opportunity') {
-    throw new ApiError(400, 'VALIDATION_ERROR', `Status "${status}" is for opportunities. Set kind to "opportunity" first, or use applied for a job.`);
-  }
+  const problem = statusKindProblem(status, kind);
+  if (problem) throw new ApiError(400, 'VALIDATION_ERROR', problem);
 }
 
 /** The job this listing repeats, if any. Only website jobs are here to compare with; chats and emails stay on the gateway. */
