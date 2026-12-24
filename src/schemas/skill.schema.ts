@@ -39,10 +39,13 @@ export type SkillOfferBody = z.infer<typeof skillOfferBodySchema>;
 export const skillSlugParamSchema = z.object({ slug: skillSlugSchema });
 export const skillOfferParamSchema = z.object({ id: z.uuid() });
 
+/** What the agent did with a skill offer. */
+export const skillReportStatusSchema = z.enum(['installed', 'removed', 'declined', 'failed']);
+
 /** PUT /api/skills/offers/<id>: what the agent did. installed and removed answer their own kind of offer only. */
 export const skillReportBodySchema = z
   .strictObject({
-    status: z.enum(['installed', 'removed', 'declined', 'failed']),
+    status: skillReportStatusSchema,
     note: z.string().trim().max(500).optional(),
   })
   .refine((body) => body.status !== 'failed' || (body.note !== undefined && body.note.length > 0), { error: 'Say why it failed in note.' });
