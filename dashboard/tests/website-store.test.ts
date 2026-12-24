@@ -207,7 +207,7 @@ describe('jobs', () => {
     expect(changed.statusChangedAt).not.toBeNull();
     const summary = summarySchema.parse((await call('GET', 'jobs/summary?since=2026-01-01T00:00:00Z')).body.data);
     expect(summary).toMatchObject({ new: 0, shortlisted: 1, since: { created: 1, decided: { shortlisted: 1 } } });
-    expect((await call('PATCH', `jobs/${job.id}`, { status: 'contacted' })).status).toBe(400);
+    expect(await call('PATCH', `jobs/${job.id}`, { status: 'contacted' })).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR', message: 'Status "contacted" is for opportunities. Set kind to "opportunity" first, or use applied for a job.' } });
     expect((await call('PATCH', `jobs/${job.id}`, { status: 'duplicate' })).status).toBe(400);
     expect((await call('PATCH', `jobs/${job.id}`, {})).status).toBe(400);
   });

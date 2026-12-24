@@ -49,6 +49,13 @@ export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const OUTREACH_STATUSES: readonly JobStatus[] = ['contacted', 'replied'];
 
+/** contacted and replied describe reaching out to a lead, so only opportunities may have them. Why a status does not fit a kind, or null. */
+export function statusKindProblem(status: string, kind: string): string | null {
+  return (OUTREACH_STATUSES as readonly string[]).includes(status) && kind !== 'opportunity'
+    ? `Status "${status}" is for opportunities. Set kind to "opportunity" first, or use applied for a job.`
+    : null;
+}
+
 /**
  * How an application or outreach went, once the owner heard. No reply is never recorded: it is worked out from the
  * dates.
