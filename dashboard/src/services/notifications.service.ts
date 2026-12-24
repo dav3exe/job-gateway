@@ -31,6 +31,11 @@ export const EMAILS_PER_RUN = 250;
 export const DAILY_SUMMARIES_PER_RUN = 200;
 /** The daily run starts no new account after this long, so it ends well inside Vercel Hobby's 300 s per function. */
 export const DAILY_RUN_BUDGET_MS = 240_000;
+/**
+ * Daily summaries sent at once. Brevo allows 1,000 email requests a second on every plan; five at about a second each
+ * stays far under it, and the day's limit is kept by EMAILS_PER_RUN.
+ */
+export const DAILY_SUMMARY_SENDS_AT_ONCE = 5;
 const TITLES_SHOWN = 5;
 
 export interface Notice {
@@ -275,6 +280,7 @@ export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = 
  * Nobody hears about a day with nothing in it. At most DAILY_SUMMARIES_PER_RUN accounts a run, longest waiting first.
  * No account is started after `deadline` (a Date.now() time), and the run stops at Brevo's sending limit. An account
  * whose summary reached nobody (the email failed and no browser got the push) is put back to be tried next run.
+ * DAILY_SUMMARY_SENDS_AT_ONCE accounts are worked on at a time.
  */
 export async function sendDailySummaries(db: DbClient, now = new Date(), deadline = Number.POSITIVE_INFINITY): Promise<{ checked: number; told: number }> {
   if (!canNotify()) return { checked: 0, told: 0 };
@@ -286,56 +292,73 @@ export async function sendDailySummaries(db: DbClient, now = new Date(), deadlin
     take: DAILY_SUMMARIES_PER_RUN,
   });
   let told = 0;
-  for (const user of users) {
-    if (Date.now() >= deadline) break;
-    const since = user.dailySentAt ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    const claimed = await db.user.updateMany({ where: { id: user.id, dailySentAt: user.dailySentAt }, data: { dailySentAt: now } });
-    if (claimed.count === 0) continue;
-    const [found, waiting, applied, newest] = await Promise.all([
-      db.websiteJob.count({ where: { userId: user.id, status: 'new', createdAt: { gt: since } } }),
-      db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
-      db.websiteJob.count({ where: { userId: user.id, status: 'applied', statusChangedAt: { gt: since } } }),
-      db.websiteJob.findMany({
-        where: { userId: user.id, status: 'new', createdAt: { gt: since } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { id: true, url: true, extracted: true },
-        take: TITLES_SHOWN,
-      }),
-    ]);
-    if (found === 0 && waiting === 0) continue;
-    const jobs = plural(found, 'new job', 'new jobs');
-    const drafts = `${plural(waiting, 'draft is', 'drafts are')} waiting for your approval`;
-    const toDrafts = { label: waiting === 1 ? 'Read your draft' : `Read your ${String(waiting)} drafts`, url: `${siteUrl()}/agent#approval` };
-    const notice: Notice = {
-      subject: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
-      pushText: [found > 0 ? `${capitalise(jobs)} on your job websites.` : '', waiting > 0 ? `${capitalise(drafts)}.` : ''].filter(Boolean).join(' '),
-      path: found > 0 ? '/jobs' : '/agent#approval',
-      kind: 'daily',
-      email: {
-        preheader: [capitalise(jobs), plural(waiting, 'draft waiting', 'drafts waiting'), plural(applied, 'application sent', 'applications sent')].join(', '),
-        headline: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
-        blocks: [
-          { kind: 'counts', cells: [{ label: 'New jobs', value: found, red: true }, { label: 'Drafts', value: waiting }, { label: 'Applied', value: applied }] },
-          ...(newest.length > 0
-            ? [{ kind: 'rows' as const, rows: newest.map((job) => ({ title: jobName(job), meta: hostOf(job.url), url: `${siteUrl()}/jobs?status=new&job=${job.id}` })), ...(found > newest.length ? { more: `and ${String(found - newest.length)} more` } : {}) }]
-            : []),
-          {
-            kind: 'buttons',
-            buttons: found > 0 ? [{ label: 'See the new jobs', url: `${siteUrl()}/jobs` }, ...(waiting > 0 ? [{ ...toDrafts, primary: false }] : [])] : [toDrafts],
-          },
-        ],
-        why: WHY.daily,
-      },
-    };
-    const result = await tell(db, user, notice, user.emailDaily);
-    if ((result.email === 'failed' || result.email === 'limited') && result.pushed === 0) {
-      await db.user.updateMany({ where: { id: user.id, dailySentAt: now }, data: { dailySentAt: user.dailySentAt } });
-    } else {
-      told += 1;
+  let next = 0;
+  let limited = false;
+  // A few workers take the next account in turn. At Brevo's 429 no worker starts another; the ones sending finish.
+  const worker = async () => {
+    while (!limited && Date.now() < deadline) {
+      const user = users[next];
+      if (!user) return;
+      next += 1;
+      const result = await summariseOne(db, user, now);
+      if (result.told) told += 1;
+      if (result.limited) limited = true;
     }
-    if (result.email === 'limited') break;
-  }
+  };
+  await Promise.all(Array.from({ length: DAILY_SUMMARY_SENDS_AT_ONCE }, worker));
   return { checked: users.length, told };
+}
+
+/** One account's daily summary: claimed first so no run sends it twice, and given back if it reached nobody. */
+async function summariseOne(
+  db: DbClient,
+  user: { id: string; email: string; emailDaily: boolean; dailySentAt: Date | null },
+  now: Date,
+): Promise<{ told: boolean; limited: boolean }> {
+  const nothing = { told: false, limited: false };
+  const since = user.dailySentAt ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const claimed = await db.user.updateMany({ where: { id: user.id, dailySentAt: user.dailySentAt }, data: { dailySentAt: now } });
+  if (claimed.count === 0) return nothing;
+  const [found, waiting, applied, newest] = await Promise.all([
+    db.websiteJob.count({ where: { userId: user.id, status: 'new', createdAt: { gt: since } } }),
+    db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
+    db.websiteJob.count({ where: { userId: user.id, status: 'applied', statusChangedAt: { gt: since } } }),
+    db.websiteJob.findMany({
+      where: { userId: user.id, status: 'new', createdAt: { gt: since } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, url: true, extracted: true },
+      take: TITLES_SHOWN,
+    }),
+  ]);
+  if (found === 0 && waiting === 0) return nothing;
+  const jobs = plural(found, 'new job', 'new jobs');
+  const drafts = `${plural(waiting, 'draft is', 'drafts are')} waiting for your approval`;
+  const toDrafts = { label: waiting === 1 ? 'Read your draft' : `Read your ${String(waiting)} drafts`, url: `${siteUrl()}/agent#approval` };
+  const notice: Notice = {
+    subject: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
+    pushText: [found > 0 ? `${capitalise(jobs)} on your job websites.` : '', waiting > 0 ? `${capitalise(drafts)}.` : ''].filter(Boolean).join(' '),
+    path: found > 0 ? '/jobs' : '/agent#approval',
+    kind: 'daily',
+    email: {
+      preheader: [capitalise(jobs), plural(waiting, 'draft waiting', 'drafts waiting'), plural(applied, 'application sent', 'applications sent')].join(', '),
+      headline: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
+      blocks: [
+        { kind: 'counts', cells: [{ label: 'New jobs', value: found, red: true }, { label: 'Drafts', value: waiting }, { label: 'Applied', value: applied }] },
+        ...(newest.length > 0
+          ? [{ kind: 'rows' as const, rows: newest.map((job) => ({ title: jobName(job), meta: hostOf(job.url), url: `${siteUrl()}/jobs?status=new&job=${job.id}` })), ...(found > newest.length ? { more: `and ${String(found - newest.length)} more` } : {}) }]
+          : []),
+        {
+          kind: 'buttons',
+          buttons: found > 0 ? [{ label: 'See the new jobs', url: `${siteUrl()}/jobs` }, ...(waiting > 0 ? [{ ...toDrafts, primary: false }] : [])] : [toDrafts],
+        },
+      ],
+      why: WHY.daily,
+    },
+  };
+  const result = await tell(db, user, notice, user.emailDaily);
+  const reachedNobody = (result.email === 'failed' || result.email === 'limited') && result.pushed === 0;
+  if (reachedNobody) await db.user.updateMany({ where: { id: user.id, dailySentAt: now }, data: { dailySentAt: user.dailySentAt } });
+  return { told: !reachedNobody, limited: result.email === 'limited' };
 }
 
 /** "Send a test" on the settings: once a minute at most, to the owner's email (if on) and every allowed browser. */

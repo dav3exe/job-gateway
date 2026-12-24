@@ -8,7 +8,7 @@ import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
 import { announcementFormSchema, EMPTY_ANNOUNCEMENT } from '@/schemas/announcement.schema';
 import { announcementFromForm, announcementNotice, createAnnouncement, latestAnnouncement, sendAnnouncements } from '@/services/announcements.service';
-import { draftNoticeTiming, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
+import { DAILY_SUMMARY_SENDS_AT_ONCE, draftNoticeTiming, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
 import { MAX_BROWSERS } from '@/services/notification-settings.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
@@ -292,6 +292,86 @@ describe('the daily summary', () => {
     await job(dave, 'one', new Date(Date.now() - minutes(5)));
     await sendDailySummaries(test.db);
     expect(emails).toHaveLength(0);
+  });
+
+  describe('to many owners', () => {
+    /** Ten more owners, and a new job for every owner. */
+    async function manyOwners() {
+      for (let index = 0; index < 10; index += 1) await signInWithGoogle(test.db, { sub: `owner${String(index)}`, email: `owner${String(index)}@example.com` });
+      for (const user of await test.db.user.findMany({ select: { id: true } })) await job(user.id, `job-${user.id}`, new Date(Date.now() - minutes(5)));
+    }
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    /**
+     * Brevo holding each answer until a full batch is in flight (or half a second passed, for the last few), then
+     * `after()` ms more. The first answer is `firstStatus`. Counts the calls and the most in flight at once.
+     */
+    function slowBrevo(after: (first: boolean) => number = () => 0, firstStatus = 201) {
+      const seen = { open: 0, most: 0, calls: 0 };
+      brevo.mockImplementation(async (url: string, init: RequestInit) => {
+        seen.calls += 1;
+        const first = seen.calls === 1;
+        seen.open += 1;
+        seen.most = Math.max(seen.most, seen.open);
+        for (let waited = 0; seen.open < DAILY_SUMMARY_SENDS_AT_ONCE && waited < 500; waited += 5) await sleep(5);
+        await sleep(after(first));
+        seen.open -= 1;
+        return first && firstStatus !== 201 ? new Response('{"code":"too_many"}', { status: firstStatus }) : sendToBrevo(url, init);
+      });
+      return seen;
+    }
+    const restoreBrevo = () => {
+      brevo.mockReset();
+      brevo.mockImplementation(sendToBrevo);
+    };
+
+    it('go out a few at a time, one to each owner, even when two runs meet', async () => {
+      await manyOwners();
+      const seen = slowBrevo();
+      try {
+        expect(await sendDailySummaries(test.db)).toEqual({ checked: 12, told: 12 });
+        expect(seen.most).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+        expect(new Set(emails.map((email) => email.to)).size).toBe(12);
+        expect(emails).toHaveLength(12);
+
+        // Two runs at once, a day later: still one summary each.
+        await test.db.user.updateMany({ data: { dailySentAt: null } });
+        emails.length = 0;
+        const runs = await Promise.all([sendDailySummaries(test.db), sendDailySummaries(test.db)]);
+        expect(runs[0].told + runs[1].told).toBe(12);
+        expect(emails.map((email) => email.to).sort()).toEqual([...new Set(emails.map((email) => email.to))].sort());
+        expect(emails).toHaveLength(12);
+      } finally {
+        restoreBrevo();
+      }
+    });
+
+    it('start no new email after Brevo’s 429, and give that account back', async () => {
+      await manyOwners();
+      // The 429 answers first; the four other emails in flight answer a little later.
+      const seen = slowBrevo((first) => (first ? 0 : 200), 429);
+      try {
+        // The first five start together; the 429 stops the rest, and the four already sending finish.
+        expect(await sendDailySummaries(test.db)).toEqual({ checked: 12, told: DAILY_SUMMARY_SENDS_AT_ONCE - 1 });
+        expect(seen.calls).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+        expect(await test.db.user.count({ where: { dailySentAt: { not: null } } })).toBe(DAILY_SUMMARY_SENDS_AT_ONCE - 1);
+      } finally {
+        restoreBrevo();
+      }
+    });
+
+    it('start no new owner once the deadline passes', async () => {
+      await manyOwners();
+      const deadline = Date.now() + 300;
+      // The first five answer just after the deadline.
+      const seen = slowBrevo(() => Math.max(0, deadline - Date.now() + 10));
+      try {
+        expect(await sendDailySummaries(test.db, new Date(), deadline)).toEqual({ checked: 12, told: DAILY_SUMMARY_SENDS_AT_ONCE });
+        expect(seen.calls).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+        expect(await test.db.user.count({ where: { dailySentAt: { not: null } } })).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+      } finally {
+        restoreBrevo();
+      }
+    });
   });
 
   it('runs only for Vercel’s cron, with the secret', async () => {
