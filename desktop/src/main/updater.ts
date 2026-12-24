@@ -1,6 +1,7 @@
 import { app, Notification, shell } from 'electron';
 import { NsisUpdater, type ProgressInfo, type UpdateInfo } from 'electron-updater';
 import type { UpdateState } from '../shared/types.js';
+import { isNewer, versionOfTag } from './versions.js';
 
 /** Newer versions come from the repository's published GitHub Releases (drafts are never seen). */
 const RELEASES_API = 'https://api.github.com/repos/dav3exe/job-gateway/releases/latest';
@@ -22,22 +23,6 @@ function testFeedUrl(): string | null {
   } catch {
     return null;
   }
-}
-
-/** "0.2.1" > "0.2.0": plain x.y.z versions, which is all the releases use. */
-export function isNewer(candidate: string, current: string): boolean {
-  const parse = (version: string) => version.split('.').map((part) => Number.parseInt(part, 10) || 0);
-  const [a, b] = [parse(candidate), parse(current)];
-  for (let i = 0; i < 3; i += 1) {
-    if ((a[i] ?? 0) !== (b[i] ?? 0)) return (a[i] ?? 0) > (b[i] ?? 0);
-  }
-  return false;
-}
-
-/** The version a release tag names: "desktop-v0.2.1" is 0.2.1; any other tag is not an app release. */
-export function versionOfTag(tag: unknown): string | null {
-  const match = typeof tag === 'string' ? /^desktop-v(\d+\.\d+\.\d+)$/.exec(tag) : null;
-  return match?.[1] ?? null;
 }
 
 interface UpdaterEvents {

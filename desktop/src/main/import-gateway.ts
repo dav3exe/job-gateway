@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { cpSync, existsSync, readFileSync, renameSync } from 'node:fs';
+import { cpSync, existsSync, readFileSync, renameSync, rmSync } from 'node:fs';
 import { connect } from 'node:net';
 import { basename, join } from 'node:path';
 import { parseEnv } from 'node:util';
@@ -75,32 +75,44 @@ export function portInUse(port: number): Promise<boolean> {
 }
 
 /**
- * Copies the data folder into the app's data folder (`<dataDir>/data`), keeping what was there as
- * `data.before-import-<time>`, and records the migrations the old gateway already applied (Prisma's
- * _prisma_migrations) so the app does not run them again; newer ones run on the next start.
- * Returns the folder the earlier data was moved to, if any.
+ * Copies the data folder into the app's data folder (`<dataDir>/data`) and records the migrations the old
+ * gateway already applied (Prisma's _prisma_migrations) so the app does not run them again; newer ones run on
+ * the next start. All of it happens in `data.importing` beside it; only when that is complete does what was
+ * there move to `data.before-import-<time>` and the copy take its place, so a failed import leaves the app's
+ * data as it was. Returns the folder the earlier data was moved to, if any.
  */
 export function copyGatewayData(source: ImportSource, dataDir: string, now = new Date()): string | null {
   const target = join(dataDir, 'data');
+  const staging = join(dataDir, 'data.importing');
   let kept: string | null = null;
-  if (existsSync(target)) {
-    kept = join(dataDir, `data.before-import-${now.toISOString().replace(/[:.]/g, '-')}`);
-    renameSync(target, kept);
-  }
-  cpSync(join(source.folder, 'data'), target, { recursive: true, filter: isImported });
-
-  const db = new Database(join(target, 'gateway.db'));
   try {
-    const hasPrisma = db.prepare("select 1 from sqlite_master where type = 'table' and name = '_prisma_migrations'").all().length > 0;
-    if (!hasPrisma) throw new Error('Its database has no record of its migrations (_prisma_migrations), so it cannot be updated safely.');
-    db.exec('create table if not exists _desktop_migrations (name text primary key, applied_at text not null)');
-    db.exec(
-      `insert or ignore into _desktop_migrations (name, applied_at)
-       select migration_name, coalesce(finished_at, '${now.toISOString()}') from _prisma_migrations
-       where finished_at is not null and rolled_back_at is null`,
-    );
-  } finally {
-    db.close();
+    rmSync(staging, { recursive: true, force: true });
+    cpSync(join(source.folder, 'data'), staging, { recursive: true, filter: isImported });
+
+    const db = new Database(join(staging, 'gateway.db'), { fileMustExist: true });
+    try {
+      const hasPrisma = db.prepare("select 1 from sqlite_master where type = 'table' and name = '_prisma_migrations'").all().length > 0;
+      if (!hasPrisma) throw new Error('Its database has no record of its migrations (_prisma_migrations), so it cannot be updated safely.');
+      db.exec('create table if not exists _desktop_migrations (name text primary key, applied_at text not null)');
+      db.exec(
+        `insert or ignore into _desktop_migrations (name, applied_at)
+         select migration_name, coalesce(finished_at, '${now.toISOString()}') from _prisma_migrations
+         where finished_at is not null and rolled_back_at is null`,
+      );
+    } finally {
+      db.close();
+    }
+
+    if (existsSync(target)) {
+      kept = join(dataDir, `data.before-import-${now.toISOString().replace(/[:.]/g, '-')}`);
+      renameSync(target, kept);
+    }
+    renameSync(staging, target);
+    return kept;
+  } catch (error) {
+    // The earlier data goes back if it was already moved aside; the half-made copy goes.
+    if (kept && !existsSync(target)) renameSync(kept, target);
+    rmSync(staging, { recursive: true, force: true });
+    throw error;
   }
-  return kept;
 }
