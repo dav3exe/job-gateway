@@ -6,6 +6,7 @@ import { signInWithGoogle } from '@/services/account.service';
 import { removeGateway, stopCopy } from '@/services/saved-gateways.service';
 import { accountOfKey, gatewayOfKey, makeSyncKey } from '@/services/sync-key.service';
 import type { SyncAction, SyncJob, SyncPush, SyncSite } from '@/shared/sync.schema';
+import { saveDraftBodySchema } from '@/shared/website.schema';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
 /** The copy a gateway keeps of its website jobs (M1-4), through the routes both sides call, with a real Postgres. */
@@ -446,6 +447,28 @@ describe('an agent while the gateway is away', () => {
     await push(key, { base: base([]), last: true });
     expect(await test.db.websiteJob.findFirstOrThrow({ where: { url } })).toMatchObject({ status: 'shortlisted', draftStatus: 'pending', draftVersion: 1 });
     expect((await test.db.websiteSource.findFirstOrThrow()).lastCheckNote).toBe('One job');
+  });
+
+  it('checks a draft’s version here, and leaves it out of what waits for the gateway, whose older apps refuse the field', async () => {
+    const key = await synced([job(1)]);
+    await silentFor(30);
+    const id = await idOf(1);
+    expect((await agent.draft(id, { channel: 'email', to: 'hr@example.com', text: TEXT, version: 0 })).status).toBe(200);
+    const mcp = await read(await (await import('@/app/api/mcp/route')).POST(new Request('https://app.example.com/api/mcp', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${agentKey}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'save_draft', arguments: { id, channel: 'email', to: 'hr@example.com', text: `${TEXT} Again.`, version: 1 } } }),
+    })));
+    expect(mcp.status).toBe(200);
+    expect(mcp.body.result.isError).toBeUndefined();
+
+    const saves = (await actions(key)).filter((action) => action.kind === 'draft.save');
+    expect(saves).toHaveLength(2);
+    const olderGateway = saveDraftBodySchema.omit({ version: true }).strict();
+    for (const action of saves) {
+      expect(action.body).not.toHaveProperty('version');
+      expect(olderGateway.safeParse(action.body).success).toBe(true);
+    }
   });
 
   it('is given only the drafts approved since, so the gateway’s agent and it never send the same one', async () => {
