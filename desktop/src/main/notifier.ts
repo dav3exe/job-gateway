@@ -56,6 +56,12 @@ export class Notifier {
     this.show({ title: 'Notifications are working', body: 'Job Gateway will tell you here when something needs you.', opens: null });
   }
 
+  /** The gateway stopped and could not start again by itself. Shown only while notifications are on. */
+  gatewayStopped(): void {
+    if (!this.saved.on) return;
+    this.show({ title: 'Job Gateway stopped', body: "It stopped and couldn't start again on its own. Open Job Gateway to see why and turn it back on.", opens: null });
+  }
+
   /** After "Delete all data": back to how a new install starts. */
   forget(): void {
     rmSync(join(this.deps.dir, FILE), { force: true });

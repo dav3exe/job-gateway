@@ -57,6 +57,9 @@ const gateway = new GatewayProcess({
     if (gateway.pairing) showWindow();
     changed();
   },
+  onGaveUp: () => {
+    notifier.gatewayStopped();
+  },
 });
 
 const models = new Models(join(ROOT, 'app'), dataDir(), () => {
@@ -455,8 +458,8 @@ app.on('will-quit', (event) => {
   // The gateway stops before anything else, so it is never cut off mid-write; then a downloaded update (Windows)
   // starts installing, and replaces the app once this process has gone.
   event.preventDefault();
-  const stopping = gateway.run === 'stopped' || gateway.run === 'failed' ? Promise.resolve() : gateway.stop();
-  void stopping.finally(() => {
+  // stop() also cancels a restart that is waiting, and returns at once when nothing runs.
+  void gateway.stop().finally(() => {
     updater.installOnQuit();
     app.exit(0);
   });
