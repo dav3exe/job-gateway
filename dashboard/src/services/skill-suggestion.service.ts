@@ -1,7 +1,7 @@
 import { ApiError } from '@/lib/api-error';
 import { decodeCursor, pageOf } from '@/lib/cursor';
 import { inTransaction, isUniqueViolation, type Db, type DbClient } from '@/lib/db';
-import type { MySuggestion, SuggestionInput, SuggestionStatus } from '@/schemas/skill-suggestion.schema';
+import { SUGGESTIONS_WAITING, tooManyWaiting, type MySuggestion, type SuggestionInput, type SuggestionStatus } from '@/schemas/skill-suggestion.schema';
 import { normalizeWebUrl } from '@/shared/url';
 
 /**
@@ -47,6 +47,7 @@ export async function suggestSkill(db: Db, userId: string, input: SuggestionInpu
       if (await tx.skillSuggestion.findUnique({ where: { userId_sourceUrl: { userId, sourceUrl: input.sourceUrl } }, select: { id: true } })) throw twice;
       const today = await tx.skillSuggestion.count({ where: { userId, createdAt: { gt: new Date(now.getTime() - DAY_MS) } } });
       if (today >= SUGGESTIONS_A_DAY) throw new ApiError(429, 'TOO_MANY', `You can suggest ${String(SUGGESTIONS_A_DAY)} skills a day. Send this one tomorrow.`);
+      if ((await tx.skillSuggestion.count({ where: { userId, status: 'new' } })) >= SUGGESTIONS_WAITING) throw new ApiError(429, 'TOO_MANY_WAITING', tooManyWaiting);
       return toMine(await tx.skillSuggestion.create({ data: { userId, ...input, createdAt: now }, select: mine }));
     });
   } catch (error) {

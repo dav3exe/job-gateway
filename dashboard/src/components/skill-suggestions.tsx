@@ -13,11 +13,13 @@ import { Textarea } from '@/components/ui/textarea';
 import { mySuggestions, suggestSkill } from '@/lib/hosted-client';
 import { accountKeys } from '@/lib/query-keys';
 import { cn } from '@/lib/utils';
-import { suggestionSchema, type MySuggestion, type SuggestionInput } from '@/schemas/skill-suggestion.schema';
+import { SUGGESTIONS_WAITING, suggestionSchema, tooManyWaiting, type MySuggestion, type SuggestionInput } from '@/schemas/skill-suggestion.schema';
 
 /** Answers come days apart, and every read wakes the free database. */
 const STALE_MS = 10 * 60_000;
 const EMPTY: SuggestionInput = { name: '', sourceUrl: '', reason: '' };
+/** The newest few show; the rest open on request, so a long history does not push the form far down. */
+const SHOWN = 3;
 
 /** Where a suggestion stands, as a sentence: no status labels on this page (Chloe, 18 Dec 2026). */
 function standing({ name, status, note, skillName }: MySuggestion): string {
@@ -36,7 +38,9 @@ export function SkillSuggestions() {
   const suggestions = useQuery({ queryKey: accountKeys.skillSuggestions(), queryFn: mySuggestions, staleTime: STALE_MS });
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState<string | null>(null);
+  const [all, setAll] = useState(false);
   const items = suggestions.data ?? [];
+  const full = items.filter((item) => item.status === 'new').length >= SUGGESTIONS_WAITING;
   return (
     <Module title="Missing a skill?">
       {items.length > 0 ? (
@@ -45,13 +49,20 @@ export function SkillSuggestions() {
             You suggested
           </h3>
           <ul>
-            {items.map((item) => (
+            {(all ? items : items.slice(0, SHOWN)).map((item) => (
               <li key={item.id} className="border-t border-line-soft px-5 py-3 text-[0.8125rem]">
                 <p className="font-bold break-words">{item.name}</p>
                 <p className="max-w-[70ch] text-pretty break-words whitespace-pre-line text-muted">{standing(item)}</p>
               </li>
             ))}
           </ul>
+          {items.length > SHOWN ? (
+            <div className="border-t border-line-soft px-5 py-1.5">
+              <Button type="button" variant="text" size="text" className="min-h-8 text-[0.8125rem]" aria-expanded={all} onClick={() => setAll(!all)}>
+                {all ? 'Show fewer' : `Show all ${String(items.length)}`}
+              </Button>
+            </div>
+          ) : null}
         </section>
       ) : null}
       {suggestions.isError ? (
@@ -75,11 +86,13 @@ export function SkillSuggestions() {
         ) : (
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <p role="status" className="min-w-0 text-pretty break-words">
-              {sent ? `Thank you. ${sent} is with our team now.` : 'Send us a link to a skill you would like. We check it before anyone can add it.'}
+              {full ? tooManyWaiting : sent ? `Thank you. ${sent} is with our team now.` : 'Send us a link to a skill you would like. We check it before anyone can add it.'}
             </p>
-            <Button type="button" onClick={() => setOpen(true)}>
-              {sent ? 'Suggest another' : 'Suggest a skill'}
-            </Button>
+            {full ? null : (
+              <Button type="button" onClick={() => setOpen(true)}>
+                {sent ? 'Suggest another' : 'Suggest a skill'}
+              </Button>
+            )}
           </div>
         )}
       </div>
