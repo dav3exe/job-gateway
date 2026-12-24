@@ -53,6 +53,34 @@ updates:
       minor-and-patch:
         update-types: [minor, patch]
 
+  # Desktop app (Electron). Its copies of the gateway's packages must match the root versions
+  # (tests/desktop-deps.test.ts checks), so bump those in both places together.
+  - package-ecosystem: npm
+    directory: /desktop
+    target-branch: dev
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps(desktop)"
+    ignore:
+      # Baileys is pinned exactly on purpose (see PLAN.md): upgrade it by hand
+      # after checking the WhatsApp connection still works.
+      - dependency-name: "@whiskeysockets/baileys"
+      # Type definitions follow the Node version we run, not the latest major.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Stay on TypeScript 5.x until we move up by hand (7.x failed CI).
+      - dependency-name: "typescript"
+        update-types: ["version-update:semver-major"]
+    groups:
+      # Prisma's packages must stay on the same version.
+      prisma:
+        patterns: ["prisma", "@prisma/*"]
+      minor-and-patch:
+        update-types: [minor, patch]
+
   # GitHub Actions used by the workflows
   - package-ecosystem: github-actions
     directory: /
