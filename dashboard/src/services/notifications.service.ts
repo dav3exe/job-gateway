@@ -6,6 +6,7 @@ import { renderEmail, type EmailContent } from '@/lib/email-template';
 import { agentPageHref } from '@/lib/agent-pages';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import { unsubscribeToken, type EmailKind } from '@/lib/unsubscribe-token';
+import { isPushServiceUrl } from '@/schemas/notifications.schema';
 import { draftOpenWhere } from './website-jobs.service';
 
 /**
@@ -114,12 +115,19 @@ async function sendEmail(config: EmailConfig, to: string, userId: string, notice
   return false;
 }
 
-/** Pushes to every browser the account allowed; drops the ones the push service says are gone. Count delivered. */
+/**
+ * Pushes to every browser the account allowed; drops the ones the push service says are gone, and any saved before
+ * only real push services were taken (they are never sent to). Count delivered.
+ */
 async function sendPush(db: DbClient, config: PushConfig, userId: string, notice: Notice): Promise<number> {
   const subscriptions = await db.pushSubscription.findMany({ where: { userId }, select: { id: true, endpoint: true, p256dh: true, auth: true } });
   const payload = JSON.stringify({ title: oneLine(notice.subject, 80), body: oneLine(notice.pushText, 180), url: notice.path, tag: notice.kind });
   const results = await Promise.all(
     subscriptions.map(async (subscription) => {
+      if (!isPushServiceUrl(subscription.endpoint)) {
+        await db.pushSubscription.deleteMany({ where: { id: subscription.id, userId } });
+        return false;
+      }
       try {
         await sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, payload, {
           vapidDetails: config,
