@@ -87,7 +87,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/chats/:id/picture` | *Owner.* The watched chat's picture (group, channel or contact photo; PNG, JPEG, GIF, WebP or ICO), `Cache-Control: private, max-age=300`; 404 when it has none or is not watched |
 | PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null, "sendPolicy": "draft" \| "send" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
-| DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
+| DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages, except the posts of jobs marked `shortlisted`, `applied`, `contacted` or `replied`. Cleared messages stay cleared when WhatsApp or Telegram sends them again |
 | GET, PUT | `/settings/retention` | *Owner.* How long messages are kept (see Retention) |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
