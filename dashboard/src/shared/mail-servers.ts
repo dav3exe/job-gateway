@@ -1,3 +1,4 @@
+// Copied from src/lib/mail-servers.ts by scripts/copy-shared.mjs. Edit it there.
 /**
  * Mail servers the gateway knows from an email address, so most people never type one. Only providers
  * whose IMAP server takes the full address and an app password are listed (checked 6 Dec 2026):
@@ -6,7 +7,7 @@
  * Left out on purpose: Outlook.com and Hotmail (Microsoft turned off password sign-in for IMAP; OAuth is
  * required, which the gateway does not do) and iCloud (Apple's usual IMAP username is the part before
  * the @, not the full address the gateway signs in with). Other addresses give their server themselves.
- * Kept in step with src/lib/mail-servers.ts in the gateway, which decides what is saved.
+ * Copied to dashboard/src/shared by scripts/copy-shared.mjs, so the website suggests the same servers.
  */
 
 export interface MailServer {

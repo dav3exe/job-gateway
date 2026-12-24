@@ -462,11 +462,9 @@ async function main(): Promise<void> {
 
 const EXIT_NEEDS_USER = 3;
 
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
-
 /** Refuses to expose the API beyond this machine unless ALLOW_REMOTE=true was set on purpose. */
 function assertSafeHost(host: string, allowRemote: boolean): void {
-  if (!LOOPBACK_HOSTS.has(host) && !allowRemote) {
+  if (!LOOPBACK_HOSTNAMES.includes(host) && !allowRemote) {
     throw new Error(`HOST=${host} would expose the API to other devices. Use 127.0.0.1, or set ALLOW_REMOTE=true deliberately.`);
   }
 }

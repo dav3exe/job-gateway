@@ -38,6 +38,3 @@ export type DesktopMessage =
   | { type: 'telegram-password'; hint: string | null; wrong: boolean }
   | { type: 'telegram-linked'; name: string }
   | { type: 'telegram-failed'; message: string };
-
-/** Messages the desktop app sends the Telegram login worker. */
-export type DesktopReply = { type: 'telegram-password'; password: string };

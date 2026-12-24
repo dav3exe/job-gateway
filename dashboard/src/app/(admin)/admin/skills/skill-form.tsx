@@ -13,7 +13,8 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
-import { MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES, readHead } from '@/lib/skill-rules';
+import { readHead } from '@/lib/skill-rules';
+import { MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES } from '@/shared/skill-rules';
 import { LICENCE_CHOICES, skillDraftSchema, unixText, type SkillDraftInput } from '@/schemas/skill.schema';
 import { addSkillAction, saveDraftAction } from './actions';
 
