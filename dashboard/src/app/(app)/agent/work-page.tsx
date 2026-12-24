@@ -13,6 +13,7 @@ import { SkelRows } from '@/components/skeleton';
 import { SourceIcon } from '@/components/source-icon';
 import { StatusBadge } from '@/components/status-badge';
 import { TabRow } from '@/components/tab-row';
+import { draftClosed } from '@/lib/draft-closed';
 import { formatFull } from '@/lib/format';
 import type { GatewayApi } from '@/lib/gateway-core';
 import { shortDay } from '@/lib/job-history';
@@ -96,7 +97,7 @@ export function WorkPage({ status, paging }: { status: Filter; paging: Paging })
 
   return (
     <>
-      <Drafts items={drafts.data?.items ?? null} more={(drafts.data?.nextCursor ?? null) !== null} loading={drafts.isPending} onRetry={() => drafts.refetch()} />
+      <Drafts items={drafts.data?.items.filter((job) => !draftClosed(job)) ?? null} more={(drafts.data?.nextCursor ?? null) !== null} loading={drafts.isPending} onRetry={() => drafts.refetch()} />
 
       <Module title="What it decided">
         {/* The page stays where it is: only the list below changes. */}

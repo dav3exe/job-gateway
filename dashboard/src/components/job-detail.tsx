@@ -7,6 +7,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { formatFull } from '@/lib/format';
 import { takesOutcome } from '@/lib/job-history';
 import { applyRoute, contactHref, foundIn, jobCompany, jobLocation, jobTitle, safeHref } from '@/lib/job-view';
+import { draftClosed } from '@/lib/draft-closed';
 import type { Job } from '@/schemas/gateway.schema';
 import { DraftPanel } from './draft-panel';
 import { ExpandableText } from './expandable-text';
@@ -110,7 +111,8 @@ function Details({ job }: { job: Job }) {
  */
 export function JobDetail({ job }: { job: Job }) {
   const place = [jobCompany(job), jobLocation(job)].filter(Boolean).join(', ');
-  const draftWaiting = job.draft?.status === 'pending' || job.draft?.status === 'changes_requested';
+  const closed = draftClosed(job);
+  const draftWaiting = !closed && (job.draft?.status === 'pending' || job.draft?.status === 'changes_requested');
   const duplicate = job.status === 'duplicate';
   const decided = !duplicate && job.status !== 'new' && job.status !== 'shortlisted';
   // Open while there is a decision to make, and it stays open after a click, so what was just pressed can be seen.
@@ -142,7 +144,7 @@ export function JobDetail({ job }: { job: Job }) {
 
       {takesOutcome(job) ? <JobOutcomePanel job={job} /> : null}
       {/* Once sent it is a record, opened with See your application; until then it needs the owner or their agent. */}
-      {job.draft && job.draft.status !== 'sent' ? <DraftPanel jobId={job.id} draft={job.draft} /> : null}
+      {job.draft && job.draft.status !== 'sent' ? <DraftPanel jobId={job.id} draft={job.draft} closed={closed ?? undefined} /> : null}
 
       <Tabs defaultValue="post">
         <TabsList aria-label="About this job">

@@ -46,6 +46,8 @@ interface DraftPanelProps {
   quiet?: boolean;
   /** Unfolded at first (approval variant). */
   open?: boolean;
+  /** Why the draft needs nothing more, when they applied or wrote without it: shown in place of the buttons. */
+  closed?: string | undefined;
 }
 
 /**
@@ -55,12 +57,12 @@ interface DraftPanelProps {
  * the edit form takes the new text and closes, and a message saying why (for example a refused
  * approval of the old version) stays on screen.
  */
-export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = false, open = false }: DraftPanelProps) {
+export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = false, open = false, closed }: DraftPanelProps) {
   const [mode, setMode] = useState<Mode>('read');
   const [result, setResult] = useState<Result>(null);
   const [pending, startTransition] = useTransition();
   const [seenVersion, setSeenVersion] = useState(draft.version);
-  const waiting = draft.status === 'pending' || draft.status === 'changes_requested';
+  const waiting = !closed && (draft.status === 'pending' || draft.status === 'changes_requested');
   const idBase = `draft-${jobId}`;
 
   // A new version arrived: leave edit or send-back mode, so nothing typed for the old one goes out with it.
@@ -217,21 +219,25 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
   }
 
   return (
-    <section aria-labelledby={`${idBase}-title`} className="flex flex-col gap-3 border border-line border-t-[3px] border-t-red p-5">
+    <section aria-labelledby={`${idBase}-title`} className={`flex flex-col gap-3 border border-line p-5 ${closed ? '' : 'border-t-[3px] border-t-red'}`}>
       <div className="flex flex-wrap items-baseline gap-x-2">
         <h4 id={`${idBase}-title`} className="text-[0.8125rem] font-bold">
           Message from your agent
         </h4>
         <span className="text-xs text-muted">
-          {draft.status === 'pending'
-            ? 'Waiting for you'
-            : draft.status === 'changes_requested'
-              ? 'Sent back, waiting for a new version'
-              : draft.status === 'approved'
-                ? `Approved ${draft.approvedAt ? formatFull(draft.approvedAt) : ''}, waiting for your agent to send it`
-                : `Sent ${draft.sentAt ? formatFull(draft.sentAt) : ''}`}
+          {closed
+            ? 'Closed'
+            : draft.status === 'pending'
+              ? 'Waiting for you'
+              : draft.status === 'changes_requested'
+                ? 'Sent back, waiting for a new version'
+                : draft.status === 'approved'
+                  ? `Approved ${draft.approvedAt ? formatFull(draft.approvedAt) : ''}, waiting for your agent to send it`
+                  : `Sent ${draft.sentAt ? formatFull(draft.sentAt) : ''}`}
         </span>
       </div>
+
+      {closed ? <p className="text-[0.8125rem]">{closed}</p> : null}
 
       <dl className="grid grid-cols-[4.5rem_1fr] gap-x-2 gap-y-0.5 text-[0.8125rem]">
         <dt className="text-muted">Via</dt>
@@ -246,14 +252,14 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
         ) : null}
       </dl>
 
-      {draft.status === 'changes_requested' && draft.note ? (
+      {!closed && draft.status === 'changes_requested' && draft.note ? (
         <p className="bg-paper p-2 text-[0.8125rem]">
           <span className="font-bold">You asked: </span>
           {draft.note}
         </p>
       ) : null}
 
-      {mode === 'edit' ? (
+      {mode === 'edit' && !closed ? (
         <form onSubmit={(event) => void onApproveEdited(event)} noValidate className="flex flex-col gap-2">
           {showSubject ? (
             <FormField id={`${idBase}-subject`} label="Subject" error={edit.formState.errors.subject?.message}>
@@ -282,7 +288,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
 
       {isForm || draft.captures.length > 0 ? <DraftCaptures captures={draft.captures} waiting={waiting} /> : null}
 
-      {mode === 'back' ? (
+      {mode === 'back' && !closed ? (
         <form onSubmit={(event) => void onSendBack(event)} noValidate className="flex flex-col gap-2">
           <FormField id={`${idBase}-note`} label="What should the agent change?" error={back.formState.errors.note?.message}>
             {(control) => <Textarea {...control} rows={3} className="resize-y" {...back.register('note')} />}
@@ -328,9 +334,11 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
         </div>
       ) : null}
 
-      <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
-        {result?.message}
-      </p>
+      {closed ? null : (
+        <p role="status" className={`min-h-4 text-xs ${result && !result.ok ? 'text-red' : 'text-muted'}`}>
+          {result?.message}
+        </p>
+      )}
     </section>
   );
 }
