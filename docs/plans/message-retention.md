@@ -6,7 +6,7 @@ Asked for by Tolu on 16 Dec 2026: owners should see, and choose, when old messag
 
 - `RETENTION_DAYS` in the gateway's `.env` (default 0, off). Only someone who edits the env file can see or change it.
 - When it is above 0, `RetentionService.sweep()` (`src/services/retention.service.ts`) runs a minute after start and then every 24 hours (`src/server.ts`). It deletes messages older than the window, with their job rows (cascade), and media files no message points to. Chats stay. Posts of jobs marked `shortlisted` or `applied` are kept.
-- `DELETE /api/chats/:id/messages` purges one chat (owner only, needs a confirm query). No dashboard button.
+- `DELETE /api/chats/:id/messages` purges one chat (owner only, needs a confirm query), keeping the same posts the sweep keeps. No dashboard button.
 - Nothing tells the owner when a sweep ran or what it deleted.
 - The hosted dashboard reads the gateway from the browser and stores no messages itself, so this is a gateway setting only.
 

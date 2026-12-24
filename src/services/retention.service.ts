@@ -3,13 +3,8 @@ import { join } from 'node:path';
 import type { Logger } from 'pino';
 import type { Prisma, PrismaClient } from '../lib/prisma.js';
 import { refreshMessageTimes } from '../models/chat.model.js';
-import type { JobStatus } from '../schemas/api.schema.js';
+import { actedOnMessagesWhere } from '../models/message.model.js';
 
-/**
- * Jobs in these states are a record of what was done (kept, applied to, or reached out to), so their posts
- * outlive the retention window.
- */
-export const KEEP_JOB_STATUSES: readonly JobStatus[] = ['shortlisted', 'applied', 'contacted', 'replied'];
 const BATCH = 500;
 const DAY_MS = 86_400_000;
 
@@ -22,7 +17,7 @@ export interface RetentionResult {
 export function expiredMessagesWhere(retentionDays: number, now: Date): Prisma.MessageWhereInput {
   return {
     sentAt: { lt: new Date(now.getTime() - retentionDays * DAY_MS) },
-    NOT: { job: { status: { in: [...KEEP_JOB_STATUSES] } } },
+    NOT: actedOnMessagesWhere,
   };
 }
 
@@ -58,8 +53,9 @@ export class RetentionService {
       const batch = await this.prisma.message.findMany({ where, select: { id: true, chatId: true }, take: BATCH });
       if (batch.length === 0) break;
       for (const row of batch) touchedChats.add(row.chatId);
-      // Job rows for these messages go with them (onDelete: Cascade).
-      const result = await this.prisma.message.deleteMany({ where: { id: { in: batch.map((row) => row.id) } } });
+      // Job rows for these messages go with them (onDelete: Cascade). The rule is checked again, so a job
+      // marked applied since the read keeps its post.
+      const result = await this.prisma.message.deleteMany({ where: { ...where, id: { in: batch.map((row) => row.id) } } });
       deletedMessages += result.count;
       if (batch.length < BATCH) break;
     }
