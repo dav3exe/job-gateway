@@ -1,18 +1,9 @@
-import type { NoticeKinds } from '../shared/types.js';
+import type { Attention, NoticeKinds } from '../shared/types.js';
 
 /**
  * Which notifications to show, worked out from what the gateway says now and what was already told. No Electron
  * here, so it can be tested on its own (tests/desktop-notices.test.ts).
  */
-
-/** GET /api/attention (src/services/attention.service.ts). */
-export interface Attention {
-  drafts: { jobId: string; version: number; title: string; company: string | null; onWebsite: boolean }[];
-  answers: { id: string; jobId: string; outcome: 'interview' | 'offer'; title: string; company: string | null }[];
-  sites: { id: string; name: string }[];
-  newJobs: number;
-  browserTells: boolean;
-}
 
 /** WhatsApp, Telegram or an inbox. */
 export interface Connection {

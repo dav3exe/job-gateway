@@ -1,5 +1,5 @@
-import type { Attention, Connection } from './notice-rules.js';
-import type { AccountState, AlertInbox, AppConnection, ChatApp, JobSite, LinkCode, PairedBrowser, PanelState, WatchedChat, WebsiteCopy } from '../shared/types.js';
+import type { Connection } from './notice-rules.js';
+import type { AccountState, AlertInbox, AppConnection, Attention, ChatApp, JobSite, LinkCode, PairedBrowser, PanelState, WatchedChat, WebsiteCopy } from '../shared/types.js';
 
 type Live = NonNullable<PanelState['live']>;
 
@@ -52,12 +52,25 @@ export class GatewayApi {
     return field(body, 'data');
   }
 
+  /** Every item of a paged list (`query` without limit or cursor), at most 20 pages of 200 so a bad answer cannot loop. */
+  private async allItems(path: string, query: string): Promise<unknown[]> {
+    const items: unknown[] = [];
+    let cursor: string | null = null;
+    for (let page = 0; page < 20; page++) {
+      const data = await this.data(`${path}?${query}${query ? '&' : ''}limit=200${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ''}`);
+      items.push(...list(field(data, 'items')));
+      cursor = textOrNull(field(data, 'nextCursor'));
+      if (!cursor) break;
+    }
+    return items;
+  }
+
   /** Everything the window shows about what the gateway reads, in one go. */
   async live(): Promise<Live> {
     const [health, chats, sites, inboxes, browsers, link, account, websiteSync] = await Promise.all([
       this.data('/api/health'),
-      this.data('/api/chats?monitored=true&limit=100'),
-      this.data('/api/sources?limit=100'),
+      this.allItems('/api/chats', 'monitored=true'),
+      this.allItems('/api/sources', ''),
       // 503 when this gateway has no inbox support; the panel then shows none.
       this.data('/api/email-accounts').catch(() => null),
       this.data('/api/devices'),
@@ -80,7 +93,7 @@ export class GatewayApi {
       websiteCopy: websiteCopyFrom(websiteSync),
       lastMessageReceivedAt: textOrNull(field(health, 'lastMessageReceivedAt')),
       agentListening: count(field(field(health, 'agents'), 'listening')) > 0,
-      chats: list(field(chats, 'items')).map(
+      chats: chats.map(
         (chat): WatchedChat => ({
           id: text(field(chat, 'id')),
           name: text(field(chat, 'name')) || 'Unnamed chat',
@@ -88,7 +101,7 @@ export class GatewayApi {
           role: textOrNull(field(chat, 'role')),
         }),
       ),
-      sites: list(field(sites, 'items')).map(
+      sites: sites.map(
         (site): JobSite => ({
           id: text(field(site, 'id')),
           name: text(field(site, 'name')),
