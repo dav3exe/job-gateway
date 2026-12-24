@@ -16,6 +16,11 @@ import type { Caller } from './website-sources.service';
 
 /** Keeps one account from filling the free database: years of sweeps at a few jobs a day. */
 export const MAX_JOBS = 5000;
+/**
+ * A page of jobs ends early past this many bytes, with a cursor for the rest: 200 long jobs would pass Vercel's 4.5 MB
+ * response limit, and list_jobs sends the page again as indented text inside its JSON answer.
+ */
+export const JOB_PAGE_BYTES = 2_000_000;
 /** Recent jobs a new one is compared with, to spot a repost. */
 const REPOST_COMPARE = 50;
 
@@ -248,8 +253,14 @@ export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJ
     }),
     sendPolicies(db, userId),
   ]);
-  const { page, nextCursor } = pageOf(rows, query.limit, (row) => row[by] ?? row.createdAt);
-  return { items: page.map((row) => toDto(row, policies)), nextCursor };
+  const items = rows.slice(0, query.limit).map((row) => toDto(row, policies));
+  let fit = 0;
+  for (let bytes = 0; fit < items.length; fit += 1) {
+    bytes += Buffer.byteLength(JSON.stringify(items[fit]));
+    if (fit > 0 && bytes > JOB_PAGE_BYTES) break;
+  }
+  const { nextCursor } = pageOf(rows, fit, (row) => row[by] ?? row.createdAt);
+  return { items: items.slice(0, fit), nextCursor };
 }
 
 /** Counts per status and drafts waiting, for one kind or all; with `since`, also what changed after it. */

@@ -1,7 +1,7 @@
 import 'server-only';
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { ACCOUNT_DELETED, ApiError } from './api-error';
+import { ACCOUNT_DELETED, accountDeleted, ApiError } from './api-error';
 import { db, type Db } from './db';
 import { authMode, databaseUrl } from './env';
 import type { SavedGateway } from '@/generated/prisma/client';
@@ -85,13 +85,16 @@ export function fail(error: unknown, action: string): NextResponse {
 
 /**
  * For account routes: the signed-in account's id and the accounts database. Without accounts these routes
- * do not exist (404); signed out is 401.
+ * do not exist (404); signed out is 401, and so is a session whose account was deleted in another browser, which
+ * `fail` then ends here too.
  */
 export async function requireAccount(): Promise<{ userId: string; db: Db }> {
   if (authMode() !== 'accounts') throw new ApiError(404, 'NOT_FOUND', 'Not found.');
   const userId = await currentUserId();
   if (!userId) throw new ApiError(401, 'UNAUTHORIZED', 'Sign in first.');
-  return { userId, db: db(databaseUrl()) };
+  const accounts = db(databaseUrl());
+  if (!(await accounts.user.findUnique({ where: { id: userId }, select: { id: true } }))) throw accountDeleted();
+  return { userId, db: accounts };
 }
 
 /** An agent and what it may do now. */
