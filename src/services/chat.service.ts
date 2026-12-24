@@ -2,9 +2,9 @@ import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { notFound } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import {
+  countChatJobs,
   countChats,
   findChatById,
-  findChatJobs,
   findChatsPage,
   findLastMessages,
   NO_MESSAGE_TIME,
@@ -63,7 +63,7 @@ export interface ChatDto {
 
 interface ChatExtras {
   lastMessage: LastMessageRow | undefined;
-  jobs: { kind: string; postedAt: Date }[];
+  jobs: { total: number; week: { jobs: number; leads: number } } | undefined;
 }
 
 function previewOf(row: LastMessageRow): string | null {
@@ -82,9 +82,7 @@ export function matchedWordOf(name: string | null): string | undefined {
 }
 
 /** WhatsApp identifiers (JIDs) are deliberately not part of the API response. */
-function toChatDto(chat: ChatWithCount, extras: ChatExtras, now: Date): ChatDto {
-  const weekStart = now.getTime() - WEEK_MS;
-  const thisWeek = extras.jobs.filter((job) => job.postedAt.getTime() >= weekStart);
+function toChatDto(chat: ChatWithCount, extras: ChatExtras): ChatDto {
   const last = extras.lastMessage;
   return {
     id: chat.id,
@@ -109,11 +107,8 @@ function toChatDto(chat: ChatWithCount, extras: ChatExtras, now: Date): ChatDto 
     lastMessageAt: chat.lastMessageAt?.toISOString() ?? null,
     hasPicture: chat.monitored && chat.picturePath !== null,
     pictureUpdatedAt: chat.pictureUpdatedAt?.toISOString() ?? null,
-    jobCount: extras.jobs.length,
-    week: {
-      jobs: thisWeek.filter((job) => job.kind !== 'opportunity').length,
-      leads: thisWeek.filter((job) => job.kind === 'opportunity').length,
-    },
+    jobCount: extras.jobs?.total ?? 0,
+    week: extras.jobs?.week ?? { jobs: 0, leads: 0 },
     createdAt: chat.createdAt.toISOString(),
     updatedAt: chat.updatedAt.toISOString(),
   };
@@ -128,11 +123,10 @@ export class ChatService {
     const watched = chats.filter((chat) => chat.monitored);
     const [lastMessages, jobs] = await Promise.all([
       findLastMessages(this.prisma, watched),
-      findChatJobs(this.prisma, watched.map((chat) => chat.id)),
+      countChatJobs(this.prisma, watched.map((chat) => chat.id), new Date(Date.now() - WEEK_MS)),
     ]);
-    const now = new Date();
     return chats.map((chat) => {
-      const dto = toChatDto(chat, { lastMessage: lastMessages.get(chat.id), jobs: jobs.filter((job) => job.chatId === chat.id) }, now);
+      const dto = toChatDto(chat, { lastMessage: lastMessages.get(chat.id), jobs: jobs.get(chat.id) });
       const matchedWord = options.suggested ? matchedWordOf(chat.name) : undefined;
       return matchedWord ? { ...dto, matchedWord } : dto;
     });

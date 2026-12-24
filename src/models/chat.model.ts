@@ -1,4 +1,4 @@
-import type { Chat, Prisma } from '../generated/prisma/client.js';
+import { type Chat, Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import type { JobStatus } from '../schemas/api.schema.js';
@@ -107,23 +107,26 @@ export async function findLastMessages(prisma: PrismaClient, chats: { id: string
 }
 
 /**
- * Jobs and leads found in these chats (posted there, or picked out of a digest there), duplicates left out,
- * with when their post was sent in the chat, for the all-time and last-7-days counts. The post time, not
+ * How many jobs and leads were found in each of these chats (posted there, or picked out of a digest there),
+ * duplicates left out: all time, and posted in the chat since `since`, split by kind. Counted by post time, not
  * when the gateway found it: a chat caught up from its history did not post all of it this week.
  */
-export async function findChatJobs(prisma: PrismaClient, chatIds: string[]) {
-  if (chatIds.length === 0) return [];
-  const rows = await prisma.jobPost.findMany({
-    where: {
-      status: { not: 'duplicate' },
-      OR: [{ message: { chatId: { in: chatIds } } }, { messageId: null, originMessage: { chatId: { in: chatIds } } }],
-    },
-    select: { kind: true, message: { select: { chatId: true, sentAt: true } }, originMessage: { select: { chatId: true, sentAt: true } } },
-  });
-  return rows.flatMap((row) => {
-    const post = row.message ?? row.originMessage;
-    return post ? [{ chatId: post.chatId, kind: row.kind, postedAt: post.sentAt }] : [];
-  });
+export async function countChatJobs(prisma: PrismaClient, chatIds: string[], since: Date) {
+  if (chatIds.length === 0) return new Map<string, { total: number; week: { jobs: number; leads: number } }>();
+  // One grouped query for the whole page. A job's post is its own message, or for a lead picked out of a
+  // digest (no message of its own) the digest message: the same rule as message ?? originMessage.
+  const rows = await prisma.$queryRaw<{ chatId: string; total: bigint | number; jobs: bigint | number | null; leads: bigint | number | null }[]>`
+    SELECT m.chatId AS chatId,
+      COUNT(*) AS total,
+      SUM(CASE WHEN m.sentAt >= ${since} AND j.kind <> 'opportunity' THEN 1 ELSE 0 END) AS jobs,
+      SUM(CASE WHEN m.sentAt >= ${since} AND j.kind = 'opportunity' THEN 1 ELSE 0 END) AS leads
+    FROM JobPost j
+    JOIN Message m ON m.id = COALESCE(j.messageId, j.originMessageId)
+    WHERE j.status <> 'duplicate' AND m.chatId IN (${Prisma.join(chatIds)})
+    GROUP BY m.chatId`;
+  return new Map(
+    rows.map((row) => [row.chatId, { total: Number(row.total), week: { jobs: Number(row.jobs ?? 0), leads: Number(row.leads ?? 0) } }] as const),
+  );
 }
 
 /** A message was stored: move the chat's newest message time forward, never back. */
