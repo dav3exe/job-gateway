@@ -17,7 +17,7 @@ import type { Caller } from './website-sources.service';
 /** Keeps one account from filling the free database: years of sweeps at a few jobs a day. */
 export const MAX_JOBS = 5000;
 /** Recent jobs a new one is compared with, to spot a repost. */
-const REPOST_COMPARE = 300;
+const REPOST_COMPARE = 50;
 
 const include = {
   source: { select: { name: true, sendPolicy: true } },
