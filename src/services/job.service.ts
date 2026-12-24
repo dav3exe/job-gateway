@@ -41,7 +41,8 @@ export async function findOriginalJob(prisma: PrismaClient, text: string, dedupe
   const repeats = repeatOf(text);
   const recent = await prisma.jobPost.findMany({
     where: { status: { not: 'duplicate' }, createdAt: { gte: new Date(Date.now() - REPOST_WINDOW_DAYS * 86_400_000) } },
-    orderBy: { createdAt: 'asc' },
+    // Newest first: with more than 1000 jobs in the window, the oldest are the ones left out.
+    orderBy: { createdAt: 'desc' },
     take: 1000,
     select: { id: true, url: true, text: true, message: { select: { text: true, ocrText: true } } },
   });
