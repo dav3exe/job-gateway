@@ -39,7 +39,7 @@ export class DraftService {
     }
     const now = new Date();
     const checks = checkWriting({ text: body.text, subject: body.subject ?? null, channel: body.channel });
-    const job = await updateJob(this.prisma, id, {
+    const draft = {
       draftChannel: body.channel,
       draftTo: body.to,
       draftSubject: body.subject ?? null,
@@ -51,7 +51,14 @@ export class DraftService {
       draftUpdatedAt: now,
       draftApprovedAt: null,
       draftSentAt: body.status === 'sent' ? now : null,
-    });
+    };
+    if (body.version !== undefined && !(await updateDraftIfCurrent(this.prisma, id, { version: body.version }, draft))) {
+      const current = await findJobById(this.prisma, id);
+      if (!current) throw notFound('Job');
+      throw new AppError(409, 'CONFLICT', `The draft changed since you saw it (now version ${String(current.draftVersion)}). Read the job again before you save over it.`);
+    }
+    const job = body.version === undefined ? await updateJob(this.prisma, id, draft) : await findJobById(this.prisma, id);
+    if (!job) throw notFound('Job');
     if (job.captures.length > 0 && this.captures) {
       await this.captures.clear(id);
       return this.jobs.get(id);
