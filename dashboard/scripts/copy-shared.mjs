@@ -15,6 +15,7 @@ export const SHARED = [
   'src/lib/extract.ts',
   'src/lib/image-type.ts',
   'src/lib/job-text.ts',
+  'src/lib/mail-servers.ts',
   'src/lib/send-policy.ts',
   'src/lib/similarity.ts',
   'src/lib/skill-rules.ts',

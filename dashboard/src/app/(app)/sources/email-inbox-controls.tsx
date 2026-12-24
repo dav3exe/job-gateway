@@ -10,7 +10,7 @@ import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import type { EmailInbox } from '@/schemas/gateway.schema';
-import { mailServerFor } from '@/lib/mail-servers';
+import { mailServerFor } from '@/shared/mail-servers';
 import { editEmailInboxFormSchema, type EditEmailInboxFormInput } from '@/schemas/email-inbox.schema';
 import { useSourceActions } from './use-source-actions';
 import { MailServerSection } from './mail-server-section';

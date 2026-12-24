@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { mailServerFor } from '@/lib/mail-servers';
+import { mailServerFor } from '@/shared/mail-servers';
 
 /**
  * The inbox forms. Field names match the gateway's /api/email-accounts body (address, password,

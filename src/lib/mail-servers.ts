@@ -6,7 +6,7 @@
  * Left out on purpose: Outlook.com and Hotmail (Microsoft turned off password sign-in for IMAP; OAuth is
  * required, which the gateway does not do) and iCloud (Apple's usual IMAP username is the part before
  * the @, not the full address the gateway signs in with). Other addresses give their server themselves.
- * Kept in step with dashboard/src/lib/mail-servers.ts.
+ * Copied to dashboard/src/shared by scripts/copy-shared.mjs, so the website suggests the same servers.
  */
 
 export interface MailServer {

@@ -1,7 +1,7 @@
 'use client';
 
 import type { ReactNode } from 'react';
-import type { MailServer } from '@/lib/mail-servers';
+import type { MailServer } from '@/shared/mail-servers';
 
 /** Text buttons in this section: ink, underlined on hover and keyboard focus. */
 const TEXT_BUTTON = 'font-bold text-ink underline-offset-2 hover:underline focus-visible:underline';
