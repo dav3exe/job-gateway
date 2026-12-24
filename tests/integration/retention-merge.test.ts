@@ -112,6 +112,23 @@ describe('merging a chat stored under both identities', () => {
 
     expect((await db.prisma.jobPost.findMany()).map((job) => job.id)).toEqual([applied.id]);
   });
+
+  it.each([
+    ['the kept copy', 'applied', 'shortlisted'],
+    ['the dropped copy', 'shortlisted', 'applied'],
+  ])('keeps an applied job over one shortlisted later, when %s holds the applied one', async (_name, keptStatus, dropStatus) => {
+    const keep = await db.prisma.chat.create({ data: { jid: LID, type: 'individual' } });
+    const drop = await db.prisma.chat.create({ data: { jid: PHONE, type: 'individual' } });
+    const at = (status: string) => (status === 'shortlisted' ? NOW : new Date(NOW.getTime() - DAY * 1000));
+    for (const [chatId, status] of [[keep.id, keptStatus], [drop.id, dropStatus]] as const) {
+      const copy = await db.prisma.message.create({ data: { chatId, waMessageId: 'SAME', fromMe: false, type: 'text', text: 'job', sentAt: NOW, origin: 'live' } });
+      await db.prisma.jobPost.create({ data: { messageId: copy.id, dedupeKey: status, status, statusChangedAt: at(status) } });
+    }
+
+    await mergeChats(db.prisma, keep.id, drop.id);
+
+    expect((await db.prisma.jobPost.findMany()).map((job) => job.status)).toEqual(['applied']);
+  });
 });
 
 describe('purging a chat', () => {
@@ -128,6 +145,25 @@ describe('purging a chat', () => {
     expect(result).toEqual({ deleted: 2 });
     expect((await db.prisma.message.findMany()).map((m) => m.waMessageId)).toEqual(['APPLIED']);
     expect((await db.prisma.jobPost.findMany()).map((job) => job.id)).toEqual([applied.id]);
+  });
+
+  it('does not take cleared messages back when an app sends them again, but takes newer ones and live ones', async () => {
+    await ingest.seedSelf([LID]);
+    await ingest.ingest([text(LID, 'APPLIED', 5), text(LID, 'OLD', 3), text(LID, 'NEWEST', 2)], 'live');
+    const applied = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'APPLIED' } });
+    await db.prisma.jobPost.create({ data: { messageId: applied.id, dedupeKey: 'a', status: 'applied' } });
+    const chat = await db.prisma.chat.findFirstOrThrow();
+    const messages = new MessageService(db.prisma, mediaDir);
+    await messages.purgeChat(chat.id);
+    // Clearing again, with only the kept older post left, must not move the place back.
+    await messages.purgeChat(chat.id);
+
+    // The gateway starts again and catches up from the kept post.
+    await ingest.ingest([text(LID, 'APPLIED', 5), text(LID, 'OLD', 3), text(LID, 'NEWEST', 2), text(LID, 'MISSED', 1)], 'offline');
+    await ingest.ingest([text(LID, 'LIVE', 2)], 'live');
+
+    const ids = (await db.prisma.message.findMany({ orderBy: { waMessageId: 'asc' } })).map((m) => m.waMessageId);
+    expect(ids).toEqual(['APPLIED', 'LIVE', 'MISSED']);
   });
 });
 

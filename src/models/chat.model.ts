@@ -1,8 +1,8 @@
 import type { Chat, Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import type { JobStatus } from '../schemas/api.schema.js';
 import type { ChatType } from '../schemas/normalized-event.schema.js';
-import { KEEP_JOB_STATUSES } from './message.model.js';
 
 export type ChatRole = 'job_source' | 'self';
 
@@ -142,6 +142,11 @@ export async function refreshMessageTimes(prisma: PrismaClient, chatIds: string[
   }
 }
 
+/** The later of two times, either of which may be missing. */
+export function later(a: Date | null, b: Date | null): Date | null {
+  return a && b ? new Date(Math.max(a.getTime(), b.getTime())) : (a ?? b);
+}
+
 export function findChatById(prisma: PrismaClient, id: string) {
   return prisma.chat.findUnique({ where: { id }, include: { _count: { select: { messages: true } } } });
 }
@@ -149,10 +154,13 @@ export function findChatById(prisma: PrismaClient, id: string) {
 const jobChoiceSelect = { id: true, status: true, statusChangedAt: true } satisfies Prisma.JobPostSelect;
 type JobChoice = { status: string; statusChangedAt: Date | null };
 
-/** Whether job `a` is the one to keep over `b`, for one message: a job acted on wins, then the later status change. */
-function actedOnMore(a: JobChoice, b: JobChoice): boolean {
-  const keeps = (job: JobChoice) => (KEEP_JOB_STATUSES as readonly string[]).includes(job.status);
-  if (keeps(a) !== keeps(b)) return keeps(a);
+/** How far a job got. Losing the record of an application is worse than losing a choice to look closer. */
+const PROGRESS: Partial<Record<string, number>> = { shortlisted: 1, applied: 2, contacted: 2, replied: 3 } satisfies Partial<Record<JobStatus, number>>;
+
+/** Whether job `a` is the one to keep over `b`, for one message: the one that got further, then the later status change. */
+function gotFurther(a: JobChoice, b: JobChoice): boolean {
+  const further = (PROGRESS[a.status] ?? 0) - (PROGRESS[b.status] ?? 0);
+  if (further !== 0) return further > 0;
   return (a.statusChangedAt?.getTime() ?? 0) > (b.statusChangedAt?.getTime() ?? 0);
 }
 
@@ -184,8 +192,8 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
       const keptCopy = keptCopies.get(copy.waMessageId);
       if (!keptCopy) continue;
       await tx.jobPost.updateMany({ where: { originMessageId: copy.id }, data: { originMessageId: keptCopy.id } });
-      if (!copy.job || (keptCopy.job && !actedOnMore(copy.job, keptCopy.job))) continue;
-      // messageId is unique: the kept copy's own job (the one acted on less) goes first. Its history stays, unlinked.
+      if (!copy.job || (keptCopy.job && !gotFurther(copy.job, keptCopy.job))) continue;
+      // messageId is unique: the kept copy's own job (the one that got less far) goes first. Its history stays, unlinked.
       if (keptCopy.job) await tx.jobPost.delete({ where: { id: keptCopy.job.id } });
       await tx.jobPost.update({ where: { id: copy.job.id }, data: { messageId: keptCopy.id } });
     }
@@ -204,10 +212,8 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
         instructions: keep.instructions ?? drop.instructions,
         sendPolicy: keep.sendPolicy ?? drop.sendPolicy,
         // The messages moved across, so the newer of the two newest message times is the kept chat's.
-        lastMessageAt:
-          keep.lastMessageAt && drop.lastMessageAt
-            ? new Date(Math.max(keep.lastMessageAt.getTime(), drop.lastMessageAt.getTime()))
-            : (keep.lastMessageAt ?? drop.lastMessageAt),
+        lastMessageAt: later(keep.lastMessageAt, drop.lastMessageAt),
+        clearedThrough: later(keep.clearedThrough, drop.clearedThrough),
         ...(!keep.altJid && otherIdentity ? { altJid: otherIdentity } : {}),
       },
     });

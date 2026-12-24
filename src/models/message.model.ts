@@ -64,6 +64,11 @@ export function findOldestMessage(prisma: PrismaClient, chatId: string) {
   });
 }
 
+/** Whether a chat holds this message, by the id its app gave it. */
+export async function hasMessage(prisma: PrismaClient, chatId: string, waMessageId: string): Promise<boolean> {
+  return (await prisma.message.count({ where: { chatId, waMessageId } })) > 0;
+}
+
 export function countMessages(prisma: PrismaClient, chatId: string): Promise<number> {
   return prisma.message.count({ where: { chatId } });
 }

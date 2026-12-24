@@ -3,7 +3,7 @@ import type { Chat } from '../generated/prisma/client.js';
 import type { GatewayEvents } from '../lib/events.js';
 import type { PrismaClient } from '../lib/prisma.js';
 import { createChat, findChatsByJids, mergeChats, noteMessageTime, updateChat } from '../models/chat.model.js';
-import { applyEdit, applyRevoke, insertMessageOnce } from '../models/message.model.js';
+import { applyEdit, applyRevoke, hasMessage, insertMessageOnce } from '../models/message.model.js';
 import type {
   ChatRef,
   MediaKind,
@@ -40,6 +40,8 @@ export interface IngestStats {
   edited: number;
   revoked: number;
   unmonitored: number;
+  /** Sent again by the app after the owner cleared them. */
+  cleared: number;
   missingTarget: number;
 }
 
@@ -50,6 +52,7 @@ const emptyStats = (): IngestStats => ({
   edited: 0,
   revoked: 0,
   unmonitored: 0,
+  cleared: 0,
   missingTarget: 0,
 });
 
@@ -89,6 +92,12 @@ export class IngestService {
       }
 
       if (event.kind === 'message') {
+        // Cleared by the owner, and only here because the app sent it again. A kept post still goes on, for its media.
+        const cleared = origin !== 'live' && chat.clearedThrough !== null && event.sentAt <= chat.clearedThrough;
+        if (cleared && !(await hasMessage(this.prisma, chat.id, event.waMessageId))) {
+          stats.cleared += 1;
+          continue;
+        }
         const { outcome, id } = await insertMessageOnce(this.prisma, {
           ...this.mediaFields(event.mediaRef),
           chatId: chat.id,
