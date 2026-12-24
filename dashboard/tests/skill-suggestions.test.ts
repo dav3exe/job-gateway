@@ -119,6 +119,21 @@ describe('suggesting a skill', () => {
     expect((await send({ sourceUrl: `${LINK}/next-day` })).status).toBe(201);
   });
 
+  it('takes no more while 20 wait for an answer, and takes one again once the team answers', async () => {
+    const userId = await signIn('ada');
+    const old = new Date(Date.now() - 3 * 24 * 60 * 60_000);
+    await test.db.skillSuggestion.createMany({
+      data: Array.from({ length: 20 }, (_, index) => ({ userId, name: `Skill ${String(index)}`, sourceUrl: `${LINK}/waiting-${String(index)}`, reason: 'Useful.', createdAt: old })),
+    });
+
+    const refused = await send({ sourceUrl: `${LINK}/one-more` });
+    expect([refused.status, refused.body.message]).toEqual([429, "You have 20 suggestions waiting for our team. You can send more once we've answered some."]);
+
+    const first = await test.db.skillSuggestion.findFirstOrThrow({ where: { userId }, select: { id: true } });
+    await test.db.skillSuggestion.update({ where: { id: first.id }, data: { status: 'declined' } });
+    expect((await send({ sourceUrl: `${LINK}/one-more` })).status).toBe(201);
+  });
+
   it('checks every field, and takes https links only', async () => {
     await signIn('ada');
     const bad = [

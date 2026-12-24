@@ -22,7 +22,7 @@ function StepNumber({ n, done, current }: { n: number; done: boolean; current: b
       </span>
     );
   }
-  return <span className={cn('num grid size-6 shrink-0 place-items-center text-xs font-bold text-white', current ? 'bg-red' : 'bg-faint')}>{n}</span>;
+  return <span className={cn('num grid size-6 shrink-0 place-items-center text-xs font-bold text-white', current ? 'bg-red' : 'bg-muted')}>{n}</span>;
 }
 
 /**

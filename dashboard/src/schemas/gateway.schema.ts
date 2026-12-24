@@ -193,8 +193,9 @@ export const jobSchema = z.object({
     originMessageId: z.string().nullish(),
     source: z.string().nullable(),
     chatName: z.string().nullish(),
-    /** whatsapp | telegram | web (older gateways do not send it) */
-    platform: z.enum(['whatsapp', 'telegram', 'web', 'email']).catch('whatsapp'),
+    /** whatsapp | telegram | web | email. Older gateways do not send it (their jobs are all WhatsApp); a value this
+     * dashboard does not know yet shows as "other", not as WhatsApp. */
+    platform: z.enum(['whatsapp', 'telegram', 'web', 'email', 'other']).catch(({ input }) => (input === undefined ? 'whatsapp' : 'other')),
     type: z.string(),
     text: z.string().nullable(),
     ocrText: z.string().nullable(),

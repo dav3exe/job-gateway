@@ -46,6 +46,7 @@ const api = createGatewayApi(
 /** The signed-in account, and deleting it with everything our server keeps for it. */
 export const readAccount = (): Promise<AccountDto> => account('/api/account', accountSchema);
 export const deleteAccount = async (): Promise<void> => void (await send('/api/account', { method: 'DELETE', body: JSON.stringify({ confirm: 'DELETE' }) }));
+export const signOutEverywhere = async (): Promise<void> => void (await send('/api/account/sessions', { method: 'DELETE' }));
 
 export const readAgentKey = (): Promise<AgentKeyInfo> => account('/api/agent-key', agentKeySchema);
 export const makeAgentKey = async (): Promise<string> => (await account('/api/agent-key', newAgentKeySchema, { method: 'POST' })).key;
