@@ -29,15 +29,20 @@ export async function signSession(secret: string, subject: SessionSubject): Prom
     .sign(key(secret));
 }
 
-/** The subject of a token this dashboard signed, with HS256, not expired; else null. */
-export async function sessionSubject(token: string | undefined, secret: string | undefined): Promise<SessionSubject | null> {
+/** The subject of a token this dashboard signed, with HS256, not expired, and when it was signed (whole seconds); else null. */
+export async function readSession(token: string | undefined, secret: string | undefined): Promise<{ subject: SessionSubject; issuedAt: number } | null> {
   if (!token || !secret) return null;
   try {
     const { payload } = await jwtVerify(token, key(secret), { algorithms: ['HS256'] });
-    return isSessionSubject(payload.sub) ? payload.sub : null;
+    return isSessionSubject(payload.sub) && typeof payload.iat === 'number' ? { subject: payload.sub, issuedAt: payload.iat } : null;
   } catch {
     return null;
   }
+}
+
+/** The subject of a token this dashboard signed, with HS256, not expired; else null. */
+export async function sessionSubject(token: string | undefined, secret: string | undefined): Promise<SessionSubject | null> {
+  return (await readSession(token, secret))?.subject ?? null;
 }
 
 export async function isValidSession(token: string | undefined, secret: string | undefined): Promise<boolean> {

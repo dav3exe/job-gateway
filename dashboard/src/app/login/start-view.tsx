@@ -19,7 +19,17 @@ const googleStart = (next: string | null) => (next ? `${GOOGLE_START}?${new URLS
  * before signing in: the pairing waits in the guest slot until someone signs in (lib/gateway-pairing.ts). No gateway
  * data is read here: that starts after sign-in, behind the server's session check.
  */
-export function StartView({ error, next, deleted = false }: { error: string | null; next: string | null; deleted?: boolean }) {
+export function StartView({
+  error,
+  next,
+  deleted = false,
+  signedOutEverywhere = false,
+}: {
+  error: string | null;
+  next: string | null;
+  deleted?: boolean;
+  signedOutEverywhere?: boolean;
+}) {
   const google = googleStart(next);
   return (
     <PairingScope scope={GUEST_SCOPE}>
@@ -31,6 +41,12 @@ export function StartView({ error, next, deleted = false }: { error: string | nu
               <p role="status" className="border border-line bg-white px-5 py-4 text-[0.9375rem]">
                 <strong className="block">Your account is deleted.</strong>
                 Everything the website kept for you is gone. You can sign up again at any time.
+              </p>
+            ) : null}
+            {signedOutEverywhere && !deleted ? (
+              <p role="status" className="border border-line bg-white px-5 py-4 text-[0.9375rem]">
+                <strong className="block">You&rsquo;re signed out of all devices.</strong>
+                Sign in again to carry on.
               </p>
             ) : null}
             <div className="flex max-w-[52rem] flex-col gap-4">

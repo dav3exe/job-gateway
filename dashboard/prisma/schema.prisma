@@ -41,6 +41,8 @@ model User {
   draftsToldUpTo      DateTime?            @db.Timestamptz(3)
   dailySentAt         DateTime?            @db.Timestamptz(3)
   testNoticeAt        DateTime?            @db.Timestamptz(3)
+  /// "Sign out of all devices": sessions signed before this time no longer count.
+  signedOutAt         DateTime?            @db.Timestamptz(3)
   screenshotDays      ScreenshotDay[]
 
   @@map("users")
