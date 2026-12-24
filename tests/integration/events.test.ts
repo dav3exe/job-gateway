@@ -10,6 +10,7 @@ import { silentLogger, syntheticMessage } from '../helpers/fixtures.js';
 import { createTestDb, type TestDb } from '../helpers/test-db.js';
 
 const API_KEY = 'test-key-0123456789-0123456789-0123456789';
+const AGENT_KEY = 'agent-key-0123456789-0123456789-01234567';
 const GROUP = '934ac5b5@g.us';
 
 let db: TestDb;
@@ -24,6 +25,7 @@ beforeEach(async () => {
     prisma: db.prisma,
     whatsapp: { status: () => 'open', logout: () => Promise.resolve() },
     apiKey: API_KEY,
+    agentApiKey: AGENT_KEY,
     logger: silentLogger,
     mediaDir: 'unused',
     events,
@@ -92,5 +94,14 @@ describe('GET /api/events', () => {
     const payload: unknown = JSON.parse((jobLine ?? '').replace(/^data: /, ''));
     expect(payload).toMatchObject({ source: 'job_source' });
     expect(text).not.toContain('Backend Developer');
+  });
+
+  it('keeps room for an agent stream when dashboard tabs have used up their own streams', async () => {
+    const open = (key: string) => fetch(`${baseUrl}/api/events`, { headers: { Authorization: `Bearer ${key}` } });
+    const tabs = await Promise.all(Array.from({ length: 10 }, () => open(API_KEY)));
+    expect(tabs.map((res) => res.status)).toEqual(Array.from({ length: 10 }, () => 200));
+
+    expect((await open(API_KEY)).status).toBe(503);
+    expect((await open(AGENT_KEY)).status).toBe(200);
   });
 });
