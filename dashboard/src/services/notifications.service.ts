@@ -6,6 +6,7 @@ import { renderEmail, type EmailContent } from '@/lib/email-template';
 import { agentPageHref } from '@/lib/agent-pages';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import { unsubscribeToken, type EmailKind } from '@/lib/unsubscribe-token';
+import { draftOpenWhere } from './website-jobs.service';
 
 /**
  * Telling owners about their work on the hosted site (docs/plans/mobile.md, M1-5): an email through Brevo and a
@@ -197,11 +198,11 @@ export const canNotify = (): boolean => emailConfig() !== null || pushConfig() !
  */
 export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = new Date(), savedAt }: { now?: Date; savedAt?: Date } = {}): Promise<boolean> {
   if (!canNotify()) return false;
-  if (savedAt && (await db.websiteJob.count({ where: { userId, draftStatus: 'pending', draftUpdatedAt: { gt: savedAt } } })) > 0) return false;
+  if (savedAt && (await db.websiteJob.count({ where: { userId, draftStatus: 'pending', draftUpdatedAt: { gt: savedAt }, AND: [draftOpenWhere(db)] } })) > 0) return false;
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, emailDrafts: true, draftsToldUpTo: true } });
   if (!user) return false;
   const drafts = await db.websiteJob.findMany({
-    where: { userId, draftStatus: 'pending', ...(user.draftsToldUpTo ? { draftUpdatedAt: { gt: user.draftsToldUpTo } } : {}) },
+    where: { userId, draftStatus: 'pending', AND: [draftOpenWhere(db)], ...(user.draftsToldUpTo ? { draftUpdatedAt: { gt: user.draftsToldUpTo } } : {}) },
     orderBy: { draftUpdatedAt: 'desc' },
     select: { url: true, extracted: true, draftUpdatedAt: true, draftChannel: true, draftTo: true },
     take: 50,
@@ -275,7 +276,7 @@ export async function sendDailySummaries(db: DbClient, now = new Date()): Promis
     if (claimed.count === 0) continue;
     const [found, waiting, applied, newest] = await Promise.all([
       db.websiteJob.count({ where: { userId: user.id, status: 'new', createdAt: { gt: since } } }),
-      db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending' } }),
+      db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
       db.websiteJob.count({ where: { userId: user.id, status: 'applied', statusChangedAt: { gt: since } } }),
       db.websiteJob.findMany({
         where: { userId: user.id, status: 'new', createdAt: { gt: since } },

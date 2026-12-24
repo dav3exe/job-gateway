@@ -1,7 +1,12 @@
 Job Gateway reads the WhatsApp and Telegram chats, websites and job alert emails you choose, on your own computer, and gives your AI agent one list of jobs. This is a test version.
 
+## New in 0.3.1
+
+- **Drafts close when you apply yourself.** Mark a job as applied, and the draft your agent wrote for it stops waiting for your approval. If you put the job back, the draft waits for you again.
+
 ## New in 0.3.0
 
+- **Your own WhatsApp chat.** Job Gateway now reads the chat where you message yourself, so you can save a job there. It does the same with Saved Messages on Telegram.
 - **Your profile.** Add your details, work history and CV once, and your agent uses them to fill in applications. Your agent can fill it in for you to check. It stays on your computer.
 - **How your applications went.** Record a reply, an interview, an offer or a no, see each job's history, and open exactly what was sent.
 - **Replies in your email.** If you turn it on for an inbox (Sources, Email inboxes), Job Gateway looks for answers from companies you applied to, and your agent records what they say. Your emails stay unread, and nothing is sent, moved or deleted.
@@ -11,7 +16,7 @@ Job Gateway reads the WhatsApp and Telegram chats, websites and job alert emails
 - **Windows updates show a window** while they install, and the app opens again when you chose Restart to update.
 - The website has a new look on every page.
 
-**After you update:** the setup steps ask you to fill in your profile.
+**If you are updating from 0.2.2 or older:** the setup steps ask you to fill in your profile.
 
 ## Which file
 

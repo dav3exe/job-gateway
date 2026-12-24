@@ -5,6 +5,7 @@ import { decodeCursor, pageOf } from '@/lib/cursor';
 import { isUniqueViolation, type DbClient } from '@/lib/db';
 import type { CreateWebsiteJob, ListWebsiteJobs } from '@/schemas/website-store.schema';
 import { extractEmails, extractLinks } from '@/shared/extract';
+import { DRAFT_CLOSING_STATUSES } from '@/shared/draft-rules';
 import { combinedText, fingerprint, REPOST_WINDOW_DAYS, repeatOf } from '@/shared/job-text';
 import { resolveSendPolicy, type SendPolicyTable } from '@/shared/send-policy';
 import { SYNC_STEPS, syncStepSchema, type SyncStep } from '@/shared/sync.schema';
@@ -208,6 +209,18 @@ export async function createJob(db: DbClient, userId: string, body: CreateWebsit
   }
 }
 
+/** Jobs whose draft is still open: the same rule as isDraftClosed, for a query. */
+export function draftOpenWhere(db: DbClient): Prisma.WebsiteJobWhereInput {
+  return {
+    OR: [
+      { status: { notIn: DRAFT_CLOSING_STATUSES } },
+      { statusChangedAt: null },
+      { draftUpdatedAt: null },
+      { draftUpdatedAt: { gt: db.websiteJob.fields.statusChangedAt } },
+    ],
+  };
+}
+
 /** approvedAfter: of the approved drafts asked for, only those approved since. */
 export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJobs, approvedAfter?: Date): Promise<{ items: WebsiteJobDto[]; nextCursor: string | null }> {
   if (query.platform && !query.platform.includes('web')) return { items: [], nextCursor: null };
@@ -223,6 +236,8 @@ export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJ
         draftStatus: query.draft,
         ...(query.draft === 'approved' && approvedAfter ? { draftApprovedAt: { gt: approvedAfter } } : {}),
         AND: [
+          // A sent draft is a record; one waiting for anything closes once the owner applied without it.
+          ...(query.draft && query.draft !== 'sent' ? [draftOpenWhere(db)] : []),
           ...(by === 'statusChangedAt' ? [{ statusChangedAt: { not: null } }] : []),
           ...(cursor ? [{ OR: [{ [by]: { lt: cursor.at } }, { [by]: cursor.at, id: { lt: cursor.id } }] }] : []),
         ],
@@ -246,8 +261,8 @@ export async function jobSummary(db: DbClient, userId: string, kind?: 'job' | 'o
   };
   const [all, pending, approved, created, decided] = await Promise.all([
     countBy({}),
-    db.websiteJob.count({ where: { ...where, draftStatus: 'pending' } }),
-    db.websiteJob.count({ where: { ...where, draftStatus: 'approved' } }),
+    db.websiteJob.count({ where: { ...where, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
+    db.websiteJob.count({ where: { ...where, draftStatus: 'approved', AND: [draftOpenWhere(db)] } }),
     since ? db.websiteJob.count({ where: { ...where, status: { not: 'duplicate' }, createdAt: { gt: since } } }) : 0,
     since ? countBy({ statusChangedAt: { gt: since } }) : new Map<string, number>(),
   ]);

@@ -424,7 +424,7 @@ npm.cmd start
 **Releasing a version** (`.github/workflows/desktop-release.yml`):
 
 1. Raise `version` in `desktop/package.json` (and its lockfile: `npm.cmd install --package-lock-only` in `desktop/`) in a pull request into `dev`, and merge it.
-2. Tag that commit and push the tag: `git tag desktop-v0.3.0` then `git push origin desktop-v0.3.0`. The tag must match the version, or the workflow stops.
+2. Tag that commit and push the tag: `git tag desktop-v0.3.1` then `git push origin desktop-v0.3.1`. The tag must match the version, or the workflow stops.
 3. The workflow builds `Job-Gateway-Setup.exe` on Windows, `Job-Gateway-mac-arm64.dmg` on an Apple Silicon Mac and `Job-Gateway-mac-x64.dmg` on an Intel Mac, and puts them in a **draft** release with `docs/release-notes.md` as its notes.
 4. Check the draft (install the Windows file over the installed app; a Mac tester opens the Mac files), then press **Publish**. Only then do the dashboard's download buttons (`dashboard/src/lib/app-downloads.ts`, which link to the newest published release) give the new version.
 

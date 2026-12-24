@@ -112,6 +112,7 @@ Every job has `effectiveSendPolicy`, worked out from its chat, website or alert 
 - **`draft` (the default):** write the message and save it with `save_draft` (HTTP `PUT /api/jobs/<id>/draft` with `{ channel, to, subject?, text }`; `channel` is `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form` or `other`). Do not send it. The owner reads it on the dashboard and either approves it (`draft.status` becomes `approved`, possibly with their own edits to `text` and `subject`) or sends it back (`changes_requested`, with `draft.note` saying what to change).
   - **Approved:** send exactly `draft.text` (and `draft.subject` for email), with no rewording. Then call `mark_draft_sent` with that `draft.version` (HTTP `POST /api/jobs/<id>/draft/sent` with `{ version }`), and `update_job` with status `contacted` for an opportunity or `applied` for a job.
   - **Sent back:** rewrite it following `draft.note` and save it again.
+  - **Closed:** once a job is `applied` or `contacted`, a draft saved before that is closed: it leaves the drafts lists and counts, and the owner can no longer approve it, so never send it. If you have something new to say (a follow-up), save a new draft and it waits for the owner as usual.
 - **`send`:** send it yourself, then record what you sent with `save_draft` and `status: "sent"`, so the owner can see it.
 
 **Application forms on websites** (`channel: "form"`). The owner should see exactly what goes in, so you attach what you entered to the draft with `attach_application` (HTTP below):

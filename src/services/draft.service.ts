@@ -1,3 +1,4 @@
+import { DRAFT_CLOSED_MESSAGE, isDraftClosed } from '../lib/draft-rules.js';
 import { AppError, notFound } from '../lib/errors.js';
 import { checkWriting, hasMustFix, mustFixMessage } from '../lib/writing-checks.js';
 import type { GatewayEvents } from '../lib/events.js';
@@ -62,6 +63,7 @@ export class DraftService {
    * Owner only. Approves the version the owner saw; edited text or subject replaces the agent's. Refused while
    * the text that would be sent still has a must-fix finding (a blank placeholder, chat leftovers), and for a
    * website form until the agent attached the filled form, so the owner never approves a form they have not seen.
+   * Refused too once the job is marked applied, or the agent would send an application that already went out.
    * quiet: the agent is not told, because the draft was dealt with after this approval already.
    */
   async approve(id: string, body: ApproveDraftBody, { quiet = false } = {}): Promise<JobDto> {
@@ -78,7 +80,7 @@ export class DraftService {
     const ok = await updateDraftIfCurrent(
       this.prisma,
       id,
-      { version: body.version, statuses: ['pending', 'changes_requested'] },
+      { version: body.version, statuses: ['pending', 'changes_requested'], open: !quiet },
       {
         draftStatus: 'approved',
         draftApprovedAt: now,
@@ -101,7 +103,7 @@ export class DraftService {
     const ok = await updateDraftIfCurrent(
       this.prisma,
       id,
-      { version, statuses: ['pending'] },
+      { version, statuses: ['pending'], open: true },
       { draftStatus: 'changes_requested', draftNote: note, draftUpdatedAt: new Date(), draftVersion: { increment: 1 } },
     );
     if (!ok) await this.explainMismatch(id, version, 'send back');
@@ -137,6 +139,7 @@ export class DraftService {
     if (job.draftVersion !== version) {
       throw new AppError(409, 'CONFLICT', `The draft changed since you saw it (now version ${String(job.draftVersion)}). Read it again before you ${action} it.`);
     }
+    if (action !== 'mark as sent' && isDraftClosed(job, job.draftUpdatedAt)) throw new AppError(409, 'CONFLICT', DRAFT_CLOSED_MESSAGE);
     const done: Record<string, string> = { approve: 'approved', 'send back': 'sent back', 'mark as sent': 'marked as sent' };
     throw new AppError(409, 'CONFLICT', `A draft that is ${job.draftStatus.replace('_', ' ')} cannot be ${done[action] ?? action}.`);
   }
