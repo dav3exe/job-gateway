@@ -317,7 +317,8 @@ export class WebsiteSyncService {
         if (action.body.status === 'pending' && job.draftUpdatedAt && job.draftUpdatedAt > at) {
           throw new AppError(409, 'CONFLICT', 'The draft was changed on your computer after that, so the newer one stands.');
         }
-        await drafts.save(job.id, action.body);
+        // The copy checked its own draft version already; this computer's count is its own, so the newer-wins rule above decides here.
+        await drafts.save(job.id, { ...action.body, version: undefined });
         return;
       }
       case 'draft.form':

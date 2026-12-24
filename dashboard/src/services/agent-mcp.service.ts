@@ -188,7 +188,8 @@ export function createAgentServer(
       title: 'Update a job',
       description:
         'Records what was done with a job: status (shortlisted, skipped, applied, or back to new; for an opportunity also contacted and replied), a note (why ' +
-        'skipped, where applied), and extracted fields you worked out (role, company, deadline).',
+        'skipped, where applied), and extracted fields you worked out (role, company, deadline). ifStatus: change it only if the status is still this one (CONFLICT ' +
+        'otherwise). Claim a job before you write to its employer: status shortlisted with ifStatus new; on CONFLICT another agent or the owner got there first.',
       inputSchema: updateJobBodySchema.safeExtend(jobId),
       annotations: WRITE,
     },
@@ -220,11 +221,12 @@ export function createAgentServer(
       description:
         'Saves the message for a job, replacing any earlier draft. Where effectiveSendPolicy is draft, save it as pending and do not send it: the owner approves ' +
         'it on the dashboard. Where it is send, send it yourself, then save it with status sent. Read draft.checks in the answer, fix every must_fix and any ' +
-        'worth_a_look that is really there, and save again.',
+        'worth_a_look that is really there, and save again. version: the draft.version you read (0 if it had no draft); CONFLICT if the draft changed since.',
       inputSchema: saveDraftBodySchema.extend(jobId),
       annotations: WRITE,
     },
-    ({ id: job, ...body }) => answer('save_draft', () => changeJob(db, userId, job, { kind: 'draft.save', body }, (tx) => saveDraft(tx, userId, job, body), 'agent')),
+    // The version was checked here; the gateway counts its own, and an older app refuses a field it does not know.
+    ({ id: job, ...body }) => answer('save_draft', () => changeJob(db, userId, job, { kind: 'draft.save', body: { ...body, version: undefined } }, (tx) => saveDraft(tx, userId, job, body), 'agent')),
   );
 
   server.registerTool(

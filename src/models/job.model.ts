@@ -1,5 +1,6 @@
 import type { Prisma } from '../generated/prisma/client.js';
 import { DRAFT_CLOSING_STATUSES } from '../lib/draft-rules.js';
+import { AppError } from '../lib/errors.js';
 import { chatPlatformWhere } from '../lib/platform.js';
 import { BEFORE_APPLYING } from '../schemas/website.schema.js';
 import { isRecordMissing, type PrismaClient } from '../lib/prisma.js';
@@ -284,24 +285,25 @@ export async function changeJob(
     try {
       return await prisma.jobPost.update({ where: { id, status: job.status, outcome: job.outcome }, data: change, include: jobInclude });
     } catch (error) {
-      if (!isRecordMissing(error) || attempt === CHANGE_TRIES) throw error;
+      if (!isRecordMissing(error)) throw error;
+      if (attempt === CHANGE_TRIES) throw new AppError(409, 'CONFLICT', 'This job changed at the same moment. Try again.');
     }
   }
 }
 
 /**
- * Updates a job only if its draft is still at this version and in one of these states, in one
+ * Updates a job only if its draft is still at this version and in one of these states (any, without statuses), in one
  * statement, so an approval can never land on text the owner did not see. open: and not closed by applying without it.
  * Returns false when nothing matched.
  */
 export async function updateDraftIfCurrent(
   prisma: PrismaClient,
   id: string,
-  current: { version: number; statuses: string[]; open?: boolean },
+  current: { version: number; statuses?: string[]; open?: boolean },
   data: Prisma.JobPostUpdateManyMutationInput,
 ): Promise<boolean> {
   const result = await prisma.jobPost.updateMany({
-    where: { id, draftVersion: current.version, draftStatus: { in: current.statuses }, ...(current.open ? { AND: [draftOpenWhere(prisma)] } : {}) },
+    where: { id, draftVersion: current.version, ...(current.statuses ? { draftStatus: { in: current.statuses } } : {}), ...(current.open ? { AND: [draftOpenWhere(prisma)] } : {}) },
     data,
   });
   return result.count === 1;

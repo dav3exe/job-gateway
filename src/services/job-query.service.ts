@@ -301,6 +301,10 @@ export class JobQueryService {
         ...(body.contact !== undefined ? { contact: body.contact } : {}),
       },
       (existing) => {
+        // changeJob writes only to the status it read here, so of two agents claiming one job, one gets this 409.
+        if (body.ifStatus !== undefined && existing.status !== body.ifStatus) {
+          throw new AppError(409, 'CONFLICT', `This job is "${existing.status}" now, not "${body.ifStatus}": someone else changed it. Read it again with get_job and leave it unless it is still yours to work on.`);
+        }
         checkStatusFitsKind(body.status ?? existing.status, body.kind ?? existing.kind);
       },
     );

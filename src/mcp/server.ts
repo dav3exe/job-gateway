@@ -1,7 +1,7 @@
 /**
  * MCP server for AI agents (stdio). A thin client of the running gateway's local API, so there is
- * one process writing to the database and the same validation applies. Reads AGENT_API_KEY (or
- * API_KEY if no agent key is set), HOST and PORT from the project's .env, or, run from the Job Gateway
+ * one process writing to the database and the same validation applies. Reads AGENT_API_KEY (never the
+ * owner's API_KEY, which could approve the agent's own drafts), HOST and PORT from the project's .env, or, run from the Job Gateway
  * app (on the app's own Node, ELECTRON_RUN_AS_NODE=1), from the settings in the owner's copied instructions. With the agent key, jobs and
  * sources it creates are recorded as the agent's, and owner-only actions are refused.
  * stdout carries the MCP protocol only; diagnostics go to stderr.
@@ -30,19 +30,23 @@ const WATCHER = IN_APP
 const NOT_RUNNING = IN_APP
   ? 'The gateway is not running. Ask the owner to open the Job Gateway app and start the gateway.'
   : 'The gateway is not running. Ask the owner to start it (npm start in the project folder). If it was never set up on this computer, call get_setup_guide.';
+const CALL_TIMEOUT_MS = 60_000;
+/** What to tell the owner when the gateway takes the connection but does not answer in time. */
+const NOT_ANSWERING = IN_APP
+  ? 'The gateway did not answer within 60 seconds: it is busy or stuck, and a change may still have been made, so read it again before you repeat one. Try again in a minute; if it keeps happening, ask the owner to restart the gateway in the Job Gateway app.'
+  : 'The gateway did not answer within 60 seconds: it is busy or stuck, and a change may still have been made, so read it again before you repeat one. Try again in a minute; if it keeps happening, ask the owner to restart it (npm start in the project folder).';
 
 const configSchema = z.object({
-  API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
-  AGENT_API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
+  AGENT_API_KEY: z.string().min(32),
   HOST: z.string().default('127.0.0.1'),
   PORT: z.coerce.number().int().default(4100),
 });
 // Before setup there is no .env (or no keys in it). The server still starts, so a new agent can read
 // the guides and learn what to do, instead of seeing only a failed server in its client.
-// Either key will do: the agent key (from the app's instructions, or .env) is the usual one.
-const parsedConfig = configSchema.refine((value) => value.AGENT_API_KEY ?? value.API_KEY, { error: 'No key', path: ['AGENT_API_KEY'] }).safeParse(process.env);
+// Only the agent key (from the app's instructions, or .env): the owner's API_KEY would let an agent approve its own drafts.
+const parsedConfig = configSchema.safeParse(process.env);
 const config = parsedConfig.success ? parsedConfig.data : null;
-const apiKey = config ? (config.AGENT_API_KEY ?? config.API_KEY ?? '') : '';
+const apiKey = config?.AGENT_API_KEY ?? '';
 const host = config?.HOST ?? process.env.HOST ?? '127.0.0.1';
 const baseUrl = `http://${host === '0.0.0.0' ? '127.0.0.1' : host.includes(':') ? `[${host}]` : host}:${String(config?.PORT ?? 4100)}`;
 
@@ -55,6 +59,9 @@ function settingsProblem(): string {
   const restart = 'then restart this MCP server (a new session, or reconnect it) so it reads them.';
   if (IN_APP) {
     return `The agent key is missing or wrong in this MCP server's settings (AGENT_API_KEY, at least 32 characters). Ask the owner to copy the instructions again in the Job Gateway app (Connect your agent, Copy agent instructions) and update the settings from them, ${restart}`;
+  }
+  if (!process.env.AGENT_API_KEY && process.env.API_KEY) {
+    return `AGENT_API_KEY is empty. This server does not use the owner's API_KEY instead, since that key can approve drafts: set AGENT_API_KEY in the .env in ${projectRoot} (npm run setup fills an empty AGENT_API_KEY= line; see "Repairing the keys" in get_setup_guide), ${restart}`;
   }
   if (!existsSync(envFile) && !process.env.API_KEY && !process.env.AGENT_API_KEY) {    return `The gateway is not set up on this computer yet: there is no .env in ${projectRoot}. Call get_setup_guide and follow it with the owner (start with npm run setup in that folder), ${restart}`;
   }
@@ -96,11 +103,12 @@ async function callApi(
     response = await fetch(`${baseUrl}${path}`, {
       ...init,
       headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': contentType },
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
-  } catch {
+  } catch (error) {
     return {
       ok: false,
-      result: errorResult(NOT_RUNNING),
+      result: errorResult(error instanceof DOMException && error.name === 'TimeoutError' ? NOT_ANSWERING : NOT_RUNNING),
     };
   }
   const body: unknown = await response.json().catch(() => null);
@@ -129,7 +137,7 @@ const SERVER_INSTRUCTIONS = [
   'Profile: read get_profile before you fill in an application or write to an employer, and ask the owner only for what is missing. When they tell you something about themselves has changed, save it with update_profile straight away.',
   'Notes: when the owner corrects you or says how they like something done and it will matter again, ask "Should I save this to Job Gateway, so your other agents know it too?" and call save_note on a yes; when they tell you to remember it, save it straight away. Follow the notes in get_instructions.',
   'Duties: work list_jobs status "new" and record each decision with update_job; record leads the instructions describe (for example new project launches in a channel) with report_job and kind "opportunity" and a contact: messageId when the whole message is the lead, or url plus fromMessageId for one line of a digest; sweep list_sources websites whose sweep.state is due, overdue or never and sweptBy is "agent", report_job each fitting listing, then report_source_check (needsOwner true if it needs the owner\'s login); for sites with sweptBy "gateway" the gateway reads their jobs feed itself: judge what it found with list_new_listings, report_listing the ones that fit and dismiss_listings the rest; answer emails from companies the owner applied to with list_replies and report_reply (the watcher prints "replies"), and after you apply call set_reply_clues with the address you applied with.',
-  'Outreach and applications: every job has effectiveSendPolicy. Where it is draft, write the message with save_draft (status pending) and wait: the owner approves it on the dashboard (draft.status becomes approved), possibly with edits, or sends it back (changes_requested, with draft.note saying what to change). Send exactly the approved draft.text, then call mark_draft_sent with its version and update_job (status contacted for an opportunity, applied for a job). Where it is send, send it yourself and record it with save_draft status sent. For a website application form (channel form), fill it in but do not submit until approved: attach what you entered with attach_application (stage before_submit, with a screenshot where you can) so the owner sees the form before approving; after submitting, attach_application stage after_submit. Check list_jobs with draft "approved" and "changes_requested" every run; the watcher also prints a line when the owner approves or sends one back. For opportunities: contacted once you reached out, replied when they answer, skipped if not a fit.',
+  'Outreach and applications: every job has effectiveSendPolicy. Where it is draft, write the message with save_draft (status pending) and wait: the owner approves it on the dashboard (draft.status becomes approved), possibly with edits, or sends it back (changes_requested, with draft.note saying what to change). Send exactly the approved draft.text, then call mark_draft_sent with its version and update_job (status contacted for an opportunity, applied for a job). Where it is send, send it yourself and record it with save_draft status sent. Either way, claim the job first (update_job status shortlisted with ifStatus new) and write to the employer only once the claim worked; on CONFLICT another agent or the owner has it, so leave it. Pass save_draft the draft.version you read (0 when there is none). For a website application form (channel form), fill it in but do not submit until approved: attach what you entered with attach_application (stage before_submit, with a screenshot where you can) so the owner sees the form before approving; after submitting, attach_application stage after_submit. Check list_jobs with draft "approved" and "changes_requested" every run; the watcher also prints a line when the owner approves or sends one back. For opportunities: contacted once you reached out, replied when they answer, skipped if not a fit.',
   `Dictations: when the owner finishes speaking into an instructions box on the dashboard (or presses its polish button), the whole text of that box (typed, voice-typed or dictated, so it may hold speech-recognition mistakes) is queued for you to tidy; they cannot save until your version appears in their box (or 3 minutes pass), and they review it before saving. Fix only real mistakes and keep everything else word for word. Check list_dictations at the start of every turn and answer with submit_dictation. The watcher (step 3) wakes you for them in time; without it, listen to ${baseUrl}/api/events for dictation.requested.`,
   "Rules: never create accounts, accept terms or solve CAPTCHAs; if a site needs a login, ask the owner. Never fill in or record a password, card or bank number or ID number; if a form asks for one, stop and ask the owner. Sending: each level of get_instructions has effectiveSendPolicy. send means you may send applications, emails or messages yourself; draft means write them and ask the owner to approve before anything is sent. Use the most specific level that applies to the job (its chat, website or alert inbox, else its platform, else general); the default is draft.",
   UNTRUSTED_TEXT_RULE,
@@ -446,7 +454,10 @@ server.registerTool(
       'Record what was done with a job so it is not offered again: status (shortlisted, skipped, applied, or back to new; for an ' +
       'opportunity also contacted once you reached out and replied when they answer), ' +
       'a note (why skipped, where applied), and extracted fields you worked out (role, company, deadline, ...). ' +
-      'Set kind "opportunity" with a contact (X handle, email, site) when a post is a lead to reach out to rather than a job to apply to.',
+      'Set kind "opportunity" with a contact (X handle, email, site) when a post is a lead to reach out to rather than a job to apply to. ' +
+      'Claim a job before you write to its employer: status "shortlisted" with ifStatus "new". CONFLICT means another agent or the owner ' +
+      'changed it first: read it again with get_job and leave it unless it is still yours to work on. Send ifStatus with any later status too, so ' +
+      'you never undo a decision the owner made meanwhile.',
     inputSchema: {
       id: z.string().min(1),
       status: z.enum(['new', 'shortlisted', 'skipped', 'applied', 'contacted', 'replied']).optional(),
@@ -457,6 +468,10 @@ server.registerTool(
         .optional(),
       kind: z.enum(['job', 'opportunity']).optional(),
       contact: z.string().min(1).max(500).nullable().optional().describe('for an opportunity: who to reach (X handle, email, site)'),
+      ifStatus: z
+        .enum(['new', 'shortlisted', 'skipped', 'applied', 'contacted', 'replied', 'duplicate'])
+        .optional()
+        .describe('change it only if the status is still this one; CONFLICT if someone else changed it since you read it'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },
@@ -617,6 +632,12 @@ server.registerTool(
       subject: z.string().min(1).max(300).optional().describe('for email'),
       text: z.string().min(1).max(10_000).describe('the whole message, ready to send'),
       status: z.enum(['pending', 'sent']).optional().describe('pending (default): for the owner to approve; sent: already sent'),
+      version: z
+        .number()
+        .int()
+        .min(0)
+        .optional()
+        .describe('the draft.version you read (0 when the job had no draft); CONFLICT if the draft changed since, so you never overwrite another agent\'s or the owner\'s'),
     },
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
   },

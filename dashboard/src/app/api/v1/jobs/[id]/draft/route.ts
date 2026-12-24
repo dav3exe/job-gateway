@@ -12,7 +12,8 @@ export async function PUT(request: Request, context: RouteContext<'/api/v1/jobs/
     const { id } = idParamSchema.parse(await context.params);
     const body = saveDraftBodySchema.parse(await readJson(request));
     if (caller === 'owner') await refuseOnCopy(db, userId);
-    const job = await changeJob(db, userId, id, { kind: 'draft.save', body }, (tx) => saveDraft(tx, userId, id, body), caller);
+    // The version was checked here; the gateway counts its own, and an older app refuses a field it does not know.
+    const job = await changeJob(db, userId, id, { kind: 'draft.save', body: { ...body, version: undefined } }, (tx) => saveDraft(tx, userId, id, body), caller);
     if (caller !== 'owner' && body.status === 'pending') noticeDraftsLater(userId, { settle: true });
     return ok(job);
   } catch (error) {
