@@ -106,23 +106,27 @@ export async function findLastMessages(prisma: PrismaClient, chats: { id: string
 }
 
 /**
- * Jobs and leads found in these chats (posted there, or picked out of a digest there), duplicates left out,
- * with when their post was sent in the chat, for the all-time and last-7-days counts. The post time, not
+ * How many jobs and leads were found in each of these chats (posted there, or picked out of a digest there),
+ * duplicates left out: all time, and posted in the chat since `since`, split by kind. Counted by post time, not
  * when the gateway found it: a chat caught up from its history did not post all of it this week.
  */
-export async function findChatJobs(prisma: PrismaClient, chatIds: string[]) {
-  if (chatIds.length === 0) return [];
-  const rows = await prisma.jobPost.findMany({
-    where: {
-      status: { not: 'duplicate' },
-      OR: [{ message: { chatId: { in: chatIds } } }, { messageId: null, originMessage: { chatId: { in: chatIds } } }],
-    },
-    select: { kind: true, message: { select: { chatId: true, sentAt: true } }, originMessage: { select: { chatId: true, sentAt: true } } },
+export async function countChatJobs(prisma: PrismaClient, chatIds: string[], since: Date) {
+  const inChat = (chatId: string, sentAt?: { gte: Date }) => ({
+    status: { not: 'duplicate' },
+    OR: [{ message: { chatId, ...(sentAt ? { sentAt } : {}) } }, { messageId: null, originMessage: { chatId, ...(sentAt ? { sentAt } : {}) } }],
   });
-  return rows.flatMap((row) => {
-    const post = row.message ?? row.originMessage;
-    return post ? [{ chatId: post.chatId, kind: row.kind, postedAt: post.sentAt }] : [];
-  });
+  const rows = await Promise.all(
+    chatIds.map(async (chatId) => {
+      const [total, recent] = await Promise.all([
+        prisma.jobPost.count({ where: inChat(chatId) }),
+        prisma.jobPost.groupBy({ by: ['kind'], where: inChat(chatId, { gte: since }), _count: { _all: true } }),
+      ]);
+      const leads = recent.find((row) => row.kind === 'opportunity')?._count._all ?? 0;
+      const all = recent.reduce((sum, row) => sum + row._count._all, 0);
+      return [chatId, { total, week: { jobs: all - leads, leads } }] as const;
+    }),
+  );
+  return new Map(rows);
 }
 
 /** A message was stored: move the chat's newest message time forward, never back. */
