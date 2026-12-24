@@ -39,12 +39,13 @@ vi.mock('web-push', async (original) => {
 
 /** Brevo: every email the code tried to send, with its request. */
 const emails: { to: string; subject: string; html: string; headers: Record<string, string>; apiKey: string | null }[] = [];
-const brevo = vi.fn((url: string, init: RequestInit) => {
+const sendToBrevo = (url: string, init: RequestInit) => {
   expect(url).toBe('https://api.brevo.com/v3/smtp/email');
   const body = JSON.parse(String(init.body)) as { to: { email: string }[]; subject: string; htmlContent: string; headers: Record<string, string> };
   emails.push({ to: body.to[0]!.email, subject: body.subject, html: body.htmlContent, headers: body.headers, apiKey: new Headers(init.headers).get('api-key') });
   return Promise.resolve(new Response(JSON.stringify({ messageId: '<1@relay>' }), { status: 201 }));
-});
+};
+const brevo = vi.fn(sendToBrevo);
 
 const VAPID = { publicKey: `B${'A'.repeat(86)}`, privateKey: 'a'.repeat(43) };
 const BREVO_KEY = `xkeysib-${'k'.repeat(40)}`;
@@ -268,6 +269,22 @@ describe('the daily summary', () => {
     expect((await sendDailySummaries(test.db, new Date(start.getTime() + minutes(60)))).checked).toBe(0);
     await sendDailySummaries(test.db, new Date(start.getTime() + minutes(24 * 60)));
     expect(emails.map((email) => email.subject)).toEqual(['Your agent found 1 new job today', 'Your agent found 1 new job today']);
+  });
+
+  it('is tried again next run when the email failed and no browser got it', async () => {
+    await job(dave, 'one', new Date(Date.now() - minutes(5)));
+    brevo.mockImplementationOnce(() => Promise.resolve(new Response('{"code":"too_many"}', { status: 429 })));
+    expect(await sendDailySummaries(test.db)).toEqual({ checked: 2, told: 0 });
+    expect(await test.db.user.findUnique({ where: { id: dave }, select: { dailySentAt: true } })).toEqual({ dailySentAt: null });
+    expect(await sendDailySummaries(test.db)).toMatchObject({ told: 1 });
+    expect(emails.map((email) => email.to)).toEqual(['dave@example.com']);
+  });
+
+  it('starts no account after its deadline', async () => {
+    await job(dave, 'one', new Date(Date.now() - minutes(5)));
+    expect(await sendDailySummaries(test.db, new Date(), Date.now() - 1)).toMatchObject({ told: 0 });
+    expect(emails).toHaveLength(0);
+    expect(await test.db.user.count({ where: { dailySentAt: { not: null } } })).toBe(0);
   });
 
   it('is not emailed to an owner who turned it off', async () => {
@@ -508,6 +525,23 @@ describe('news and updates', () => {
     expect(emails[0]!.subject).toBe('New in Job Gateway');
     expect(emails[0]!.headers['List-Unsubscribe']).toContain('k=news');
     expect(pushes.sent).toHaveLength(0);
+  });
+
+  it('give the account back when its email fails, and stop at Brevo’s sending limit', async () => {
+    await createAnnouncement(test.db, announcementFromForm(announcementFormSchema.parse(form)), dave);
+    brevo.mockImplementationOnce(() => Promise.resolve(new Response('{"code":"failed"}', { status: 500 })));
+    expect(await sendAnnouncements(test.db, 1)).toBe(0);
+    expect(await latestAnnouncement(test.db)).toMatchObject({ sent: 0, waiting: 2 });
+    brevo.mockImplementation(() => Promise.resolve(new Response('{"code":"too_many"}', { status: 429 })));
+    try {
+      expect(await sendAnnouncements(test.db, 10)).toBe(0);
+      expect(brevo).toHaveBeenCalledTimes(2);
+    } finally {
+      brevo.mockReset();
+      brevo.mockImplementation(sendToBrevo);
+    }
+    expect(await latestAnnouncement(test.db)).toMatchObject({ sent: 0, waiting: 2 });
+    expect(await sendAnnouncements(test.db, 10)).toBe(2);
   });
 
   it('send the cron’s leftover budget after the summaries', async () => {

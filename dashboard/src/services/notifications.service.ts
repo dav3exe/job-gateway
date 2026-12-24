@@ -29,6 +29,8 @@ const DAILY_GAP_MS = 20 * 60 * 60 * 1000;
  */
 export const EMAILS_PER_RUN = 250;
 export const DAILY_SUMMARIES_PER_RUN = 200;
+/** The daily run starts no new account after this long, so it ends well inside Vercel Hobby's 300 s per function. */
+export const DAILY_RUN_BUDGET_MS = 240_000;
 const TITLES_SHOWN = 5;
 
 export interface Notice {
@@ -87,8 +89,11 @@ const WHY: Record<EmailKind, string> = {
   news: 'You get this because news emails are on.',
 };
 
-/** Sends one email through Brevo's API. True when Brevo took it. */
-async function sendEmail(config: EmailConfig, to: string, userId: string, notice: Notice): Promise<boolean> {
+/** How an email went: `limited` is Brevo's 429 (the day's or the minute's sending limit), so later ones fail too. */
+export type EmailResult = 'sent' | 'off' | 'failed' | 'limited';
+
+/** Sends one email through Brevo's API. */
+async function sendEmail(config: EmailConfig, to: string, userId: string, notice: Notice): Promise<EmailResult> {
   const query = notice.kind === 'welcome' ? null : new URLSearchParams({ u: userId, k: notice.kind, t: unsubscribeToken(userId, notice.kind) }).toString();
   const unsubscribeUrl = query === null ? null : `${siteUrl()}/unsubscribe?${query}`;
   try {
@@ -106,13 +111,14 @@ async function sendEmail(config: EmailConfig, to: string, userId: string, notice
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (response.ok) return true;
+    if (response.ok) return 'sent';
     // Brevo's error body is { code, message } and holds no secret.
     console.error(`Brevo refused an email (${String(response.status)}):`, (await response.text()).slice(0, 300));
+    if (response.status === 429) return 'limited';
   } catch (error) {
     console.error('Sending an email failed:', error instanceof Error ? error.message : 'an unknown error');
   }
-  return false;
+  return 'failed';
 }
 
 /**
@@ -157,14 +163,14 @@ export async function tell(
   notice: Notice,
   emailOn: boolean,
   { push: pushOn = true }: { push?: boolean } = {},
-): Promise<{ emailed: boolean; pushed: number }> {
+): Promise<{ emailed: boolean; email: EmailResult; pushed: number }> {
   const email = emailConfig();
   const push = pushOn ? pushConfig() : null;
-  const [emailed, pushed] = await Promise.all([
-    email && emailOn ? sendEmail(email, user.email, user.id, notice) : Promise.resolve(false),
+  const [result, pushed] = await Promise.all([
+    email && emailOn ? sendEmail(email, user.email, user.id, notice) : Promise.resolve<EmailResult>('off'),
     push ? sendPush(db, push, user.id, notice) : Promise.resolve(0),
   ]);
-  return { emailed, pushed };
+  return { emailed: result === 'sent', email: result, pushed };
 }
 
 /** The one email a new account gets: what Job Gateway does and the first steps, in order. */
@@ -267,8 +273,10 @@ export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = 
 /**
  * The daily summary, from Vercel's daily cron: new website jobs since the last one and drafts still waiting.
  * Nobody hears about a day with nothing in it. At most DAILY_SUMMARIES_PER_RUN accounts a run, longest waiting first.
+ * No account is started after `deadline` (a Date.now() time), and the run stops at Brevo's sending limit. An account
+ * whose summary reached nobody (the email failed and no browser got the push) is put back to be tried next run.
  */
-export async function sendDailySummaries(db: DbClient, now = new Date()): Promise<{ checked: number; told: number }> {
+export async function sendDailySummaries(db: DbClient, now = new Date(), deadline = Number.POSITIVE_INFINITY): Promise<{ checked: number; told: number }> {
   if (!canNotify()) return { checked: 0, told: 0 };
   const due = new Date(now.getTime() - DAILY_GAP_MS);
   const users = await db.user.findMany({
@@ -279,6 +287,7 @@ export async function sendDailySummaries(db: DbClient, now = new Date()): Promis
   });
   let told = 0;
   for (const user of users) {
+    if (Date.now() >= deadline) break;
     const since = user.dailySentAt ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
     const claimed = await db.user.updateMany({ where: { id: user.id, dailySentAt: user.dailySentAt }, data: { dailySentAt: now } });
     if (claimed.count === 0) continue;
@@ -318,8 +327,13 @@ export async function sendDailySummaries(db: DbClient, now = new Date()): Promis
         why: WHY.daily,
       },
     };
-    await tell(db, user, notice, user.emailDaily);
-    told += 1;
+    const result = await tell(db, user, notice, user.emailDaily);
+    if ((result.email === 'failed' || result.email === 'limited') && result.pushed === 0) {
+      await db.user.updateMany({ where: { id: user.id, dailySentAt: now }, data: { dailySentAt: user.dailySentAt } });
+    } else {
+      told += 1;
+    }
+    if (result.email === 'limited') break;
   }
   return { checked: users.length, told };
 }
@@ -332,7 +346,7 @@ export async function sendTestNotice(db: DbClient, userId: string, now = new Dat
   });
   if (claimed.count === 0) return null;
   const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, email: true } });
-  return tell(
+  const { emailed, pushed } = await tell(
     db,
     user,
     {
@@ -353,4 +367,5 @@ export async function sendTestNotice(db: DbClient, userId: string, now = new Dat
     },
     true,
   );
+  return { emailed, pushed };
 }
