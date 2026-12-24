@@ -60,6 +60,8 @@ export function useLocalDictation(onText: (text: string) => void): Dictation {
   const [liveText, setLiveText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const session = useRef<Session | null>(null);
+  /** The start() still waiting for the microphone; stop() and cancel() clear it, so a late stream is turned off. */
+  const starting = useRef<object | null>(null);
   const onTextRef = useRef(onText);
 
   useEffect(() => {
@@ -74,6 +76,7 @@ export function useLocalDictation(onText: (text: string) => void): Dictation {
   }, []);
 
   const stop = useCallback(() => {
+    starting.current = null;
     const current = session.current;
     if (!current || current.discarded) return;
     session.current = null;
@@ -91,6 +94,7 @@ export function useLocalDictation(onText: (text: string) => void): Dictation {
 
   /** Stops and throws everything away (Escape, closing the box, leaving the page). */
   const cancel = useCallback(() => {
+    starting.current = null;
     const current = session.current;
     if (!current) return;
     session.current = null;
@@ -101,10 +105,14 @@ export function useLocalDictation(onText: (text: string) => void): Dictation {
   }, [release]);
 
   const start = useCallback(async () => {
-    if (session.current) return;
+    if (session.current || starting.current) return;
+    const attempt = {};
+    starting.current = attempt;
+    const wanted = () => starting.current === attempt;
     setError(null);
     setLiveText('');
     if (!navigator.mediaDevices?.getUserMedia || typeof AudioWorkletNode === 'undefined') {
+      starting.current = null;
       setError('This browser cannot record audio here. Try Chrome or Edge.');
       return;
     }
@@ -112,7 +120,14 @@ export function useLocalDictation(onText: (text: string) => void): Dictation {
     try {
       stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
     } catch (cause) {
-      setError(micError(cause));
+      if (wanted()) {
+        starting.current = null;
+        setError(micError(cause));
+      }
+      return;
+    }
+    if (!wanted()) {
+      for (const track of stream.getTracks()) track.stop();
       return;
     }
     const context = new AudioContext();
@@ -122,11 +137,20 @@ export function useLocalDictation(onText: (text: string) => void): Dictation {
     } catch {
       for (const track of stream.getTracks()) track.stop();
       void context.close();
-      setError('Could not start recording in this browser.');
+      if (wanted()) {
+        starting.current = null;
+        setError('Could not start recording in this browser.');
+      }
       return;
     } finally {
       URL.revokeObjectURL(workletUrl);
     }
+    if (!wanted()) {
+      for (const track of stream.getTracks()) track.stop();
+      void context.close();
+      return;
+    }
+    starting.current = null;
 
     const current: Session = {
       stream,
