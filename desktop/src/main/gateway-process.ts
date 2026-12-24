@@ -5,6 +5,7 @@ import type { ActivityEntry, GatewayRun, PairingCode } from '../shared/types.js'
 import { toActivity } from './activity.js';
 import type { GatewayKeys, TelegramApp } from './keys.js';
 import { LogFile } from './log-file.js';
+import { stopChild } from './stop-child.js';
 import { migrate } from './migrate.js';
 
 const MAX_ACTIVITY = 200;
@@ -192,15 +193,9 @@ export class GatewayProcess {
     this.cancelRestart();
     const child = this.child;
     if (child) {
+      // Set first, so the exit that follows counts as asked for and is never restarted.
       this.stopping = true;
-      await new Promise<void>((resolve) => {
-        const timer = setTimeout(resolve, 10_000);
-        child.once('exit', () => {
-          clearTimeout(timer);
-          resolve();
-        });
-        child.kill();
-      });
+      await stopChild(child);
     }
     // Also after a gateway that stopped by itself, so quitting the app always closes the log.
     await this.log.close();
