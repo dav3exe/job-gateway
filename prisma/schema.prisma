@@ -376,6 +376,9 @@ model EmailAccount {
   repliesError  String?
   /// The last email UID already read in INBOX. Null until the first check, which looks back 14 days.
   lastUid       Int?
+  /// The INBOX UIDVALIDITY lastUid belongs to. When the server changes it (a rebuilt mailbox), uids start again, so
+  /// lastUid is cleared and the 14-day look back runs. Text, as it can be larger than an Int.
+  lastUidValidity String?
   lastCheckedAt DateTime?
   /// Why the last check failed (cleared by a good check). Safe to show: no password, no URLs.
   lastError     String?
