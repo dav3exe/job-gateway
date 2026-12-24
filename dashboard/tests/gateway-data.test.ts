@@ -37,6 +37,16 @@ describe('a page of jobs from the gateway', () => {
     const page = jobPageSchema.parse({ items: [job('a', 'new'), job('b', 'archived_by_a_newer_gateway'), job('c', 'applied')], nextCursor: null });
     expect(page.items.map((item) => item.id)).toEqual(['a', 'c']);
   });
+
+  it('shows a source it does not know as "other", and an older gateway\'s job without one as WhatsApp', () => {
+    const withoutPlatform: Record<string, unknown> = { ...job('b', 'new').post };
+    delete withoutPlatform.platform;
+    const page = jobPageSchema.parse({
+      items: [job('a', 'new'), { ...job('b', 'new'), post: withoutPlatform }, { ...job('c', 'new'), post: { ...job('c', 'new').post, platform: 'signal' } }],
+      nextCursor: null,
+    });
+    expect(page.items.map((item) => item.post.platform)).toEqual(['web', 'whatsapp', 'other']);
+  });
 });
 
 describe('a filled form’s page link', () => {
