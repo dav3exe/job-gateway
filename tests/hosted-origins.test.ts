@@ -20,10 +20,11 @@ afterAll(() => {
 });
 
 describe('the hosted website the desktop app works with', () => {
-  it('works for the main address, and still lets the old one pair', () => {
+  it('works for the main address only: the old one redirects its pages there', () => {
     expect(HOSTED_DASHBOARD_ORIGINS[0]).toBe(MAIN);
     expect(accountUrl(false)).toBe(MAIN);
-    expect(dashboardOrigins(folder, false)).toEqual([MAIN, OLD]);
+    expect(dashboardOrigins(folder, false)).toEqual([MAIN]);
+    expect(dashboardOrigins(folder, false)).not.toContain(OLD);
   });
 
   it('reads notices from the main address by default', () => {

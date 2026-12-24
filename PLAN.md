@@ -513,7 +513,7 @@ Not chosen: an older onnxruntime-node with Intel Mac builds (held back from secu
 
 ### Tolu's notes for later (16 Dec 2026, not scheduled)
 
-Ideas Tolu has been keeping for the hosted site (https://job-gateway-one.vercel.app). None is planned yet; each needs its own plan before work starts.
+Ideas Tolu has been keeping for the hosted site (https://jobgateway.dav3exe.dev). None is planned yet; each needs its own plan before work starts.
 
 **Agents**
 
