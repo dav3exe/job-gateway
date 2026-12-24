@@ -61,11 +61,12 @@ export class ProcessingService {
     try {
       // Keep draining while each step makes progress, so a backlog clears in one go.
       for (let round = 0; round < 50; round += 1) {
-        const downloaded = await media.processPending();
-        const read = ocr ? await ocr.processPending() : { done: 0, failed: 0 };
-        const heard = transcription ? await transcription.processPending() : { done: 0, otherLanguage: 0, failed: 0 };
-        const embedded = embeddings ? await embeddings.processPending() : { embedded: 0 };
-        const detected = await jobs.detectNew();
+        // Each step fails on its own (no progress), so one broken step cannot stop job detection.
+        const downloaded = await this.step('media', { downloaded: 0, failed: 0 }, () => media.processPending());
+        const read = await this.step('ocr', { done: 0, failed: 0 }, ocr && (() => ocr.processPending()));
+        const heard = await this.step('transcription', { done: 0, otherLanguage: 0, failed: 0 }, transcription && (() => transcription.processPending()));
+        const embedded = await this.step('embeddings', { embedded: 0 }, embeddings && (() => embeddings.processPending()));
+        const detected = await this.step('jobs', { created: 0, duplicates: 0, notJobs: 0 }, () => jobs.detectNew());
         const progress =
           downloaded.downloaded + downloaded.failed + read.done + read.failed + heard.done + heard.otherLanguage + heard.failed +
           embedded.embedded + detected.created + detected.duplicates + detected.notJobs;
@@ -82,6 +83,17 @@ export class ProcessingService {
         this.rerun = false;
         this.schedule();
       }
+    }
+  }
+
+  /** Runs one step (none when it is switched off); a failure is logged and counts as no progress. */
+  private async step<T>(name: string, none: T, run: (() => Promise<T>) | undefined): Promise<T> {
+    if (!run) return none;
+    try {
+      return await run();
+    } catch (error) {
+      this.logger.error({ err: error, step: name }, 'Processing step failed');
+      return none;
     }
   }
 }

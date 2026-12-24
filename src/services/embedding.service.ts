@@ -22,7 +22,13 @@ export function createMiniLmEmbedder(): Embedder {
   return {
     async embed(texts) {
       if (texts.length === 0) return [];
-      extractor ??= loadTransformers().then(({ pipeline }) => pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE }));
+      // A failed load is forgotten, so the next run tries again instead of failing forever.
+      extractor ??= loadTransformers()
+        .then(({ pipeline }) => pipeline('feature-extraction', MODELS.embeddings, { dtype: MODEL_DTYPE }))
+        .catch((error: unknown) => {
+          extractor = undefined;
+          throw error;
+        });
       const output = await (await extractor)(texts, { pooling: 'mean', normalize: true });
       const dims = output.dims.at(-1) ?? 0;
       const data = output.data;
@@ -85,7 +91,7 @@ export class EmbeddingService {
     if (rows.length === 0) return { embedded: await this.processPendingJobs(limit) };
     const texts = rows.map((row) => combinedText(row.text, row.ocrText, row.transcript).slice(0, MAX_CHARS));
     const usable = rows.flatMap((row, index) => ((texts[index] ?? '').trim().length >= MIN_CHARS ? [index] : []));
-    const vectors = await this.embedder.embed(usable.map((index) => texts[index] ?? ''));
+    const vectors = await this.embedAll(usable.map((index) => texts[index] ?? ''));
     const byIndex = new Map(usable.map((index, position) => [index, vectors[position]]));
     const now = new Date();
     for (const [index, row] of rows.entries()) {
@@ -108,7 +114,7 @@ export class EmbeddingService {
     if (jobs.length === 0) return 0;
     const texts = jobs.map((job) => (job.text ?? '').slice(0, MAX_CHARS));
     const usable = jobs.flatMap((_, index) => ((texts[index] ?? '').trim().length >= MIN_CHARS ? [index] : []));
-    const vectors = await this.embedder.embed(usable.map((index) => texts[index] ?? ''));
+    const vectors = await this.embedAll(usable.map((index) => texts[index] ?? ''));
     const byIndex = new Map(usable.map((index, position) => [index, vectors[position]]));
     const now = new Date();
     for (const [index, job] of jobs.entries()) {
@@ -116,6 +122,23 @@ export class EmbeddingService {
       await this.prisma.jobPost.update({ where: { id: job.id }, data: { embeddedAt: now, embedding: vector ? toBytes(vector) : null } });
     }
     return jobs.length;
+  }
+
+  /**
+   * One vector per text, or none for a text the model cannot embed, so one bad text cannot keep its
+   * whole batch waiting forever. When no text works at all, the model itself is failing: this throws
+   * and the rows wait for the next run.
+   */
+  private async embedAll(texts: string[]): Promise<(Float32Array | undefined)[]> {
+    try {
+      return await this.embedder.embed(texts);
+    } catch (error) {
+      const vectors: (Float32Array | undefined)[] = [];
+      for (const text of texts) vectors.push(await this.embedder.embed([text]).then(([vector]) => vector, () => undefined));
+      if (vectors.every((vector) => vector === undefined)) throw error;
+      this.logger.warn({ err: error, skipped: vectors.filter((vector) => vector === undefined).length }, 'Some texts could not be embedded; saved without a vector');
+      return vectors;
+    }
   }
 
   /**
