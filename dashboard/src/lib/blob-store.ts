@@ -54,10 +54,16 @@ export async function deleteBlobs(pathnames: (string | null)[]): Promise<void> {
   }
 }
 
-/** Up to 1,000 files under a folder, for the daily clean-up. Each listing counts against the month's allowance. */
+/** Every file under a folder, for the daily clean-up, 1,000 a page. Each page counts against the month's allowance. */
 export async function listBlobs(prefix: string): Promise<{ pathname: string; uploadedAt: Date }[]> {
   const token = blobToken();
   if (!token) return [];
-  const { blobs } = await list({ prefix, limit: 1000, token });
-  return blobs.map((blob) => ({ pathname: blob.pathname, uploadedAt: blob.uploadedAt }));
+  const files: { pathname: string; uploadedAt: Date }[] = [];
+  let cursor: string | undefined;
+  do {
+    const page = await list({ prefix, limit: 1000, cursor, token });
+    files.push(...page.blobs.map((blob) => ({ pathname: blob.pathname, uploadedAt: blob.uploadedAt })));
+    cursor = page.hasMore ? page.cursor : undefined;
+  } while (cursor);
+  return files;
 }

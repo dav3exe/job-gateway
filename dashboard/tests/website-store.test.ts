@@ -200,6 +200,15 @@ describe('jobs', () => {
     expect((await call('GET', 'jobs?platform=whatsapp')).body.data.items).toEqual([]);
   });
 
+  it('ends a page of long jobs early, under the response size limit, and the cursor gives the rest', async () => {
+    for (let n = 1; n <= 3; n += 1) await addJob(n);
+    await test.db.websiteJob.updateMany({ data: { text: 'x'.repeat(900_000) } });
+    const first = (await call('GET', 'jobs?limit=200')).body.data;
+    expect(first.items.map((job) => job.extracted.role)).toEqual(['Role 3', 'Role 2']);
+    const rest = (await call('GET', `jobs?limit=200&cursor=${first.nextCursor!}`)).body.data;
+    expect([rest.items.map((job) => job.extracted.role), rest.nextCursor]).toEqual([['Role 1'], null]);
+  });
+
   it('changes a status, and counts it', async () => {
     const job = await addJob();
     const changed = (await call('PATCH', `jobs/${job.id}`, { status: 'shortlisted', note: 'Good one' })).body.data;
@@ -408,7 +417,7 @@ describe('instructions', () => {
 
 it('says so when the free database plan is used up, and hides any other failure', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const failing = (message: string) => ({ websiteInstruction: { findMany: () => Promise.reject(new Error('x', { cause: new Error(message) })) }, websiteSource: { findMany: () => Promise.resolve([]) } });
+  const failing = (message: string) => ({ user: { findUnique: () => Promise.resolve({ id: dave }) }, websiteInstruction: { findMany: () => Promise.reject(new Error('x', { cause: new Error(message) })) }, websiteSource: { findMany: () => Promise.resolve([]) } });
   try {
     now.db = failing('ERROR: 53000: compute time quota exceeded');
     expect(await call('GET', 'instructions')).toMatchObject({ status: 503, body: { code: 'FREE_PLAN_LIMIT' } });
