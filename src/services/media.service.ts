@@ -30,6 +30,10 @@ const EXTENSIONS: Record<string, string> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
 };
 
+/** A failed download is tried this many times in all, this far apart, before it is marked failed for good. */
+const MEDIA_TRIES = 3;
+const RETRY_AFTER_MS = 5 * 60_000;
+
 export function extensionFor(mimetype: string | undefined): string {
   if (!mimetype) return 'bin';
   return EXTENSIONS[mimetype.split(';')[0]?.trim() ?? ''] ?? 'bin';
@@ -44,14 +48,19 @@ export class MediaService {
     private readonly logger: Logger,
   ) {}
 
-  async processPending(limit = 10): Promise<{ downloaded: number; failed: number }> {
+  /** Rows whose last try failed, by id, with when they may be tried again (in this run of the gateway). */
+  private readonly retryAt = new Map<string, number>();
+
+  async processPending(limit = 10, now = Date.now()): Promise<{ downloaded: number; failed: number }> {
     const apps = this.options.canDownload?.() ?? { whatsapp: true, telegram: true };
     if (!apps.whatsapp && !apps.telegram) return { downloaded: 0, failed: 0 };
     const telegramChats = { startsWith: 'tg:' };
+    for (const [id, at] of this.retryAt) if (at <= now) this.retryAt.delete(id);
     const rows = await this.prisma.message.findMany({
       where: {
         mediaStatus: 'pending',
         deletedAt: null,
+        id: { notIn: [...this.retryAt.keys()] },
         chat:
           apps.whatsapp && apps.telegram
             ? { monitored: true }
@@ -61,7 +70,7 @@ export class MediaService {
       },
       orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
       take: limit,
-      select: { id: true, mediaHandle: true, media: true },
+      select: { id: true, mediaHandle: true, media: true, mediaError: true },
     });
     if (rows.length === 0) return { downloaded: 0, failed: 0 };
     await mkdir(this.options.mediaDir, { recursive: true });
@@ -92,7 +101,15 @@ export class MediaService {
       } catch (error) {
         failed += 1;
         const reason = safeReason(error);
-        await this.prisma.message.update({ where: { id: row.id }, data: { mediaStatus: 'failed', mediaError: reason } });
+        // The tries so far are kept in mediaError ("try 1: ..."), so a restart does not start the count again. Until
+        // the last try the row stays pending, so job detection waits for a flyer-only post's image.
+        const tries = Number(/^try (\d+): /.exec(row.mediaError ?? '')?.[1] ?? 0) + 1;
+        const last = tries >= MEDIA_TRIES;
+        if (!last) this.retryAt.set(row.id, now + RETRY_AFTER_MS);
+        await this.prisma.message.update({
+          where: { id: row.id },
+          data: last ? { mediaStatus: 'failed', mediaError: reason } : { mediaError: `try ${String(tries)}: ${reason}` },
+        });
         this.logger.warn({ messageId: row.id, reason }, 'Media download failed');
       }
     }
