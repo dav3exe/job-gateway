@@ -209,6 +209,16 @@ export const jobSchema = z.object({
   }),
 });
 export type Job = z.infer<typeof jobSchema>;
+/** GET /api/jobs: a job this dashboard cannot read (say, a status from a newer gateway) is left out, not the whole page. */
+export const jobPageSchema = z.object({
+  items: z.array(z.unknown()).transform((items) =>
+    items.flatMap((item) => {
+      const job = jobSchema.safeParse(item);
+      return job.success ? [job.data] : [];
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
 
 /** One step in a job's life; mirrors the gateway's JobEventDto. */
 export const jobEventSchema = z.object({
