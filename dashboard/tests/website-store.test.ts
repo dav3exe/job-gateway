@@ -286,6 +286,25 @@ describe('drafts', () => {
     expect((await call('POST', `jobs/${id}/draft/sent`, { version: 4 })).body.data.draft).toMatchObject({ status: 'sent', version: 5 });
   });
 
+  it('closes when they applied without it, opens again when put back, and a later message still waits', async () => {
+    const { id } = await addJob();
+    const waiting = async () => [(await call('GET', 'jobs?draft=pending')).body.data.items.length, (await call('GET', 'jobs/summary')).body.data];
+    await call('PUT', `jobs/${id}/draft`, email);
+    expect(await waiting()).toMatchObject([1, { drafts: { pending: 1 } }]);
+
+    await call('PATCH', `jobs/${id}`, { status: 'applied' });
+    expect(await waiting()).toMatchObject([0, { drafts: { pending: 0 } }]);
+    expect((await call('POST', `jobs/${id}/draft/approve`, { version: 1 })).body).toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('draft is closed') });
+    expect((await call('POST', `jobs/${id}/draft/changes`, { version: 1, note: 'Shorter' })).status).toBe(409);
+
+    await call('PATCH', `jobs/${id}`, { status: 'shortlisted' });
+    expect(await waiting()).toMatchObject([1, { drafts: { pending: 1 } }]);
+
+    await call('PATCH', `jobs/${id}`, { status: 'applied' });
+    await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} I applied last week.` });
+    expect(await waiting()).toMatchObject([1, { drafts: { pending: 1 } }]);
+  });
+
   it('of two approvals at once, one wins', async () => {
     const { id } = await addJob();
     await call('PUT', `jobs/${id}/draft`, email);

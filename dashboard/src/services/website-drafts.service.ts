@@ -1,13 +1,14 @@
 import type { Prisma } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import { inTransaction, type DbClient } from '@/lib/db';
+import { DRAFT_CLOSED_MESSAGE, isDraftClosed } from '@/shared/draft-rules';
 import { secretFieldMessage, stageMismatchMessage } from '@/shared/capture-rules';
 import type { ApproveDraftBody, CaptureBody, SaveDraftBody } from '@/shared/website.schema';
 import { checkWriting, hasMustFix, mustFixMessage } from '@/shared/writing-checks';
 import { deleteBlobs } from '@/lib/blob-store';
 import { resolveSendPolicy } from '@/shared/send-policy';
 import { NO_SCREENSHOT, screenshotPaths } from './screenshots.service';
-import { findJob, getJob, type WebsiteJobDto, type WebsiteJobRow } from './website-jobs.service';
+import { draftOpenWhere, findJob, getJob, type WebsiteJobDto, type WebsiteJobRow } from './website-jobs.service';
 import { sendPolicies } from './website-instructions.service';
 
 /** One draft per job and the owner's approval of it: the same steps and refusals as the gateway's DraftService. */
@@ -63,10 +64,14 @@ function mismatch(job: WebsiteJobRow, version: number, action: Action): ApiError
   if (job.draftVersion !== version) {
     return conflict(`The draft changed since you saw it (now version ${String(job.draftVersion)}). Read it again before you ${action} it.`);
   }
+  if (action !== 'mark as sent' && isDraftClosed(job, job.draftUpdatedAt)) return conflict(DRAFT_CLOSED_MESSAGE);
   return conflict(`A draft that is ${job.draftStatus.replace('_', ' ')} cannot be ${DONE[action]}.`);
 }
 
-/** Moves the draft on only if it is still this version and in one of these states, in one statement. */
+/**
+ * Moves the draft on only if it is still this version and in one of these states, in one statement. One closed by
+ * applying without it can only be marked sent.
+ */
 async function moveDraft(
   db: DbClient,
   userId: string,
@@ -75,7 +80,7 @@ async function moveDraft(
   data: Prisma.WebsiteJobUpdateManyMutationInput,
 ): Promise<WebsiteJobDto> {
   const { count } = await db.websiteJob.updateMany({
-    where: { id, userId, draftVersion: current.version, draftStatus: { in: current.statuses } },
+    where: { id, userId, draftVersion: current.version, draftStatus: { in: current.statuses }, ...(current.action === 'mark as sent' ? {} : { AND: [draftOpenWhere(db)] }) },
     data: { ...data, draftUpdatedAt: new Date(), draftVersion: { increment: 1 } },
   });
   if (count === 0) throw mismatch(await findJob(db, userId, id), current.version, current.action);

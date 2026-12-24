@@ -4,6 +4,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { decrypt, encrypt } from '../lib/crypto.js';
 import { AppError, safeReason } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { draftOpenWhere } from '../models/job.model.js';
 import { gatewayId } from '../models/gateway-identity.model.js';
 import {
   SYNC_BATCH,
@@ -167,7 +168,7 @@ export class WebsiteSyncService {
         await this.sync();
       } else if (this.now() >= this.nextAsk) {
         const flag = await this.askFlag(decrypt(row.key, this.options.encryptionKey));
-        const waiting = await this.prisma.jobPost.count({ where: { ...WEBSITE_ONLY, draftStatus: { in: ['pending', 'changes_requested'] } } });
+        const waiting = await this.prisma.jobPost.count({ where: { ...WEBSITE_ONLY, draftStatus: { in: ['pending', 'changes_requested'] }, AND: [draftOpenWhere(this.prisma)] } });
         this.nextAsk = this.now() + (waiting > 0 ? ASK_WAITING : ASK_IDLE);
         if (flag !== row.flag) await this.sync();
       }

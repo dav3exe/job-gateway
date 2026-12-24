@@ -1,4 +1,5 @@
 import type { Prisma } from '../generated/prisma/client.js';
+import { DRAFT_CLOSING_STATUSES } from '../lib/draft-rules.js';
 import { chatPlatformWhere } from '../lib/platform.js';
 import { BEFORE_APPLYING } from '../schemas/website.schema.js';
 import { isRecordMissing, type PrismaClient } from '../lib/prisma.js';
@@ -108,9 +109,21 @@ export async function countJobsSince(
   return { created, decided: Object.fromEntries(decided.map((row) => [row.status, row._count._all])) };
 }
 
-/** Visible jobs with a draft in this state (drafts waiting for the owner, approved ones waiting to be sent). */
+/** Jobs whose draft is still open: the same rule as isDraftClosed, for a query. */
+export function draftOpenWhere(prisma: PrismaClient): Prisma.JobPostWhereInput {
+  return {
+    OR: [
+      { status: { notIn: DRAFT_CLOSING_STATUSES } },
+      { statusChangedAt: null },
+      { draftUpdatedAt: null },
+      { draftUpdatedAt: { gt: prisma.jobPost.fields.statusChangedAt } },
+    ],
+  };
+}
+
+/** Visible jobs with an open draft in this state (drafts waiting for the owner, approved ones waiting to be sent). */
 export function countJobsWithDraft(prisma: PrismaClient, draftStatus: string, kind?: 'job' | 'opportunity'): Promise<number> {
-  return prisma.jobPost.count({ where: { AND: [visibleJobs()], draftStatus, ...(kind ? { kind } : {}) } });
+  return prisma.jobPost.count({ where: { AND: [visibleJobs(), draftOpenWhere(prisma)], draftStatus, ...(kind ? { kind } : {}) } });
 }
 
 /** Newest first. One extra row is returned so the caller can tell whether more exist. */
@@ -123,7 +136,8 @@ export function findJobsPage(
   const decided = filters.sort === 'decided';
   return prisma.jobPost.findMany({
     where: {
-      AND: [visibleJobs(filters.source, filters.sourceId, filters.platform)],
+      // A sent draft is a record; one waiting for anything closes once the owner applied without it.
+      AND: [visibleJobs(filters.source, filters.sourceId, filters.platform), ...(filters.draft && filters.draft !== 'sent' ? [draftOpenWhere(prisma)] : [])],
       status: filters.status ?? { not: 'duplicate' },
       ...(filters.kind ? { kind: filters.kind } : {}),
       ...(filters.draft ? { draftStatus: filters.draft } : {}),
@@ -277,16 +291,17 @@ export async function changeJob(
 
 /**
  * Updates a job only if its draft is still at this version and in one of these states, in one
- * statement, so an approval can never land on text the owner did not see. Returns false when nothing matched.
+ * statement, so an approval can never land on text the owner did not see. open: and not closed by applying without it.
+ * Returns false when nothing matched.
  */
 export async function updateDraftIfCurrent(
   prisma: PrismaClient,
   id: string,
-  current: { version: number; statuses: string[] },
+  current: { version: number; statuses: string[]; open?: boolean },
   data: Prisma.JobPostUpdateManyMutationInput,
 ): Promise<boolean> {
   const result = await prisma.jobPost.updateMany({
-    where: { id, draftVersion: current.version, draftStatus: { in: current.statuses } },
+    where: { id, draftVersion: current.version, draftStatus: { in: current.statuses }, ...(current.open ? { AND: [draftOpenWhere(prisma)] } : {}) },
     data,
   });
   return result.count === 1;
