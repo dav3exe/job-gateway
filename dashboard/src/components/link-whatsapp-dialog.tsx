@@ -1,11 +1,12 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
 import { X } from 'lucide-react';
-import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { browserGateway } from '@/lib/gateway-browser';
+import { gatewayKeys } from '@/lib/query-keys';
 import type { LinkCode } from '@/schemas/gateway.schema';
 
 const POLL_MS = 3_000;
@@ -15,7 +16,7 @@ const POLL_MS = 3_000;
  * seconds because WhatsApp replaces it every 20 seconds or so, and says when the link is done.
  */
 export function LinkWhatsAppDialog() {
-  const router = useRouter();
+  const client = useQueryClient();
   const [open, setOpen] = useState(false);
   const [code, setCode] = useState<LinkCode | null>(null);
   const [failed, setFailed] = useState(false);
@@ -30,18 +31,25 @@ export function LinkWhatsAppDialog() {
         if (stopped) return;
         setCode(next);
         setFailed(false);
-        if (next.status === 'open') router.refresh();
+        // Linked: nothing more to show, so stop asking. The gateway's data (the setup steps among it) is read
+        // again in the browser, which costs the server nothing.
+        if (next.status === 'open') {
+          stopped = true;
+          clearInterval(timer);
+          void client.invalidateQueries({ queryKey: gatewayKeys.all });
+        }
       } catch {
         if (!stopped) setFailed(true);
       }
     };
-    void load();
+    // The timer is made before the first call: load reads it only after its first answer comes back.
     const timer = setInterval(() => void load(), POLL_MS);
+    void load();
     return () => {
       stopped = true;
       clearInterval(timer);
     };
-  }, [open, router]);
+  }, [open, client]);
 
   const linked = code?.status === 'open';
   const unlinked = code?.status === 'logged_out';
