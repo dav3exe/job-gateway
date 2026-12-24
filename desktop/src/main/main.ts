@@ -296,7 +296,7 @@ async function deleteAllData(): Promise<{ deleted: boolean }> {
   }
   telegramLogin.cancel();
   telegramApp = null;
-  for (const name of ['gateway.log', 'keys.bin', 'telegram-app.bin', 'notifications.json', 'screenshots']) rmSync(join(dir, name), { recursive: true, force: true });
+  for (const name of ['gateway.log', 'gateway.log.1', 'keys.bin', 'telegram-app.bin', 'notifications.json', 'screenshots']) rmSync(join(dir, name), { recursive: true, force: true });
   keys = null;
   live = null;
   notifier.forget();
