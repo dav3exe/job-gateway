@@ -23,7 +23,10 @@ const ROOT = join(__dirname, '..', '..');
 
 // JOB_GATEWAY_DATA_DIR keeps a test run's data apart from the real one.
 if (process.env.JOB_GATEWAY_DATA_DIR) app.setPath('userData', process.env.JOB_GATEWAY_DATA_DIR);
-if (!app.requestSingleInstanceLock()) app.quit();
+// A second copy hands over to the first (second-instance shows its window) and exits at once: app.quit() would
+// still reach whenReady, which starts a gateway and migrates the database the first copy is using.
+const firstCopy = app.requestSingleInstanceLock();
+if (!firstCopy) app.exit(0);
 // Windows shows an app's notifications only under the id its installer gave the Start menu entry (package.json, appId).
 if (process.platform === 'win32') app.setAppUserModelId('dev.jobgateway.desktop');
 
@@ -549,6 +552,7 @@ async function takeScreenshots(): Promise<void> {
 }
 
 void app.whenReady().then(async () => {
+  if (!firstCopy) return;
   Menu.setApplicationMenu(null);
   createWindow();
   createTray();
