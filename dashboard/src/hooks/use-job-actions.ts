@@ -1,7 +1,6 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
 import { useCallback, useMemo } from 'react';
 import { z } from 'zod';
 import { useJobsApi } from '@/components/data-source';
@@ -36,18 +35,16 @@ function draftFailure(error: unknown, fallback: string): ActionResult {
 
 /**
  * Decisions and draft approvals, sent from the browser to the gateway, or to our server without one. After each
- * one, every job query is refetched and the server-rendered pages are refreshed too, while some pages
- * still read the gateway on the server (H4 moves them one at a time).
+ * one, every job query is refetched. No server-rendered part of a page reads jobs, so the page is not rendered again
+ * on the server (that cost a Vercel function run for every decision).
  */
 export function useJobActions() {
   const client = useQueryClient();
-  const router = useRouter();
   const api = useJobsApi();
 
   const refresh = useCallback(async () => {
     await client.invalidateQueries({ queryKey: gatewayKeys.jobs() });
-    router.refresh();
-  }, [client, router]);
+  }, [client]);
 
   return useMemo(
     () => ({

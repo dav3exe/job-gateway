@@ -1,7 +1,6 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { z } from 'zod';
 import { useDataSource, useJobsApi, type DataSource } from '@/components/data-source';
@@ -228,12 +227,11 @@ async function removeEmailInbox(api: GatewayApi, id: string): Promise<ActionResu
 
 /**
  * The Sources page's changes, sent from the browser to the gateway (H4), or to our server for an account without
- * one. After each one every gateway query is refetched (counts, setup, the top bar's state all depend on sources), and the
- * server-rendered parts are refreshed while some still read the gateway on the server.
+ * one. After each one every gateway query is refetched (counts, setup, the top bar's state all depend on sources).
+ * Nothing rendered on the server shows sources, so the page is not rendered again there.
  */
 export function useSourceActions() {
   const client = useQueryClient();
-  const router = useRouter();
   const api = useJobsApi();
   const source = useDataSource();
   return useMemo(() => {
@@ -244,7 +242,6 @@ export function useSourceActions() {
           return await action(api, ...args);
         } finally {
           await client.invalidateQueries({ queryKey: gatewayKeys.all });
-          router.refresh();
         }
       };
     return {
@@ -261,5 +258,5 @@ export function useSourceActions() {
       setEmailInboxUse: thenRefresh(setEmailInboxUse),
       removeEmailInbox: thenRefresh(removeEmailInbox),
     };
-  }, [api, client, router, source]);
+  }, [api, client, source]);
 }

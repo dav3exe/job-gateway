@@ -26,9 +26,24 @@ export const notificationSettingsBodySchema = z
   .refine((body) => body.drafts !== undefined || body.daily !== undefined || body.news !== undefined, { error: 'Send drafts, daily or news.' });
 export type NotificationSettingsBody = z.infer<typeof notificationSettingsBodySchema>;
 
-/** What a browser's PushManager gives (PushSubscription.toJSON()); only https push services are taken. */
+/** The browsers' push services (Chrome, Firefox, Edge, Safari): the only hosts our server sends pushes to. */
+const PUSH_HOSTS = ['fcm.googleapis.com', 'updates.push.services.mozilla.com', 'web.push.apple.com'];
+const PUSH_HOST_ENDINGS = ['.notify.windows.com', '.push.apple.com'];
+
+/** An https address on a real push service, on its usual port; anything else would let a user aim our server elsewhere. */
+export function isPushServiceUrl(value: string): boolean {
+  if (!URL.canParse(value)) return false;
+  const url = new URL(value);
+  if (url.protocol !== 'https:' || url.port !== '' || url.username || url.password) return false;
+  return PUSH_HOSTS.includes(url.hostname) || PUSH_HOST_ENDINGS.some((ending) => url.hostname.endsWith(ending));
+}
+
+/** What a browser's PushManager gives (PushSubscription.toJSON()); only the push services above are taken. */
 export const pushSubscriptionBodySchema = z.object({
-  endpoint: z.url({ protocol: /^https$/, error: 'That is not a push service address.' }).max(2000),
+  endpoint: z
+    .url({ protocol: /^https$/, error: 'That is not a push service address.' })
+    .max(2000)
+    .refine(isPushServiceUrl, { error: 'That is not a push service address.' }),
   keys: z.object({
     p256dh: z.string().regex(/^[\w-]{80,100}$/, { error: 'That browser key is not valid.' }),
     auth: z.string().regex(/^[\w-]{16,30}$/, { error: 'That browser key is not valid.' }),
