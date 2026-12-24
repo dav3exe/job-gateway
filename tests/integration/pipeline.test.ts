@@ -244,6 +244,39 @@ describe('media download, local OCR and job detection', () => {
     expect(await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'FLYER6' } })).toMatchObject({ mediaStatus: 'downloaded', mediaError: null });
   });
 
+  it('judges a post with its own text while its image download waits to be tried again', async () => {
+    await ingest.ingest([imagePost('CAPTIONED1', 'Hiring: Backend Developer, remote. Apply at careers@acme-example.com')], 'live');
+    const failing = { downloadMedia: () => Promise.reject(new Error('Network blip')) };
+    const media = new MediaService(db.prisma, failing, { encryptionKey: key, mediaDir, maxBytes: 1_048_576 }, silentLogger);
+
+    expect(await media.processPending(10, Date.now())).toEqual({ downloaded: 0, failed: 1 });
+    expect(await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'CAPTIONED1' } })).toMatchObject({ mediaStatus: 'pending', mediaError: 'try 1: Network blip' });
+    expect(await new JobService(db.prisma, silentLogger).detectNew()).toMatchObject({ created: 1 });
+  });
+
+  it('keeps downloading other media while more than a thousand failed downloads wait to be tried again', async () => {
+    await ingest.ingest([imagePost('FLYER7')], 'live');
+    const flyer = await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'FLYER7' } });
+    // Newer than the flyer, so they are tried first; with no media reference stored, each one fails.
+    await db.prisma.message.createMany({
+      data: Array.from({ length: 1_500 }, (_, i) => ({
+        chatId: flyer.chatId,
+        waMessageId: `BROKEN${String(i)}`,
+        fromMe: false,
+        type: 'image',
+        origin: 'live',
+        sentAt: new Date(flyer.sentAt.getTime() + 1_000 + i),
+        mediaStatus: 'pending',
+      })),
+    });
+    const media = new MediaService(db.prisma, fakeDownloader, { encryptionKey: key, mediaDir, maxBytes: 1_048_576 }, silentLogger);
+    const start = Date.now();
+    for (let run = 0; run < 3; run += 1) expect(await media.processPending(500, start)).toEqual({ downloaded: 0, failed: 500 });
+
+    expect(await media.processPending(10, start + 60_000)).toEqual({ downloaded: 1, failed: 0 });
+    expect(await db.prisma.message.findFirstOrThrow({ where: { waMessageId: 'FLYER7' } })).toMatchObject({ mediaStatus: 'downloaded' });
+  }, 60_000);
+
   it('waits for OCR before deciding whether an image post is a job', async () => {
     await ingest.ingest([imagePost('FLYER4')], 'live');
     await new MediaService(db.prisma, fakeDownloader, { encryptionKey: key, mediaDir, maxBytes: 1_048_576 }, silentLogger).processPending();

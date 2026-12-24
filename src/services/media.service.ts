@@ -56,20 +56,25 @@ export class MediaService {
     if (!apps.whatsapp && !apps.telegram) return { downloaded: 0, failed: 0 };
     const telegramChats = { startsWith: 'tg:' };
     for (const [id, at] of this.retryAt) if (at <= now) this.retryAt.delete(id);
+    const where = {
+      mediaStatus: 'pending',
+      deletedAt: null,
+      chat:
+        apps.whatsapp && apps.telegram
+          ? { monitored: true }
+          : apps.telegram
+            ? { monitored: true, jid: telegramChats }
+            : { monitored: true, NOT: { jid: telegramChats } },
+    };
+    const orderBy = [{ sentAt: 'desc' as const }, { id: 'desc' as const }];
+    // Waiting rows are skipped here, not in the query: a list of ids in "notIn" breaks past SQLite's limit on
+    // values in one query. Taking that many more ids still leaves `limit` rows that are not waiting, if there are.
+    const ids = await this.prisma.message.findMany({ where, orderBy, take: limit + this.retryAt.size, select: { id: true } });
+    const chosen = ids.filter((row) => !this.retryAt.has(row.id)).slice(0, limit).map((row) => row.id);
+    if (chosen.length === 0) return { downloaded: 0, failed: 0 };
     const rows = await this.prisma.message.findMany({
-      where: {
-        mediaStatus: 'pending',
-        deletedAt: null,
-        id: { notIn: [...this.retryAt.keys()] },
-        chat:
-          apps.whatsapp && apps.telegram
-            ? { monitored: true }
-            : apps.telegram
-              ? { monitored: true, jid: telegramChats }
-              : { monitored: true, NOT: { jid: telegramChats } },
-      },
-      orderBy: [{ sentAt: 'desc' }, { id: 'desc' }],
-      take: limit,
+      where: { id: { in: chosen } },
+      orderBy,
       select: { id: true, mediaHandle: true, media: true, mediaError: true },
     });
     if (rows.length === 0) return { downloaded: 0, failed: 0 };

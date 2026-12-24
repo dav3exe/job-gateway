@@ -65,11 +65,15 @@ export class JobService {
         processingStatus: 'none',
         job: null,
         deletedAt: null,
-        mediaStatus: { not: 'pending' },
         ocrStatus: { not: 'pending' },
         transcriptStatus: { not: 'pending' },
         chat: { monitored: true },
-        OR: [{ chat: { role: 'job_source' } }, { chat: { role: 'self' }, isForwarded: true }],
+        AND: [
+          // A post with its own text does not wait while its image download is tried again ("try 1: ..."):
+          // its text is judged now, as a post whose image failed always was. An image-only post waits.
+          { OR: [{ mediaStatus: { not: 'pending' } }, { mediaError: { startsWith: 'try ' }, text: { not: null }, NOT: { text: '' } }] },
+          { OR: [{ chat: { role: 'job_source' } }, { chat: { role: 'self' }, isForwarded: true }] },
+        ],
       },
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       take: limit,
