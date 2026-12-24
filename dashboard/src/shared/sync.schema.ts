@@ -171,7 +171,6 @@ export type SyncChange = z.infer<typeof syncChangeSchema>;
 
 /** What became of a change: a refused one says why, for the owner to read on the copy. */
 export const syncHandledSchema = z.object({ id: z.string().min(1).max(64), refused: z.string().max(500).nullable() });
-export type SyncHandled = z.infer<typeof syncHandledSchema>;
 
 /** At most this many records or characters in one request; one very long record may go over, up to the site's limit. */
 export const SYNC_BATCH = 50;

@@ -64,7 +64,6 @@ export const listMessagesQuerySchema = z.object({
   before: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
   ...paginationSchema,
 });
-export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 
 export const searchQuerySchema = z.object({
   q: z.string().trim().min(2).max(300),
@@ -346,7 +345,6 @@ export const gatewaySourceCheckBodySchema = sourceCheckBodySchema.extend({
     .max(200, { error: 'Send at most 200 passed-over listings at once.' })
     .optional(),
 });
-export type GatewaySourceCheckBody = z.infer<typeof gatewaySourceCheckBodySchema>;
 
 /**
  * PATCH /api/sources/:id on the gateway: the shared fields plus the owner's choice of who reads the site (W1-4).
