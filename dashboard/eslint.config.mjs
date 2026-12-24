@@ -5,6 +5,12 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
+  // The copies from the gateway (scripts/copy-shared.mjs) keep its eslint-disable comments, so lint them with the
+  // gateway's rules for regular expressions too: otherwise those comments show as unused here.
+  {
+    files: ["src/shared/**"],
+    rules: { "no-control-regex": "error", "no-misleading-character-class": "error" },
+  },
   // Override default ignores of eslint-config-next.
   globalIgnores([
     // Default ignores of eslint-config-next:

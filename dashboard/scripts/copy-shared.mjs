@@ -17,6 +17,7 @@ export const SHARED = [
   'src/lib/job-text.ts',
   'src/lib/send-policy.ts',
   'src/lib/similarity.ts',
+  'src/lib/skill-rules.ts',
   'src/lib/sweep.ts',
   'src/lib/url.ts',
   'src/lib/writing-checks.ts',
