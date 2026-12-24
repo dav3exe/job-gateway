@@ -321,8 +321,12 @@ async function changeState(
 }
 
 export async function updateJob(db: DbClient, userId: string, id: string, body: UpdateJobBody, by: Caller): Promise<WebsiteJobDto> {
-  const { status, note, extracted, kind, contact } = body;
+  const { status, note, extracted, kind, contact, ifStatus } = body;
   return changeState(db, userId, id, { status, at: new Date(), by }, { note, extracted: extracted === null ? Prisma.DbNull : extracted, kind, contact }, (job) => {
+    // changeState writes only to the status it read here, so of two agents claiming one job, one gets this 409.
+    if (ifStatus !== undefined && job.status !== ifStatus) {
+      throw new ApiError(409, 'CONFLICT', `This job is "${job.status}" now, not "${ifStatus}": someone else changed it. Read it again with get_job and leave it unless it is still yours to work on.`);
+    }
     checkStatusFitsKind(status ?? job.status, kind ?? job.kind);
   });
 }

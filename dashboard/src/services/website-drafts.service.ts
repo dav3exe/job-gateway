@@ -29,9 +29,9 @@ export async function saveDraft(db: DbClient, userId: string, id: string, body: 
   const now = new Date();
   const forget: string[] = [];
   // The job first, as attachCapture does, so the two wait for each other instead of deadlocking.
-  const updated = await inTransaction(db, async (tx) => {
+  await inTransaction(db, async (tx) => {
     const result = await tx.websiteJob.updateMany({
-      where: { id, userId },
+      where: { id, userId, ...(body.version !== undefined ? { draftVersion: body.version } : {}) },
       data: {
         draftChannel: body.channel,
         draftTo: body.to,
@@ -46,11 +46,15 @@ export async function saveDraft(db: DbClient, userId: string, id: string, body: 
         draftSentAt: body.status === 'sent' ? now : null,
       },
     });
+    // Nothing saved: keep the old draft's forms, and say why.
+    if (result.count === 0) {
+      const job = await tx.websiteJob.findFirst({ where: { id, userId }, select: { draftVersion: true } });
+      if (!job) throw new ApiError(404, 'NOT_FOUND', 'Job not found.');
+      throw conflict(`The draft changed since you saw it (now version ${String(job.draftVersion)}). Read the job again before you save over it.`);
+    }
     forget.push(...(await screenshotPaths(tx, { job: { id, userId } })));
     await tx.websiteCapture.deleteMany({ where: { job: { id, userId } } });
-    return result;
   });
-  if (updated.count === 0) throw new ApiError(404, 'NOT_FOUND', 'Job not found.');
   await deleteBlobs(forget);
   return getJob(db, userId, id);
 }
