@@ -1,9 +1,11 @@
-import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { utilityProcess, type UtilityProcess } from 'electron';
 import type { ActivityEntry, GatewayRun, PairingCode } from '../shared/types.js';
 import { toActivity } from './activity.js';
 import type { GatewayKeys, TelegramApp } from './keys.js';
+import { LogFile } from './log-file.js';
+import { stopChild } from './stop-child.js';
 import { migrate } from './migrate.js';
 
 const MAX_ACTIVITY = 200;
@@ -61,8 +63,12 @@ export class GatewayProcess {
   private stopping = false;
   private restarts = 0;
   private restartTimer: NodeJS.Timeout | null = null;
+  /** gateway.log, written without blocking the window; set aside as gateway.log.1 past LOG_MAX_BYTES. */
+  private readonly log: LogFile;
 
-  constructor(private readonly options: GatewayOptions) {}
+  constructor(private readonly options: GatewayOptions) {
+    this.log = new LogFile(join(options.dataDir, 'gateway.log'), LOG_MAX_BYTES);
+  }
 
   get url(): string {
     return `http://127.0.0.1:${String(this.options.port)}`;
@@ -115,12 +121,6 @@ export class GatewayProcess {
       return;
     }
 
-    const log = join(dataDir, 'gateway.log');
-    try {
-      if ((statSync(log, { throwIfNoEntry: false })?.size ?? 0) > LOG_MAX_BYTES) renameSync(log, `${log}.1`);
-    } catch {
-      // A log that cannot be set aside is no reason to keep the gateway off; it keeps growing until next time.
-    }
     const child = utilityProcess.fork(join(appDir, 'dist', 'server.js'), [], {
       cwd: dataDir,
       serviceName: 'Job Gateway',
@@ -131,7 +131,7 @@ export class GatewayProcess {
     let partial = '';
     const read = (chunk: Buffer) => {
       const text = chunk.toString('utf8');
-      appendFileSync(log, text);
+      this.log.write(text);
       const lines = (partial + text).split('\n');
       partial = lines.pop() ?? '';
       for (const line of lines) {
@@ -192,16 +192,13 @@ export class GatewayProcess {
   async stop(): Promise<void> {
     this.cancelRestart();
     const child = this.child;
-    if (!child) return;
-    this.stopping = true;
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 10_000);
-      child.once('exit', () => {
-        clearTimeout(timer);
-        resolve();
-      });
-      child.kill();
-    });
+    if (child) {
+      // Set first, so the exit that follows counts as asked for and is never restarted.
+      this.stopping = true;
+      await stopChild(child);
+    }
+    // Also after a gateway that stopped by itself, so quitting the app always closes the log.
+    await this.log.close();
   }
 
   /** The gateway answers /api/health, or it failed. */
