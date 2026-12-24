@@ -25,7 +25,7 @@
  * every 30 seconds, so a busy channel does not wake the agent for every post. On start and after a
  * reconnect it reports what is already waiting, since the event stream has no replay. An outage is
  * one line when it starts and one when the gateway is back, since every line wakes the agent.
- * Uses AGENT_API_KEY (API_KEY if there is none), from .env in the project or from the command's own
+ * Uses AGENT_API_KEY (never the owner's API_KEY), from .env in the project or from the command's own
  * settings in the Job Gateway app; never prints it or any message text. Ships in the app as dist/agent-watcher.js.
  */
 import { parseArgs } from 'node:util';
@@ -42,14 +42,13 @@ const watchJobs = only !== 'dictation';
 const settings = z
   .object({
     AGENT_API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
-    API_KEY: z.string().min(32).optional().or(z.literal('').transform(() => undefined)),
     HOST: z.string().default('127.0.0.1'),
     PORT: z.coerce.number().int().default(4100),
   })
   .safeParse(process.env);
-const key = settings.success ? (settings.data.AGENT_API_KEY ?? settings.data.API_KEY) : undefined;
+const key = settings.success ? settings.data.AGENT_API_KEY : undefined;
 if (!settings.success || !key) {
-  console.error('No agent key: set AGENT_API_KEY (at least 32 characters) for this command, or run it in the project folder with its .env.');
+  console.error("No agent key: set AGENT_API_KEY (at least 32 characters) for this command, or run it in the project folder with its .env. The owner's API_KEY is not used instead.");
   process.exit(2);
 }
 const host = settings.data.HOST;

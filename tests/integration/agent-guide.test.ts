@@ -172,6 +172,23 @@ describe('MCP server', () => {
     }
   }, 30_000);
 
+  it('never falls back to the owner key: with only API_KEY set, tools that need the gateway say to set AGENT_API_KEY', async () => {
+    const mcp = startMcp({ API_KEY: OWNER_KEY, AGENT_API_KEY: '', HOST: '127.0.0.1', PORT: '1' });
+    try {
+      const instructions = await mcp.initialize();
+      expect(instructions).toMatch(/^AGENT_API_KEY is empty/);
+      expect((await mcp.callTool('get_guide')).content[0]?.text).toBe(guide);
+      for (const tool of ['gateway_status', 'list_jobs']) {
+        const result = await mcp.callTool(tool);
+        expect(result.isError).toBe(true);
+        expect(result.content[0]?.text).toContain('set AGENT_API_KEY');
+        expect(result.content[0]?.text).not.toContain(OWNER_KEY);
+      }
+    } finally {
+      mcp.stop();
+    }
+  }, 30_000);
+
   it('starts before setup, offering the guides and saying setup is not done', async () => {
     // Variables already set are not replaced by the project's .env, so an empty key stands for "no keys yet".
     const mcp = startMcp({ API_KEY: '', AGENT_API_KEY: '', HOST: '127.0.0.1', PORT: '1' });
