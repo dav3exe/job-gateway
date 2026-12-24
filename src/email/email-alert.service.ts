@@ -1,4 +1,4 @@
-import type { SearchObject } from 'imapflow';
+import type { ImapFlow, SearchObject } from 'imapflow';
 import { simpleParser } from 'mailparser';
 import type { Logger } from 'pino';
 import { safeReason } from '../lib/errors.js';
@@ -118,15 +118,29 @@ export class EmailAlertService {
     }
   }
 
+  /** Protected so a test can point it at its own mail server. */
+  protected connect(account: EmailAccount): Promise<ImapFlow> {
+    return connectInbox(account, this.encryptionKey);
+  }
+
   /** Protected so a test can stand in for the IMAP read. */
   protected async readInbox(account: EmailAccount): Promise<InboxCheckStats> {
     const stats: InboxCheckStats = { emails: 0, listed: 0, created: 0 };
     const senders = sendersFromText(account.senders);
     if (senders.length === 0) return stats;
-    const client = await connectInbox(account, this.encryptionKey);
+    const client = await this.connect(account);
     const lock = await client.getMailboxLock('INBOX');
     try {
-      const last = account.lastUid;
+      let last = account.lastUid;
+      // Uids only count within one UIDVALIDITY (as the reply reader keys its places). A new one means the mailbox was
+      // rebuilt and every uid may be at or below lastUid, so start again from the look back; job links stop repeats.
+      const validity = client.mailbox === false ? null : String(client.mailbox.uidValidity);
+      if (validity !== null && validity !== account.lastUidValidity) {
+        // A row from before lastUidValidity was kept only learns the number and keeps its place.
+        const rebuilt = account.lastUidValidity !== null;
+        if (rebuilt) last = null;
+        await recordEmailAccountCheck(this.prisma, account.id, { lastUidValidity: validity, ...(rebuilt ? { lastUid: null } : {}) });
+      }
       const fromAny: SearchObject[] = senders.map((from) => ({ from }));
       const query: SearchObject = {
         ...(fromAny.length === 1 ? fromAny[0] : { or: fromAny }),
