@@ -359,6 +359,28 @@ describe('the daily summary', () => {
       }
     });
 
+    it('carry on past one owner whose summary fails, and give that account back', async () => {
+      await manyOwners();
+      const broken = await test.db.user.findFirstOrThrow({ where: { email: 'owner3@example.com' }, select: { id: true } });
+      // A database error while counting that one owner's jobs.
+      const websiteJob = new Proxy(test.db.websiteJob, {
+        get: (target, key, receiver) =>
+          key === 'count'
+            ? (args: { where?: { userId?: string } }) => (args.where?.userId === broken.id ? Promise.reject(new Error('database is locked')) : target.count(args as never))
+            : Reflect.get(target, key, receiver),
+      });
+      const db = new Proxy(test.db, { get: (target, key, receiver) => (key === 'websiteJob' ? websiteJob : Reflect.get(target, key, receiver)) });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(await sendDailySummaries(db)).toEqual({ checked: 12, told: 11 });
+        expect(emails).toHaveLength(11);
+        expect(await test.db.user.findUniqueOrThrow({ where: { id: broken.id }, select: { dailySentAt: true } })).toEqual({ dailySentAt: null });
+        expect(logged).toHaveBeenCalledWith('A daily summary failed:', 'database is locked');
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
     it('start no new owner once the deadline passes', async () => {
       await manyOwners();
       const deadline = Date.now() + 300;

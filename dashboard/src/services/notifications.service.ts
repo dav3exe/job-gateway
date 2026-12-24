@@ -300,7 +300,11 @@ export async function sendDailySummaries(db: DbClient, now = new Date(), deadlin
       const user = users[next];
       if (!user) return;
       next += 1;
-      const result = await summariseOne(db, user, now);
+      // One account's failure (a database error, say) is logged and the others carry on; its claim was given back.
+      const result = await summariseOne(db, user, now).catch((error: unknown) => {
+        console.error('A daily summary failed:', error instanceof Error ? error.message : 'an unknown error');
+        return { told: false, limited: false };
+      });
       if (result.told) told += 1;
       if (result.limited) limited = true;
     }
@@ -319,6 +323,22 @@ async function summariseOne(
   const since = user.dailySentAt ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const claimed = await db.user.updateMany({ where: { id: user.id, dailySentAt: user.dailySentAt }, data: { dailySentAt: now } });
   if (claimed.count === 0) return nothing;
+  try {
+    return await summariseClaimed(db, user, now, since);
+  } catch (error) {
+    // Give the claim back, so the next run tries this account again.
+    await db.user.updateMany({ where: { id: user.id, dailySentAt: now }, data: { dailySentAt: user.dailySentAt } }).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function summariseClaimed(
+  db: DbClient,
+  user: { id: string; email: string; emailDaily: boolean; dailySentAt: Date | null },
+  now: Date,
+  since: Date,
+): Promise<{ told: boolean; limited: boolean }> {
+  const nothing = { told: false, limited: false };
   const [found, waiting, applied, newest] = await Promise.all([
     db.websiteJob.count({ where: { userId: user.id, status: 'new', createdAt: { gt: since } } }),
     db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
