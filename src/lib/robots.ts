@@ -59,8 +59,26 @@ export function robotsFromAnswer(status: number, text: string): RobotsRules {
 function matchLength(pattern: string, path: string): number {
   const anchored = pattern.endsWith('$');
   const body = anchored ? pattern.slice(0, -1) : pattern;
-  const regex = new RegExp(`^${body.split('*').map((part) => part.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}${anchored ? '$' : ''}`);
-  return regex.test(path) ? pattern.length : -1;
+  return wildcardMatch(body.split('*'), anchored, path) ? pattern.length : -1;
+}
+
+/**
+ * Whether the path starts with parts[0], then holds the other parts in order ("*" between them), ending with the
+ * last when anchored. Each part is found at its earliest place, which is enough for "*" alone and never
+ * backtracks, so a rule with many "*" cannot stall the gateway the way a ".*" regex could.
+ */
+function wildcardMatch(parts: string[], anchored: boolean, path: string): boolean {
+  const first = parts[0] ?? '';
+  if (!path.startsWith(first)) return false;
+  if (parts.length === 1) return !anchored || path.length === first.length;
+  let at = first.length;
+  for (const part of parts.slice(1, -1)) {
+    const found = path.indexOf(part, at);
+    if (found < 0) return false;
+    at = found + part.length;
+  }
+  const last = parts[parts.length - 1] ?? '';
+  return anchored ? path.length - last.length >= at && path.endsWith(last) : path.indexOf(last, at) >= 0;
 }
 
 /** Whether the path (with its query) may be read. */
