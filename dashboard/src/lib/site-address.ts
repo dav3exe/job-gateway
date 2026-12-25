@@ -1,6 +1,6 @@
 /**
  * The website's addresses. It lives at jobgateway.dav3exe.dev; the older Vercel address sends visitors there.
- * The desktop app trusts both (desktop/src/main/origins.ts), so installed copies keep working while they update.
+ * The desktop app lets only the main one pair (desktop/src/main/origins.ts), since no page runs on the old one.
  */
 export const MAIN_SITE_ORIGIN = 'https://jobgateway.dav3exe.dev';
 

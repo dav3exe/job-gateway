@@ -33,6 +33,9 @@ model Chat {
   /// When the newest stored message was sent (kept up to date as messages are stored or deleted), so the chat
   /// list can sort by it. Null for chats with no stored messages, which includes every unwatched chat.
   lastMessageAt  DateTime?
+  /// When the newest message the owner cleared was sent. Messages up to then that an app sends again (a catch-up or a
+  /// history sync) are not stored a second time. Null for a chat that was never cleared.
+  clearedThrough DateTime?
   /// The chat's picture (group, channel or contact photo), saved under the pictures folder as "<id>.<ext>".
   /// Watched chats only; null when it has none, it is hidden, or the chat is not watched.
   picturePath      String?
@@ -376,6 +379,9 @@ model EmailAccount {
   repliesError  String?
   /// The last email UID already read in INBOX. Null until the first check, which looks back 14 days.
   lastUid       Int?
+  /// The INBOX UIDVALIDITY lastUid belongs to. When the server changes it (a rebuilt mailbox), uids start again, so
+  /// lastUid is cleared and the 14-day look back runs. Text, as it can be larger than an Int.
+  lastUidValidity String?
   lastCheckedAt DateTime?
   /// Why the last check failed (cleared by a good check). Safe to show: no password, no URLs.
   lastError     String?

@@ -95,8 +95,6 @@ export const normalizedEventSchema = z.discriminatedUnion('kind', [
 ]);
 export type NormalizedEvent = z.infer<typeof normalizedEventSchema>;
 export type MessageEvent = z.infer<typeof messageEventSchema>;
-export type EditEvent = z.infer<typeof editEventSchema>;
-export type RevokeEvent = z.infer<typeof revokeEventSchema>;
 
 /** Result of normalizing one raw message: an event, or the reason it was skipped. */
 export type NormalizeResult = { ok: true; event: NormalizedEvent } | { ok: false; reason: string };

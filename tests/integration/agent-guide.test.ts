@@ -1,5 +1,7 @@
 import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Express } from 'express';
@@ -92,8 +94,8 @@ const textContent = z.object({
 });
 
 /** Starts the MCP server from source with these settings and talks JSON-RPC to it over stdio. */
-function startMcp(env: Record<string, string>) {
-  const child = spawn(process.execPath, ['--import', 'tsx', join(root, 'src', 'mcp', 'server.ts')], {
+function startMcp(env: Record<string, string>, preload: string[] = []) {
+  const child = spawn(process.execPath, [...preload.flatMap((module) => ['--import', module]), '--import', 'tsx', join(root, 'src', 'mcp', 'server.ts')], {
     cwd: root,
     env: { ...process.env, ...env },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -157,6 +159,27 @@ describe('MCP server', () => {
     }
   }, 30_000);
 
+  it('gives up on a gateway that takes the call but never answers, and says so plainly', async () => {
+    // A gateway that is stuck: it accepts the connection and never replies.
+    const stuck = createServer(() => undefined);
+    await new Promise<void>((resolve) => stuck.listen(0, '127.0.0.1', resolve));
+    const { port } = stuck.address() as AddressInfo;
+    // The server's own 60 second limit, run as 300 ms so the test is quick; nothing else in the server changes.
+    const shortLimit = `data:text/javascript,const timeout = AbortSignal.timeout.bind(AbortSignal); AbortSignal.timeout = (ms) => timeout(ms === 60000 ? 300 : ms);`;
+    const mcp = startMcp({ API_KEY: OWNER_KEY, AGENT_API_KEY: AGENT_KEY, HOST: '127.0.0.1', PORT: String(port) }, [shortLimit]);
+    try {
+      await mcp.initialize();
+      const status = await mcp.callTool('gateway_status');
+      expect(status.isError).toBe(true);
+      expect(status.content[0]?.text).toContain('did not answer within 60 seconds');
+      expect(status.content[0]?.text).toContain('read it again before you repeat one');
+    } finally {
+      mcp.stop();
+      stuck.closeAllConnections();
+      stuck.close();
+    }
+  }, 30_000);
+
   it('names the setting that is wrong, without its value, when a key is set but invalid', async () => {
     const mcp = startMcp({ API_KEY: OWNER_KEY, AGENT_API_KEY: 'too-short', HOST: '127.0.0.1', PORT: '1' });
     try {
@@ -167,6 +190,23 @@ describe('MCP server', () => {
       expect(result.isError).toBe(true);
       expect(result.content[0]?.text).toContain('not valid: AGENT_API_KEY');
       expect(result.content[0]?.text).not.toContain(OWNER_KEY);
+    } finally {
+      mcp.stop();
+    }
+  }, 30_000);
+
+  it('never falls back to the owner key: with only API_KEY set, tools that need the gateway say to set AGENT_API_KEY', async () => {
+    const mcp = startMcp({ API_KEY: OWNER_KEY, AGENT_API_KEY: '', HOST: '127.0.0.1', PORT: '1' });
+    try {
+      const instructions = await mcp.initialize();
+      expect(instructions).toMatch(/^AGENT_API_KEY is empty/);
+      expect((await mcp.callTool('get_guide')).content[0]?.text).toBe(guide);
+      for (const tool of ['gateway_status', 'list_jobs']) {
+        const result = await mcp.callTool(tool);
+        expect(result.isError).toBe(true);
+        expect(result.content[0]?.text).toContain('set AGENT_API_KEY');
+        expect(result.content[0]?.text).not.toContain(OWNER_KEY);
+      }
     } finally {
       mcp.stop();
     }

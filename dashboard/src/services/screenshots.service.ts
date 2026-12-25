@@ -107,6 +107,15 @@ async function claimDaily(db: DbClient, userId: string, now: Date): Promise<bool
   return count === 1;
 }
 
+/**
+ * Gives a claimed upload back when nothing was stored. Only ever lowers the count, so it cannot let anyone past the
+ * limit; at most, an upload sent at the same moment is refused while this one is still on its way.
+ */
+async function returnDaily(db: DbClient, userId: string, now: Date): Promise<void> {
+  const day = now.toISOString().slice(0, 10);
+  await db.screenshotDay.updateMany({ where: { userId, day, uploads: { gt: 0 } }, data: { uploads: { decrement: 1 } } });
+}
+
 /** Takes one upload from this month's allowance, in one statement; false once it is used up. */
 async function claimMonthly(db: DbClient, now: Date): Promise<boolean> {
   const month = now.toISOString().slice(0, 7);
@@ -149,11 +158,18 @@ export async function attachScreenshot(db: Db, userId: string, target: Target, v
     throw new ApiError(429, 'TOO_MANY_SCREENSHOTS', `An account sends at most ${String(DAILY_UPLOADS_PER_ACCOUNT)} screenshots a day. Attach the fields only for now.`);
   }
   if (!(await claimMonthly(db, now))) {
+    await returnDaily(db, userId, now);
     throw new ApiError(503, 'SCREENSHOTS_FULL', 'This site has used its screenshots for the month. The fields are attached; the owner reads them instead.');
   }
 
   const path = blobPath(userId, type.ext);
-  await saveBlob(path, bytes, type.mime);
+  try {
+    await saveBlob(path, bytes, type.mime);
+  } catch (error) {
+    // The month's allowance stays spent: Vercel may have counted the upload that failed.
+    await returnDaily(db, userId, now);
+    throw error;
+  }
   let replaced: string | null = null;
   try {
     await inTransaction(db, async (tx) => {
@@ -194,8 +210,7 @@ const ORPHAN_AFTER_MS = 60 * 60_000;
 
 /**
  * Deletes screenshots that are past keeping, and files no capture points to (left if a delete failed, or when
- * rows went with a job). One listing a day, as listing counts against the month's allowance; it sees the first
- * 1,000 files, which is more than the store holds at the monthly limit.
+ * rows went with a job). One listing a day, as listing counts against the month's allowance: a page per 1,000 files.
  */
 export async function sweepScreenshots(db: Db, now = new Date()): Promise<{ expired: number; orphans: number }> {
   if (!canStoreScreenshots()) return { expired: 0, orphans: 0 };

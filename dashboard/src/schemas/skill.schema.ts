@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { hasHiddenCharacters, MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES, pathProblem, readHead, SKILL_CHECKS, SKILL_LICENCES, textProblem, type SkillCheckKey } from '@/lib/skill-rules';
+import { readHead, SKILL_CHECKS, SKILL_LICENCES, type SkillCheckKey } from '@/lib/skill-rules';
+import { hasHiddenCharacters, MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES, pathProblem, textProblem } from '@/shared/skill-rules';
 
 /** Windows line endings and a leading byte order mark are not content: without them a hash is the same everywhere. */
 export const unixText = (text: string) => text.replace(/^\uFEFF/, '').replace(/\r\n?/g, '\n');

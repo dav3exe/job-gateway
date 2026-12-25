@@ -15,6 +15,7 @@ import { SetupChecklist } from '@/components/setup-checklist';
 import { StatusBadge } from '@/components/status-badge';
 import { LoadFailed } from '@/components/load-failed';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { draftClosed } from '@/lib/draft-closed';
 import { formatWhen } from '@/lib/format';
 import type { GatewayApi } from '@/lib/gateway-core';
 import { inboxCheckedAt, inboxProblem } from '@/lib/inboxes';
@@ -173,7 +174,7 @@ function needsYouItems(drafts: Job[], failingInboxes: EmailInbox[], onboarding: 
   const items: NeedsYouItem[] = [];
   // First, or it would wait behind everything else: the bar shows one thing at a time, and this one can be put off a day.
   if (profile && !profile.done) items.push(profileReminder(profile, now));
-  const waiting = drafts.filter((job) => job.draft !== null);
+  const waiting = drafts.filter((job) => job.draft !== null && !draftClosed(job));
   const newest = waiting[0];
   if (newest?.draft) {
     const email = newest.draft.channel === 'email';

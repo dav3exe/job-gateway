@@ -114,11 +114,19 @@ export class TestMailServer {
   private readonly sockets = new Set<Socket>();
   /** Refuses the sign-in, as a mail server does for a wrong app password. */
   refuseLogin = false;
+  /** The UIDVALIDITY every folder answers with. */
+  private uidValidity = 7;
 
   add(mail: TestMail, folder = 'INBOX'): void {
     const mails = this.folders.get(folder) ?? [];
     mails.push({ ...mail, uid: mails.length + 1 });
     this.folders.set(folder, mails);
+  }
+
+  /** Empties a folder under a new UIDVALIDITY, as a provider does when it rebuilds a mailbox: uids start at 1 again. */
+  rebuild(folder = 'INBOX'): void {
+    this.folders.set(folder, []);
+    this.uidValidity += 1;
   }
 
   /** The uids whose whole email was downloaded, by folder. */
@@ -196,7 +204,7 @@ export class TestMailServer {
     } else if (name === 'EXAMINE' || name === 'SELECT') {
       const next = String(parse(command)[1]);
       say(`* ${String(this.folders.get(next)?.length ?? 0)} EXISTS`);
-      say('* OK [UIDVALIDITY 7] ok');
+      say(`* OK [UIDVALIDITY ${String(this.uidValidity)}] ok`);
       say(`${tag} OK [${name === 'EXAMINE' ? 'READ-ONLY' : 'READ-WRITE'}] done`);
       return next;
     } else if (/^UID SEARCH/i.test(command)) {

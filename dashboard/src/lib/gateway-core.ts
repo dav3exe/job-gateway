@@ -11,6 +11,7 @@ import {
   instructionsSchema,
   expectedRepliesSchema,
   jobHistorySchema,
+  jobPageSchema,
   jobSchema,
   jobSiteSchema,
   linkCodeSchema,
@@ -107,7 +108,7 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
     /** Counts per status; with `since` (an ISO time) also what was found and decided after it. */
     summary: (kind?: 'job' | 'opportunity', since?: string) => call(`/api/jobs/summary${query({ kind, since })}`, summarySchema),
     jobs: (params: { status?: string; source?: string; platform?: string; kind?: 'job' | 'opportunity'; draft?: string; sort?: 'created' | 'decided'; limit?: number; cursor?: string }) =>
-      call(`/api/jobs${query(params)}`, pageOf(jobSchema)),
+      call(`/api/jobs${query(params)}`, jobPageSchema),
     job: (id: string) => call(`/api/jobs/${encodeURIComponent(id)}`, jobSchema),
     /** Approves the draft version you saw; your edits replace the agent's text. 409 if it changed meanwhile. */
     approveDraft: (id: string, body: { version: number; text?: string; subject?: string | null }) =>

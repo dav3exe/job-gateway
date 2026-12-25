@@ -1,7 +1,6 @@
 'use client';
 
 import { useQueryClient } from '@tanstack/react-query';
-import { useRouter } from 'next/navigation';
 import { useMemo } from 'react';
 import { z } from 'zod';
 import type { ActionResult } from '@/lib/action-result';
@@ -69,12 +68,11 @@ async function saveInstructionsFor(api: GatewayApi, target: string, input: Instr
 
 /**
  * Instruction saves, sent from the browser to the gateway (H4), or to our server without one. After each one every
- * gateway query is refetched (the instructions show on Gateway, Sources and Agent), and the parts still
- * rendered on the server are refreshed.
+ * gateway query is refetched (the instructions show on Gateway, Sources and Agent). Nothing rendered on the server
+ * shows them, so the page is not rendered again there.
  */
 export function useInstructionActions() {
   const client = useQueryClient();
-  const router = useRouter();
   const api = useJobsApi();
   return useMemo(
     () => ({
@@ -83,10 +81,9 @@ export function useInstructionActions() {
           return await saveInstructionsFor(api, target, input);
         } finally {
           await client.invalidateQueries({ queryKey: gatewayKeys.all });
-          router.refresh();
         }
       },
     }),
-    [api, client, router],
+    [api, client],
   );
 }

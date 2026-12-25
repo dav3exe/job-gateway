@@ -2,7 +2,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Express } from 'express';
 import request from 'supertest';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { createApp } from '../../src/app.js';
 import { collectorFor, htmlToText } from '../../src/lib/collectors.js';
@@ -18,6 +18,7 @@ import { createTestDb, type TestDb } from '../helpers/test-db.js';
 const OWNER_KEY = 'owner-key-0123456789-0123456789-0123456789';
 const AGENT_KEY = 'agent-key-0123456789-0123456789-0123456789';
 const AGENT = { Authorization: `Bearer ${AGENT_KEY}` };
+const DAY = 86_400_000;
 const TEXT = '<p>Build and run <strong>TypeScript</strong> services &amp; APIs for a remote team.</p><ul><li>3+ years</li></ul>';
 
 /** Hand-written items in each feed's real shape (field names checked against both feeds on 18 Dec 2026). */
@@ -144,6 +145,44 @@ describe('reading the feeds', () => {
     await collector().collectDue();
     expect(calls).toHaveLength(2);
     expect(await sources.get(site.id)).toMatchObject({ sweptBy: 'gateway', handedBack: false, sweep: { state: 'scheduled' } });
+  });
+
+  it('removes listings a whole feed no longer has once they are 30 days old, unless they were acted on', async () => {
+    const site = await addSite();
+    feed.body = [remoteOk(1), remoteOk(2), remoteOk(3), remoteOk(4), remoteOk(5)];
+    await collector().collect(site.id, new Date(Date.now() - 60_000));
+    const urls = (n: number) => `https://remoteok.com/remote-jobs/backend-${String(n)}`;
+    // 1 to 4 were first seen 31 days ago, 5 only 29 days ago, so a feed of only the newest jobs may have dropped it.
+    await db.prisma.sourceListing.updateMany({ where: { url: { endsWith: 'backend-5' } }, data: { firstSeenAt: new Date(Date.now() - 29 * DAY) } });
+    await db.prisma.sourceListing.updateMany({ where: { NOT: { url: { endsWith: 'backend-5' } } }, data: { firstSeenAt: new Date(Date.now() - 31 * DAY) } });
+    await db.prisma.sourceListing.updateMany({ where: { url: { endsWith: 'backend-2' } }, data: { state: 'dismissed' } });
+    await db.prisma.sourceListing.updateMany({ where: { url: { endsWith: 'backend-3' } }, data: { state: 'reported' } });
+
+    feed.body = [remoteOk(1)];
+    expect(await collector().collect(site.id)).toMatchObject({ ok: true, read: 1, added: 0 });
+    const left = (await db.prisma.sourceListing.findMany({ orderBy: { url: 'asc' } })).map((row) => row.urlKey);
+    expect(left).toEqual([1, 2, 3, 5].map((n) => urls(n).toLowerCase()));
+  });
+
+  it('a site whose listings cannot be saved fails its round alone: the others are read, and it waits for its next round', async () => {
+    const broken = await addSite();
+    const fine = await addSite('https://www.workingnomads.com/');
+    // The first site's first listing cannot be saved.
+    vi.spyOn(db.prisma.sourceListing, 'create').mockRejectedValueOnce(new Error('database is locked'));
+    let reads = 0;
+    const service = new CollectService(db.prisma, silentLogger, events, (url) => {
+      reads += 1;
+      return Promise.resolve(answer(200, url.includes('workingnomads') ? WORKING_NOMADS_FEED : REMOTE_OK_FEED));
+    }, () => Promise.resolve());
+
+    await service.collectDue();
+    const sources = new SourceService(db.prisma);
+    expect(await sources.get(broken.id)).toMatchObject({ sweptBy: 'agent', collectNote: expect.stringContaining('database is locked') as string });
+    expect(await sources.get(fine.id)).toMatchObject({ sweptBy: 'gateway', sweep: { state: 'scheduled' } });
+    expect(reads).toBe(2);
+
+    await service.collectDue();
+    expect(reads).toBe(2);
   });
 });
 

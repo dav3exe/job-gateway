@@ -1,6 +1,7 @@
-import type { Chat, Prisma } from '../generated/prisma/client.js';
+import { type Chat, Prisma } from '../generated/prisma/client.js';
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import type { JobStatus } from '../schemas/api.schema.js';
 import type { ChatType } from '../schemas/normalized-event.schema.js';
 
 export type ChatRole = 'job_source' | 'self';
@@ -106,23 +107,26 @@ export async function findLastMessages(prisma: PrismaClient, chats: { id: string
 }
 
 /**
- * Jobs and leads found in these chats (posted there, or picked out of a digest there), duplicates left out,
- * with when their post was sent in the chat, for the all-time and last-7-days counts. The post time, not
+ * How many jobs and leads were found in each of these chats (posted there, or picked out of a digest there),
+ * duplicates left out: all time, and posted in the chat since `since`, split by kind. Counted by post time, not
  * when the gateway found it: a chat caught up from its history did not post all of it this week.
  */
-export async function findChatJobs(prisma: PrismaClient, chatIds: string[]) {
-  if (chatIds.length === 0) return [];
-  const rows = await prisma.jobPost.findMany({
-    where: {
-      status: { not: 'duplicate' },
-      OR: [{ message: { chatId: { in: chatIds } } }, { messageId: null, originMessage: { chatId: { in: chatIds } } }],
-    },
-    select: { kind: true, message: { select: { chatId: true, sentAt: true } }, originMessage: { select: { chatId: true, sentAt: true } } },
-  });
-  return rows.flatMap((row) => {
-    const post = row.message ?? row.originMessage;
-    return post ? [{ chatId: post.chatId, kind: row.kind, postedAt: post.sentAt }] : [];
-  });
+export async function countChatJobs(prisma: PrismaClient, chatIds: string[], since: Date) {
+  if (chatIds.length === 0) return new Map<string, { total: number; week: { jobs: number; leads: number } }>();
+  // One grouped query for the whole page. A job's post is its own message, or for a lead picked out of a
+  // digest (no message of its own) the digest message: the same rule as message ?? originMessage.
+  const rows = await prisma.$queryRaw<{ chatId: string; total: bigint | number; jobs: bigint | number | null; leads: bigint | number | null }[]>`
+    SELECT m.chatId AS chatId,
+      COUNT(*) AS total,
+      SUM(CASE WHEN m.sentAt >= ${since} AND j.kind <> 'opportunity' THEN 1 ELSE 0 END) AS jobs,
+      SUM(CASE WHEN m.sentAt >= ${since} AND j.kind = 'opportunity' THEN 1 ELSE 0 END) AS leads
+    FROM JobPost j
+    JOIN Message m ON m.id = COALESCE(j.messageId, j.originMessageId)
+    WHERE j.status <> 'duplicate' AND m.chatId IN (${Prisma.join(chatIds)})
+    GROUP BY m.chatId`;
+  return new Map(
+    rows.map((row) => [row.chatId, { total: Number(row.total), week: { jobs: Number(row.jobs ?? 0), leads: Number(row.leads ?? 0) } }] as const),
+  );
 }
 
 /** A message was stored: move the chat's newest message time forward, never back. */
@@ -141,8 +145,26 @@ export async function refreshMessageTimes(prisma: PrismaClient, chatIds: string[
   }
 }
 
+/** The later of two times, either of which may be missing. */
+export function later(a: Date | null, b: Date | null): Date | null {
+  return a && b ? new Date(Math.max(a.getTime(), b.getTime())) : (a ?? b);
+}
+
 export function findChatById(prisma: PrismaClient, id: string) {
   return prisma.chat.findUnique({ where: { id }, include: { _count: { select: { messages: true } } } });
+}
+
+const jobChoiceSelect = { id: true, status: true, statusChangedAt: true } satisfies Prisma.JobPostSelect;
+type JobChoice = { status: string; statusChangedAt: Date | null };
+
+/** How far a job got. Losing the record of an application is worse than losing a choice to look closer. */
+const PROGRESS: Partial<Record<string, number>> = { shortlisted: 1, applied: 2, contacted: 2, replied: 3 } satisfies Partial<Record<JobStatus, number>>;
+
+/** Whether job `a` is the one to keep over `b`, for one message: the one that got further, then the later status change. */
+function gotFurther(a: JobChoice, b: JobChoice): boolean {
+  const further = (PROGRESS[a.status] ?? 0) - (PROGRESS[b.status] ?? 0);
+  if (further !== 0) return further > 0;
+  return (a.statusChangedAt?.getTime() ?? 0) > (b.statusChangedAt?.getTime() ?? 0);
 }
 
 /**
@@ -155,9 +177,30 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
     const keep = await tx.chat.findUniqueOrThrow({ where: { id: keepId } });
     const drop = await tx.chat.findUniqueOrThrow({ where: { id: dropId } });
     const kept = await tx.message.findMany({ where: { chatId: keepId }, select: { waMessageId: true } });
-    await tx.message.deleteMany({
-      where: { chatId: dropId, waMessageId: { in: kept.map((message) => message.waMessageId) } },
+    const shared = { chatId: dropId, waMessageId: { in: kept.map((message) => message.waMessageId) } };
+    // A dropped copy with a job, or with leads picked out of it, hands them to the kept copy before it goes.
+    const copies = await tx.message.findMany({
+      where: { ...shared, OR: [{ job: { isNot: null } }, { leads: { some: {} } }] },
+      select: { id: true, waMessageId: true, job: { select: jobChoiceSelect } },
     });
+    const keptCopies = new Map(
+      (
+        await tx.message.findMany({
+          where: { chatId: keepId, waMessageId: { in: copies.map((copy) => copy.waMessageId) } },
+          select: { id: true, waMessageId: true, job: { select: jobChoiceSelect } },
+        })
+      ).map((copy) => [copy.waMessageId, copy]),
+    );
+    for (const copy of copies) {
+      const keptCopy = keptCopies.get(copy.waMessageId);
+      if (!keptCopy) continue;
+      await tx.jobPost.updateMany({ where: { originMessageId: copy.id }, data: { originMessageId: keptCopy.id } });
+      if (!copy.job || (keptCopy.job && !gotFurther(copy.job, keptCopy.job))) continue;
+      // messageId is unique: the kept copy's own job (the one that got less far) goes first. Its history stays, unlinked.
+      if (keptCopy.job) await tx.jobPost.delete({ where: { id: keptCopy.job.id } });
+      await tx.jobPost.update({ where: { id: copy.job.id }, data: { messageId: keptCopy.id } });
+    }
+    await tx.message.deleteMany({ where: shared });
     await tx.message.updateMany({ where: { chatId: dropId }, data: { chatId: keepId } });
     // Job history keeps the chat's id without a link to it, so nothing else would move it.
     await tx.jobEvent.updateMany({ where: { chatId: dropId }, data: { chatId: keepId } });
@@ -172,10 +215,8 @@ export async function mergeChats(prisma: PrismaClient, keepId: string, dropId: s
         instructions: keep.instructions ?? drop.instructions,
         sendPolicy: keep.sendPolicy ?? drop.sendPolicy,
         // The messages moved across, so the newer of the two newest message times is the kept chat's.
-        lastMessageAt:
-          keep.lastMessageAt && drop.lastMessageAt
-            ? new Date(Math.max(keep.lastMessageAt.getTime(), drop.lastMessageAt.getTime()))
-            : (keep.lastMessageAt ?? drop.lastMessageAt),
+        lastMessageAt: later(keep.lastMessageAt, drop.lastMessageAt),
+        clearedThrough: later(keep.clearedThrough, drop.clearedThrough),
         ...(!keep.altJid && otherIdentity ? { altJid: otherIdentity } : {}),
       },
     });

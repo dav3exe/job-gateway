@@ -34,3 +34,7 @@ export type MySuggestion = z.infer<typeof mySuggestionSchema>;
 
 export const suggestionIdSchema = z.uuid();
 export const declineNoteSchema = words(300).min(1, 'Give a short reason. The person who suggested it reads it.');
+
+/** At most this many of a person's suggestions wait for an answer at once. A lifetime limit would lock people out for good: they cannot delete one. */
+export const SUGGESTIONS_WAITING = 20;
+export const tooManyWaiting = `You have ${String(SUGGESTIONS_WAITING)} suggestions waiting for our team. You can send more once we've answered some.`;

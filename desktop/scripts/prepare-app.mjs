@@ -17,7 +17,10 @@ rmSync(app, { recursive: true, force: true });
 mkdirSync(app, { recursive: true });
 run(npx, ['prisma', 'generate'], repo);
 run(npx, ['tsc', '-p', 'tsconfig.build.json', '--outDir', join(app, 'dist'), '--sourceMap', 'false'], repo);
-cpSync(join(repo, 'docs'), join(app, 'docs'), { recursive: true });
+// Only the docs the app reads: the agent and setup guides (src/lib/agent-guide.ts) and the agent instructions
+// template (desktop/src/main/agent-instructions.ts). Plans and other notes stay out of the installer.
+mkdirSync(join(app, 'docs'));
+for (const name of ['agent-guide.md', 'setup-guide.md', 'agent-instructions.md']) cpSync(join(repo, 'docs', name), join(app, 'docs', name));
 cpSync(join(repo, 'prisma', 'migrations'), join(app, 'migrations'), { recursive: true });
 // The gateway is ES modules.
 writeFileSync(join(app, 'package.json'), JSON.stringify({ type: 'module' }, null, 2));

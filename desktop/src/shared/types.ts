@@ -200,3 +200,12 @@ export interface PanelApi {
   /** Mac: opens the newer version's download in the browser. */
   openUpdateDownload(): Promise<void>;
 }
+
+/** GET /api/attention (AttentionDto in src/services/attention.service.ts; tests/desktop-attention-shape.test.ts checks they match). */
+export interface Attention {
+  drafts: { jobId: string; version: number; title: string; company: string | null; onWebsite: boolean }[];
+  answers: { id: string; jobId: string; outcome: 'interview' | 'offer'; title: string; company: string | null }[];
+  sites: { id: string; name: string }[];
+  newJobs: number;
+  browserTells: boolean;
+}

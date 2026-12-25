@@ -5,18 +5,24 @@ import { decodeCursor, pageOf } from '@/lib/cursor';
 import { isUniqueViolation, type DbClient } from '@/lib/db';
 import type { CreateWebsiteJob, ListWebsiteJobs } from '@/schemas/website-store.schema';
 import { extractEmails, extractLinks } from '@/shared/extract';
+import { DRAFT_CLOSING_STATUSES } from '@/shared/draft-rules';
 import { combinedText, fingerprint, REPOST_WINDOW_DAYS, repeatOf } from '@/shared/job-text';
 import { resolveSendPolicy, type SendPolicyTable } from '@/shared/send-policy';
 import { SYNC_STEPS, syncStepSchema, type SyncStep } from '@/shared/sync.schema';
-import { ANSWERABLE_STATUSES, BEFORE_APPLYING, captureFieldSchema, captureStageSchema, jobStatusSchema, OUTREACH_STATUSES, type JobStatus, type SetOutcomeBody, type UpdateJobBody } from '@/shared/website.schema';
+import { ANSWERABLE_STATUSES, BEFORE_APPLYING, captureFieldSchema, captureStageSchema, jobStatusSchema, statusKindProblem, type JobStatus, type SetOutcomeBody, type UpdateJobBody } from '@/shared/website.schema';
 import { storedWritingChecksSchema } from '@/shared/writing-checks';
 import { sendPolicies } from './website-instructions.service';
 import type { Caller } from './website-sources.service';
 
 /** Keeps one account from filling the free database: years of sweeps at a few jobs a day. */
 export const MAX_JOBS = 5000;
+/**
+ * A page of jobs ends early past this many bytes, with a cursor for the rest: 200 long jobs would pass Vercel's 4.5 MB
+ * response limit, and list_jobs sends the page again as indented text inside its JSON answer.
+ */
+export const JOB_PAGE_BYTES = 2_000_000;
 /** Recent jobs a new one is compared with, to spot a repost. */
-const REPOST_COMPARE = 300;
+const REPOST_COMPARE = 50;
 
 const include = {
   source: { select: { name: true, sendPolicy: true } },
@@ -126,11 +132,10 @@ export async function getJob(db: DbClient, userId: string, id: string): Promise<
   return toDto(job, policies);
 }
 
-/** contacted and replied describe reaching out to a lead, so only opportunities may have them. */
+/** The gateway's own rule (shared/website.schema.ts). */
 function checkStatusFitsKind(status: string, kind: string): void {
-  if ((OUTREACH_STATUSES as readonly string[]).includes(status) && kind !== 'opportunity') {
-    throw new ApiError(400, 'VALIDATION_ERROR', `Status "${status}" is for opportunities. Set kind to "opportunity" first, or use applied for a job.`);
-  }
+  const problem = statusKindProblem(status, kind);
+  if (problem) throw new ApiError(400, 'VALIDATION_ERROR', problem);
 }
 
 /** The job this listing repeats, if any. Only website jobs are here to compare with; chats and emails stay on the gateway. */
@@ -208,6 +213,18 @@ export async function createJob(db: DbClient, userId: string, body: CreateWebsit
   }
 }
 
+/** Jobs whose draft is still open: the same rule as isDraftClosed, for a query. */
+export function draftOpenWhere(db: DbClient): Prisma.WebsiteJobWhereInput {
+  return {
+    OR: [
+      { status: { notIn: DRAFT_CLOSING_STATUSES } },
+      { statusChangedAt: null },
+      { draftUpdatedAt: null },
+      { draftUpdatedAt: { gt: db.websiteJob.fields.statusChangedAt } },
+    ],
+  };
+}
+
 /** approvedAfter: of the approved drafts asked for, only those approved since. */
 export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJobs, approvedAfter?: Date): Promise<{ items: WebsiteJobDto[]; nextCursor: string | null }> {
   if (query.platform && !query.platform.includes('web')) return { items: [], nextCursor: null };
@@ -223,6 +240,8 @@ export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJ
         draftStatus: query.draft,
         ...(query.draft === 'approved' && approvedAfter ? { draftApprovedAt: { gt: approvedAfter } } : {}),
         AND: [
+          // A sent draft is a record; one waiting for anything closes once the owner applied without it.
+          ...(query.draft && query.draft !== 'sent' ? [draftOpenWhere(db)] : []),
           ...(by === 'statusChangedAt' ? [{ statusChangedAt: { not: null } }] : []),
           ...(cursor ? [{ OR: [{ [by]: { lt: cursor.at } }, { [by]: cursor.at, id: { lt: cursor.id } }] }] : []),
         ],
@@ -233,8 +252,14 @@ export async function listJobs(db: DbClient, userId: string, query: ListWebsiteJ
     }),
     sendPolicies(db, userId),
   ]);
-  const { page, nextCursor } = pageOf(rows, query.limit, (row) => row[by] ?? row.createdAt);
-  return { items: page.map((row) => toDto(row, policies)), nextCursor };
+  const items = rows.slice(0, query.limit).map((row) => toDto(row, policies));
+  let fit = 0;
+  for (let bytes = 0; fit < items.length; fit += 1) {
+    bytes += Buffer.byteLength(JSON.stringify(items[fit]));
+    if (fit > 0 && bytes > JOB_PAGE_BYTES) break;
+  }
+  const { nextCursor } = pageOf(rows, fit, (row) => row[by] ?? row.createdAt);
+  return { items: items.slice(0, fit), nextCursor };
 }
 
 /** Counts per status and drafts waiting, for one kind or all; with `since`, also what changed after it. */
@@ -246,8 +271,8 @@ export async function jobSummary(db: DbClient, userId: string, kind?: 'job' | 'o
   };
   const [all, pending, approved, created, decided] = await Promise.all([
     countBy({}),
-    db.websiteJob.count({ where: { ...where, draftStatus: 'pending' } }),
-    db.websiteJob.count({ where: { ...where, draftStatus: 'approved' } }),
+    db.websiteJob.count({ where: { ...where, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
+    db.websiteJob.count({ where: { ...where, draftStatus: 'approved', AND: [draftOpenWhere(db)] } }),
     since ? db.websiteJob.count({ where: { ...where, status: { not: 'duplicate' }, createdAt: { gt: since } } }) : 0,
     since ? countBy({ statusChangedAt: { gt: since } }) : new Map<string, number>(),
   ]);
@@ -306,8 +331,12 @@ async function changeState(
 }
 
 export async function updateJob(db: DbClient, userId: string, id: string, body: UpdateJobBody, by: Caller): Promise<WebsiteJobDto> {
-  const { status, note, extracted, kind, contact } = body;
+  const { status, note, extracted, kind, contact, ifStatus } = body;
   return changeState(db, userId, id, { status, at: new Date(), by }, { note, extracted: extracted === null ? Prisma.DbNull : extracted, kind, contact }, (job) => {
+    // changeState writes only to the status it read here, so of two agents claiming one job, one gets this 409.
+    if (ifStatus !== undefined && job.status !== ifStatus) {
+      throw new ApiError(409, 'CONFLICT', `This job is "${job.status}" now, not "${ifStatus}": someone else changed it. Read it again with get_job and leave it unless it is still yours to work on.`);
+    }
     checkStatusFitsKind(status ?? job.status, kind ?? job.kind);
   });
 }

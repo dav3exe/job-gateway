@@ -67,4 +67,18 @@ Disallow: /drafts$`);
     expect(isAllowed(robotsFromAnswer(404, ''), '/job/x')).toBe(true);
     expect(isAllowed(robotsFromAnswer(200, 'User-agent: *\nDisallow: /'), '/')).toBe(false);
   });
+
+  it('matches "*" and "$" rules, and a rule full of "*" does not stall on a long path', () => {
+    const rules = parseRobots('User-agent: *\nDisallow: /*.pdf$\nDisallow: /a*b*c\nDisallow: /x$y');
+    expect(isAllowed(rules, '/files/cv.pdf')).toBe(false);
+    expect(isAllowed(rules, '/files/cv.pdf?download=1')).toBe(true);
+    expect(isAllowed(rules, '/a-c-b-c')).toBe(false);
+    expect(isAllowed(rules, '/a-c-b')).toBe(true);
+    expect(isAllowed(rules, '/x$y')).toBe(false);
+
+    const slow = parseRobots(`User-agent: *\nDisallow: /${'a*'.repeat(30)}b`);
+    const started = performance.now();
+    expect(isAllowed(slow, `/${'a'.repeat(5_000)}`)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

@@ -22,7 +22,7 @@ import {
   type JobWithMessage,
 } from '../models/job.model.js';
 import { findPlatformSettings } from '../models/platform-setting.model.js';
-import { ANSWERABLE_STATUSES, OUTREACH_STATUSES, type CreateJobBody, type JobOutcome, type JobStatus, type ListJobsQuery, type SetOutcomeBody, type UpdateJobBody } from '../schemas/api.schema.js';
+import { ANSWERABLE_STATUSES, jobStatusSchema, statusKindProblem, type CreateJobBody, type JobOutcome, type JobStatus, type ListJobsQuery, type SetOutcomeBody, type UpdateJobBody } from '../schemas/api.schema.js';
 import { toJobDto, toJobEventDto, type JobDto, type JobEventDto } from './job-dto.js';
 import { combinedText, fingerprint } from '../lib/job-text.js';
 import { findOriginalJob } from './job.service.js';
@@ -33,7 +33,7 @@ export type { JobDto } from './job-dto.js';
 /** Far more steps than a job really has; it only bounds the answer. */
 const MAX_EVENTS = 200;
 
-const STATUSES: JobStatus[] = ['new', 'shortlisted', 'skipped', 'applied', 'duplicate', 'contacted', 'replied'];
+const STATUSES: readonly JobStatus[] = jobStatusSchema.options;
 
 export type JobSummary = Record<JobStatus, number> & {
   /** Drafts waiting for the owner (pending) and approved ones the agent has not sent yet. */
@@ -45,11 +45,10 @@ export type JobSummary = Record<JobStatus, number> & {
   since?: { at: string; created: number; decided: { shortlisted: number; applied: number; skipped: number } };
 };
 
-/** contacted and replied describe reaching out to a lead, so only opportunities may have them. */
+/** The rule both the gateway and the hosted site keep (schemas/website.schema.ts). */
 function checkStatusFitsKind(status: string, kind: string): void {
-  if (OUTREACH_STATUSES.includes(status as JobStatus) && kind !== 'opportunity') {
-    throw new AppError(400, 'VALIDATION_ERROR', `Status "${status}" is for opportunities. Set kind to "opportunity" first, or use applied for a job.`);
-  }
+  const problem = statusKindProblem(status, kind);
+  if (problem) throw new AppError(400, 'VALIDATION_ERROR', problem);
 }
 
 /** What the caller knows about where a job came from. Not part of the API body. */
@@ -301,6 +300,10 @@ export class JobQueryService {
         ...(body.contact !== undefined ? { contact: body.contact } : {}),
       },
       (existing) => {
+        // changeJob writes only to the status it read here, so of two agents claiming one job, one gets this 409.
+        if (body.ifStatus !== undefined && existing.status !== body.ifStatus) {
+          throw new AppError(409, 'CONFLICT', `This job is "${existing.status}" now, not "${body.ifStatus}": someone else changed it. Read it again with get_job and leave it unless it is still yours to work on.`);
+        }
         checkStatusFitsKind(body.status ?? existing.status, body.kind ?? existing.kind);
       },
     );

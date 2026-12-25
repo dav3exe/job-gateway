@@ -5,6 +5,7 @@ import { onOurServer, useDataSource } from '@/components/data-source';
 import { MediaDialog } from '@/components/media-dialog';
 import { useFileLink } from '@/hooks/use-file-link';
 import { browserGateway } from '@/lib/gateway-browser';
+import { safeHref } from '@/lib/job-view';
 import type { DraftCapture } from '@/schemas/gateway.schema';
 
 const TITLES: Record<DraftCapture['stage'], string> = {
@@ -19,6 +20,17 @@ function hostOf(url: string): string {
   } catch {
     return url;
   }
+}
+
+/** The page as a link, or as plain text when its address is not http(s). */
+function PageLink({ url }: { url: string }) {
+  const href = safeHref(url);
+  if (!href) return <span className="break-all">{hostOf(url)}</span>;
+  return (
+    <a href={href} target="_blank" rel="noopener noreferrer" className="break-all underline">
+      {hostOf(url)}
+    </a>
+  );
 }
 
 const hostedAddress = (capture: DraftCapture): string => `/api/captures/${encodeURIComponent(capture.id)}/screenshot?v=${encodeURIComponent(capture.updatedAt)}`;
@@ -95,9 +107,7 @@ export function DraftCaptures({ captures, waiting }: { captures: readonly DraftC
           <p>
             <span className="font-bold">{TITLES[capture.stage]}</span>
             <span className="text-muted"> on </span>
-            <a href={capture.pageUrl} target="_blank" rel="noopener noreferrer" className="break-all underline">
-              {hostOf(capture.pageUrl)}
-            </a>
+            <PageLink url={capture.pageUrl} />
           </p>
           {capture.fields.length > 0 ? (
             <dl className="grid grid-cols-1 gap-x-3 gap-y-1 sm:grid-cols-[minmax(6rem,12rem)_minmax(0,1fr)]">

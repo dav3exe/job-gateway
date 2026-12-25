@@ -46,3 +46,19 @@ export async function deleteAccount(db: Db, userId: string): Promise<void> {
   await db.user.deleteMany({ where: { id: userId } });
   await deleteBlobs(files);
 }
+
+/** Signs the account out everywhere: every session signed before now stops counting (see sessionStillCounts). */
+export async function signOutEverywhere(db: Db, userId: string): Promise<void> {
+  const { count } = await db.user.updateMany({ where: { id: userId }, data: { signedOutAt: new Date() } });
+  if (count === 0) throw accountDeleted();
+}
+
+/**
+ * Whether a session signed at `issuedAt` (the token's iat, in whole seconds) still counts. A missing account
+ * counts here, so requireAccount can answer ACCOUNT_DELETED.
+ */
+export async function sessionStillCounts(db: Db, userId: string, issuedAt: number): Promise<boolean> {
+  const user = await db.user.findUnique({ where: { id: userId }, select: { signedOutAt: true } });
+  // shortcut: iat is in whole seconds, so a session signed in the same second as the sign-out still counts; fine for a person clicking.
+  return !user?.signedOutAt || issuedAt >= Math.floor(user.signedOutAt.getTime() / 1000);
+}

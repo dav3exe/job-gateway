@@ -2,7 +2,8 @@ import type { Prisma, SkillVersion } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import { isUniqueViolation, type Db } from '@/lib/db';
 import { skillHash } from '@/lib/skill-hash';
-import { publishBlockers, readHead, MAIN_FILE, SKILL_LICENCES, type SkillFile } from '@/lib/skill-rules';
+import { publishBlockers, readHead, SKILL_LICENCES, type SkillFile } from '@/lib/skill-rules';
+import { MAIN_FILE } from '@/shared/skill-rules';
 import type { PublishedSkill, SkillDraftInput, SkillPackage } from '@/schemas/skill.schema';
 import { linkToSkill, markAdded } from './skill-suggestion.service';
 

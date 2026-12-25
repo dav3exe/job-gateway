@@ -200,6 +200,15 @@ describe('jobs', () => {
     expect((await call('GET', 'jobs?platform=whatsapp')).body.data.items).toEqual([]);
   });
 
+  it('ends a page of long jobs early, under the response size limit, and the cursor gives the rest', async () => {
+    for (let n = 1; n <= 3; n += 1) await addJob(n);
+    await test.db.websiteJob.updateMany({ data: { text: 'x'.repeat(900_000) } });
+    const first = (await call('GET', 'jobs?limit=200')).body.data;
+    expect(first.items.map((job) => job.extracted.role)).toEqual(['Role 3', 'Role 2']);
+    const rest = (await call('GET', `jobs?limit=200&cursor=${first.nextCursor!}`)).body.data;
+    expect([rest.items.map((job) => job.extracted.role), rest.nextCursor]).toEqual([['Role 1'], null]);
+  });
+
   it('changes a status, and counts it', async () => {
     const job = await addJob();
     const changed = (await call('PATCH', `jobs/${job.id}`, { status: 'shortlisted', note: 'Good one' })).body.data;
@@ -207,9 +216,24 @@ describe('jobs', () => {
     expect(changed.statusChangedAt).not.toBeNull();
     const summary = summarySchema.parse((await call('GET', 'jobs/summary?since=2026-01-01T00:00:00Z')).body.data);
     expect(summary).toMatchObject({ new: 0, shortlisted: 1, since: { created: 1, decided: { shortlisted: 1 } } });
-    expect((await call('PATCH', `jobs/${job.id}`, { status: 'contacted' })).status).toBe(400);
+    expect(await call('PATCH', `jobs/${job.id}`, { status: 'contacted' })).toMatchObject({ status: 400, body: { code: 'VALIDATION_ERROR', message: 'Status "contacted" is for opportunities. Set kind to "opportunity" first, or use applied for a job.' } });
     expect((await call('PATCH', `jobs/${job.id}`, { status: 'duplicate' })).status).toBe(400);
     expect((await call('PATCH', `jobs/${job.id}`, {})).status).toBe(400);
+  });
+
+  it('changes only from the status the agent saw, and refuses a stale one without changing anything', async () => {
+    const job = await addJob();
+    expect((await call('PATCH', `jobs/${job.id}`, { status: 'shortlisted', ifStatus: 'new' })).body.data).toMatchObject({ status: 'shortlisted' });
+    const stale = await call('PATCH', `jobs/${job.id}`, { status: 'skipped', note: 'Not for me', ifStatus: 'new' });
+    expect(stale).toMatchObject({ status: 409, body: { code: 'CONFLICT', message: expect.stringContaining('"shortlisted" now, not "new"') } });
+    expect((await call('GET', `jobs/${job.id}`)).body.data).toMatchObject({ status: 'shortlisted', note: null });
+  });
+
+  it('of two agents claiming one job at once, one gets it', async () => {
+    const job = await addJob();
+    const results = await Promise.all([1, 2].map(() => call('PATCH', `jobs/${job.id}`, { status: 'shortlisted', ifStatus: 'new' })));
+    expect(results.map((result) => result.status).sort()).toEqual([200, 409]);
+    expect(results.find((result) => result.status === 409)?.body.code).toBe('CONFLICT');
   });
 });
 
@@ -284,6 +308,39 @@ describe('drafts', () => {
     expect(approved).toMatchObject({ status: 'approved', version: 4, text: `${email.text} Thanks.`, subject: email.subject });
     expect((await call('GET', 'jobs?draft=approved')).body.data.items).toHaveLength(1);
     expect((await call('POST', `jobs/${id}/draft/sent`, { version: 4 })).body.data.draft).toMatchObject({ status: 'sent', version: 5 });
+  });
+
+  it('closes when they applied without it, opens again when put back, and a later message still waits', async () => {
+    const { id } = await addJob();
+    const waiting = async () => [(await call('GET', 'jobs?draft=pending')).body.data.items.length, (await call('GET', 'jobs/summary')).body.data];
+    await call('PUT', `jobs/${id}/draft`, email);
+    expect(await waiting()).toMatchObject([1, { drafts: { pending: 1 } }]);
+
+    await call('PATCH', `jobs/${id}`, { status: 'applied' });
+    expect(await waiting()).toMatchObject([0, { drafts: { pending: 0 } }]);
+    expect((await call('POST', `jobs/${id}/draft/approve`, { version: 1 })).body).toMatchObject({ code: 'CONFLICT', message: expect.stringContaining('draft is closed') });
+    expect((await call('POST', `jobs/${id}/draft/changes`, { version: 1, note: 'Shorter' })).status).toBe(409);
+
+    await call('PATCH', `jobs/${id}`, { status: 'shortlisted' });
+    expect(await waiting()).toMatchObject([1, { drafts: { pending: 1 } }]);
+
+    await call('PATCH', `jobs/${id}`, { status: 'applied' });
+    await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} I applied last week.` });
+    expect(await waiting()).toMatchObject([1, { drafts: { pending: 1 } }]);
+  });
+
+  it('saves over the version that was seen, and refuses a stale one, keeping the stored text', async () => {
+    const { id } = await addJob();
+    expect((await call('PUT', `jobs/${id}/draft`, { ...email, version: 0 })).body.data.draft).toMatchObject({ version: 1, text: email.text });
+    const second = (await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} Second.`, version: 1 })).body.data.draft;
+    expect(second).toMatchObject({ version: 2, text: `${email.text} Second.` });
+
+    const stale = await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} Stale.`, version: 1 });
+    expect(stale).toMatchObject({ status: 409, body: { code: 'CONFLICT', message: expect.stringContaining('now version 2') } });
+    expect((await call('GET', `jobs/${id}`)).body.data.draft).toMatchObject({ version: 2, text: `${email.text} Second.` });
+
+    // Without a version it saves as it always did.
+    expect((await call('PUT', `jobs/${id}/draft`, { ...email, text: `${email.text} Third.` })).body.data.draft).toMatchObject({ version: 3, text: `${email.text} Third.` });
   });
 
   it('of two approvals at once, one wins', async () => {
@@ -389,7 +446,7 @@ describe('instructions', () => {
 
 it('says so when the free database plan is used up, and hides any other failure', async () => {
   vi.spyOn(console, 'error').mockImplementation(() => undefined);
-  const failing = (message: string) => ({ websiteInstruction: { findMany: () => Promise.reject(new Error('x', { cause: new Error(message) })) }, websiteSource: { findMany: () => Promise.resolve([]) } });
+  const failing = (message: string) => ({ user: { findUnique: () => Promise.resolve({ id: dave }) }, websiteInstruction: { findMany: () => Promise.reject(new Error('x', { cause: new Error(message) })) }, websiteSource: { findMany: () => Promise.resolve([]) } });
   try {
     now.db = failing('ERROR: 53000: compute time quota exceeded');
     expect(await call('GET', 'instructions')).toMatchObject({ status: 503, body: { code: 'FREE_PLAN_LIMIT' } });

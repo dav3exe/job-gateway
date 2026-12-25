@@ -16,4 +16,3 @@ export type RetentionStatus = z.infer<typeof retentionStatusSchema>;
 
 /** What saving a window would delete straight away. */
 export const retentionPreviewSchema = z.object({ messages: z.number(), files: z.number() });
-export type RetentionPreview = z.infer<typeof retentionPreviewSchema>;

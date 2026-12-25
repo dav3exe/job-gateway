@@ -1,19 +1,15 @@
 import { z } from 'zod';
+import { jobOutcomeSchema, jobStatusSchema } from '@/shared/website.schema';
 
 /** Mirrors the gateway API's response shapes (src/services/*.service.ts DTOs), field names unchanged. */
 
-/** contacted and replied are for opportunities (leads you or the agent reached out to). */
-export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'duplicate', 'contacted', 'replied']);
-export type JobStatus = z.infer<typeof jobStatusSchema>;
+/** The job status and outcome are the gateway's own (@/shared/website.schema). */
+export { jobOutcomeSchema, jobStatusSchema, type JobOutcome, type JobStatus } from '@/shared/website.schema';
 export const settableStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied', 'contacted', 'replied']);
 export type SettableStatus = z.infer<typeof settableStatusSchema>;
-/** How an application went. The gateway keeps it apart from the status: a job with an interview is still applied. */
-export const jobOutcomeSchema = z.enum(['replied', 'interview', 'offer', 'not_selected']);
-export type JobOutcome = z.infer<typeof jobOutcomeSchema>;
 export const sourceSchema = z.enum(['job_source', 'self', 'website']);
 
-/** Hours between sweeps the owner can pick; mirrors SWEEP_HOURS in the gateway. */
-export const SWEEP_HOURS = [1, 3, 6, 12, 24, 48] as const;
+export { SWEEP_HOURS } from '@/shared/sweep';
 export const sweepStateSchema = z.enum(['paused', 'needs_you', 'never', 'due', 'overdue', 'scheduled']);
 export type SweepState = z.infer<typeof sweepStateSchema>;
 /** Mirrors the gateway's SweepInfo. */
@@ -33,7 +29,6 @@ export const sweepSummarySchema = z.object({
   paused: z.number(),
   scheduled: z.number(),
 });
-export type SweepSummary = z.infer<typeof sweepSummarySchema>;
 
 /** One setup step; mirrors the gateway's OnboardingStep. */
 export const onboardingStepSchema = z.object({
@@ -124,7 +119,6 @@ export const summarySchema = z.object({
 export type Summary = z.infer<typeof summarySchema>;
 
 export const capabilitiesSchema = z.record(z.string(), z.object({ status: z.string(), note: z.string() }));
-export type Capabilities = z.infer<typeof capabilitiesSchema>;
 
 /** One finding of the gateway's writing checks on a draft. */
 export const draftCheckSchema = z.object({
@@ -199,8 +193,9 @@ export const jobSchema = z.object({
     originMessageId: z.string().nullish(),
     source: z.string().nullable(),
     chatName: z.string().nullish(),
-    /** whatsapp | telegram | web (older gateways do not send it) */
-    platform: z.enum(['whatsapp', 'telegram', 'web', 'email']).catch('whatsapp'),
+    /** whatsapp | telegram | web | email. Older gateways do not send it (their jobs are all WhatsApp); a value this
+     * dashboard does not know yet shows as "other", not as WhatsApp. */
+    platform: z.enum(['whatsapp', 'telegram', 'web', 'email', 'other']).catch(({ input }) => (input === undefined ? 'whatsapp' : 'other')),
     type: z.string(),
     text: z.string().nullable(),
     ocrText: z.string().nullable(),
@@ -215,6 +210,16 @@ export const jobSchema = z.object({
   }),
 });
 export type Job = z.infer<typeof jobSchema>;
+/** GET /api/jobs: a job this dashboard cannot read (say, a status from a newer gateway) is left out, not the whole page. */
+export const jobPageSchema = z.object({
+  items: z.array(z.unknown()).transform((items) =>
+    items.flatMap((item) => {
+      const job = jobSchema.safeParse(item);
+      return job.success ? [job.data] : [];
+    }),
+  ),
+  nextCursor: z.string().nullable(),
+});
 
 /** One step in a job's life; mirrors the gateway's JobEventDto. */
 export const jobEventSchema = z.object({

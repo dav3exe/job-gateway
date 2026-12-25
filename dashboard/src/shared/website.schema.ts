@@ -49,6 +49,13 @@ export const jobStatusSchema = z.enum(['new', 'shortlisted', 'skipped', 'applied
 export type JobStatus = z.infer<typeof jobStatusSchema>;
 export const OUTREACH_STATUSES: readonly JobStatus[] = ['contacted', 'replied'];
 
+/** contacted and replied describe reaching out to a lead, so only opportunities may have them. Why a status does not fit a kind, or null. */
+export function statusKindProblem(status: string, kind: string): string | null {
+  return (OUTREACH_STATUSES as readonly string[]).includes(status) && kind !== 'opportunity'
+    ? `Status "${status}" is for opportunities. Set kind to "opportunity" first, or use applied for a job.`
+    : null;
+}
+
 /**
  * How an application or outreach went, once the owner heard. No reply is never recorded: it is worked out from the
  * dates.
@@ -112,6 +119,8 @@ export const updateJobBodySchema = z
       .optional(),
     kind: jobKindSchema.optional(),
     contact: z.string().trim().min(1).max(500).nullable().optional(),
+    /** Change it only if the status is still this one (409 otherwise), so two agents cannot both claim a job, nor undo a later decision. */
+    ifStatus: jobStatusSchema.optional(),
   })
   .refine(
     (body) => [body.status, body.note, body.extracted, body.kind, body.contact].some((value) => value !== undefined),
@@ -206,6 +215,8 @@ export const saveDraftBodySchema = z.strictObject({
   subject: z.string().trim().min(1).max(300).optional(),
   text: draftText,
   status: z.enum(['pending', 'sent']).default('pending'),
+  /** The draft.version this replaces (0 when the job had no draft): refused with 409 if the draft changed since. */
+  version: z.number().int().min(0).optional(),
 });
 export type SaveDraftBody = z.infer<typeof saveDraftBodySchema>;
 

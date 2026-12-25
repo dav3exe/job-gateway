@@ -12,7 +12,7 @@ export function generateMetadata(): Metadata {
   return { title: authMode() === 'accounts' ? 'Get started · Job gateway' : 'Sign in · Job gateway' };
 }
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[]; next?: string | string[]; deleted?: string | string[] }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ error?: string | string[]; next?: string | string[]; deleted?: string | string[]; signedout?: string | string[] }> }) {
   // Already signed in: go to Home. The same check as every page's requireSession, so the two never send a
   // visitor back and forth.
   const params = await searchParams;
@@ -21,7 +21,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
   const error = signInErrorSchema.safeParse(params.error);
   // Accounts (hosted): install and connect first, sign in after (start-view.tsx). The session check on every
   // page and API route is unchanged.
-  if (authMode() === 'accounts') return <StartView error={error.success ? SIGN_IN_ERRORS[error.data] : null} next={next} deleted={params.deleted === '1'} />;
+  if (authMode() === 'accounts') return <StartView error={error.success ? SIGN_IN_ERRORS[error.data] : null} next={next} deleted={params.deleted === '1'} signedOutEverywhere={params.signedout === 'all'} />;
   return (
     <main className="grid min-h-dvh place-items-center bg-page px-4">
       <div className="flex w-full max-w-sm flex-col items-center gap-6">

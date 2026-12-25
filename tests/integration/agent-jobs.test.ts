@@ -329,3 +329,49 @@ describe('agent key limits', () => {
     expect(res.status).toBe(401);
   });
 });
+
+describe('claiming a job and saving over a draft', () => {
+  const draftVersion = z.object({ data: z.object({ draft: z.object({ version: z.number() }) }) });
+  const DRAFT = { channel: 'email', to: 'jobs@example.com', subject: 'Backend Engineer', text: 'Hello, I would like to apply for the Backend Engineer role.' };
+
+  it('lets only one of two agents claim a new job', async () => {
+    const job = jobBody.parse((await request(app).post('/api/jobs').set(AGENT).send(LISTING)).body).data;
+
+    const claims = await Promise.all(
+      [1, 2].map(() => request(app).patch(`/api/jobs/${job.id}`).set(AGENT).send({ status: 'shortlisted', ifStatus: 'new' })),
+    );
+
+    expect(claims.map((res) => res.status).sort()).toEqual([200, 409]);
+    const refused = claims.find((res) => res.status === 409);
+    const error = errorBody.parse(refused?.body);
+    expect(error.code).toBe('CONFLICT');
+    expect(error.message).toContain('"shortlisted" now');
+  });
+
+  it('does not let a late agent decision undo the owner marking it applied', async () => {
+    const job = jobBody.parse((await request(app).post('/api/jobs').set(AGENT).send(LISTING)).body).data;
+    expect((await request(app).patch(`/api/jobs/${job.id}`).set(OWNER).send({ status: 'applied' })).status).toBe(200);
+
+    const late = await request(app).patch(`/api/jobs/${job.id}`).set(AGENT).send({ status: 'skipped', ifStatus: 'new', note: 'Not a fit' });
+
+    expect(late.status).toBe(409);
+    const stored = jobBody.parse((await request(app).get(`/api/jobs/${job.id}`).set(AGENT)).body).data;
+    expect(stored.status).toBe('applied');
+    expect(stored.note).not.toBe('Not a fit');
+  });
+
+  it('refuses a draft saved over one that changed since, and saves nothing', async () => {
+    const job = jobBody.parse((await request(app).post('/api/jobs').set(AGENT).send(LISTING)).body).data;
+    const first = await request(app).put(`/api/jobs/${job.id}/draft`).set(AGENT).send({ ...DRAFT, version: 0 });
+    expect(first.status).toBe(200);
+    const version = draftVersion.parse(first.body).data.draft.version;
+
+    const second = await request(app).put(`/api/jobs/${job.id}/draft`).set(AGENT).send({ ...DRAFT, text: 'Another agent wrote this one.', version: 0 });
+    expect(second.status).toBe(409);
+    expect(errorBody.parse(second.body).code).toBe('CONFLICT');
+
+    const current = await request(app).put(`/api/jobs/${job.id}/draft`).set(AGENT).send({ ...DRAFT, text: 'Hello again, with the details fixed.', version });
+    expect(current.status).toBe(200);
+    expect(draftVersion.parse(current.body).data.draft.version).toBe(version + 1);
+  });
+});

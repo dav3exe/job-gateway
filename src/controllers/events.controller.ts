@@ -5,6 +5,7 @@ import type { AgentPresence } from '../lib/agent-presence.js';
 import type { GatewayEventMap, GatewayEventName, GatewayEvents } from '../lib/events.js';
 import { callerOf } from '../middleware/api-key.js';
 
+/** Per kind of caller, so many dashboard tabs (owner key or a paired browser) never crowd out an agent's watcher. */
 const MAX_STREAMS = 10;
 const HEARTBEAT_MS = 25_000;
 const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dictation.requested', 'draft.approved', 'draft.changes_requested', 'source.due', 'listings.new', 'replies.new', 'skill.offered', 'skill.reported', 'notice.posted', 'notice.read'];
@@ -13,16 +14,17 @@ const EVENT_NAMES: GatewayEventName[] = ['job.created', 'message.stored', 'dicta
  * Server-sent events. There is no replay: after reconnecting, catch up with GET /api/jobs?status=new.
  */
 export function createEventsController(events: GatewayEvents, logger: Logger, presence?: AgentPresence) {
-  let open = 0;
+  const open = { owner: 0, agent: 0 };
 
   return {
     stream: (req: Request, res: Response): void => {
       try {
-        if (open >= MAX_STREAMS) throw new AppError(503, 'BUSY', 'Too many open event streams. Close one and retry.');
-        open += 1;
+        const caller = callerOf(res);
+        if (open[caller] >= MAX_STREAMS) throw new AppError(503, 'BUSY', 'Too many open event streams. Close one and retry.');
+        open[caller] += 1;
         // Counted for the health check, so the dashboard can show whether an agent is listening. A paired
         // browser (the dashboard refreshing itself) is not an agent, so its stream is left out of the count.
-        const leave = typeof res.locals.deviceId === 'string' ? undefined : presence?.connect(callerOf(res));
+        const leave = typeof res.locals.deviceId === 'string' ? undefined : presence?.connect(caller);
         res.status(200).set({
           'Content-Type': 'text/event-stream',
           'Cache-Control': 'no-store',
@@ -41,7 +43,7 @@ export function createEventsController(events: GatewayEvents, logger: Logger, pr
         req.on('close', () => {
           clearInterval(heartbeat);
           for (const off of unsubscribe) off();
-          open -= 1;
+          open[caller] -= 1;
           leave?.();
         });
       } catch (error) {

@@ -2,12 +2,11 @@ import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 /**
- * The hosted dashboard's addresses: its main address first (the website the agent works for, see accountUrl), then
- * the older Vercel address, which redirects its pages to the main one but is kept so a browser paired there before
- * the move still works. Every copy of the app lets these sites pair without anyone writing a settings file. Pairing
- * still needs the code shown in this app's window.
+ * The hosted dashboard's addresses, its main address first (the website the agent works for, see accountUrl). Every
+ * copy of the app lets these sites pair without anyone writing a settings file. Pairing still needs the code shown
+ * in this app's window. The older Vercel address is not here: its pages redirect to the main one, so no page runs there.
  */
-export const HOSTED_DASHBOARD_ORIGINS: readonly string[] = ['https://jobgateway.dav3exe.dev', 'https://job-gateway-one.vercel.app'];
+export const HOSTED_DASHBOARD_ORIGINS: readonly string[] = ['https://jobgateway.dav3exe.dev'];
 
 /**
  * The website whose signed-in accounts the gateway's agent works for (M1-A): the agent key is refused until the

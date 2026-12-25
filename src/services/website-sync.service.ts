@@ -4,6 +4,7 @@ import type { Prisma } from '../generated/prisma/client.js';
 import { decrypt, encrypt } from '../lib/crypto.js';
 import { AppError, safeReason } from '../lib/errors.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import { draftOpenWhere } from '../models/job.model.js';
 import { gatewayId } from '../models/gateway-identity.model.js';
 import {
   SYNC_BATCH,
@@ -167,7 +168,7 @@ export class WebsiteSyncService {
         await this.sync();
       } else if (this.now() >= this.nextAsk) {
         const flag = await this.askFlag(decrypt(row.key, this.options.encryptionKey));
-        const waiting = await this.prisma.jobPost.count({ where: { ...WEBSITE_ONLY, draftStatus: { in: ['pending', 'changes_requested'] } } });
+        const waiting = await this.prisma.jobPost.count({ where: { ...WEBSITE_ONLY, draftStatus: { in: ['pending', 'changes_requested'] }, AND: [draftOpenWhere(this.prisma)] } });
         this.nextAsk = this.now() + (waiting > 0 ? ASK_WAITING : ASK_IDLE);
         if (flag !== row.flag) await this.sync();
       }
@@ -316,7 +317,8 @@ export class WebsiteSyncService {
         if (action.body.status === 'pending' && job.draftUpdatedAt && job.draftUpdatedAt > at) {
           throw new AppError(409, 'CONFLICT', 'The draft was changed on your computer after that, so the newer one stands.');
         }
-        await drafts.save(job.id, action.body);
+        // The copy checked its own draft version already; this computer's count is its own, so the newer-wins rule above decides here.
+        await drafts.save(job.id, { ...action.body, version: undefined });
         return;
       }
       case 'draft.form':

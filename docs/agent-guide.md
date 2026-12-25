@@ -79,6 +79,8 @@ Notes are lasting preferences and corrections the owner told one agent, kept so 
 
 - Read `post.text` and `post.ocrText` together. Image text comes from local OCR and can have small errors; check names, emails and links, and use `get_media` for the original image when it matters. A voice note's text is in `transcript` (English, from local speech recognition, so it can have small errors). A voice note spoken in another language is not transcribed: `transcript` is empty and `transcriptLanguage` says which language (for example `fr`). Do not guess what it says; tell the owner if the chat matters. Voice notes have a local `transcript`, which can be imperfect.
 - Decide with the owner's instructions, then record it with `update_job`: `status` (`shortlisted`, `skipped`, `applied`, or back to `new`), a short `note` (why skipped, where applied) and any `extracted` fields you worked out (role, company, deadline, ...).
+- Send `ifStatus` with the status you read (HTTP `PATCH /api/jobs/<id>` with `{ status, ifStatus }`): the change is made only if the job still has that status, and `409 CONFLICT` means another agent or the owner changed it first. Then read it again with `get_job` and leave it unless it is still yours to work on. This also keeps a late decision of yours from undoing one the owner made meanwhile, such as `applied`.
+- **Claim a job before you write to its employer.** Set `shortlisted` with `ifStatus: "new"` first, and write a draft or send anything only once that worked. Where `effectiveSendPolicy` is `send` this is what stops two agents sending the owner's application twice.
 - The job filter is deliberately generous: chatter, adverts and courses end up as jobs too. Mark those `skipped` with a short note.
 - Reposts are caught when the text is the same, the apply link is the same, or most of the words match. They are stored as `duplicate` and hidden by default. Before applying, still compare company and role with jobs already `applied`; heavily reworded reposts can slip through.
 
@@ -109,9 +111,12 @@ An opportunity moves through these statuses: `new` (to contact), `contacted` onc
 
 Every job has `effectiveSendPolicy`, worked out from its chat, website or alert inbox, its platform and the general setting (a digest lead follows its chat).
 
-- **`draft` (the default):** write the message and save it with `save_draft` (HTTP `PUT /api/jobs/<id>/draft` with `{ channel, to, subject?, text }`; `channel` is `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form` or `other`). Do not send it. The owner reads it on the dashboard and either approves it (`draft.status` becomes `approved`, possibly with their own edits to `text` and `subject`) or sends it back (`changes_requested`, with `draft.note` saying what to change).
+Claim the job first (`shortlisted` with `ifStatus: "new"`, see section 1). When you save a draft, send `version`: the `draft.version` you read, or `0` when the job had no draft. If the draft changed since (another agent, or the owner), `save_draft` answers `409 CONFLICT` and saves nothing: read the job again.
+
+- **`draft` (the default):** write the message and save it with `save_draft` (HTTP `PUT /api/jobs/<id>/draft` with `{ channel, to, subject?, text, version? }`; `channel` is `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form` or `other`). Do not send it. The owner reads it on the dashboard and either approves it (`draft.status` becomes `approved`, possibly with their own edits to `text` and `subject`) or sends it back (`changes_requested`, with `draft.note` saying what to change).
   - **Approved:** send exactly `draft.text` (and `draft.subject` for email), with no rewording. Then call `mark_draft_sent` with that `draft.version` (HTTP `POST /api/jobs/<id>/draft/sent` with `{ version }`), and `update_job` with status `contacted` for an opportunity or `applied` for a job.
   - **Sent back:** rewrite it following `draft.note` and save it again.
+  - **Closed:** once a job is `applied` or `contacted`, a draft saved before that is closed: it leaves the drafts lists and counts, and the owner can no longer approve it, so never send it. If you have something new to say (a follow-up), save a new draft and it waits for the owner as usual.
 - **`send`:** send it yourself, then record what you sent with `save_draft` and `status: "sent"`, so the owner can see it.
 
 **Application forms on websites** (`channel: "form"`). The owner should see exactly what goes in, so you attach what you entered to the draft with `attach_application` (HTTP below):
@@ -263,13 +268,13 @@ Every job has `post.platform` and `post.source`:
 | `set_main_cv` | Choose the CV sent with applications, when the owner asks |
 | `list_jobs` | Jobs by `status`, `source`, `platform`, `sourceId`, `kind`, `draft`; paginated with `cursor`. Each has `effectiveSendPolicy` and `draft` |
 | `get_job` | One job with its full text and image text |
-| `update_job` | Record `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, and `kind` / `contact` |
+| `update_job` | Record `status` (with `contacted` / `replied` for opportunities), `note`, `extracted`, and `kind` / `contact`; `ifStatus` claims a job (`shortlisted` from `new`) |
 | `record_outcome` | How an application went: `replied`, `interview`, `offer`, `not_selected`, or `null` to take it back |
 | `list_replies` | Emails from companies the owner applied to, waiting for you to say what they mean |
 | `report_reply` | What one of those emails means: an outcome for a job, only a receipt, not related, or unsure |
 | `set_reply_clues` | The address you applied with, and who a reply will come from |
 | `report_job` | A job or opportunity from a stored message (`messageId`), a website listing (`url`), or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
-| `save_draft` | Save the outreach or application message for a job: `pending` for the owner to approve, or `sent` as a record. Returns `draft.checks` |
+| `save_draft` | Save the outreach or application message for a job: `pending` for the owner to approve, or `sent` as a record; `version` keeps it from overwriting a draft that changed. Returns `draft.checks` |
 | `check_writing` | Run the writing checks on a message before you send it yourself; nothing is saved |
 | `attach_application` | Attach what you entered in a website application form (fields, page and a screenshot file) to the job's draft |
 | `mark_draft_sent` | After sending an approved draft exactly, mark that `version` sent |
@@ -316,13 +321,13 @@ Every job has `post.platform` and `post.source`:
 | `GET /api/jobs/summary` | Live counts per status and drafts waiting; `?kind=` for one kind; `?since=<ISO time>` adds `since`: jobs found after it and jobs decided after it (by their current status) |
 | `GET /api/jobs/<id>` | One job |
 | `POST /api/jobs` | Report a job or opportunity (`url` and `description`, optionally `fromMessageId`; or `messageId`) |
-| `PATCH /api/jobs/<id>` | `status`, `note`, `extracted`, `kind`, `contact` |
+| `PATCH /api/jobs/<id>` | `status`, `note`, `extracted`, `kind`, `contact`; `ifStatus` to change it only if the status is still that one (`409` otherwise) |
 | `PUT /api/jobs/<id>/outcome` | `{ outcome, at? }`: how an application went; the job must be applied to (or contacted) first |
 | `GET /api/jobs/<id>/history` | What happened to a job and when, oldest first; `email` is the employer's email a step was read from |
 | `PUT /api/jobs/<id>/reply-clues` | `{ appliedWith?, replyClues? }`: the address you applied with (`null` clears), and up to 10 addresses, web domains or names a reply may come from |
 | `GET /api/replies` | Emails that may answer an application: `items`, `total` waiting, and `needCompany` |
 | `POST /api/replies/<id>/report` | `{ result, jobId? }`: `replied`, `interview`, `offer` or `not_selected` (with `jobId`), `receipt`, `not_related` or `unsure`; answers `{ changed, tellOwner, job }` |
-| `PUT /api/jobs/<id>/draft` | Save the draft: `{ channel, to, subject?, text, status? }` (`pending` or `sent`) |
+| `PUT /api/jobs/<id>/draft` | Save the draft: `{ channel, to, subject?, text, status?, version? }` (`pending` or `sent`; `version`: the `draft.version` you read, `0` for none, `409` if it changed since) |
 | `POST /api/jobs/<id>/draft/sent` | `{ version }` after sending an approved draft exactly |
 | `POST /api/writing/check` | `{ channel, subject?, text }`: the writing checks on a message you are about to send yourself; nothing is saved |
 | `PUT /api/jobs/<id>/draft/capture` | `{ version, stage, pageUrl, fields }`: what you entered in an application form, for that draft version (`stage` `before_submit` or `after_submit`) |

@@ -12,7 +12,13 @@ import { createTestDb, type TestDb } from './helpers/test-db';
 
 /** Screenshots of filled forms on our server (M1-1): a real Postgres, and the Blob store kept in memory. */
 const now = vi.hoisted(() => ({ userId: null as string | null, db: null as unknown }));
-const store = vi.hoisted(() => ({ files: new Map<string, { bytes: Buffer; type: string; uploadedAt: Date }>(), tokens: [] as (string | undefined)[] }));
+const store = vi.hoisted(() => ({
+  files: new Map<string, { bytes: Buffer; type: string; uploadedAt: Date }>(),
+  tokens: [] as (string | undefined)[],
+  /** Files a listing page holds (Vercel's is 1,000), and whether the next upload fails. */
+  pageSize: 1000,
+  failPut: false,
+}));
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/session', () => ({ currentUserId: () => Promise.resolve(now.userId) }));
 vi.mock('@/lib/db', async (original) => ({ ...(await original<typeof import('@/lib/db')>()), db: () => now.db as Db }));
@@ -20,6 +26,7 @@ vi.mock('@vercel/blob', () => ({
   put: (pathname: string, bytes: Buffer, options: { access: string; contentType: string; token?: string }) => {
     store.tokens.push(options.token);
     if (options.access !== 'private') throw new Error('Screenshots must be private.');
+    if (store.failPut) return Promise.reject(new Error('The Blob store did not answer.'));
     store.files.set(pathname, { bytes, type: options.contentType, uploadedAt: new Date() });
     return Promise.resolve({ pathname });
   },
@@ -33,10 +40,12 @@ vi.mock('@vercel/blob', () => ({
     for (const path of paths) store.files.delete(path);
     return Promise.resolve();
   },
-  list: (options: { prefix: string; token?: string }) => {
+  list: (options: { prefix: string; cursor?: string; token?: string }) => {
     store.tokens.push(options.token);
-    const blobs = [...store.files].filter(([path]) => path.startsWith(options.prefix)).map(([pathname, file]) => ({ pathname, uploadedAt: file.uploadedAt }));
-    return Promise.resolve({ blobs });
+    const all = [...store.files].filter(([path]) => path.startsWith(options.prefix)).map(([pathname, file]) => ({ pathname, uploadedAt: file.uploadedAt }));
+    const from = Number(options.cursor ?? 0);
+    const hasMore = from + store.pageSize < all.length;
+    return Promise.resolve({ blobs: all.slice(from, from + store.pageSize), hasMore, ...(hasMore ? { cursor: String(from + store.pageSize) } : {}) });
   },
 }));
 
@@ -65,6 +74,8 @@ beforeEach(async () => {
   await test.db.blobUsage.deleteMany();
   store.files.clear();
   store.tokens.length = 0;
+  store.pageSize = 1000;
+  store.failPut = false;
   vi.stubEnv('BLOB_READ_WRITE_TOKEN', TOKEN);
   dave = (await signInWithGoogle(test.db, { sub: 'dave', email: 'dave@example.com' })).userId;
   chloe = (await signInWithGoogle(test.db, { sub: 'chloe', email: 'chloe@example.com' })).userId;
@@ -191,6 +202,17 @@ describe('sending a screenshot with the agent key', () => {
     expect(store.files.size).toBe(1);
   });
 
+  it('gives the day’s upload back when the store fails, so it does not count against the account', async () => {
+    const job = await formJob();
+    const key = await makeAgentKey(test.db, dave);
+    await test.db.screenshotDay.create({ data: { userId: dave, day: new Date().toISOString().slice(0, 10), uploads: DAILY_UPLOADS_PER_ACCOUNT - 1 } });
+    store.failPut = true;
+    expect((await upload(key, job.id, PNG)).status).toBe(500);
+    store.failPut = false;
+    expect((await upload(key, job.id, PNG)).status).toBe(200);
+    expect(await upload(key, job.id, JPEG)).toMatchObject({ status: 429, body: { code: 'TOO_MANY_SCREENSHOTS' } });
+  });
+
   it('keeps preview and local runs to a small share of the allowance production shares with them', () => {
     expect(monthlyUploads()).toBe(100);
     vi.stubEnv('VERCEL_ENV', 'preview');
@@ -272,6 +294,13 @@ describe('deleting the account', () => {
     const response = await accountRoute();
     expect([response.status, response.headers.get('set-cookie')?.includes('gw_session=;')]).toEqual([401, true]);
   });
+
+  it('signs that browser out from any other page too, instead of failing', async () => {
+    await remove({ confirm: 'DELETE' });
+    const { POST } = await import('@/app/api/v1/jobs/route');
+    const response = await POST(new Request('https://app.example.com/api/v1/jobs', { method: 'POST', body: JSON.stringify({ url: 'https://jobs.example.com/role-1', title: 'Backend developer', description: 'Build the payments API in TypeScript.' }) }));
+    expect([response.status, ((await response.json()) as { code: string }).code, response.headers.get('set-cookie')?.includes('gw_session=;')]).toEqual([401, 'ACCOUNT_DELETED', true]);
+  });
 });
 
 describe('the daily clean-up', () => {
@@ -290,5 +319,13 @@ describe('the daily clean-up', () => {
     expect((await getJob(test.db, dave, unsent.id)).draft?.captures[0]?.hasScreenshot).toBe(false);
     expect((await getJob(test.db, dave, fresh.id)).draft?.captures[0]?.hasScreenshot).toBe(true);
     expect([...store.files.keys()].sort()).toEqual([...[...store.files.keys()].filter((path) => path.endsWith('on-its-way.png')), (await test.db.websiteCapture.findFirst({ where: { jobId: fresh.id } }))!.screenshotPath!].sort());
+  });
+
+  it('reads every page of the store’s list, not only the first', async () => {
+    store.pageSize = 2;
+    const old = new Date(Date.now() - 2 * 60 * 60_000);
+    for (let n = 1; n <= 5; n += 1) store.files.set(`local/screenshots/${dave}/left-over-${String(n)}.png`, { bytes: PNG, type: 'image/png', uploadedAt: old });
+    expect(await sweepScreenshots(test.db)).toEqual({ expired: 0, orphans: 5 });
+    expect(store.files.size).toBe(0);
   });
 });

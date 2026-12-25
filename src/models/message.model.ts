@@ -1,7 +1,17 @@
 import { chatPlatformWhere, type ChatPlatform } from '../lib/platform.js';
 import { Prisma } from '../generated/prisma/client.js';
 import type { PrismaClient } from '../lib/prisma.js';
+import type { JobStatus } from '../schemas/api.schema.js';
 import type { MediaInfo, MessageOrigin, MessageType } from '../schemas/normalized-event.schema.js';
+
+/**
+ * Jobs in these states are a record of what was done (kept, applied to, or reached out to), so their posts
+ * outlive the retention window and a chat purge.
+ */
+export const KEEP_JOB_STATUSES: readonly JobStatus[] = ['shortlisted', 'applied', 'contacted', 'replied'];
+
+/** Posts of jobs in KEEP_JOB_STATUSES. Deleting a message deletes its job (onDelete: Cascade), so these stay. */
+export const actedOnMessagesWhere: Prisma.MessageWhereInput = { job: { status: { in: [...KEEP_JOB_STATUSES] } } };
 
 export interface NewMessage {
   chatId: string;
@@ -52,6 +62,11 @@ export function findOldestMessage(prisma: PrismaClient, chatId: string) {
     orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
     select: { waMessageId: true, fromMe: true, sentAt: true },
   });
+}
+
+/** Whether a chat holds this message, by the id its app gave it. */
+export async function hasMessage(prisma: PrismaClient, chatId: string, waMessageId: string): Promise<boolean> {
+  return (await prisma.message.count({ where: { chatId, waMessageId } })) > 0;
 }
 
 export function countMessages(prisma: PrismaClient, chatId: string): Promise<number> {
@@ -108,8 +123,9 @@ export function findMessagesPage(
   });
 }
 
+/** Deletes a chat's messages, except the posts of jobs the owner or an agent acted on. */
 export async function deleteChatMessages(prisma: PrismaClient, chatId: string): Promise<number> {
-  const result = await prisma.message.deleteMany({ where: { chatId } });
+  const result = await prisma.message.deleteMany({ where: { chatId, NOT: actedOnMessagesWhere } });
   return result.count;
 }
 

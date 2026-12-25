@@ -1,16 +1,22 @@
 Job Gateway reads the WhatsApp and Telegram chats, websites and job alert emails you choose, on your own computer, and gives your AI agent one list of jobs. This is a test version.
 
-## New in 0.2.2
+## New in 0.3.1
 
-**After you update, do this once:** open https://jobgateway.dav3exe.dev in Chrome or Edge, sign in with Google and connect the browser to the app again (the website has moved to this address). Your AI agent waits until you have signed in there.
+- **Drafts close when you apply yourself.** Mark a job as applied, and the draft your agent wrote for it stops waiting for your approval. If you put the job back, the draft waits for you again.
 
-- The app reads some job websites itself, so your agent spends less time searching. You choose who reads each site on the Sources page.
-- You can see your website jobs and approve their drafts on your phone: turn on "Website jobs on your phone" on the Gateway page. This keeps a copy of them in your account. Jobs from your chats and emails stay on your computer.
-- Your agent's drafts are checked for writing mistakes, and you can see a filled-in application form before you approve it.
-- You choose how long messages are kept (Gateway page, Message history).
-- You can add skills to your agent from the Agent page.
-- The app window is in a clearer order, with plainer wording.
-- **Mac:** checking for updates is more reliable, and the app warns you when it is not running from Applications.
+## New in 0.3.0
+
+- **Your own WhatsApp chat.** Job Gateway now reads the chat where you message yourself, so you can save a job there. It does the same with Saved Messages on Telegram.
+- **Your profile.** Add your details, work history and CV once, and your agent uses them to fill in applications. Your agent can fill it in for you to check. It stays on your computer.
+- **How your applications went.** Record a reply, an interview, an offer or a no, see each job's history, and open exactly what was sent.
+- **Replies in your email.** If you turn it on for an inbox (Sources, Email inboxes), Job Gateway looks for answers from companies you applied to, and your agent records what they say. Your emails stay unread, and nothing is sent, moved or deleted.
+- **How you like things done.** When you correct your agent, it can save that so your other agents know it too. You see these notes on the Agent page and can change or remove them.
+- **Notifications.** The app tells you when a draft waits for you, a website needs you to sign in, or a connection stops working. You choose which ones, or turn them off, in the app under On this computer.
+- **A clearer window.** It says whether Job Gateway is on, with Turn off beside it. Quit has its own line under On this computer.
+- **Windows updates show a window** while they install, and the app opens again when you chose Restart to update.
+- The website has a new look on every page.
+
+**If you are updating from 0.2.2 or older:** the setup steps ask you to fill in your profile.
 
 ## Which file
 
@@ -46,4 +52,4 @@ Your chats, jobs, links and keys are kept.
 
 - **Mac:** "Start when I sign in" (On this computer) does not work yet. Open Job Gateway yourself after you sign in.
 
-Before you start, read the notes for testers: https://github.com/dav3exe/job-gateway/blob/dev/docs/testers.md
+Before you start, read the notes for testers: https://jobgateway.dav3exe.dev/testers

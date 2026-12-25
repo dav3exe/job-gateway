@@ -108,9 +108,11 @@ export async function latestAnnouncement(db: DbClient): Promise<AnnouncementProg
 
 /**
  * Sends the newest announcement to at most `budget` more accounts, from the daily run. Each account is claimed
- * before its email goes, so two runs at once never send it twice. Email only: news is no reason to buzz a phone.
+ * before its email goes, so two runs at once never send it twice; a failed email gives the claim back for the next
+ * run, and Brevo's sending limit (429) or `deadline` (a Date.now() time) ends the run. Email only: news is no reason
+ * to buzz a phone.
  */
-export async function sendAnnouncements(db: DbClient, budget: number): Promise<number> {
+export async function sendAnnouncements(db: DbClient, budget: number, deadline = Number.POSITIVE_INFINITY): Promise<number> {
   if (budget <= 0 || !emailConfig()) return 0;
   const latest = await db.announcement.findFirst({ orderBy: { createdAt: 'desc' } });
   if (!latest) return 0;
@@ -123,10 +125,16 @@ export async function sendAnnouncements(db: DbClient, budget: number): Promise<n
   });
   let sent = 0;
   for (const user of users) {
+    if (Date.now() >= deadline) break;
     const claimed = await db.user.updateMany({ where: { id: user.id, newsSentId: user.newsSentId, emailNews: true }, data: { newsSentId: latest.id } });
     if (claimed.count === 0) continue;
-    const { emailed } = await tell(db, user, announcementNotice(text, { hasGateway: user._count.gateways > 0 }), true, { push: false });
-    if (emailed) sent += 1;
+    const { emailed, email } = await tell(db, user, announcementNotice(text, { hasGateway: user._count.gateways > 0 }), true, { push: false });
+    if (emailed) {
+      sent += 1;
+      continue;
+    }
+    await db.user.updateMany({ where: { id: user.id, newsSentId: latest.id }, data: { newsSentId: user.newsSentId } });
+    if (email === 'limited') break;
   }
   return sent;
 }

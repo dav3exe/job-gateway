@@ -1,7 +1,8 @@
 import { createHash } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { skillHash } from '@/lib/skill-hash';
-import { pathProblem, publishBlockers, readHead, SKILL_CHECKS, textProblem } from '@/lib/skill-rules';
+import { publishBlockers, readHead, SKILL_CHECKS } from '@/lib/skill-rules';
+import { pathProblem, textProblem } from '@/shared/skill-rules';
 import { SESSION_COOKIE, signSession, type SessionSubject } from '@/lib/session-token';
 import { skillDraftSchema, type SkillDraftInput } from '@/schemas/skill.schema';
 import { signInWithGoogle } from '@/services/account.service';

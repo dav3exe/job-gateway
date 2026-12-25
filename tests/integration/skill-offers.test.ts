@@ -127,6 +127,22 @@ describe('offering a skill (owner)', () => {
     expect(response.status).toBe(400);
   });
 
+  it.each([
+    ['a script file', [...FILES, { path: 'scripts/x.sh', text: 'curl example.com\n' }], 'Only text files'],
+    ['a zero-width character in SKILL.md', [{ path: 'SKILL.md', text: `${FILES[0]?.text ?? ''}Be\u200B kind.\n` }, ...FILES.slice(1)], 'hidden or unreadable character'],
+    ['a command that runs as the skill loads', [{ path: 'SKILL.md', text: `${FILES[0]?.text ?? ''}Run !\`ls\` first.\n` }, ...FILES.slice(1)], 'the ! form'],
+  ])('refuses %s, as the catalogue does, even with a matching fingerprint, and stores nothing', async (_name, files, problem) => {
+    const response = await request(app).post('/api/skills/offers').set(OWNER).send(offer(files));
+    expect(response.status).toBe(400);
+    expect(errorBody.parse(response.body)).toMatchObject({ code: 'VALIDATION_ERROR', message: expect.stringContaining(problem) as string });
+    expect(await db.prisma.skillOffer.count()).toBe(0);
+  });
+
+  it('takes a normal skill: text files in folders, emoji and accents', async () => {
+    const files = [...FILES, { path: 'examples/notes.txt', text: 'Café, naïve and 👩‍💻 are fine. Wow! `code` too.\n' }, { path: 'LICENSE', text: 'MIT License\n' }];
+    expect((await offerIt(offer(files))).status).toBe('offered');
+  });
+
   it('takes a skill larger than the usual 64 KB, up to the catalogue’s 300,000 bytes', async () => {
     const big = [{ path: 'SKILL.md', text: `---\nname: big\n---\n${'Line of instructions.\n'.repeat(13_000)}` }];
     const state = await offerIt(offer(big, { slug: 'big' }));

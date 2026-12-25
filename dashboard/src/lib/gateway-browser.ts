@@ -54,7 +54,6 @@ const websiteSyncSchema = z.object({
   syncedAt: z.iso.datetime().nullable(),
   problem: z.string().nullable(),
 });
-export type WebsiteSync = z.infer<typeof websiteSyncSchema>;
 /** Where one skill stands for this owner's agent (S2), as the gateway keeps it. */
 const skillStateSchema = z.object({
   slug: z.string(),

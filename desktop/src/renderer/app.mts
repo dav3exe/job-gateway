@@ -200,10 +200,13 @@ function aboutRow(state: PanelState): HTMLElement {
         h('dt', {}, 'On since'),
         h('dd', { class: 'num' }, state.startedAt ? time(state.startedAt) : '–'),
       ),
-      h('div', { class: 'actions' }, button('Open data folder', 'open-data', () => panel.openDataFolder(), { small: true }), button('Quit Job Gateway', 'quit', () => panel.quit(), { small: true })),
+      h('div', { class: 'actions' }, button('Open data folder', 'open-data', () => panel.openDataFolder(), { small: true })),
     ),
   );
 }
+
+/** A connection's note while the gateway says nothing about it: it is off, or only just starting. */
+const notRunning = (state: PanelState, words: string): string => (state.run === 'starting' || state.run === 'running' ? 'Starting…' : words);
 
 function appRow(app: ChatApp, state: PanelState): HTMLElement {
   const name = app === 'whatsapp' ? 'WhatsApp' : 'Telegram';
@@ -212,7 +215,7 @@ function appRow(app: ChatApp, state: PanelState): HTMLElement {
   const key = `pause-${app}`;
   let note: string;
   let control: HTMLElement | null = null;
-  if (!connection) note = 'Not reading, because the gateway is stopped';
+  if (!connection) note = notRunning(state, 'Not read while Job Gateway is off');
   else if (status === 'paused') {
     note = `Paused ${ago(connection.pausedAt)}. New messages are not being read`;
     control = switchControl(`Read ${name}`, key, false, async (next) => {
@@ -468,7 +471,7 @@ function websiteCopyRow(live: PanelState['live']): HTMLElement | null {
 function connectionsModule(state: PanelState): HTMLElement {
   const live = state.live;
   const email = live?.emailAlerts;
-  const agentNote = !live ? '–' : live.agentListening ? 'Running, and waiting for new jobs' : 'Not running';
+  const agentNote = !live ? notRunning(state, 'Waits until you turn Job Gateway on') : live.agentListening ? 'Running, and waiting for new jobs' : 'Not running';
   return module(
     'Connections',
     { id: 'connections' },
@@ -489,7 +492,7 @@ function connectionsModule(state: PanelState): HTMLElement {
             'p',
             { class: 'row-note' },
             !email
-              ? '–'
+              ? notRunning(state, 'Not checked while Job Gateway is off')
               : email.inboxes === 0
                 ? 'No inboxes added'
                 : `${String(email.inboxes)} inbox${email.inboxes === 1 ? '' : 'es'} on${email.failing > 0 ? `, ${String(email.failing)} not working` : ''}`,
@@ -649,6 +652,10 @@ function signInNote(state: PanelState): string | null {
 }
 
 function agentModule(state: PanelState): HTMLElement {
+  // Only a running gateway knows whether the owner has signed in, which comes before connecting an agent.
+  if (!state.live) {
+    return module('Connect your agent', { id: 'agent' }, h('div', { class: 'module-body' }, h('p', {}, notRunning(state, 'Turn Job Gateway on first. Then you can connect your agent here.'))));
+  }
   const waiting = signInNote(state);
   return module(
     'Connect your agent',
@@ -679,7 +686,7 @@ function agentModule(state: PanelState): HTMLElement {
             const result = await panel.copyAgentInstructions();
             ui.results.set('copy-instructions', { text: result.message, error: !result.ok });
           },
-          { icon: 'copy', primary: !state.live?.agentListening },
+          { icon: 'copy', primary: !state.live.agentListening },
         ),
       ),
       resultLine('copy-instructions'),
@@ -726,7 +733,7 @@ function updateRow(state: PanelState): HTMLElement {
     note = `Downloading version ${update.newVersion ?? ''}… ${String(update.percent ?? 0)}%`;
     end = null;
   } else if (update.stage === 'ready') {
-    note = `Version ${update.newVersion ?? ''} is ready. It installs when you quit, and the gateway starts again with your data.`;
+    note = `Version ${update.newVersion ?? ''} is ready. Restart to install it now, or it installs when you quit. It takes a few minutes.`;
     end = button('Restart to update', 'update-restart', () => panel.restartToUpdate(), { small: true, primary: true, icon: 'refresh' });
   } else if (update.stage === 'available') {
     note = `Version ${update.newVersion ?? ''} is available${checked}.`;
@@ -833,6 +840,17 @@ function settingsModule(state: PanelState): HTMLElement {
           h('p', { class: 'row-note' }, state.startAtLogin ? 'On. It starts quietly, without opening this window' : 'Off. You open Job Gateway yourself'),
         ),
         switchControl('Start when I sign in', 'login', state.startAtLogin, (next) => panel.setStartAtLogin(next)),
+      ),
+      h(
+        'li',
+        { class: 'row' },
+        h(
+          'div',
+          { class: 'row-main' },
+          h('p', { class: 'row-title' }, 'Quit Job Gateway'),
+          h('p', { class: 'row-note' }, 'Turns it off and closes it. If you only close the window, it keeps running in the background.'),
+        ),
+        h('div', { class: 'row-end' }, button('Quit', 'quit', () => panel.quit(), { small: true })),
       ),
       notificationsRow(state),
       h(

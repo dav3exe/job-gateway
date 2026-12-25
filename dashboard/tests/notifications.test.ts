@@ -8,7 +8,7 @@ import { proxy } from '@/proxy';
 import { signInWithGoogle } from '@/services/account.service';
 import { announcementFormSchema, EMPTY_ANNOUNCEMENT } from '@/schemas/announcement.schema';
 import { announcementFromForm, announcementNotice, createAnnouncement, latestAnnouncement, sendAnnouncements } from '@/services/announcements.service';
-import { draftNoticeTiming, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
+import { DAILY_SUMMARY_SENDS_AT_ONCE, draftNoticeTiming, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
 import { MAX_BROWSERS } from '@/services/notification-settings.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
@@ -39,12 +39,13 @@ vi.mock('web-push', async (original) => {
 
 /** Brevo: every email the code tried to send, with its request. */
 const emails: { to: string; subject: string; html: string; headers: Record<string, string>; apiKey: string | null }[] = [];
-const brevo = vi.fn((url: string, init: RequestInit) => {
+const sendToBrevo = (url: string, init: RequestInit) => {
   expect(url).toBe('https://api.brevo.com/v3/smtp/email');
   const body = JSON.parse(String(init.body)) as { to: { email: string }[]; subject: string; htmlContent: string; headers: Record<string, string> };
   emails.push({ to: body.to[0]!.email, subject: body.subject, html: body.htmlContent, headers: body.headers, apiKey: new Headers(init.headers).get('api-key') });
   return Promise.resolve(new Response(JSON.stringify({ messageId: '<1@relay>' }), { status: 201 }));
-});
+};
+const brevo = vi.fn(sendToBrevo);
 
 const VAPID = { publicKey: `B${'A'.repeat(86)}`, privateKey: 'a'.repeat(43) };
 const BREVO_KEY = `xkeysib-${'k'.repeat(40)}`;
@@ -138,8 +139,8 @@ describe('the welcome email', () => {
 
 describe('a draft waiting for approval', () => {
   it('is emailed and pushed to its owner only, with the job’s name and a link to turn the emails off', async () => {
-    await subscribe(dave, 'https://push.example.com/dave');
-    await subscribe(chloe, 'https://push.example.com/chloe');
+    await subscribe(dave, 'https://fcm.googleapis.com/fcm/send/dave');
+    await subscribe(chloe, 'https://fcm.googleapis.com/fcm/send/chloe');
     await waitingDraft(dave, 'Backend engineer');
 
     expect(await noticeWaitingDrafts(test.db, dave)).toBe(true);
@@ -149,7 +150,7 @@ describe('a draft waiting for approval', () => {
     expect(emails[0]!.html).toContain('https://app.example.com/agent#approval');
     expect(emails[0]!.headers['List-Unsubscribe']).toContain(`https://app.example.com/api/notifications/unsubscribe?u=${dave}&k=drafts&t=${unsubscribeToken(dave, 'drafts')}`);
     expect(emails[0]!.headers['List-Unsubscribe-Post']).toBe('List-Unsubscribe=One-Click');
-    expect(pushes.sent.map((push) => push.endpoint)).toEqual(['https://push.example.com/dave']);
+    expect(pushes.sent.map((push) => push.endpoint)).toEqual(['https://fcm.googleapis.com/fcm/send/dave']);
     expect(JSON.parse(pushes.sent[0]!.payload)).toMatchObject({ title: 'Draft waiting: Backend engineer at Kora', url: '/agent#approval', tag: 'drafts' });
   });
 
@@ -177,7 +178,7 @@ describe('a draft waiting for approval', () => {
 
   it('is only pushed once the owner turned draft emails off', async () => {
     await test.db.user.update({ where: { id: dave }, data: { emailDrafts: false } });
-    await subscribe(dave, 'https://push.example.com/dave');
+    await subscribe(dave, 'https://fcm.googleapis.com/fcm/send/dave');
     await waitingDraft(dave, 'Backend engineer');
     await noticeWaitingDrafts(test.db, dave);
     expect(emails).toHaveLength(0);
@@ -185,12 +186,21 @@ describe('a draft waiting for approval', () => {
   });
 
   it('forgets a browser the push service says is gone', async () => {
-    await subscribe(dave, 'https://push.example.com/old');
-    await subscribe(dave, 'https://push.example.com/new');
-    pushes.gone.add('https://push.example.com/old');
+    await subscribe(dave, 'https://fcm.googleapis.com/fcm/send/old');
+    await subscribe(dave, 'https://fcm.googleapis.com/fcm/send/new');
+    pushes.gone.add('https://fcm.googleapis.com/fcm/send/old');
     await waitingDraft(dave, 'Backend engineer');
     await noticeWaitingDrafts(test.db, dave);
-    expect((await test.db.pushSubscription.findMany({ select: { endpoint: true } })).map((row) => row.endpoint)).toEqual(['https://push.example.com/new']);
+    expect((await test.db.pushSubscription.findMany({ select: { endpoint: true } })).map((row) => row.endpoint)).toEqual(['https://fcm.googleapis.com/fcm/send/new']);
+  });
+
+  it('never pushes to an address that is not a push service, and forgets it', async () => {
+    await subscribe(dave, 'https://example.com/hook');
+    await subscribe(dave, 'https://fcm.googleapis.com/fcm/send/dave');
+    await waitingDraft(dave, 'Backend engineer');
+    await noticeWaitingDrafts(test.db, dave);
+    expect(pushes.sent.map((push) => push.endpoint)).toEqual(['https://fcm.googleapis.com/fcm/send/dave']);
+    expect((await test.db.pushSubscription.findMany({ select: { endpoint: true } })).map((row) => row.endpoint)).toEqual(['https://fcm.googleapis.com/fcm/send/dave']);
   });
 
   it('escapes what an agent wrote, in the email and the subject', async () => {
@@ -261,11 +271,129 @@ describe('the daily summary', () => {
     expect(emails.map((email) => email.subject)).toEqual(['Your agent found 1 new job today', 'Your agent found 1 new job today']);
   });
 
+  it('is tried again next run when the email failed and no browser got it', async () => {
+    await job(dave, 'one', new Date(Date.now() - minutes(5)));
+    brevo.mockImplementationOnce(() => Promise.resolve(new Response('{"code":"too_many"}', { status: 429 })));
+    expect(await sendDailySummaries(test.db)).toEqual({ checked: 2, told: 0 });
+    expect(await test.db.user.findUnique({ where: { id: dave }, select: { dailySentAt: true } })).toEqual({ dailySentAt: null });
+    expect(await sendDailySummaries(test.db)).toMatchObject({ told: 1 });
+    expect(emails.map((email) => email.to)).toEqual(['dave@example.com']);
+  });
+
+  it('starts no account after its deadline', async () => {
+    await job(dave, 'one', new Date(Date.now() - minutes(5)));
+    expect(await sendDailySummaries(test.db, new Date(), Date.now() - 1)).toMatchObject({ told: 0 });
+    expect(emails).toHaveLength(0);
+    expect(await test.db.user.count({ where: { dailySentAt: { not: null } } })).toBe(0);
+  });
+
   it('is not emailed to an owner who turned it off', async () => {
     await test.db.user.update({ where: { id: dave }, data: { emailDaily: false } });
     await job(dave, 'one', new Date(Date.now() - minutes(5)));
     await sendDailySummaries(test.db);
     expect(emails).toHaveLength(0);
+  });
+
+  describe('to many owners', () => {
+    /** Ten more owners, and a new job for every owner. */
+    async function manyOwners() {
+      for (let index = 0; index < 10; index += 1) await signInWithGoogle(test.db, { sub: `owner${String(index)}`, email: `owner${String(index)}@example.com` });
+      for (const user of await test.db.user.findMany({ select: { id: true } })) await job(user.id, `job-${user.id}`, new Date(Date.now() - minutes(5)));
+    }
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    /**
+     * Brevo holding each answer until a full batch is in flight (or half a second passed, for the last few), then
+     * `after()` ms more. The first answer is `firstStatus`. Counts the calls and the most in flight at once.
+     */
+    function slowBrevo(after: (first: boolean) => number = () => 0, firstStatus = 201) {
+      const seen = { open: 0, most: 0, calls: 0 };
+      brevo.mockImplementation(async (url: string, init: RequestInit) => {
+        seen.calls += 1;
+        const first = seen.calls === 1;
+        seen.open += 1;
+        seen.most = Math.max(seen.most, seen.open);
+        for (let waited = 0; seen.open < DAILY_SUMMARY_SENDS_AT_ONCE && waited < 500; waited += 5) await sleep(5);
+        await sleep(after(first));
+        seen.open -= 1;
+        return first && firstStatus !== 201 ? new Response('{"code":"too_many"}', { status: firstStatus }) : sendToBrevo(url, init);
+      });
+      return seen;
+    }
+    const restoreBrevo = () => {
+      brevo.mockReset();
+      brevo.mockImplementation(sendToBrevo);
+    };
+
+    it('go out a few at a time, one to each owner, even when two runs meet', async () => {
+      await manyOwners();
+      const seen = slowBrevo();
+      try {
+        expect(await sendDailySummaries(test.db)).toEqual({ checked: 12, told: 12 });
+        expect(seen.most).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+        expect(new Set(emails.map((email) => email.to)).size).toBe(12);
+        expect(emails).toHaveLength(12);
+
+        // Two runs at once, a day later: still one summary each.
+        await test.db.user.updateMany({ data: { dailySentAt: null } });
+        emails.length = 0;
+        const runs = await Promise.all([sendDailySummaries(test.db), sendDailySummaries(test.db)]);
+        expect(runs[0].told + runs[1].told).toBe(12);
+        expect(emails.map((email) => email.to).sort()).toEqual([...new Set(emails.map((email) => email.to))].sort());
+        expect(emails).toHaveLength(12);
+      } finally {
+        restoreBrevo();
+      }
+    });
+
+    it('start no new email after Brevo’s 429, and give that account back', async () => {
+      await manyOwners();
+      // The 429 answers first; the four other emails in flight answer a little later.
+      const seen = slowBrevo((first) => (first ? 0 : 200), 429);
+      try {
+        // The first five start together; the 429 stops the rest, and the four already sending finish.
+        expect(await sendDailySummaries(test.db)).toEqual({ checked: 12, told: DAILY_SUMMARY_SENDS_AT_ONCE - 1 });
+        expect(seen.calls).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+        expect(await test.db.user.count({ where: { dailySentAt: { not: null } } })).toBe(DAILY_SUMMARY_SENDS_AT_ONCE - 1);
+      } finally {
+        restoreBrevo();
+      }
+    });
+
+    it('carry on past one owner whose summary fails, and give that account back', async () => {
+      await manyOwners();
+      const broken = await test.db.user.findFirstOrThrow({ where: { email: 'owner3@example.com' }, select: { id: true } });
+      // A database error while counting that one owner's jobs.
+      const websiteJob = new Proxy(test.db.websiteJob, {
+        get: (target, key, receiver) =>
+          key === 'count'
+            ? (args: { where?: { userId?: string } }) => (args.where?.userId === broken.id ? Promise.reject(new Error('database is locked')) : target.count(args as never))
+            : Reflect.get(target, key, receiver),
+      });
+      const db = new Proxy(test.db, { get: (target, key, receiver) => (key === 'websiteJob' ? websiteJob : Reflect.get(target, key, receiver)) });
+      const logged = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      try {
+        expect(await sendDailySummaries(db)).toEqual({ checked: 12, told: 11 });
+        expect(emails).toHaveLength(11);
+        expect(await test.db.user.findUniqueOrThrow({ where: { id: broken.id }, select: { dailySentAt: true } })).toEqual({ dailySentAt: null });
+        expect(logged).toHaveBeenCalledWith('A daily summary failed:', 'database is locked');
+      } finally {
+        logged.mockRestore();
+      }
+    });
+
+    it('start no new owner once the deadline passes', async () => {
+      await manyOwners();
+      const deadline = Date.now() + 300;
+      // The first five answer just after the deadline.
+      const seen = slowBrevo(() => Math.max(0, deadline - Date.now() + 10));
+      try {
+        expect(await sendDailySummaries(test.db, new Date(), deadline)).toEqual({ checked: 12, told: DAILY_SUMMARY_SENDS_AT_ONCE });
+        expect(seen.calls).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+        expect(await test.db.user.count({ where: { dailySentAt: { not: null } } })).toBe(DAILY_SUMMARY_SENDS_AT_ONCE);
+      } finally {
+        restoreBrevo();
+      }
+    });
   });
 
   it('runs only for Vercel’s cron, with the secret', async () => {
@@ -300,26 +428,50 @@ describe('the settings', () => {
     now.userId = null;
     const route = await settingsRoute();
     expect((await route.GET()).status).toBe(401);
-    expect((await (await pushRoute()).POST(json('POST', browser('https://push.example.com/a')))).status).toBe(401);
+    expect((await (await pushRoute()).POST(json('POST', browser('https://fcm.googleapis.com/fcm/send/a')))).status).toBe(401);
   });
 
   it('keep a browser for its account, move it when another account signs in there, and keep the newest ten', async () => {
     const route = await pushRoute();
-    expect((await route.POST(json('POST', browser('https://push.example.com/shared')))).status).toBe(204);
+    expect((await route.POST(json('POST', browser('https://fcm.googleapis.com/fcm/send/shared')))).status).toBe(204);
     now.userId = chloe;
-    await route.POST(json('POST', browser('https://push.example.com/shared')));
+    await route.POST(json('POST', browser('https://fcm.googleapis.com/fcm/send/shared')));
     expect(await test.db.pushSubscription.count({ where: { userId: chloe } })).toBe(1);
     expect(await test.db.pushSubscription.count({ where: { userId: dave } })).toBe(0);
 
-    for (let index = 0; index < MAX_BROWSERS + 2; index += 1) await route.POST(json('POST', browser(`https://push.example.com/${String(index)}`)));
+    for (let index = 0; index < MAX_BROWSERS + 2; index += 1) await route.POST(json('POST', browser(`https://fcm.googleapis.com/fcm/send/${String(index)}`)));
     expect(await test.db.pushSubscription.count({ where: { userId: chloe } })).toBe(MAX_BROWSERS);
+  });
+
+  it('take only the browsers’ push services', async () => {
+    const route = await pushRoute();
+    for (const endpoint of [
+      'https://fcm.googleapis.com/fcm/send/abc',
+      'https://updates.push.services.mozilla.com/wpush/v2/abc',
+      'https://wns2-par02p.notify.windows.com/w/?token=abc',
+      'https://web.push.apple.com/abc',
+      'https://api.push.apple.com/3/device/abc',
+    ]) {
+      expect([endpoint, (await route.POST(json('POST', browser(endpoint)))).status]).toEqual([endpoint, 204]);
+    }
+    for (const endpoint of [
+      'https://example.com/push',
+      'https://fcm.googleapis.com.example.com/fcm/send/abc',
+      'https://evilfcm.googleapis.com/fcm/send/abc',
+      'https://notnotify.windows.com/w/abc',
+      'https://push.apple.com.example.com/abc',
+      'https://fcm.googleapis.com:8443/fcm/send/abc',
+      'https://user@fcm.googleapis.com/fcm/send/abc',
+    ]) {
+      expect([endpoint, (await route.POST(json('POST', browser(endpoint)))).status]).toEqual([endpoint, 400]);
+    }
   });
 
   it('take only https push addresses, and remove only the account’s own browser', async () => {
     const route = await pushRoute();
     expect((await route.POST(json('POST', browser('http://push.example.com/a')))).status).toBe(400);
-    await subscribe(chloe, 'https://push.example.com/chloe');
-    expect((await route.DELETE(json('DELETE', { endpoint: 'https://push.example.com/chloe' }))).status).toBe(204);
+    await subscribe(chloe, 'https://fcm.googleapis.com/fcm/send/chloe');
+    expect((await route.DELETE(json('DELETE', { endpoint: 'https://fcm.googleapis.com/fcm/send/chloe' }))).status).toBe(204);
     expect(await test.db.pushSubscription.count()).toBe(1);
   });
 });
@@ -367,7 +519,7 @@ describe('the test button', () => {
   const route = () => import('@/app/api/notifications/test/route');
 
   it('sends to the owner once a minute at most', async () => {
-    await subscribe(dave, 'https://push.example.com/dave');
+    await subscribe(dave, 'https://fcm.googleapis.com/fcm/send/dave');
     const first = await (await route()).POST();
     expect(await first.json()).toEqual({ data: { emailed: true, pushed: 1 } });
     expect((await (await route()).POST()).status).toBe(429);
@@ -459,7 +611,7 @@ describe('news and updates', () => {
   });
 
   it('go out with the daily run within the day’s budget, once each, by email only, and skip who turned them off', async () => {
-    await subscribe(dave, 'https://push.example.com/dave');
+    await subscribe(dave, 'https://fcm.googleapis.com/fcm/send/dave');
     await test.db.user.update({ where: { id: chloe }, data: { emailNews: false } });
     await signInWithGoogle(test.db, { sub: 'ben', email: 'ben@example.com' });
     const id = await createAnnouncement(test.db, announcementFromForm(announcementFormSchema.parse(form)), dave);
@@ -475,6 +627,23 @@ describe('news and updates', () => {
     expect(emails[0]!.subject).toBe('New in Job Gateway');
     expect(emails[0]!.headers['List-Unsubscribe']).toContain('k=news');
     expect(pushes.sent).toHaveLength(0);
+  });
+
+  it('give the account back when its email fails, and stop at Brevo’s sending limit', async () => {
+    await createAnnouncement(test.db, announcementFromForm(announcementFormSchema.parse(form)), dave);
+    brevo.mockImplementationOnce(() => Promise.resolve(new Response('{"code":"failed"}', { status: 500 })));
+    expect(await sendAnnouncements(test.db, 1)).toBe(0);
+    expect(await latestAnnouncement(test.db)).toMatchObject({ sent: 0, waiting: 2 });
+    brevo.mockImplementation(() => Promise.resolve(new Response('{"code":"too_many"}', { status: 429 })));
+    try {
+      expect(await sendAnnouncements(test.db, 10)).toBe(0);
+      expect(brevo).toHaveBeenCalledTimes(2);
+    } finally {
+      brevo.mockReset();
+      brevo.mockImplementation(sendToBrevo);
+    }
+    expect(await latestAnnouncement(test.db)).toMatchObject({ sent: 0, waiting: 2 });
+    expect(await sendAnnouncements(test.db, 10)).toBe(2);
   });
 
   it('send the cron’s leftover budget after the summaries', async () => {

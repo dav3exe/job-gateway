@@ -1,13 +1,20 @@
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { utilityProcess, type UtilityProcess } from 'electron';
 import type { ActivityEntry, GatewayRun, PairingCode } from '../shared/types.js';
 import { toActivity } from './activity.js';
 import type { GatewayKeys, TelegramApp } from './keys.js';
+import { LogFile } from './log-file.js';
+import { stopChild } from './stop-child.js';
 import { migrate } from './migrate.js';
 
 const MAX_ACTIVITY = 200;
 const HEALTH_TIMEOUT_MS = 90_000;
+/** Waits before restarting a gateway that stopped unexpectedly; once these are used up it stays stopped. */
+const RESTART_WAITS_MS = [5_000, 30_000];
+/** A gateway that ran this long before stopping starts over with all its restarts. */
+const HEALTHY_RUN_MS = 10 * 60_000;
+const LOG_MAX_BYTES = 5 * 1024 * 1024;
 
 export interface GatewayOptions {
   /** The compiled gateway (server.js, docs, migrations). */
@@ -20,6 +27,8 @@ export interface GatewayOptions {
   accountUrl: string;
   /** Called whenever anything the window shows changes. */
   onChange: () => void;
+  /** Called when the gateway stopped unexpectedly and its automatic restarts are used up. */
+  onGaveUp?: () => void;
 }
 
 function isPairingMessage(value: unknown): value is { type: 'pairing-code'; code: string; origin: string; name: string; expiresAt: string } {
@@ -52,8 +61,14 @@ export class GatewayProcess {
   readonly activity: ActivityEntry[] = [];
   private child: UtilityProcess | null = null;
   private stopping = false;
+  private restarts = 0;
+  private restartTimer: NodeJS.Timeout | null = null;
+  /** gateway.log, written without blocking the window; set aside as gateway.log.1 past LOG_MAX_BYTES. */
+  private readonly log: LogFile;
 
-  constructor(private readonly options: GatewayOptions) {}
+  constructor(private readonly options: GatewayOptions) {
+    this.log = new LogFile(join(options.dataDir, 'gateway.log'), LOG_MAX_BYTES);
+  }
 
   get url(): string {
     return `http://127.0.0.1:${String(this.options.port)}`;
@@ -87,8 +102,11 @@ export class GatewayProcess {
     };
   }
 
-  async start(keys: GatewayKeys, telegram: TelegramApp | null = null): Promise<void> {
+  /** automatic: a restart after an unexpected stop; any other start gives it its restarts back. */
+  async start(keys: GatewayKeys, telegram: TelegramApp | null = null, automatic = false): Promise<void> {
     if (this.child) return;
+    this.cancelRestart();
+    if (!automatic) this.restarts = 0;
     const { appDir, dataDir } = this.options;
     this.run = 'starting';
     this.runNote = null;
@@ -103,7 +121,6 @@ export class GatewayProcess {
       return;
     }
 
-    const log = join(dataDir, 'gateway.log');
     const child = utilityProcess.fork(join(appDir, 'dist', 'server.js'), [], {
       cwd: dataDir,
       serviceName: 'Job Gateway',
@@ -114,7 +131,7 @@ export class GatewayProcess {
     let partial = '';
     const read = (chunk: Buffer) => {
       const text = chunk.toString('utf8');
-      appendFileSync(log, text);
+      this.log.write(text);
       const lines = (partial + text).split('\n');
       partial = lines.pop() ?? '';
       for (const line of lines) {
@@ -138,18 +155,30 @@ export class GatewayProcess {
       this.options.onChange();
     });
     child.on('exit', (code) => {
+      const ranHealthy = this.startedAt !== null && Date.now() - this.startedAt.getTime() >= HEALTHY_RUN_MS;
       this.child = null;
       this.pairing = null;
       this.startedAt = null;
       if (this.stopping) {
         this.run = 'stopped';
         this.note('info', 'Gateway stopped');
+      } else if (code === 3) {
+        // The gateway is asking for the owner, so starting it again would only stop again.
+        this.fail('The gateway stopped because it needs you (for example WhatsApp was unlinked). See the activity below.');
       } else {
-        this.fail(
-          code === 3
-            ? 'The gateway stopped because it needs you (for example WhatsApp was unlinked). See the activity below.'
-            : `The gateway stopped unexpectedly (exit code ${String(code)}). See the activity below, then start it again.`,
-        );
+        if (ranHealthy) this.restarts = 0;
+        const wait = RESTART_WAITS_MS[this.restarts];
+        if (wait === undefined) {
+          this.fail(`The gateway stopped unexpectedly (exit code ${String(code)}). See the activity below, then start it again.`);
+          this.options.onGaveUp?.();
+        } else {
+          this.restarts += 1;
+          this.fail(`The gateway stopped unexpectedly (exit code ${String(code)}). It will start again in ${String(wait / 1000)} seconds.`);
+          this.restartTimer = setTimeout(() => {
+            this.restartTimer = null;
+            void this.start(keys, telegram, true);
+          }, wait);
+        }
       }
     });
 
@@ -161,17 +190,15 @@ export class GatewayProcess {
   }
 
   async stop(): Promise<void> {
+    this.cancelRestart();
     const child = this.child;
-    if (!child) return;
-    this.stopping = true;
-    await new Promise<void>((resolve) => {
-      const timer = setTimeout(resolve, 10_000);
-      child.once('exit', () => {
-        clearTimeout(timer);
-        resolve();
-      });
-      child.kill();
-    });
+    if (child) {
+      // Set first, so the exit that follows counts as asked for and is never restarted.
+      this.stopping = true;
+      await stopChild(child);
+    }
+    // Also after a gateway that stopped by itself, so quitting the app always closes the log.
+    await this.log.close();
   }
 
   /** The gateway answers /api/health, or it failed. */
@@ -196,6 +223,11 @@ export class GatewayProcess {
       this.run = 'failed';
     }
     return false;
+  }
+
+  private cancelRestart(): void {
+    if (this.restartTimer) clearTimeout(this.restartTimer);
+    this.restartTimer = null;
   }
 
   private fail(note: string): void {

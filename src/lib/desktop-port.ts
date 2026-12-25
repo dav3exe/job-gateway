@@ -25,6 +25,16 @@ export function desktopPort(): ParentPort | null {
   return isParentPort(port) ? port : null;
 }
 
+/**
+ * Calls `stop` when the desktop app asks for a clean stop with { type: 'stop' }. On Windows there is no SIGTERM:
+ * killing the process ends it at once, so the shutdown (closing the database and the chat apps) never runs.
+ */
+export function onDesktopStop(stop: () => void, port: ParentPort | null = desktopPort()): void {
+  port?.on('message', ({ data }) => {
+    if (typeof data === 'object' && data !== null && 'type' in data && data.type === 'stop') stop();
+  });
+}
+
 /** Messages the gateway sends the desktop app. */
 export type DesktopMessage =
   | { type: 'pairing-code'; code: string; origin: string; name: string; expiresAt: string }
@@ -38,6 +48,3 @@ export type DesktopMessage =
   | { type: 'telegram-password'; hint: string | null; wrong: boolean }
   | { type: 'telegram-linked'; name: string }
   | { type: 'telegram-failed'; message: string };
-
-/** Messages the desktop app sends the Telegram login worker. */
-export type DesktopReply = { type: 'telegram-password'; password: string };

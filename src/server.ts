@@ -7,13 +7,13 @@ import { loadEnv } from './config/env.js';
 import { GatewayEvents } from './lib/events.js';
 import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
-import { createPrismaClient } from './lib/prisma.js';
+import { createPrismaClient, useWriteAheadLog } from './lib/prisma.js';
 import { AccountLinkService } from './services/account-link.service.js';
 import { DraftService } from './services/draft.service.js';
 import { InstructionsService } from './services/instructions.service.js';
 import { WebsiteSyncService } from './services/website-sync.service.js';
 import { PairingService } from './services/pairing.service.js';
-import { desktopPort, type DesktopMessage } from './lib/desktop-port.js';
+import { desktopPort, onDesktopStop, type DesktopMessage } from './lib/desktop-port.js';
 import { BackfillService } from './services/backfill.service.js';
 import { mediaRouter } from './lib/media-router.js';
 import { TelegramAdapter } from './telegram/telegram-adapter.js';
@@ -54,6 +54,7 @@ async function main(): Promise<void> {
   assertSafeHost(env.HOST, env.ALLOW_REMOTE);
   const logger = createLogger(env.LOG_LEVEL, env.LOG_FORMAT);
   const prisma = createPrismaClient(env.DATABASE_URL);
+  await useWriteAheadLog(prisma);
   const encryptionKey = Buffer.from(env.AUTH_ENCRYPTION_KEY, 'base64');
   const mediaDir = resolve(env.MEDIA_DIR);
   const events = new GatewayEvents();
@@ -330,6 +331,9 @@ async function main(): Promise<void> {
 
   process.on('SIGINT', () => void shutdown(0));
   process.on('SIGTERM', () => void shutdown(0));
+  // Windows: Ctrl+Break in a console, and the desktop app's stop message (it cannot send SIGTERM there).
+  process.on('SIGBREAK', () => void shutdown(0));
+  onDesktopStop(() => void shutdown(0));
   const paused = await chatApps.pausedSince();
   if (paused.whatsapp && env.WHATSAPP_ENABLED) await adapter.pause();
   else await adapter.start();
@@ -462,11 +466,9 @@ async function main(): Promise<void> {
 
 const EXIT_NEEDS_USER = 3;
 
-const LOOPBACK_HOSTS = new Set(['127.0.0.1', '::1', 'localhost']);
-
 /** Refuses to expose the API beyond this machine unless ALLOW_REMOTE=true was set on purpose. */
 function assertSafeHost(host: string, allowRemote: boolean): void {
-  if (!LOOPBACK_HOSTS.has(host) && !allowRemote) {
+  if (!LOOPBACK_HOSTNAMES.includes(host) && !allowRemote) {
     throw new Error(`HOST=${host} would expose the API to other devices. Use 127.0.0.1, or set ALLOW_REMOTE=true deliberately.`);
   }
 }

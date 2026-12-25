@@ -87,7 +87,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | GET | `/chats/:id/picture` | *Owner.* The watched chat's picture (group, channel or contact photo; PNG, JPEG, GIF, WebP or ICO), `Cache-Control: private, max-age=300`; 404 when it has none or is not watched |
 | PATCH | `/chats/:id` | *Owner.* Body `{ "monitored": bool, "role": "job_source" \| "self" \| null, "instructions": string \| null, "sendPolicy": "draft" \| "send" \| null }` |
 | GET | `/chats/:id/messages` | One chat's messages. Query: `q`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
-| DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages |
+| DELETE | `/chats/:id/messages?confirm=true` | *Owner.* Delete that chat's stored messages, except the posts of jobs marked `shortlisted`, `applied`, `contacted` or `replied`. Cleared messages stay cleared when WhatsApp or Telegram sends them again |
 | GET, PUT | `/settings/retention` | *Owner.* How long messages are kept (see Retention) |
 | GET | `/messages` | Messages from all monitored chats. Query: `q` (searches text and image text), `chatId`, `role`, `type`, `forwarded`, `after`, `before`, `cursor`, `limit` |
 | GET | `/messages/:id/media` | The downloaded image or document file (404 until downloaded) |
@@ -238,7 +238,7 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 
 ## MCP server (for Claude and other agents)
 
-`dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `AGENT_API_KEY` (or `API_KEY` when no agent key is set), `HOST` and `PORT` from this project's `.env` (or from its own settings, in the desktop app), and needs the gateway running. An agent session picks up a new key or new tools only after its MCP server restarts (restart the session).
+`dist/mcp/server.js` is an MCP server over stdio that wraps the local API. It reads `AGENT_API_KEY` (never the owner's `API_KEY`: without an agent key, its tools that need the gateway say to set one), `HOST` and `PORT` from this project's `.env` (or from its own settings, in the desktop app), and needs the gateway running. An agent session picks up a new key or new tools only after its MCP server restarts (restart the session).
 
 **Agent guide.** Everything a connecting agent needs (connecting, its duties, every tool and endpoint, events, rules) is in [`docs/agent-guide.md`](docs/agent-guide.md), written for any model or tool. Agents get it three ways: the MCP server sends a short version as its instructions when a client connects, the tool `get_guide` returns the full guide (even with the gateway stopped), and `GET /api/guide` serves it over HTTP. [`docs/setup-guide.md`](docs/setup-guide.md), for setting the gateway up with an agent, is served the same ways (`get_setup_guide`, `GET /api/setup-guide`). Before setup, with no keys in `.env`, the MCP server still starts and offers both guides; its other tools answer that the gateway is not set up yet. A test fails when a tool or route is added without being named in the guide. [`AGENTS.md`](AGENTS.md) points agents that open this folder to it.
 
@@ -415,7 +415,7 @@ npm.cmd run prepare-app
 npm.cmd start
 ```
 
-`prepare-app` compiles the gateway from `src/` into `desktop/app/` (it leaves the repository's own `dist/` alone). `npm.cmd run screenshots` starts the app, saves pictures of the window at 480 to 1920 px wide in the data folder, and quits. For a test run beside a gateway already on port 4100, set `JOB_GATEWAY_PORT` and `JOB_GATEWAY_DATA_DIR` first. Websites allowed to pair: the hosted dashboard (`HOSTED_DASHBOARD_ORIGINS` in `desktop/src/main/origins.ts`: https://jobgateway.dav3exe.dev, and the older https://job-gateway-one.vercel.app), the dashboard dev server `http://127.0.0.1:4200` when the app runs from source (`npm.cmd start`, never in an installer), and any extra ones in `settings.json` in the data folder as `{ "dashboardOrigins": ["https://..."] }`. The list is read when the app starts.
+`prepare-app` compiles the gateway from `src/` into `desktop/app/` (it leaves the repository's own `dist/` alone). `npm.cmd run screenshots` starts the app, saves pictures of the window at 480 to 1920 px wide in the data folder, and quits. For a test run beside a gateway already on port 4100, set `JOB_GATEWAY_PORT` and `JOB_GATEWAY_DATA_DIR` first. Websites allowed to pair: the hosted dashboard (`HOSTED_DASHBOARD_ORIGINS` in `desktop/src/main/origins.ts`: https://jobgateway.dav3exe.dev; the older Vercel address redirects its pages there, so it is not listed), the dashboard dev server `http://127.0.0.1:4200` when the app runs from source (`npm.cmd start`, never in an installer), and any extra ones in `settings.json` in the data folder as `{ "dashboardOrigins": ["https://..."] }`. The list is read when the app starts.
 
 **Voice notes and search** has a Download button: the same pinned, hash-checked files as `npm.cmd run models:download` (about 790 MB, from `src/lib/model-download.ts`), fetched by `src/model-worker.ts` in its own process with progress, into the data folder. The gateway restarts to use them. Delete all data keeps them, since they hold none of the user's data. Under the app the WhatsApp QR code is shown only in the window, never printed to the log.
 
@@ -424,15 +424,16 @@ npm.cmd start
 **Releasing a version** (`.github/workflows/desktop-release.yml`):
 
 1. Raise `version` in `desktop/package.json` (and its lockfile: `npm.cmd install --package-lock-only` in `desktop/`) in a pull request into `dev`, and merge it.
-2. Tag that commit and push the tag: `git tag desktop-v0.2.2` then `git push origin desktop-v0.2.2`. The tag must match the version, or the workflow stops.
+2. Tag that commit and push the tag: `git tag desktop-v0.3.1` then `git push origin desktop-v0.3.1`. The tag must match the version, or the workflow stops.
 3. The workflow builds `Job-Gateway-Setup.exe` on Windows, `Job-Gateway-mac-arm64.dmg` on an Apple Silicon Mac and `Job-Gateway-mac-x64.dmg` on an Intel Mac, and puts them in a **draft** release with `docs/release-notes.md` as its notes.
 4. Check the draft (install the Windows file over the installed app; a Mac tester opens the Mac files), then press **Publish**. Only then do the dashboard's download buttons (`dashboard/src/lib/app-downloads.ts`, which link to the newest published release) give the new version.
 
 Running the workflow by hand (Actions, Desktop release, Run workflow) only builds the files, as artifacts of that run, with no release.
 
 **Updates** (`desktop/src/main/updater.ts`, shown as the Updates row under On this computer). The installed app checks a minute after it starts and every 6 hours, and on Check now; run from the project folder it does not.
-- **Windows:** electron-updater reads `latest.yml` from the newest published release, downloads the new installer in the background, and checks its SHA-512. It installs when the app quits, after the gateway has stopped, or at once with Restart to update (in the window and the tray).
+- **Windows:** electron-updater reads `latest.yml` from the newest published release, downloads the new installer in the background, and checks its SHA-512. It installs when the app quits, after the gateway has stopped, or at once with Restart to update (in the window and the tray). The app starts the installer silently, but the installer opens a small window for an update (`desktop/build-resources/installer.nsh`): what is happening and a moving bar, nothing to press. It closes by itself, and Restart to update then opens the app again. As it is the new version's installer, this also works from older versions.
 - **Mac:** an unsigned app cannot replace itself. The app asks GitHub for the newest release and, when it is newer, shows Download update (window and tray) and a notification. The button opens the right `.dmg` for the chip, and the steps say how to replace the app.
+- **Never build a test installer with the real `appId`:** it installs over the real app on that computer. Give it another `appId`, `name` and `productName` first.
 - **Testing locally:** `JOB_GATEWAY_UPDATE_URL=http://127.0.0.1:<port>` points the installed Windows app at a folder holding a newer `latest.yml` and installer. Only this computer's address is accepted.
 
 The apps are not signed: Windows shows "Windows protected your PC" (More info, Run anyway) and macOS needs Open Anyway in Privacy & Security on first open (the Mac build is signed ad hoc, which Apple Silicon needs to run it at all). Notes for testers: `docs/testers.md`. Signing with a Windows certificate and an Apple Developer account is not done yet (H7).

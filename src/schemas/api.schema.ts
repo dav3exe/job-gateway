@@ -64,7 +64,6 @@ export const listMessagesQuerySchema = z.object({
   before: z.iso.datetime({ offset: true }).transform((value) => new Date(value)).optional(),
   ...paginationSchema,
 });
-export type ListMessagesQuery = z.infer<typeof listMessagesQuerySchema>;
 
 export const searchQuerySchema = z.object({
   q: z.string().trim().min(2).max(300),
@@ -303,9 +302,12 @@ export const retentionPreviewQuerySchema = z.strictObject({
 
 export const retentionBodySchema = z.strictObject({ days: retentionDaysSchema });
 
+/** Where a listing read from a job site's feed stands. */
+export const listingStateSchema = z.enum(['new', 'reported', 'dismissed']);
+
 /** Listings the gateway read from job sites' feeds (W1). "new" by default: the ones waiting for the agent. */
 export const listListingsQuerySchema = z.object({
-  state: z.enum(['new', 'reported', 'dismissed']).default('new'),
+  state: listingStateSchema.default('new'),
   sourceId: z.string().min(1).max(64).optional(),
   cursor: z.string().min(1).max(300).optional(),
   /** Default 20 rows; with brief, default and most 100. */
@@ -346,7 +348,6 @@ export const gatewaySourceCheckBodySchema = sourceCheckBodySchema.extend({
     .max(200, { error: 'Send at most 200 passed-over listings at once.' })
     .optional(),
 });
-export type GatewaySourceCheckBody = z.infer<typeof gatewaySourceCheckBodySchema>;
 
 /**
  * PATCH /api/sources/:id on the gateway: the shared fields plus the owner's choice of who reads the site (W1-4).

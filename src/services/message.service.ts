@@ -3,7 +3,7 @@ import { decodeCursor, encodeCursor } from '../lib/cursor.js';
 import { notFound } from '../lib/errors.js';
 import { extractEmails, extractLinks } from '../lib/extract.js';
 import type { PrismaClient } from '../lib/prisma.js';
-import { findChatById, refreshMessageTimes } from '../models/chat.model.js';
+import { findChatById, later, refreshMessageTimes } from '../models/chat.model.js';
 import { deleteChatMessages, findMessagesPage, messageInclude, type MessageFilters } from '../models/message.model.js';
 import { mediaInfoSchema } from '../schemas/normalized-event.schema.js';
 import { combinedText } from '../lib/job-text.js';
@@ -150,7 +150,11 @@ export class MessageService {
   }
 
   async purgeChat(chatId: string): Promise<{ deleted: number }> {
-    if (!(await findChatById(this.prisma, chatId))) throw notFound('Chat');
+    const chat = await findChatById(this.prisma, chatId);
+    if (!chat) throw notFound('Chat');
+    // Kept before the delete, so a catch-up never brings the cleared messages back. Clearing again, with only older
+    // kept posts left, must not move it back.
+    await this.prisma.chat.update({ where: { id: chatId }, data: { clearedThrough: later(chat.clearedThrough, chat.lastMessageAt) } });
     const deleted = await deleteChatMessages(this.prisma, chatId);
     await refreshMessageTimes(this.prisma, [chatId]);
     return { deleted };

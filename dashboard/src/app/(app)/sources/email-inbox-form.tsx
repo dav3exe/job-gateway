@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { useEffect, useRef, useState, useTransition } from 'react';
 import { useForm, useWatch } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
-import { mailServerFor } from '@/lib/mail-servers';
+import { mailServerFor } from '@/shared/mail-servers';
 import { addEmailInboxFormSchema, BLANK_SERVER, isEmail, showsServerFields, type AddEmailInboxFormInput } from '@/schemas/email-inbox.schema';
 import { useSourceActions } from './use-source-actions';
 import { InboxUses } from './inbox-uses';

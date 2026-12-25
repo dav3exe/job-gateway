@@ -319,6 +319,52 @@ describe('drafts and approval', () => {
   });
 });
 
+describe('a draft they applied without', () => {
+  const list = async (state: string) => jobPage.parse((await request(app).get(`/api/jobs?draft=${state}`).set(OWNER)).body).data.items.map((job) => job.id);
+  const waiting = async () => z.object({ data: z.object({ drafts: z.object({ pending: z.number(), approved: z.number() }) }) }).parse((await request(app).get('/api/jobs/summary').set(OWNER)).body).data.drafts;
+  const setStatus = async (id: string, status: string) => {
+    expect((await request(app).patch(`/api/jobs/${id}`).set(OWNER).send({ status })).status).toBe(200);
+  };
+  const lead = async () => (await digestLead(await post(LAUNCH_GROUP, 'DIGEST1', DIGEST))).id;
+
+  it('closes once they wrote to them themselves, and opens again when the status is put back', async () => {
+    const id = await lead();
+    const version = (await saveDraft(id)).draft?.version;
+    expect(await list('pending')).toEqual([id]);
+
+    await setStatus(id, 'contacted');
+    expect(await list('pending')).toEqual([]);
+    expect(await waiting()).toEqual({ pending: 0, approved: 0 });
+    for (const [step, body] of [['approve', { version }], ['changes', { version, note: 'Shorter' }]] as const) {
+      const refused = await request(app).post(`/api/jobs/${id}/draft/${step}`).set(OWNER).send(body);
+      expect(refused.status).toBe(409);
+      expect(errorBody.parse(refused.body).message).toContain('draft is closed');
+    }
+
+    await setStatus(id, 'shortlisted');
+    expect(await list('pending')).toEqual([id]);
+    expect((await request(app).post(`/api/jobs/${id}/draft/approve`).set(OWNER).send({ version })).status).toBe(200);
+  });
+
+  it('a message written after that still waits for them', async () => {
+    const id = await lead();
+    await setStatus(id, 'contacted');
+    await saveDraft(id, 'Hi, I wrote to you last week and wanted to ask whether you had time to read it.');
+    expect(await list('pending')).toEqual([id]);
+    expect(await waiting()).toEqual({ pending: 1, approved: 0 });
+  });
+
+  it('an approved one is no longer offered to the agent, which can still record that it had sent it', async () => {
+    const id = await lead();
+    const saved = await saveDraft(id);
+    const approved = jobBody.parse((await request(app).post(`/api/jobs/${id}/draft/approve`).set(OWNER).send({ version: saved.draft?.version })).body).data;
+    expect(await list('approved')).toEqual([id]);
+    await setStatus(id, 'contacted');
+    expect(await list('approved')).toEqual([]);
+    expect((await request(app).post(`/api/jobs/${id}/draft/sent`).set(AGENT).send({ version: approved.draft?.version })).status).toBe(200);
+  });
+});
+
 describe('writing checks on drafts', () => {
   it('returns what the checks found, and a clean draft has none', async () => {
     const lead = await digestLead(await post(LAUNCH_GROUP, 'DIGEST7', DIGEST));

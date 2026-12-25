@@ -4,7 +4,8 @@ import { notFound, redirect } from 'next/navigation';
 import { cache } from 'react';
 import { db } from './db';
 import { adminEmails, authMode, databaseUrl, normalEmail, sessionSecret } from './env';
-import { SESSION_COOKIE, SESSION_DAYS, sessionSubject, signSession, userIdOf, type SessionSubject } from './session-token';
+import { sessionStillCounts } from '@/services/account.service';
+import { readSession, SESSION_COOKIE, SESSION_DAYS, signSession, userIdOf, type SessionSubject } from './session-token';
 
 /** The session cookie: its name, signed token and options, for `cookies().set` or a response's cookies. */
 export async function sessionCookie(subject: SessionSubject) {
@@ -29,13 +30,18 @@ export async function deleteSession(): Promise<void> {
   (await cookies()).delete(SESSION_COOKIE);
 }
 
-/** The verified session's subject, or null. A session of the other sign-in mode does not count. */
-export async function currentSubject(): Promise<SessionSubject | null> {
-  const subject = await sessionSubject((await cookies()).get(SESSION_COOKIE)?.value, sessionSecret());
-  if (!subject) return null;
-  const accounts = authMode() === 'accounts';
-  return accounts === (userIdOf(subject) !== null) ? subject : null;
-}
+/**
+ * The verified session's subject, or null. A session of the other sign-in mode does not count, nor an account's
+ * session signed before it chose "Sign out of all devices". Looked up once per request.
+ */
+export const currentSubject = cache(async (): Promise<SessionSubject | null> => {
+  const session = await readSession((await cookies()).get(SESSION_COOKIE)?.value, sessionSecret());
+  if (!session) return null;
+  const userId = userIdOf(session.subject);
+  if ((authMode() === 'accounts') !== (userId !== null)) return null;
+  if (userId && !(await sessionStillCounts(db(databaseUrl()), userId, session.issuedAt))) return null;
+  return session.subject;
+});
 
 /**
  * The real access check (proxy.ts only redirects early). Every page, Server Action and Route Handler

@@ -41,7 +41,8 @@ export async function findOriginalJob(prisma: PrismaClient, text: string, dedupe
   const repeats = repeatOf(text);
   const recent = await prisma.jobPost.findMany({
     where: { status: { not: 'duplicate' }, createdAt: { gte: new Date(Date.now() - REPOST_WINDOW_DAYS * 86_400_000) } },
-    orderBy: { createdAt: 'asc' },
+    // Newest first: with more than 1000 jobs in the window, the oldest are the ones left out.
+    orderBy: { createdAt: 'desc' },
     take: 1000,
     select: { id: true, url: true, text: true, message: { select: { text: true, ocrText: true } } },
   });
@@ -64,11 +65,15 @@ export class JobService {
         processingStatus: 'none',
         job: null,
         deletedAt: null,
-        mediaStatus: { not: 'pending' },
         ocrStatus: { not: 'pending' },
         transcriptStatus: { not: 'pending' },
         chat: { monitored: true },
-        OR: [{ chat: { role: 'job_source' } }, { chat: { role: 'self' }, isForwarded: true }],
+        AND: [
+          // A post with its own text does not wait while its image download is tried again ("try 1: ..."):
+          // its text is judged now, as a post whose image failed always was. An image-only post waits.
+          { OR: [{ mediaStatus: { not: 'pending' } }, { mediaError: { startsWith: 'try ' }, text: { not: null }, NOT: { text: '' } }] },
+          { OR: [{ chat: { role: 'job_source' } }, { chat: { role: 'self' }, isForwarded: true }] },
+        ],
       },
       orderBy: [{ sentAt: 'asc' }, { id: 'asc' }],
       take: limit,

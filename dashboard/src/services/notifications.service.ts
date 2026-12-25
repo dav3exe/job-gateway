@@ -6,6 +6,8 @@ import { renderEmail, type EmailContent } from '@/lib/email-template';
 import { agentPageHref } from '@/lib/agent-pages';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import { unsubscribeToken, type EmailKind } from '@/lib/unsubscribe-token';
+import { isPushServiceUrl } from '@/schemas/notifications.schema';
+import { draftOpenWhere } from './website-jobs.service';
 
 /**
  * Telling owners about their work on the hosted site (docs/plans/mobile.md, M1-5): an email through Brevo and a
@@ -27,6 +29,13 @@ const DAILY_GAP_MS = 20 * 60 * 60 * 1000;
  */
 export const EMAILS_PER_RUN = 250;
 export const DAILY_SUMMARIES_PER_RUN = 200;
+/** The daily run starts no new account after this long, so it ends well inside Vercel Hobby's 300 s per function. */
+export const DAILY_RUN_BUDGET_MS = 240_000;
+/**
+ * Daily summaries sent at once. Brevo allows 1,000 email requests a second on every plan; five at about a second each
+ * stays far under it, and the day's limit is kept by EMAILS_PER_RUN.
+ */
+export const DAILY_SUMMARY_SENDS_AT_ONCE = 5;
 const TITLES_SHOWN = 5;
 
 export interface Notice {
@@ -85,8 +94,11 @@ const WHY: Record<EmailKind, string> = {
   news: 'You get this because news emails are on.',
 };
 
-/** Sends one email through Brevo's API. True when Brevo took it. */
-async function sendEmail(config: EmailConfig, to: string, userId: string, notice: Notice): Promise<boolean> {
+/** How an email went: `limited` is Brevo's 429 (the day's or the minute's sending limit), so later ones fail too. */
+export type EmailResult = 'sent' | 'off' | 'failed' | 'limited';
+
+/** Sends one email through Brevo's API. */
+async function sendEmail(config: EmailConfig, to: string, userId: string, notice: Notice): Promise<EmailResult> {
   const query = notice.kind === 'welcome' ? null : new URLSearchParams({ u: userId, k: notice.kind, t: unsubscribeToken(userId, notice.kind) }).toString();
   const unsubscribeUrl = query === null ? null : `${siteUrl()}/unsubscribe?${query}`;
   try {
@@ -104,21 +116,29 @@ async function sendEmail(config: EmailConfig, to: string, userId: string, notice
       }),
       signal: AbortSignal.timeout(10_000),
     });
-    if (response.ok) return true;
+    if (response.ok) return 'sent';
     // Brevo's error body is { code, message } and holds no secret.
     console.error(`Brevo refused an email (${String(response.status)}):`, (await response.text()).slice(0, 300));
+    if (response.status === 429) return 'limited';
   } catch (error) {
     console.error('Sending an email failed:', error instanceof Error ? error.message : 'an unknown error');
   }
-  return false;
+  return 'failed';
 }
 
-/** Pushes to every browser the account allowed; drops the ones the push service says are gone. Count delivered. */
+/**
+ * Pushes to every browser the account allowed; drops the ones the push service says are gone, and any saved before
+ * only real push services were taken (they are never sent to). Count delivered.
+ */
 async function sendPush(db: DbClient, config: PushConfig, userId: string, notice: Notice): Promise<number> {
   const subscriptions = await db.pushSubscription.findMany({ where: { userId }, select: { id: true, endpoint: true, p256dh: true, auth: true } });
   const payload = JSON.stringify({ title: oneLine(notice.subject, 80), body: oneLine(notice.pushText, 180), url: notice.path, tag: notice.kind });
   const results = await Promise.all(
     subscriptions.map(async (subscription) => {
+      if (!isPushServiceUrl(subscription.endpoint)) {
+        await db.pushSubscription.deleteMany({ where: { id: subscription.id, userId } });
+        return false;
+      }
       try {
         await sendNotification({ endpoint: subscription.endpoint, keys: { p256dh: subscription.p256dh, auth: subscription.auth } }, payload, {
           vapidDetails: config,
@@ -148,14 +168,14 @@ export async function tell(
   notice: Notice,
   emailOn: boolean,
   { push: pushOn = true }: { push?: boolean } = {},
-): Promise<{ emailed: boolean; pushed: number }> {
+): Promise<{ emailed: boolean; email: EmailResult; pushed: number }> {
   const email = emailConfig();
   const push = pushOn ? pushConfig() : null;
-  const [emailed, pushed] = await Promise.all([
-    email && emailOn ? sendEmail(email, user.email, user.id, notice) : Promise.resolve(false),
+  const [result, pushed] = await Promise.all([
+    email && emailOn ? sendEmail(email, user.email, user.id, notice) : Promise.resolve<EmailResult>('off'),
     push ? sendPush(db, push, user.id, notice) : Promise.resolve(0),
   ]);
-  return { emailed, pushed };
+  return { emailed: result === 'sent', email: result, pushed };
 }
 
 /** The one email a new account gets: what Job Gateway does and the first steps, in order. */
@@ -197,11 +217,11 @@ export const canNotify = (): boolean => emailConfig() !== null || pushConfig() !
  */
 export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = new Date(), savedAt }: { now?: Date; savedAt?: Date } = {}): Promise<boolean> {
   if (!canNotify()) return false;
-  if (savedAt && (await db.websiteJob.count({ where: { userId, draftStatus: 'pending', draftUpdatedAt: { gt: savedAt } } })) > 0) return false;
+  if (savedAt && (await db.websiteJob.count({ where: { userId, draftStatus: 'pending', draftUpdatedAt: { gt: savedAt }, AND: [draftOpenWhere(db)] } })) > 0) return false;
   const user = await db.user.findUnique({ where: { id: userId }, select: { id: true, email: true, emailDrafts: true, draftsToldUpTo: true } });
   if (!user) return false;
   const drafts = await db.websiteJob.findMany({
-    where: { userId, draftStatus: 'pending', ...(user.draftsToldUpTo ? { draftUpdatedAt: { gt: user.draftsToldUpTo } } : {}) },
+    where: { userId, draftStatus: 'pending', AND: [draftOpenWhere(db)], ...(user.draftsToldUpTo ? { draftUpdatedAt: { gt: user.draftsToldUpTo } } : {}) },
     orderBy: { draftUpdatedAt: 'desc' },
     select: { url: true, extracted: true, draftUpdatedAt: true, draftChannel: true, draftTo: true },
     take: 50,
@@ -258,8 +278,11 @@ export async function noticeWaitingDrafts(db: DbClient, userId: string, { now = 
 /**
  * The daily summary, from Vercel's daily cron: new website jobs since the last one and drafts still waiting.
  * Nobody hears about a day with nothing in it. At most DAILY_SUMMARIES_PER_RUN accounts a run, longest waiting first.
+ * No account is started after `deadline` (a Date.now() time), and the run stops at Brevo's sending limit. An account
+ * whose summary reached nobody (the email failed and no browser got the push) is put back to be tried next run.
+ * DAILY_SUMMARY_SENDS_AT_ONCE accounts are worked on at a time.
  */
-export async function sendDailySummaries(db: DbClient, now = new Date()): Promise<{ checked: number; told: number }> {
+export async function sendDailySummaries(db: DbClient, now = new Date(), deadline = Number.POSITIVE_INFINITY): Promise<{ checked: number; told: number }> {
   if (!canNotify()) return { checked: 0, told: 0 };
   const due = new Date(now.getTime() - DAILY_GAP_MS);
   const users = await db.user.findMany({
@@ -269,50 +292,93 @@ export async function sendDailySummaries(db: DbClient, now = new Date()): Promis
     take: DAILY_SUMMARIES_PER_RUN,
   });
   let told = 0;
-  for (const user of users) {
-    const since = user.dailySentAt ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
-    const claimed = await db.user.updateMany({ where: { id: user.id, dailySentAt: user.dailySentAt }, data: { dailySentAt: now } });
-    if (claimed.count === 0) continue;
-    const [found, waiting, applied, newest] = await Promise.all([
-      db.websiteJob.count({ where: { userId: user.id, status: 'new', createdAt: { gt: since } } }),
-      db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending' } }),
-      db.websiteJob.count({ where: { userId: user.id, status: 'applied', statusChangedAt: { gt: since } } }),
-      db.websiteJob.findMany({
-        where: { userId: user.id, status: 'new', createdAt: { gt: since } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-        select: { id: true, url: true, extracted: true },
-        take: TITLES_SHOWN,
-      }),
-    ]);
-    if (found === 0 && waiting === 0) continue;
-    const jobs = plural(found, 'new job', 'new jobs');
-    const drafts = `${plural(waiting, 'draft is', 'drafts are')} waiting for your approval`;
-    const toDrafts = { label: waiting === 1 ? 'Read your draft' : `Read your ${String(waiting)} drafts`, url: `${siteUrl()}/agent#approval` };
-    const notice: Notice = {
-      subject: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
-      pushText: [found > 0 ? `${capitalise(jobs)} on your job websites.` : '', waiting > 0 ? `${capitalise(drafts)}.` : ''].filter(Boolean).join(' '),
-      path: found > 0 ? '/jobs' : '/agent#approval',
-      kind: 'daily',
-      email: {
-        preheader: [capitalise(jobs), plural(waiting, 'draft waiting', 'drafts waiting'), plural(applied, 'application sent', 'applications sent')].join(', '),
-        headline: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
-        blocks: [
-          { kind: 'counts', cells: [{ label: 'New jobs', value: found, red: true }, { label: 'Drafts', value: waiting }, { label: 'Applied', value: applied }] },
-          ...(newest.length > 0
-            ? [{ kind: 'rows' as const, rows: newest.map((job) => ({ title: jobName(job), meta: hostOf(job.url), url: `${siteUrl()}/jobs?status=new&job=${job.id}` })), ...(found > newest.length ? { more: `and ${String(found - newest.length)} more` } : {}) }]
-            : []),
-          {
-            kind: 'buttons',
-            buttons: found > 0 ? [{ label: 'See the new jobs', url: `${siteUrl()}/jobs` }, ...(waiting > 0 ? [{ ...toDrafts, primary: false }] : [])] : [toDrafts],
-          },
-        ],
-        why: WHY.daily,
-      },
-    };
-    await tell(db, user, notice, user.emailDaily);
-    told += 1;
-  }
+  let next = 0;
+  let limited = false;
+  // A few workers take the next account in turn. At Brevo's 429 no worker starts another; the ones sending finish.
+  const worker = async () => {
+    while (!limited && Date.now() < deadline) {
+      const user = users[next];
+      if (!user) return;
+      next += 1;
+      // One account's failure (a database error, say) is logged and the others carry on; its claim was given back.
+      const result = await summariseOne(db, user, now).catch((error: unknown) => {
+        console.error('A daily summary failed:', error instanceof Error ? error.message : 'an unknown error');
+        return { told: false, limited: false };
+      });
+      if (result.told) told += 1;
+      if (result.limited) limited = true;
+    }
+  };
+  await Promise.all(Array.from({ length: DAILY_SUMMARY_SENDS_AT_ONCE }, worker));
   return { checked: users.length, told };
+}
+
+/** One account's daily summary: claimed first so no run sends it twice, and given back if it reached nobody. */
+async function summariseOne(
+  db: DbClient,
+  user: { id: string; email: string; emailDaily: boolean; dailySentAt: Date | null },
+  now: Date,
+): Promise<{ told: boolean; limited: boolean }> {
+  const nothing = { told: false, limited: false };
+  const since = user.dailySentAt ?? new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const claimed = await db.user.updateMany({ where: { id: user.id, dailySentAt: user.dailySentAt }, data: { dailySentAt: now } });
+  if (claimed.count === 0) return nothing;
+  try {
+    return await summariseClaimed(db, user, now, since);
+  } catch (error) {
+    // Give the claim back, so the next run tries this account again.
+    await db.user.updateMany({ where: { id: user.id, dailySentAt: now }, data: { dailySentAt: user.dailySentAt } }).catch(() => undefined);
+    throw error;
+  }
+}
+
+async function summariseClaimed(
+  db: DbClient,
+  user: { id: string; email: string; emailDaily: boolean; dailySentAt: Date | null },
+  now: Date,
+  since: Date,
+): Promise<{ told: boolean; limited: boolean }> {
+  const nothing = { told: false, limited: false };
+  const [found, waiting, applied, newest] = await Promise.all([
+    db.websiteJob.count({ where: { userId: user.id, status: 'new', createdAt: { gt: since } } }),
+    db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
+    db.websiteJob.count({ where: { userId: user.id, status: 'applied', statusChangedAt: { gt: since } } }),
+    db.websiteJob.findMany({
+      where: { userId: user.id, status: 'new', createdAt: { gt: since } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      select: { id: true, url: true, extracted: true },
+      take: TITLES_SHOWN,
+    }),
+  ]);
+  if (found === 0 && waiting === 0) return nothing;
+  const jobs = plural(found, 'new job', 'new jobs');
+  const drafts = `${plural(waiting, 'draft is', 'drafts are')} waiting for your approval`;
+  const toDrafts = { label: waiting === 1 ? 'Read your draft' : `Read your ${String(waiting)} drafts`, url: `${siteUrl()}/agent#approval` };
+  const notice: Notice = {
+    subject: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
+    pushText: [found > 0 ? `${capitalise(jobs)} on your job websites.` : '', waiting > 0 ? `${capitalise(drafts)}.` : ''].filter(Boolean).join(' '),
+    path: found > 0 ? '/jobs' : '/agent#approval',
+    kind: 'daily',
+    email: {
+      preheader: [capitalise(jobs), plural(waiting, 'draft waiting', 'drafts waiting'), plural(applied, 'application sent', 'applications sent')].join(', '),
+      headline: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
+      blocks: [
+        { kind: 'counts', cells: [{ label: 'New jobs', value: found, red: true }, { label: 'Drafts', value: waiting }, { label: 'Applied', value: applied }] },
+        ...(newest.length > 0
+          ? [{ kind: 'rows' as const, rows: newest.map((job) => ({ title: jobName(job), meta: hostOf(job.url), url: `${siteUrl()}/jobs?status=new&job=${job.id}` })), ...(found > newest.length ? { more: `and ${String(found - newest.length)} more` } : {}) }]
+          : []),
+        {
+          kind: 'buttons',
+          buttons: found > 0 ? [{ label: 'See the new jobs', url: `${siteUrl()}/jobs` }, ...(waiting > 0 ? [{ ...toDrafts, primary: false }] : [])] : [toDrafts],
+        },
+      ],
+      why: WHY.daily,
+    },
+  };
+  const result = await tell(db, user, notice, user.emailDaily);
+  const reachedNobody = (result.email === 'failed' || result.email === 'limited') && result.pushed === 0;
+  if (reachedNobody) await db.user.updateMany({ where: { id: user.id, dailySentAt: now }, data: { dailySentAt: user.dailySentAt } });
+  return { told: !reachedNobody, limited: result.email === 'limited' };
 }
 
 /** "Send a test" on the settings: once a minute at most, to the owner's email (if on) and every allowed browser. */
@@ -323,7 +389,7 @@ export async function sendTestNotice(db: DbClient, userId: string, now = new Dat
   });
   if (claimed.count === 0) return null;
   const user = await db.user.findUniqueOrThrow({ where: { id: userId }, select: { id: true, email: true } });
-  return tell(
+  const { emailed, pushed } = await tell(
     db,
     user,
     {
@@ -344,4 +410,5 @@ export async function sendTestNotice(db: DbClient, userId: string, now = new Dat
     },
     true,
   );
+  return { emailed, pushed };
 }

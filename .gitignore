@@ -24,3 +24,5 @@ src/generated/
 HANDOFF-for-job-session.md
 # The owner's working handoff (latest state, decisions, what is next); stays on this computer only.
 HANDOFF.md
+# Code audit reports; stay on this computer only.
+AUDIT-*.md
