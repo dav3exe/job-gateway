@@ -101,7 +101,7 @@ export default async function SkillPage({ params }: Props) {
             <VersionActions id={version.id} published={version.status === 'published'} draftId={draft?.id ?? null} />
           </Module>
         )}
-        {version.status === 'published' ? <MoveSkill id={version.id} name={version.name} category={version.category} /> : null}
+        {version.status === 'published' ? <MoveSkill id={version.id} name={version.name} categories={version.categories} /> : null}
         <Source version={version} />
         {earlier.length > 0 ? (
           <Module title="Earlier versions">

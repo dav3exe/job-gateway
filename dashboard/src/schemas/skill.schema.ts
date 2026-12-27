@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { CATEGORY_IDS } from '@/lib/skill-categories';
+import { CATEGORY_IDS, MAX_CATEGORIES } from '@/lib/skill-categories';
 import { readHead, SKILL_CHECKS, SKILL_LICENCES, type SkillCheckKey } from '@/lib/skill-rules';
 import { hasHiddenCharacters, MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES, pathProblem, textProblem } from '@/shared/skill-rules';
 
@@ -40,9 +40,10 @@ export const httpsUrl = line(2000).refine((value) => {
   return url?.protocol === 'https:' && url.username === '' && url.password === '';
 }, 'Use a full https:// address.');
 
-/** Where owners find a skill. `none`: nothing fits yet, so it stays a draft until its category is added to the site. */
+/** Where owners find a skill, or `none` (lib/skill-categories.ts). */
 export const CATEGORY_CHOICES = [...CATEGORY_IDS, 'none'] as const;
-export const categorySchema = z.enum(CATEGORY_IDS, 'Choose a category.');
+const TOO_MANY = `Choose ${String(MAX_CATEGORIES)} categories at most.`;
+export const categoriesSchema = z.array(z.enum(CATEGORY_IDS)).min(1, 'Choose at least one category.').max(MAX_CATEGORIES, TOO_MANY);
 
 export const LICENCE_CHOICES = [...SKILL_LICENCES.map((licence) => licence.id), 'other', 'none'] as const;
 
@@ -55,7 +56,7 @@ export const skillDraftSchema = z
     name: line(80).min(1, 'Give the skill a name.'),
     summary: line(160).min(1, 'Say in one line what it is for.'),
     whatItDoes: words(1000).min(1, 'Say in plain words what it does.'),
-    category: z.enum(CATEGORY_CHOICES, 'Choose a category, or “None of these fit”.'),
+    categories: z.array(z.enum(CATEGORY_CHOICES)).min(1, 'Choose at least one category, or “None of these fit”.').max(MAX_CATEGORIES, TOO_MANY),
     files: z.array(fileSchema).min(1, 'Add the skill’s files.').max(MAX_SKILL_FILES, `A skill can have ${String(MAX_SKILL_FILES)} files at most.`),
     origin: z.enum(['team', 'copied']),
     sourceUrl: httpsUrl,
@@ -112,7 +113,7 @@ export const publishedSkillsSchema = z.object({
       name: z.string(),
       summary: z.string(),
       whatItDoes: z.string(),
-      category: z.string().nullable(),
+      categories: z.array(z.string()),
       version: z.number(),
       credit: z.object({ author: z.string(), licence: z.string().nullable(), sourceUrl: z.string() }).nullable(),
     }),

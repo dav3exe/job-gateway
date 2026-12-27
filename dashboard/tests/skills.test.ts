@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { skillHash } from '@/lib/skill-hash';
+import { toggleCategory, type SkillCategory } from '@/lib/skill-categories';
 import { publishBlockers, readHead, SKILL_CHECKS } from '@/lib/skill-rules';
 import { pathProblem, textProblem } from '@/shared/skill-rules';
 import { SESSION_COOKIE, signSession, type SessionSubject } from '@/lib/session-token';
@@ -64,7 +65,7 @@ async function signIn(email: string): Promise<string> {
 
 const main = (slug = 'cover-letter', body = 'Write a short cover letter.') => ({ path: 'SKILL.md', text: `---\nname: ${slug}\ndescription: Use when writing a cover letter.\n---\n\n${body}\n` });
 const team = (over: Partial<SkillDraftInput> = {}): SkillDraftInput => ({
-  name: 'Cover letter', summary: 'Writes a short cover letter.', whatItDoes: 'Your agent writes a letter from your own facts.', category: 'applications', files: [main()], origin: 'team',
+  name: 'Cover letter', summary: 'Writes a short cover letter.', whatItDoes: 'Your agent writes a letter from your own facts.', categories: ['applications'], files: [main()], origin: 'team',
   sourceUrl: '', sourceRef: '', author: '', licence: 'none', otherLicence: '', changes: '', permissionNote: '', ...over,
 });
 const licenceFile = { path: 'LICENSE', text: 'MIT License. Copyright Ada Example.' };
@@ -94,7 +95,7 @@ describe('who may do what', () => {
       () => actions.publishAction(id, revision, ALL_TICKED),
       () => actions.retireAction(id),
       () => actions.deleteDraftAction(id, revision),
-      () => actions.moveSkillAction(id, 'writing'),
+      () => actions.moveSkillAction(id, ['writing']),
     ];
     expect(calls).toHaveLength(Object.keys(actions).length);
 
@@ -124,10 +125,10 @@ describe('who may do what', () => {
     expect(JSON.parse(body)).toEqual({
       data: [
         {
-          slug: 'cover-letter', name: 'Cover letter', summary: 'Writes a short cover letter.', whatItDoes: 'Your agent writes a letter from your own facts.', category: 'applications', version: 1,
+          slug: 'cover-letter', name: 'Cover letter', summary: 'Writes a short cover letter.', whatItDoes: 'Your agent writes a letter from your own facts.', categories: ['applications'], version: 1,
           credit: { author: 'Ada Example', licence: 'MIT', sourceUrl: 'https://example.com/skills/cover' },
         },
-        { slug: 'follow-up', name: 'Follow up', summary: 'Writes a short cover letter.', whatItDoes: 'Your agent writes a letter from your own facts.', category: 'applications', version: 1, credit: null },
+        { slug: 'follow-up', name: 'Follow up', summary: 'Writes a short cover letter.', whatItDoes: 'Your agent writes a letter from your own facts.', categories: ['applications'], version: 1, credit: null },
       ],
     });
     for (const secret of [adminId, 'admin@example.com', 'Ada said yes', 'Removed an advert']) expect(body).not.toContain(secret);
@@ -141,26 +142,35 @@ describe('who may do what', () => {
   });
 });
 
+it('chooses up to three categories, or none of them', () => {
+  expect(toggleCategory(['none'], 'pay')).toEqual(['pay']);
+  expect(toggleCategory(['pay', 'cvs'], 'pay')).toEqual(['cvs']);
+  expect(toggleCategory(['pay', 'cvs', 'coding'], 'writing')).toEqual(['pay', 'cvs', 'coding']);
+  expect(toggleCategory(['pay', 'cvs'], 'none')).toEqual(['none']);
+});
+
 describe('publishing', () => {
   beforeEach(async () => {
     await signIn('admin@example.com');
   });
 
-  it('keeps a skill with no category a draft, and moves a published one at once', async () => {
-    const id = await add(team({ category: 'none' }));
+  it('keeps a skill with no category a draft, and moves a published one at once, in up to three categories', async () => {
+    const id = await add(team({ categories: ['none'] }));
     expect(await publish(id)).toMatchObject({ ok: false, message: expect.stringContaining('Choose a category') as string });
-    await actions.saveDraftAction(id, (await view(id)).revision, team({ category: 'writing' }));
+    await actions.saveDraftAction(id, (await view(id)).revision, team({ categories: ['writing'] }));
     expect((await publish(id)).ok).toBe(true);
-    const category = async () => (await publishedSkills(test.db))[0]?.category;
-    expect(await category()).toBe('writing');
+    const categories = async () => (await publishedSkills(test.db))[0]?.categories;
+    expect(await categories()).toEqual(['writing']);
 
     // A draft of the next version cannot move what owners see now.
     const next = await actions.newVersionAction(id);
     if (!next.ok || !next.id) throw new Error('no next version');
-    await actions.saveDraftAction(next.id, (await view(next.id)).revision, team({ category: 'pay' }));
-    expect(await category()).toBe('writing');
-    expect((await actions.moveSkillAction(id, 'pay')).ok).toBe(true);
-    expect(await category()).toBe('pay');
+    await actions.saveDraftAction(next.id, (await view(next.id)).revision, team({ categories: ['pay'] }));
+    expect(await categories()).toEqual(['writing']);
+    expect((await actions.moveSkillAction(id, ['pay', 'writing', 'pay'])).ok).toBe(true);
+    expect(await categories()).toEqual(['writing', 'pay']);
+    for (const refused of [[], ['writing', 'pay', 'cvs', 'coding']] as SkillCategory[][]) expect((await actions.moveSkillAction(id, refused)).ok).toBe(false);
+    expect(await categories()).toEqual(['writing', 'pay']);
   });
 
   it('needs every check ticked, and records who vetted it and when', async () => {
@@ -327,7 +337,7 @@ describe('the rules for files', () => {
   });
 
   it('needs nothing more for a skill the team wrote', () => {
-    expect(publishBlockers({ category: 'writing', sourceUrl: null, sourceRef: null, author: null, licence: null, changes: null, permissionNote: null }, [])).toEqual([]);
+    expect(publishBlockers({ categories: ['writing'], sourceUrl: null, sourceRef: null, author: null, licence: null, changes: null, permissionNote: null }, [])).toEqual([]);
   });
 });
 

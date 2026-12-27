@@ -251,8 +251,8 @@ model WebsiteInstruction {
 model Skill {
   id        String         @id @default(uuid()) @db.Uuid
   slug      String         @unique @db.VarChar(64)
-  /// An id in lib/skill-categories.ts; null while no category fits, which keeps the skill a draft.
-  category  String?        @db.VarChar(40)
+  /// Up to three ids in lib/skill-categories.ts; empty while none fits, which keeps the skill a draft.
+  categories String[]      @default([]) @db.VarChar(40)
   createdAt DateTime       @default(now()) @db.Timestamptz(3)
   versions  SkillVersion[]
   suggestions SkillSuggestion[]

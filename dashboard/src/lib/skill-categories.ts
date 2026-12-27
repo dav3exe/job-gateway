@@ -26,5 +26,21 @@ export type SkillCategory = (typeof SKILL_CATEGORIES)[number]['id'];
 
 export const CATEGORY_IDS = SKILL_CATEGORIES.map((category) => category.id);
 
-/** The category a stored or typed id names, if there is one. */
+/** More would put a skill everywhere, and the categories would stop meaning anything. */
+export const MAX_CATEGORIES = 3;
+
+/** `none`: nothing fits yet, so the skill stays a draft until its category is added to the site. */
+export type CategoryChoice = SkillCategory | 'none';
+
+/** What is chosen after a press: at most three, and "none" stands alone. */
+export function toggleCategory(chosen: readonly CategoryChoice[], id: CategoryChoice): CategoryChoice[] {
+  if (id === 'none') return ['none'];
+  const rest = chosen.filter((item) => item !== 'none' && item !== id);
+  return chosen.includes(id) || rest.length >= MAX_CATEGORIES ? rest : [...rest, id];
+}
+
+/** The categories these ids name, in the order the page shows them. */
+export const categoriesOf = (ids: readonly string[]) => SKILL_CATEGORIES.filter((category) => ids.includes(category.id));
+
+/** The category an id in the address names, if there is one. */
 export const categoryOf = (id: string | null | undefined) => SKILL_CATEGORIES.find((category) => category.id === id);
