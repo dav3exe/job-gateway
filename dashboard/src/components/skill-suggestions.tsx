@@ -27,7 +27,7 @@ function standing({ name, status, note, skillName }: MySuggestion): string {
   if (status === 'accepted') return 'Our team liked it and is checking it line by line.';
   if (status === 'added') {
     if (!skillName) return 'Our team added it.';
-    return skillName === name ? 'It is in the list above.' : `It is in the list above, as ${skillName}.`;
+    return skillName === name ? 'It is in the skills above.' : `It is in the skills above, as ${skillName}.`;
   }
   return `Our team will not add this one. ${note ?? ''}`.trim();
 }
