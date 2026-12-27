@@ -5,7 +5,7 @@ import type { ActionResult } from '@/lib/action-result';
 import type { Hold, HoldMap } from '@/lib/held-drafts';
 
 /** How long Approve can be undone. Nothing is told to the gateway, so to your agent, until it passes. */
-export const HOLD_SECONDS = 10;
+export const HOLD_SECONDS = 5;
 
 interface Holds {
   holds: HoldMap;

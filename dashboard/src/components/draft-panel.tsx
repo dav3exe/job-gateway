@@ -121,7 +121,7 @@ export function DraftPanel({ jobId, draft, variant = 'detail', forJob, quiet = f
     if (stale) cancel(jobId, 'This changed while it was counting down, so nothing was approved. Check it first.');
   }, [stale, jobId, cancel]);
 
-  /** Starts the countdown. Text the gateway would refuse is refused now, not ten seconds later. */
+  /** Starts the countdown. Text the gateway would refuse is refused now, not after the countdown. */
   const approve = (edits?: DraftEditInput) => {
     setResult(null);
     const checks = checkWriting({ text: edits?.text ?? draft.text ?? '', subject: edits ? (edits.subject ?? null) : draft.subject, channel: draft.channel });
