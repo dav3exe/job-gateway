@@ -28,7 +28,8 @@ if (process.env.JOB_GATEWAY_DATA_DIR) app.setPath('userData', process.env.JOB_GA
 const firstCopy = app.requestSingleInstanceLock();
 if (!firstCopy) app.exit(0);
 // Windows shows an app's notifications only under the id its installer gave the Start menu entry (package.json, appId).
-if (process.platform === 'win32') app.setAppUserModelId('dev.jobgateway.desktop');
+// A copy run from the project has its own: sharing it makes Windows call the installed app "Electron", with no icon.
+if (process.platform === 'win32') app.setAppUserModelId(app.isPackaged ? 'dev.jobgateway.desktop' : 'dev.jobgateway.desktop.test');
 
 let window: BrowserWindow | null = null;
 let tray: Tray | null = null;
