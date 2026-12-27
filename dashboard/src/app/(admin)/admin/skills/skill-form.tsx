@@ -14,22 +14,18 @@ import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { forgetForm, keepForm, readKeptForm, type KeptForm } from '@/lib/kept-form';
-import { categoryOf } from '@/lib/skill-categories';
+import { categoriesOf } from '@/lib/skill-categories';
 import { readHead } from '@/lib/skill-rules';
 import { MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES } from '@/shared/skill-rules';
 import { LICENCE_CHOICES, skillDraftSchema, unixText, type SkillDraftInput } from '@/schemas/skill.schema';
 import { addSkillAction, saveDraftAction } from './actions';
 import { CategoryPicker } from './category-picker';
 
-/** No category yet: the admin has to choose one. */
-type FormValues = Omit<SkillDraftInput, 'category'> & Partial<Pick<SkillDraftInput, 'category'>>;
-
-const EMPTY: FormValues = {
+const EMPTY: SkillDraftInput = {
   name: '',
   summary: '',
   whatItDoes: '',
-  // Named, though empty: without it an untouched form counts as changed, and would be kept.
-  category: undefined,
+  categories: [],
   files: [{ path: MAIN_FILE, text: '' }],
   origin: 'copied',
   sourceUrl: '',
@@ -53,7 +49,7 @@ const LICENCE_WORDS: Partial<Record<SkillDraftInput['licence'], string>> = { oth
 /** One part at a time: the files first, because the rest is written from them. */
 const STEPS = [
   { title: 'Add the files', fields: ['files'] },
-  { title: 'Describe it for owners', fields: ['name', 'summary', 'whatItDoes', 'category'] },
+  { title: 'Describe it for owners', fields: ['name', 'summary', 'whatItDoes', 'categories'] },
   { title: 'Say where it came from', fields: ['origin', 'sourceUrl', 'sourceRef', 'author', 'licence', 'otherLicence', 'permissionNote', 'changes'] },
 ] as const satisfies readonly { title: string; fields: readonly (keyof SkillDraftInput)[] }[];
 const LAST_STEP = STEPS.length - 1;
@@ -73,9 +69,9 @@ const lineCount = (text: string): string => {
 };
 
 /** What was entered in each part, in one line, so a closed part still says what is in it. */
-function digest(step: number, values: FormValues): string {
+function digest(step: number, values: SkillDraftInput): string {
   if (step === 0) return values.files.map((file) => file.path).filter(Boolean).join(', ');
-  if (step === 1) return [[values.name, values.summary].filter(Boolean).join(': '), categoryOf(values.category)?.name].filter(Boolean).join(' · ');
+  if (step === 1) return [[values.name, values.summary].filter(Boolean).join(': '), categoriesOf(values.categories).map((category) => category.name).join(', ')].filter(Boolean).join(' · ');
   if (values.origin === 'team') return 'Written by our team';
   const licence = values.licence === 'other' ? values.otherLicence : values.licence === 'none' ? 'no licence found' : values.licence;
   return [values.author ? `Copied from ${values.author}` : 'Copied', licence].filter(Boolean).join(', ');
@@ -97,7 +93,7 @@ function StepMark({ number, state }: { number: number; state: 'open' | 'done' | 
  * stays mounted, so moving between them loses nothing.
  */
 interface SkillFormProps {
-  /** `live`: owners see an earlier version now, so its category is changed on the skill's page instead of here. */
+  /** `live`: owners see an earlier version now, so its categories are changed on the skill's page instead of here. */
   draft?: { id: string; revision: string; values: SkillDraftInput; live: boolean };
   suggestion?: { id: string; name: string; sourceUrl: string };
 }
@@ -151,7 +147,7 @@ function Form({ draft, suggestion, keptAs, kept, onStartAgain }: SkillFormProps 
     formState: { errors, isDirty },
   } = useForm<SkillDraftInput>({ resolver: zodResolver(skillDraftSchema), defaultValues: draft?.values ?? kept?.values ?? { ...EMPTY, name: suggestion?.name ?? '', sourceUrl: suggestion?.sourceUrl ?? '' } });
   const files = useFieldArray({ control, name: 'files' });
-  const values = useWatch({ control }) as FormValues;
+  const values = useWatch({ control }) as SkillDraftInput;
   const { files: typed, origin, licence } = values;
 
   // The part that opens is brought into view and takes the focus.
@@ -357,19 +353,30 @@ function Form({ draft, suggestion, keptAs, kept, onStartAgain }: SkillFormProps 
               {(props) => <Textarea {...props} rows={5} className="resize-y" {...register('whatItDoes')} />}
             </FormField>
             {draft?.live ? null : (
-              <FormField id="skill-category" label="Category" hint="Owners open this category to find the skill." error={errors.category?.message}>
-                {(props) => (
+              <FormField id="skill-categories" label="Categories" hint="Choose up to three. Owners find the skill in each one." error={errors.categories?.message}>
+                {({ id, 'aria-describedby': describedBy }) => (
                   <Controller
                     control={control}
-                    name="category"
+                    name="categories"
                     render={({ field }) => (
-                      <CategoryPicker {...props} none aria-label="Category" ref={field.ref} tabIndex={-1} value={field.value ?? ''} onValueChange={field.onChange} onBlur={field.onBlur} />
+                      <CategoryPicker
+                        id={id}
+                        aria-describedby={describedBy}
+                        none
+                        ref={field.ref}
+                        chosen={field.value}
+                        onChange={(chosen) => {
+                          field.onChange(chosen);
+                          clearErrors('categories');
+                        }}
+                        onBlur={field.onBlur}
+                      />
                     )}
                   />
                 )}
               </FormField>
             )}
-            {values.category === 'none' && !draft?.live ? (
+            {values.categories.includes('none') && !draft?.live ? (
               <p className="-mt-3 bg-paper p-3 text-[0.8125rem] text-pretty">You can save this skill as a draft. To publish it, ask for a new category to be added to the site first.</p>
             ) : null}
           </div>

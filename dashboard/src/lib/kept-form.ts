@@ -13,7 +13,7 @@ const keptSchema = z.object({
     files: z.array(z.object({ path: text, text })).min(1),
     origin: z.enum(['team', 'copied']),
     licence: z.enum(LICENCE_CHOICES),
-    category: z.enum(CATEGORY_CHOICES).optional(),
+    categories: z.array(z.enum(CATEGORY_CHOICES)),
   }),
 });
 export type KeptForm = z.infer<typeof keptSchema>;

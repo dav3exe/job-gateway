@@ -6,7 +6,7 @@ import { db, type Db } from '@/lib/db';
 import { databaseUrl } from '@/lib/env';
 import { requireAdmin, type Admin } from '@/lib/session';
 import type { SkillCategory } from '@/lib/skill-categories';
-import { categorySchema, publishSchema, revisionSchema, skillDraftSchema, versionIdSchema, type SkillDraftInput } from '@/schemas/skill.schema';
+import { categoriesSchema, publishSchema, revisionSchema, skillDraftSchema, versionIdSchema, type SkillDraftInput } from '@/schemas/skill.schema';
 import { suggestionIdSchema } from '@/schemas/skill-suggestion.schema';
 import { addSkill, deleteDraft, moveSkill, newVersion, publishDraft, retireVersion, saveDraft } from '@/services/skill.service';
 
@@ -52,8 +52,8 @@ export async function retireAction(id: string): Promise<SkillActionResult> {
   return asAdmin('Retiring a skill', (accounts) => retireVersion(accounts, versionIdSchema.parse(id)));
 }
 
-export async function moveSkillAction(id: string, category: SkillCategory): Promise<SkillActionResult> {
-  return asAdmin('Moving a skill', (accounts) => moveSkill(accounts, versionIdSchema.parse(id), categorySchema.parse(category)));
+export async function moveSkillAction(id: string, categories: SkillCategory[]): Promise<SkillActionResult> {
+  return asAdmin('Moving a skill', (accounts) => moveSkill(accounts, versionIdSchema.parse(id), categoriesSchema.parse(categories)));
 }
 
 export async function deleteDraftAction(id: string, revision: string): Promise<SkillActionResult> {

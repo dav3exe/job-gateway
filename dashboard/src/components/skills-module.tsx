@@ -95,7 +95,7 @@ const HEAD_LINK = 'inline-flex min-h-8 items-center gap-1.5 text-sm font-medium 
 function SkillPages({ skills, states, category, mine }: { skills: PublishedSkill[]; states: Map<string, SkillState> | null; category: string | undefined; mine: boolean }) {
   const entries: SkillEntry[] = skills.map((skill) => ({ skill, view: states ? skillView(states.get(skill.slug), skill.version) : null }));
   const owned = entries.filter((entry) => entry.view?.added);
-  const inCategory = (id: string) => entries.filter((entry) => entry.skill.category === id);
+  const inCategory = (id: string) => entries.filter((entry) => entry.skill.categories.includes(id));
   const opened = categoryOf(category);
   const openPage = useSkillPages(mine ? 'mine' : (opened?.id ?? 'all'));
   const back = (
