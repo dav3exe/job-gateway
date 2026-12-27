@@ -108,10 +108,12 @@ export function useJobActions() {
         const parsedEdits = edits ? draftEditSchema.safeParse(edits) : null;
         if (parsedEdits && !parsedEdits.success) return { ok: false, message: parsedEdits.error.issues[0]?.message ?? 'Check the message.' };
         try {
-          await api.approveDraft(ref.data.jobId, {
+          const job = await api.approveDraft(ref.data.jobId, {
             version: ref.data.version,
             ...(parsedEdits?.success ? { text: parsedEdits.data.text, subject: parsedEdits.data.subject || null } : {}),
           });
+          // The job leaves the waiting list: keeping its new state here stops the Jobs page blanking while it reads it again.
+          client.setQueryData(gatewayKeys.job(jobId), job);
           return { ok: true, message: 'Approved. Your agent sends it and marks it sent.' };
         } catch (error) {
           return draftFailure(error, 'Could not approve the draft.');
@@ -127,7 +129,8 @@ export function useJobActions() {
         if (!ref.success) return { ok: false, message: 'Unknown draft.' };
         if (!parsed.success) return { ok: false, message: parsed.error.issues[0]?.message ?? 'Say what to change.' };
         try {
-          await api.requestDraftChanges(ref.data.jobId, { version: ref.data.version, note: parsed.data.note });
+          const job = await api.requestDraftChanges(ref.data.jobId, { version: ref.data.version, note: parsed.data.note });
+          client.setQueryData(gatewayKeys.job(jobId), job);
           return { ok: true, message: 'Sent back. Your agent rewrites it and it comes back here.' };
         } catch (error) {
           return draftFailure(error, 'Could not send the draft back.');
@@ -136,6 +139,6 @@ export function useJobActions() {
         }
       },
     }),
-    [api, refresh],
+    [api, client, refresh],
   );
 }

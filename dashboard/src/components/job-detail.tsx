@@ -113,6 +113,8 @@ export function JobDetail({ job }: { job: Job }) {
   const place = [jobCompany(job), jobLocation(job)].filter(Boolean).join(', ');
   const closed = draftClosed(job);
   const draftWaiting = !closed && (job.draft?.status === 'pending' || job.draft?.status === 'changes_requested');
+  // Approving does not move the red button to Shortlist: a second click there would do something else.
+  const draftOpen = draftWaiting || (!closed && job.draft?.status === 'approved');
   const duplicate = job.status === 'duplicate';
   const decided = !duplicate && job.status !== 'new' && job.status !== 'shortlisted';
   // Open while there is a decision to make, and it stays open after a click, so what was just pressed can be seen.
@@ -138,7 +140,7 @@ export function JobDetail({ job }: { job: Job }) {
         </div>
         {duplicate ? <p className="text-xs text-muted">This job was posted before. Shortlist, apply or skip it on the earlier post.</p> : null}
         <div id={actionsId} hidden={duplicate || (decided && !choosing)} className="pt-2">
-          <JobActions jobId={job.id} status={job.status} kind={job.kind} quiet={draftWaiting} />
+          <JobActions jobId={job.id} status={job.status} kind={job.kind} quiet={draftOpen} />
         </div>
       </div>
 

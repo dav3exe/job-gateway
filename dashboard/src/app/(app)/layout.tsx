@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { AccountSection } from '@/components/account-section';
+import { ApprovalHoldsProvider } from '@/components/approval-holds';
 import { AppFrame } from '@/components/app-frame';
 import { GatewayGate } from '@/components/gateway-provider';
 import { RecordGateway } from '@/components/pairing-scope';
@@ -14,7 +15,9 @@ export default async function AppLayout({ children }: Readonly<{ children: React
   return (
     <AppFrame subject={subject}>
       <Suspense fallback={<Loading />}>
-        <GatewayGate>{children}</GatewayGate>
+        <ApprovalHoldsProvider>
+          <GatewayGate>{children}</GatewayGate>
+        </ApprovalHoldsProvider>
         {accounts ? <AccountSection /> : null}
         {accounts ? <RecordGateway /> : null}
       </Suspense>
