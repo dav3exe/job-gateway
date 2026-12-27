@@ -18,4 +18,9 @@ function RadioGroupItem({ className, ...props }: ComponentProps<typeof RadioGrou
   );
 }
 
-export { RadioGroup, RadioGroupItem };
+/** A choice that is a whole box (a picture and its name); its look says when it is chosen (data-state). */
+function RadioGroupCard(props: ComponentProps<typeof RadioGroupPrimitive.Item>) {
+  return <RadioGroupPrimitive.Item {...props} />;
+}
+
+export { RadioGroup, RadioGroupCard, RadioGroupItem };

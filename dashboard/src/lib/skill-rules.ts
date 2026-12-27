@@ -1,3 +1,4 @@
+import { categoryOf } from './skill-categories';
 import { LICENCE_FILE } from '@/shared/skill-rules';
 
 /**
@@ -68,6 +69,8 @@ export function readHead(text: string): { slug: string } | { problem: string } {
 }
 
 export interface SkillSource {
+  /** Null while no category fits. */
+  category: string | null;
   /** Null for a skill the team wrote. */
   sourceUrl: string | null;
   sourceRef: string | null;
@@ -79,8 +82,9 @@ export interface SkillSource {
 
 /** Why a skill may not be published yet, in words; empty when only the checks are left. */
 export function publishBlockers(source: SkillSource, files: readonly SkillFile[]): string[] {
-  if (source.sourceUrl === null) return [];
   const blockers: string[] = [];
+  if (!categoryOf(source.category)) blockers.push('Choose a category. If none fits, a new one has to be added to the site first.');
+  if (source.sourceUrl === null) return blockers;
   if (!source.sourceRef) blockers.push('Record the exact version that was copied.');
   if (!source.author) blockers.push('Record who wrote the original.');
   if (!source.changes) blockers.push('Say what we changed.');
