@@ -2,6 +2,8 @@
 
 import { keepPreviousData, queryOptions, useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
+import { useEffect } from 'react';
+import { useApprovalHolds } from '@/components/approval-holds';
 import { useJobsApi } from '@/components/data-source';
 import { DraftPanel } from '@/components/draft-panel';
 import { ExpandableText } from '@/components/expandable-text';
@@ -16,6 +18,7 @@ import { TabRow } from '@/components/tab-row';
 import { draftClosed } from '@/lib/draft-closed';
 import { formatFull } from '@/lib/format';
 import type { GatewayApi } from '@/lib/gateway-core';
+import { stillWaiting, withKept } from '@/lib/held-drafts';
 import { shortDay } from '@/lib/job-history';
 import { foundIn, jobCompany, jobLocation, jobTitle, sourceLabel } from '@/lib/job-view';
 import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/paging';
@@ -137,7 +140,13 @@ export function WorkPage({ status, paging }: { status: Filter; paging: Paging })
   );
 }
 
-function Drafts({ items, more, loading, onRetry }: { items: Job[] | null; more: boolean; loading: boolean; onRetry: () => Promise<unknown> }) {
+function Drafts({ items: waiting, more, loading, onRetry }: { items: Job[] | null; more: boolean; loading: boolean; onRetry: () => Promise<unknown> }) {
+  const { holds, clearApproved } = useApprovalHolds();
+  useEffect(() => clearApproved, [clearApproved]);
+  // A draft you just approved keeps its place, saying so, until you leave this page.
+  const items = waiting ? withKept(waiting, holds) : null;
+  const open = items ? stillWaiting(items, holds) : [];
+
   if (loading) {
     return (
       <Module title="Waiting for your approval">
@@ -165,7 +174,7 @@ function Drafts({ items, more, loading, onRetry }: { items: Job[] | null; more: 
   // No count matches the list exactly (the summary also counts drafts on duplicates), so past one page this says only
   // that more wait.
   return (
-    <Module id="approval" title="Waiting for your approval" aside={`${String(items.length)}${more ? '+' : ''} ${items.length === 1 ? 'draft' : 'drafts'}`} needsOwner className="scroll-mt-2">
+    <Module id="approval" title="Waiting for your approval" aside={`${String(open.length)}${more ? '+' : ''} ${open.length === 1 ? 'draft' : 'drafts'}`} needsOwner={open.length > 0} className="scroll-mt-2">
       {/* One draft open at a time, so ten of them are still a short list. Only the first Approve is red. */}
       {items.map((job, index) =>
         job.draft ? (
@@ -176,6 +185,8 @@ function Drafts({ items, more, loading, onRetry }: { items: Job[] | null; more: 
             variant="approval"
             quiet={index > 0}
             open={index === 0}
+            keep={{ job, index }}
+            hasNext={open.some((other) => other.id !== job.id)}
             forJob={{ title: jobTitle(job), href: jobHref(job), company: jobCompany(job), place: jobLocation(job), foundIn: foundIn(job), why: job.note }}
           />
         ) : null,

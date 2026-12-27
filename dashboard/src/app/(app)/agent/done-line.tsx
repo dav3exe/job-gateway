@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { DONE_MESSAGES, type Done } from '@/lib/done-notice';
 
 /**
@@ -10,6 +10,10 @@ import { DONE_MESSAGES, type Done } from '@/lib/done-notice';
  * announce the text when it appears.
  */
 export function DoneLine({ done }: { done?: Done }) {
+  // Kept here: taking it out of the address also takes it out of `done`, which erased the message at once.
+  const [shown, setShown] = useState(done);
+  if (done && done !== shown) setShown(done);
+
   useEffect(() => {
     if (!done) return;
     const url = new URL(window.location.href);
@@ -20,7 +24,7 @@ export function DoneLine({ done }: { done?: Done }) {
 
   return (
     <p role="status" className="text-xs text-muted empty:hidden">
-      {done ? DONE_MESSAGES[done] : null}
+      {shown ? DONE_MESSAGES[shown] : null}
     </p>
   );
 }
