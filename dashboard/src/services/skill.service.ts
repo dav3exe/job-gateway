@@ -4,6 +4,7 @@ import { isUniqueViolation, type Db } from '@/lib/db';
 import { skillHash } from '@/lib/skill-hash';
 import { publishBlockers, readHead, SKILL_LICENCES, type SkillFile } from '@/lib/skill-rules';
 import { MAIN_FILE } from '@/shared/skill-rules';
+import { categoryOf, type SkillCategory } from '@/lib/skill-categories';
 import type { PublishedSkill, SkillDraftInput, SkillPackage } from '@/schemas/skill.schema';
 import { linkToSkill, markAdded } from './skill-suggestion.service';
 
@@ -36,6 +37,8 @@ function draftData(input: SkillDraftInput) {
   };
 }
 
+const categoryFrom = (input: SkillDraftInput) => (input.category === 'none' ? null : input.category);
+
 /** The slug in SKILL.md; the schema already refused files without one. */
 function slugOf(input: SkillDraftInput): string {
   const head = readHead(input.files.find((file) => file.path === MAIN_FILE)?.text ?? '');
@@ -52,7 +55,7 @@ export async function addSkill(db: Db, input: SkillDraftInput, suggestionId?: st
   if (await db.skill.findUnique({ where: { slug }, select: { id: true } })) throw taken;
   try {
     return await db.$transaction(async (tx) => {
-      const skill = await tx.skill.create({ data: { slug, versions: { create: { version: 1, ...draftData(input) } } }, select: { id: true, versions: { select: { id: true } } } });
+      const skill = await tx.skill.create({ data: { slug, category: categoryFrom(input), versions: { create: { version: 1, ...draftData(input) } } }, select: { id: true, versions: { select: { id: true } } } });
       if (suggestionId) await linkToSkill(tx, suggestionId, skill.id);
       return skill.versions[0]!.id;
     });
@@ -63,13 +66,23 @@ export async function addSkill(db: Db, input: SkillDraftInput, suggestionId?: st
 
 /** Saves a draft, unless someone changed or published it since this admin opened it. */
 export async function saveDraft(db: Db, id: string, revision: string, input: SkillDraftInput): Promise<void> {
-  const current = await db.skillVersion.findUnique({ where: { id }, select: { skill: { select: { slug: true } } } });
+  const current = await db.skillVersion.findUnique({ where: { id }, select: { skillId: true, skill: { select: { slug: true } } } });
   if (!current) throw notFound();
   if (slugOf(input) !== current.skill.slug) {
     throw new ApiError(400, 'VALIDATION_ERROR', `Keep "name: ${current.skill.slug}" in SKILL.md. Agents know the skill by it, so it cannot change.`);
   }
-  const { count } = await db.skillVersion.updateMany({ where: { id, status: 'draft', updatedAt: new Date(revision) }, data: draftData(input) });
-  if (count === 0) throw new ApiError(409, 'CONFLICT', CHANGED);
+  await db.$transaction(async (tx) => {
+    const { count } = await tx.skillVersion.updateMany({ where: { id, status: 'draft', updatedAt: new Date(revision) }, data: draftData(input) });
+    if (count === 0) throw new ApiError(409, 'CONFLICT', CHANGED);
+    // Owners see a published skill's category now, so only moveSkill changes that one.
+    await tx.skill.updateMany({ where: { id: current.skillId, versions: { none: { status: 'published' } } }, data: { category: categoryFrom(input) } });
+  });
+}
+
+/** Moves a skill to another category, for owners at once: its files do not change, so it needs no new version. */
+export async function moveSkill(db: Db, versionId: string, category: SkillCategory): Promise<void> {
+  const { count } = await db.skill.updateMany({ where: { versions: { some: { id: versionId } } }, data: { category } });
+  if (count === 0) throw notFound();
 }
 
 /** The draft that will replace this skill's current version: the open one, or a new copy of this version. */
@@ -100,9 +113,9 @@ export async function newVersion(db: Db, fromId: string): Promise<string> {
 
 /** Publishes the exact draft this admin vetted; the version it replaces is retired in the same step. */
 export async function publishDraft(db: Db, id: string, revision: string, adminId: string, now = new Date()): Promise<void> {
-  const draft = await db.skillVersion.findUnique({ where: { id } });
+  const draft = await db.skillVersion.findUnique({ where: { id }, include: { skill: { select: { category: true } } } });
   if (!draft) throw notFound();
-  const blocker = publishBlockers(draft, filesOf(draft))[0];
+  const blocker = publishBlockers({ ...draft, category: draft.skill.category }, filesOf(draft))[0];
   if (blocker) throw new ApiError(400, 'NOT_READY', blocker);
   await db.$transaction(async (tx) => {
     await tx.skillVersion.updateMany({ where: { skillId: draft.skillId, status: 'published' }, data: { status: 'retired' } });
@@ -158,7 +171,7 @@ export async function listSkills(db: Db): Promise<SkillListItem[]> {
 export async function getVersion(db: Db, id: string) {
   const version = await db.skillVersion.findUnique({
     where: { id },
-    include: { skill: { select: { slug: true, versions: { orderBy: { version: 'desc' }, select: { id: true, version: true, status: true } } } } },
+    include: { skill: { select: { slug: true, category: true, versions: { orderBy: { version: 'desc' }, select: { id: true, version: true, status: true } } } } },
   });
   if (!version) return null;
   const vetter = version.vettedBy ? await db.user.findUnique({ where: { id: version.vettedBy }, select: { email: true } }) : null;
@@ -168,6 +181,7 @@ export async function getVersion(db: Db, id: string) {
     status: version.status as SkillStatus,
     files: filesOf(version),
     slug: skill.slug,
+    category: skill.category,
     versions: skill.versions.map((item) => ({ ...item, status: item.status as SkillStatus })),
     revision: version.updatedAt.toISOString(),
     vettedByEmail: vetter?.email ?? null,
@@ -183,6 +197,7 @@ export function toDraftInput(version: SkillVersionView): SkillDraftInput {
     name: version.name,
     summary: version.summary,
     whatItDoes: version.whatItDoes,
+    category: categoryOf(version.category)?.id ?? 'none',
     files: version.files,
     origin: version.sourceUrl ? 'copied' : 'team',
     sourceUrl: version.sourceUrl ?? '',
@@ -200,10 +215,11 @@ export async function publishedSkills(db: Db): Promise<PublishedSkill[]> {
   const versions = await db.skillVersion.findMany({
     where: { status: 'published' },
     orderBy: { name: 'asc' },
-    select: { name: true, summary: true, whatItDoes: true, version: true, author: true, licence: true, sourceUrl: true, skill: { select: { slug: true } } },
+    select: { name: true, summary: true, whatItDoes: true, version: true, author: true, licence: true, sourceUrl: true, skill: { select: { slug: true, category: true } } },
   });
   return versions.map(({ skill, author, licence, sourceUrl, ...version }) => ({
     slug: skill.slug,
+    category: skill.category,
     ...version,
     credit: sourceUrl && author ? { author, licence, sourceUrl } : null,
   }));

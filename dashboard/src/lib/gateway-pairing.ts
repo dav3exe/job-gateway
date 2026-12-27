@@ -15,6 +15,8 @@ import { z } from 'zod';
 /** Before accounts, one pairing per browser was kept here; it now belongs to the password-mode owner only. */
 const LEGACY_KEY = 'job-gateway:pairing';
 const KEY_PREFIX = 'job-gateway:pairing:';
+/** Unfinished forms (lib/kept-form.ts), cleared with the pairings: signing out leaves nothing of the person's behind. */
+export const KEPT_FORM_PREFIX = 'job-gateway:form:';
 /** Fired in this tab when the pairing changes; other tabs hear the `storage` event. */
 const CHANGE_EVENT = 'job-gateway:pairing-change';
 
@@ -62,11 +64,11 @@ export function announcePairingChange(): void {
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }
 
-/** Removes every pairing kept in this browser, for signing out of an account on a shared computer. */
+/** Removes every pairing and unfinished form kept in this browser, for signing out of an account on a shared computer. */
 export function clearAllPairings(): void {
   if (typeof window === 'undefined') return;
   for (const key of Object.keys(window.localStorage)) {
-    if (key === LEGACY_KEY || key.startsWith(KEY_PREFIX)) window.localStorage.removeItem(key);
+    if (key === LEGACY_KEY || key.startsWith(KEY_PREFIX) || key.startsWith(KEPT_FORM_PREFIX)) window.localStorage.removeItem(key);
   }
   window.dispatchEvent(new Event(CHANGE_EVENT));
 }

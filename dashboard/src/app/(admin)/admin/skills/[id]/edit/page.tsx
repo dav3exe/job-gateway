@@ -27,7 +27,7 @@ export default async function EditSkillPage({ params }: Props) {
           Version {version.version}, a draft. Keep the name <span className="font-mono">{version.slug}</span> in SKILL.md: agents know the skill by it.
         </PageHeader>
       </div>
-      <SkillForm draft={{ id: version.id, revision: version.revision, values: toDraftInput(version) }} />
+      <SkillForm draft={{ id: version.id, revision: version.revision, values: toDraftInput(version), live: version.versions.some((item) => item.status === 'published') }} />
     </div>
   );
 }

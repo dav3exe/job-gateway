@@ -13,6 +13,9 @@ const paramsSchema = z.object({
   done: doneSchema.optional().catch(undefined),
   /** Which instructions to open. */
   for: z.string().max(80).optional().catch(undefined),
+  /** Inside Skills: the category that is open, or the skills the agent has. */
+  category: z.string().max(40).optional().catch(undefined),
+  show: z.literal('mine').optional().catch(undefined),
   ...pagingParamsSchema,
 });
 
@@ -20,5 +23,5 @@ const paramsSchema = z.object({
 export function AgentPageContent({ accounts }: { accounts: boolean }) {
   const parsed = paramsSchema.parse(useAddress());
   const view = parsed.view ?? (parsed.for === undefined ? 'work' : 'instructions');
-  return <AgentView view={view} status={parsed.status} done={parsed.done} asked={parsed.for} paging={readPaging(parsed)} accounts={accounts} />;
+  return <AgentView view={view} status={parsed.status} done={parsed.done} asked={parsed.for} skills={{ category: parsed.category, mine: parsed.show === 'mine' }} paging={readPaging(parsed)} accounts={accounts} />;
 }

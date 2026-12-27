@@ -4,7 +4,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { Check, Minus, Plus, Upload } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { useEffect, useRef, useState, useTransition } from 'react';
+import { useEffect, useRef, useState, useSyncExternalStore, useTransition } from 'react';
 import { Controller, useFieldArray, useForm, useWatch, type FieldErrors } from 'react-hook-form';
 import { FormField } from '@/components/form-field';
 import { Button } from '@/components/ui/button';
@@ -13,15 +13,23 @@ import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
+import { forgetForm, keepForm, readKeptForm, type KeptForm } from '@/lib/kept-form';
+import { categoryOf } from '@/lib/skill-categories';
 import { readHead } from '@/lib/skill-rules';
 import { MAIN_FILE, MAX_SKILL_BYTES, MAX_SKILL_FILES } from '@/shared/skill-rules';
 import { LICENCE_CHOICES, skillDraftSchema, unixText, type SkillDraftInput } from '@/schemas/skill.schema';
 import { addSkillAction, saveDraftAction } from './actions';
+import { CategoryPicker } from './category-picker';
 
-const EMPTY: SkillDraftInput = {
+/** No category yet: the admin has to choose one. */
+type FormValues = Omit<SkillDraftInput, 'category'> & Partial<Pick<SkillDraftInput, 'category'>>;
+
+const EMPTY: FormValues = {
   name: '',
   summary: '',
   whatItDoes: '',
+  // Named, though empty: without it an untouched form counts as changed, and would be kept.
+  category: undefined,
   files: [{ path: MAIN_FILE, text: '' }],
   origin: 'copied',
   sourceUrl: '',
@@ -45,7 +53,7 @@ const LICENCE_WORDS: Partial<Record<SkillDraftInput['licence'], string>> = { oth
 /** One part at a time: the files first, because the rest is written from them. */
 const STEPS = [
   { title: 'Add the files', fields: ['files'] },
-  { title: 'Describe it for owners', fields: ['name', 'summary', 'whatItDoes'] },
+  { title: 'Describe it for owners', fields: ['name', 'summary', 'whatItDoes', 'category'] },
   { title: 'Say where it came from', fields: ['origin', 'sourceUrl', 'sourceRef', 'author', 'licence', 'otherLicence', 'permissionNote', 'changes'] },
 ] as const satisfies readonly { title: string; fields: readonly (keyof SkillDraftInput)[] }[];
 const LAST_STEP = STEPS.length - 1;
@@ -65,9 +73,9 @@ const lineCount = (text: string): string => {
 };
 
 /** What was entered in each part, in one line, so a closed part still says what is in it. */
-function digest(step: number, values: SkillDraftInput): string {
+function digest(step: number, values: FormValues): string {
   if (step === 0) return values.files.map((file) => file.path).filter(Boolean).join(', ');
-  if (step === 1) return [values.name, values.summary].filter(Boolean).join(': ');
+  if (step === 1) return [[values.name, values.summary].filter(Boolean).join(': '), categoryOf(values.category)?.name].filter(Boolean).join(' · ');
   if (values.origin === 'team') return 'Written by our team';
   const licence = values.licence === 'other' ? values.otherLicence : values.licence === 'none' ? 'no licence found' : values.licence;
   return [values.author ? `Copied from ${values.author}` : 'Copied', licence].filter(Boolean).join(', ');
@@ -88,13 +96,43 @@ function StepMark({ number, state }: { number: number; state: 'open' | 'done' | 
  * shown as they will be stored; nothing is fetched from the original. The server checks everything again. Every part
  * stays mounted, so moving between them loses nothing.
  */
-export function SkillForm({ draft, suggestion }: { draft?: { id: string; revision: string; values: SkillDraftInput }; suggestion?: { id: string; name: string; sourceUrl: string } }) {
+interface SkillFormProps {
+  /** `live`: owners see an earlier version now, so its category is changed on the skill's page instead of here. */
+  draft?: { id: string; revision: string; values: SkillDraftInput; live: boolean };
+  suggestion?: { id: string; name: string; sourceUrl: string };
+}
+
+const never = () => () => undefined;
+
+/** The form, filled in again with what this browser kept of an unfinished one (a new skill only: a draft is saved). */
+export function SkillForm({ draft, suggestion }: SkillFormProps) {
+  const inBrowser = useSyncExternalStore(never, () => true, () => false);
+  const [round, setRound] = useState(0);
+  const keptAs = draft ? null : (suggestion?.id ?? 'new-skill');
+  return (
+    <Form
+      key={`${String(inBrowser)} ${String(round)}`}
+      draft={draft}
+      suggestion={suggestion}
+      keptAs={keptAs}
+      kept={inBrowser && keptAs ? readKeptForm(keptAs) : null}
+      onStartAgain={() => {
+        if (keptAs) forgetForm(keptAs);
+        setRound((count) => count + 1);
+      }}
+    />
+  );
+}
+
+function Form({ draft, suggestion, keptAs, kept, onStartAgain }: SkillFormProps & { keptAs: string | null; kept: KeptForm | null; onStartAgain: () => void }) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [problem, setProblem] = useState<string | null>(null);
-  const [step, setStep] = useState(0);
+  const [step, setStep] = useState(kept?.step ?? 0);
+  /** It opened with what was filled in last time. */
+  const [restored] = useState(kept !== null);
   /** How far the form has been filled in: parts after it wait, closed. A draft has every part already. */
-  const [reached, setReached] = useState(draft ? LAST_STEP : 0);
+  const [reached, setReached] = useState(draft ? LAST_STEP : (kept?.reached ?? 0));
   /** Typing SKILL.md by hand instead of choosing files. */
   const [pasting, setPasting] = useState(false);
   const [dropping, setDropping] = useState(false);
@@ -110,10 +148,10 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
     setValue,
     trigger,
     clearErrors,
-    formState: { errors },
-  } = useForm<SkillDraftInput>({ resolver: zodResolver(skillDraftSchema), defaultValues: draft?.values ?? { ...EMPTY, name: suggestion?.name ?? '', sourceUrl: suggestion?.sourceUrl ?? '' } });
+    formState: { errors, isDirty },
+  } = useForm<SkillDraftInput>({ resolver: zodResolver(skillDraftSchema), defaultValues: draft?.values ?? kept?.values ?? { ...EMPTY, name: suggestion?.name ?? '', sourceUrl: suggestion?.sourceUrl ?? '' } });
   const files = useFieldArray({ control, name: 'files' });
-  const values = useWatch({ control }) as SkillDraftInput;
+  const values = useWatch({ control }) as FormValues;
   const { files: typed, origin, licence } = values;
 
   // The part that opens is brought into view and takes the focus.
@@ -124,6 +162,10 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
     panel.current?.focus({ preventScroll: true });
     panel.current?.scrollIntoView({ block: 'nearest' });
   }, [step]);
+
+  useEffect(() => {
+    if (keptAs && (isDirty || restored)) keepForm(keptAs, { step, reached, values });
+  }, [keptAs, isDirty, restored, step, reached, values]);
 
   const goTo = (next: number) => {
     setProblem(null);
@@ -147,6 +189,7 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
         setProblem(result.message);
         return;
       }
+      if (keptAs) forgetForm(keptAs);
       router.push(`/admin/skills/${result.id ?? draft?.id ?? ''}`);
     });
   }, (found) => {
@@ -313,6 +356,22 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
             <FormField id="skill-what" label="What it does" hint="In plain words. Their agent reads this to them." error={errors.whatItDoes?.message}>
               {(props) => <Textarea {...props} rows={5} className="resize-y" {...register('whatItDoes')} />}
             </FormField>
+            {draft?.live ? null : (
+              <FormField id="skill-category" label="Category" hint="Owners open this category to find the skill." error={errors.category?.message}>
+                {(props) => (
+                  <Controller
+                    control={control}
+                    name="category"
+                    render={({ field }) => (
+                      <CategoryPicker {...props} none aria-label="Category" ref={field.ref} tabIndex={-1} value={field.value ?? ''} onValueChange={field.onChange} onBlur={field.onBlur} />
+                    )}
+                  />
+                )}
+              </FormField>
+            )}
+            {values.category === 'none' && !draft?.live ? (
+              <p className="-mt-3 bg-paper p-3 text-[0.8125rem] text-pretty">You can save this skill as a draft. To publish it, ask for a new category to be added to the site first.</p>
+            ) : null}
           </div>
   );
 
@@ -413,54 +472,64 @@ export function SkillForm({ draft, suggestion }: { draft?: { id: string; revisio
   );
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        if (saves) {
-          void onSubmit(event);
-          return;
-        }
-        event.preventDefault();
-        void goOn();
-      }}
-    >
-      <ol className="module">
-        {STEPS.map((item, index) => {
-          const open = index === step;
-          const later = index > reached;
-          const wrong = !open && needsFixing(index, errors);
-          return (
-            <li key={item.title} className="border-b border-line-soft last:border-b-0">
-              <section ref={open ? panel : undefined} tabIndex={-1} aria-labelledby={`step-${String(index)}`} aria-current={open ? 'step' : undefined} className="scroll-mt-4 outline-none">
-                <div className="relative flex items-start gap-3 p-5 sm:px-5">
-                  <StepMark number={index + 1} state={open ? 'open' : later ? 'later' : 'done'} />
-                  <div className="min-w-0 flex-1 pt-0.5">
-                    <h2 id={`step-${String(index)}`} className={`text-base font-bold ${later ? 'text-muted' : ''}`}>
-                      {item.title}
-                    </h2>
-                    {open || later ? null : <p className="mt-0.5 text-[0.8125rem] break-words text-muted">{digest(index, values)}</p>}
-                    {wrong ? <p className="mt-0.5 text-[0.8125rem] font-bold text-red">Something here is missing</p> : null}
+    <>
+      {restored ? (
+        <div role="status" className="module flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-2 text-[0.8125rem]">
+          <p>We kept what you filled in last time.</p>
+          <Button type="button" variant="text" size="text" className="min-h-8" onClick={onStartAgain}>
+            Start again
+          </Button>
+        </div>
+      ) : null}
+      <form
+        noValidate
+        onSubmit={(event) => {
+          if (saves) {
+            void onSubmit(event);
+            return;
+          }
+          event.preventDefault();
+          void goOn();
+        }}
+      >
+        <ol className="module">
+          {STEPS.map((item, index) => {
+            const open = index === step;
+            const later = index > reached;
+            const wrong = !open && needsFixing(index, errors);
+            return (
+              <li key={item.title} className="border-b border-line-soft last:border-b-0">
+                <section ref={open ? panel : undefined} tabIndex={-1} aria-labelledby={`step-${String(index)}`} aria-current={open ? 'step' : undefined} className="scroll-mt-4 outline-none">
+                  <div className="relative flex items-start gap-3 p-5 sm:px-5">
+                    <StepMark number={index + 1} state={open ? 'open' : later ? 'later' : 'done'} />
+                    <div className="min-w-0 flex-1 pt-0.5">
+                      <h2 id={`step-${String(index)}`} className={`text-base font-bold ${later ? 'text-muted' : ''}`}>
+                        {item.title}
+                      </h2>
+                      {open || later ? null : <p className="mt-0.5 text-[0.8125rem] break-words text-muted">{digest(index, values)}</p>}
+                      {wrong ? <p className="mt-0.5 text-[0.8125rem] font-bold text-red">Something here is missing</p> : null}
+                    </div>
+                    {open || later ? null : (
+                      <button
+                        type="button"
+                        aria-describedby={`step-${String(index)}`}
+                        onClick={() => goTo(index)}
+                        className="cursor-pointer pt-1 text-[0.8125rem] font-bold underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ink"
+                      >
+                        Change
+                      </button>
+                    )}
                   </div>
-                  {open || later ? null : (
-                    <button
-                      type="button"
-                      aria-describedby={`step-${String(index)}`}
-                      onClick={() => goTo(index)}
-                      className="cursor-pointer pt-1 text-[0.8125rem] font-bold underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ink"
-                    >
-                      Change
-                    </button>
-                  )}
-                </div>
-                <div className={open ? 'px-5 pb-5 sm:pr-5 sm:pl-15' : 'hidden'}>
-                  {index === 0 ? fileFields : index === 1 ? ownerFields : sourceFields}
-                  {open ? actions : null}
-                </div>
-              </section>
-            </li>
-          );
-        })}
-      </ol>
-    </form>
+                  <div className={open ? 'px-5 pb-5 sm:pr-5 sm:pl-15' : 'hidden'}>
+                    {index === 0 ? fileFields : index === 1 ? ownerFields : sourceFields}
+                    {open ? actions : null}
+                  </div>
+                </section>
+              </li>
+            );
+          })}
+        </ol>
+      </form>
+    </>
   );
 }

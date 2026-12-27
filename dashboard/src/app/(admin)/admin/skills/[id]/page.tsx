@@ -10,6 +10,7 @@ import { publishBlockers } from '@/lib/skill-rules';
 import type { SkillVersionView } from '@/services/skill.service';
 import { BackToSkills } from '../back-to-skills';
 import { loadVersion } from '../load-version';
+import { MoveSkill } from '../move-skill';
 import { PublishPanel, VersionActions } from '../publish-panel';
 
 interface Props {
@@ -100,6 +101,7 @@ export default async function SkillPage({ params }: Props) {
             <VersionActions id={version.id} published={version.status === 'published'} draftId={draft?.id ?? null} />
           </Module>
         )}
+        {version.status === 'published' ? <MoveSkill id={version.id} name={version.name} category={version.category} /> : null}
         <Source version={version} />
         {earlier.length > 0 ? (
           <Module title="Earlier versions">

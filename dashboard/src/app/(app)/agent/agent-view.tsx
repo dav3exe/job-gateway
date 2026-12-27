@@ -30,6 +30,8 @@ interface AgentViewProps {
   status: Filter;
   done: Done | undefined;
   asked: string | undefined;
+  /** Which page inside Skills is open. */
+  skills: { category: string | undefined; mine: boolean };
   paging: Paging;
   accounts: boolean;
 }
@@ -38,7 +40,7 @@ interface AgentViewProps {
  * The Agent page: four pages behind one switcher (Tolu, 23 Dec 2026), so each thing has its own room. Skills and
  * notifications come from our own server, so they are there only with accounts.
  */
-export function AgentView({ view, status, done, asked, paging, accounts }: AgentViewProps) {
+export function AgentView({ view, status, done, asked, skills, paging, accounts }: AgentViewProps) {
   const api = useJobsApi();
   const source = useDataSource();
   const drafts = useQuery(waitingDrafts(api));
@@ -62,7 +64,7 @@ export function AgentView({ view, status, done, asked, paging, accounts }: Agent
       {current === 'instructions' ? <InstructionsPage asked={asked} /> : null}
       {current === 'skills' ? (
         <>
-          <SkillsModule gateway={source === 'gateway'} />
+          <SkillsModule gateway={source === 'gateway'} {...skills} />
           <ScrollToHash />
         </>
       ) : null}

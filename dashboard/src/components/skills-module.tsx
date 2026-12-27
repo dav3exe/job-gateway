@@ -1,17 +1,21 @@
 'use client';
 
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery } from '@tanstack/react-query';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
+import Link from 'next/link';
+import type { CSSProperties } from 'react';
 import { Module } from '@/components/module';
 import { RetryButton } from '@/components/retry-button';
-import { SkillCredit } from '@/components/skill-credit';
+import { SkillArt } from '@/components/skill-art';
 import { SkillSuggestions } from '@/components/skill-suggestions';
-import { Button } from '@/components/ui/button';
+import { SkillGrid, type SkillEntry } from '@/components/skill-tile';
+import { skillPages, useSkillPages } from '@/hooks/use-skill-pages';
 import { GatewayError } from '@/lib/gateway-core';
 import { browserGateway, type SkillState } from '@/lib/gateway-browser';
 import { gatewayKeys } from '@/lib/query-keys';
-import { skillView, type SkillAction, type SkillView } from '@/lib/skill-state';
-import { cn } from '@/lib/utils';
-import { publishedSkillsSchema, skillPackageSchema, type PublishedSkill, type SkillPackage } from '@/schemas/skill.schema';
+import { categoryOf, SKILL_CATEGORIES } from '@/lib/skill-categories';
+import { skillView } from '@/lib/skill-state';
+import { publishedSkillsSchema, type PublishedSkill } from '@/schemas/skill.schema';
 
 /** The catalogue changes a few times a month, and every read wakes the free database. */
 const STALE_MS = 10 * 60_000;
@@ -22,23 +26,24 @@ async function fetchSkills(): Promise<PublishedSkill[]> {
   return publishedSkillsSchema.parse(await response.json()).data;
 }
 
-/** One skill with its files, from our own server, for the browser to hand to the owner's gateway. */
-async function fetchPackage(slug: string): Promise<SkillPackage> {
-  const response = await fetch(`/api/skills/${encodeURIComponent(slug)}`);
-  if (response.status === 404) throw new Error('This skill was taken down. Reload the page.');
-  if (!response.ok) throw new Error(`Reading the skill failed (${String(response.status)}). Try again.`);
-  return skillPackageSchema.parse(await response.json()).data;
-}
-
 /** Can this browser add skills: only with the paired gateway answering, and one new enough to know about them. */
 type Adding = { can: true; states: Map<string, SkillState> } | { can: false; why: string | null; retry?: () => Promise<unknown> };
 
+interface SkillsModuleProps {
+  gateway: boolean;
+  /** The category the address opens, if it names one. */
+  category: string | undefined;
+  /** The address opens the skills the agent already has. */
+  mine: boolean;
+}
+
 /**
- * The Agent page's list of published skills, from our own server (accounts only), with or without a paired gateway.
+ * The published skills, from our own server (accounts only), with or without a paired gateway: categories first, each
+ * opening its own page of skills (Tolu, 27 Dec 2026).
  * With it (S2), each skill can be added to the owner's agent: the browser hands the skill to the gateway, and the
  * agent explains it and asks the owner in its own chat. Where each skill stands comes from the gateway.
  */
-export function SkillsModule({ gateway }: { gateway: boolean }) {
+export function SkillsModule({ gateway, category, mine }: SkillsModuleProps) {
   const skills = useQuery({ queryKey: ['account', 'skills'], queryFn: fetchSkills, staleTime: STALE_MS });
   const states = useQuery({ queryKey: gatewayKeys.skillStates(), queryFn: () => browserGateway.skillStates(), enabled: gateway, retry: false });
   const count = skills.data?.length ?? 0;
@@ -78,95 +83,106 @@ export function SkillsModule({ gateway }: { gateway: boolean }) {
           {adding.retry ? <RetryButton onRetry={adding.retry} /> : null}
         </div>
       ) : null}
-      <SkillGroups skills={skills.data} states={adding.can ? adding.states : null} />
+      <SkillPages skills={skills.data} states={adding.can ? adding.states : null} category={category} mine={mine} />
       <SkillSuggestions />
     </>
   );
 }
 
-/** What the agent can get, then what it has. With no gateway here, nothing can be added, so it is one plain list. */
-function SkillGroups({ skills, states }: { skills: PublishedSkill[]; states: Map<string, SkillState> | null }) {
-  const rows = skills.map((skill) => ({ skill, view: states ? skillView(states.get(skill.slug), skill.version) : null }));
-  const groups = states
-    ? [
-        { title: 'You can add', rows: rows.filter((row) => !row.view?.added) },
-        { title: 'Your agent has', rows: rows.filter((row) => row.view?.added) },
-      ]
-    : [{ title: 'Skills', rows }];
-  return groups
-    .filter((group) => group.rows.length > 0)
-    .map((group, index) => (
-      <Module key={group.title} id={index === 0 ? 'skills' : undefined} title={group.title} aside={`${String(group.rows.length)} ${group.rows.length === 1 ? 'skill' : 'skills'}`} className="scroll-mt-2">
-        <ul>
-          {group.rows.map(({ skill, view }) => (
-            <SkillRow key={skill.slug} skill={skill} view={view} />
-          ))}
-        </ul>
-      </Module>
-    ));
-}
+const countOf = (count: number): string => `${String(count)} ${count === 1 ? 'skill' : 'skills'}`;
+const HEAD_LINK = 'inline-flex min-h-8 items-center gap-1.5 text-sm font-medium text-ink';
 
-/**
- * One skill: its name and one line, opening on what it does and whose work it builds on. Its one button is always at
- * the right, and a sentence shows under it only while the agent has to ask the owner or after something did not work.
- * `view` is null when this browser cannot add skills (no buttons then).
- */
-function SkillRow({ skill, view }: { skill: PublishedSkill; view: SkillView | null }) {
-  const client = useQueryClient();
-  const send = useMutation({
-    mutationFn: async (action: SkillAction) => (action === 'remove' ? browserGateway.removeSkill(skill.slug) : browserGateway.offerSkill(await fetchPackage(skill.slug))),
-    onSuccess: (saved) => {
-      client.setQueryData<SkillState[]>(gatewayKeys.skillStates(), (old) => [...(old ?? []).filter((item) => item.slug !== saved.slug), saved]);
-    },
-  });
-  const action = view?.action ?? null;
+function SkillPages({ skills, states, category, mine }: { skills: PublishedSkill[]; states: Map<string, SkillState> | null; category: string | undefined; mine: boolean }) {
+  const entries: SkillEntry[] = skills.map((skill) => ({ skill, view: states ? skillView(states.get(skill.slug), skill.version) : null }));
+  const owned = entries.filter((entry) => entry.view?.added);
+  const inCategory = (id: string) => entries.filter((entry) => entry.skill.category === id);
+  const opened = categoryOf(category);
+  const openPage = useSkillPages(mine ? 'mine' : (opened?.id ?? 'all'));
+  const back = (
+    <Link href={skillPages.all} scroll={false} prefetch={false} onClick={(event) => openPage(event, opened?.id)} className={`${HEAD_LINK} group self-start no-underline hover:underline`}>
+      <ArrowLeft aria-hidden className="size-4 transition-transform duration-300 ease-land group-hover:-translate-x-1" strokeWidth={1.75} />
+      All categories
+    </Link>
+  );
+
+  if (mine) {
+    return (
+      <>
+        {back}
+        <h2 className="text-lg font-bold">Skills your agent has</h2>
+        {owned.length > 0 ? <SkillGrid entries={owned} /> : <p className="text-[0.8125rem] text-muted">{states ? 'Your agent has no skills yet.' : null}</p>}
+      </>
+    );
+  }
+
+  if (opened) {
+    const inside = inCategory(opened.id);
+    const has = inside.filter((entry) => entry.view?.added).length;
+    return (
+      <>
+        {back}
+        <section aria-labelledby="skill-category" className="module grid sm:grid-cols-[18.75rem_minmax(0,1fr)]">
+          <SkillArt category={opened.id} playing className="max-sm:h-26 sm:h-37" />
+          <div className="self-center px-4 py-4 sm:px-7">
+            <h2 id="skill-category" className="text-2xl font-bold">
+              {opened.name}
+            </h2>
+            <p className="mt-0.5 text-[0.9375rem] text-pretty text-muted">{opened.line}</p>
+            <p className="num mt-2 text-[0.8125rem]">
+              {countOf(inside.length)}.{has > 0 ? ` Your agent has ${String(has)}.` : null}
+            </p>
+          </div>
+        </section>
+        <SkillGrid entries={inside} />
+      </>
+    );
+  }
+
   return (
-    <li className="relative border-b border-line-soft last:border-b-0">
-      <details className="group">
-        <summary
-          className={cn(
-            'cursor-pointer list-none px-5 py-4 text-[0.8125rem] transition-colors duration-200 ease-out hover:bg-paper focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden',
-            view && 'pr-32',
-          )}
-        >
-          <span className="block font-bold break-words">{skill.name}</span>
-          <span className="block max-w-[70ch] text-pretty break-words text-muted">{skill.summary}</span>
-          <span className="mt-1 block font-medium underline decoration-edge underline-offset-4 group-open:hidden">See what it does</span>
-          <span className="mt-1 hidden font-medium underline decoration-edge underline-offset-4 group-open:block">Show less</span>
-        </summary>
-        <div className="flex flex-col gap-3 px-5 pt-1 pb-4">
-          <p className="max-w-[70ch] text-[0.8125rem] break-words whitespace-pre-line">{skill.whatItDoes}</p>
-          <p className="num text-xs text-muted">
-            Version {skill.version}
-            {view?.olderVersion ? `. Your agent has version ${String(view.olderVersion)}.` : null}
-          </p>
-          {action === 'update' ? (
-            <Button type="button" variant="text" size="text" className="self-start" disabled={send.isPending} onClick={() => send.mutate('remove')}>
-              Remove from my agent
-            </Button>
-          ) : null}
-          {skill.credit ? <SkillCredit {...skill.credit} /> : null}
-        </div>
-      </details>
-      {action ? (
-        <Button
-          type="button"
-          variant={action === 'remove' ? 'ghost' : 'default'}
-          className="absolute top-4 right-5 min-w-20"
-          aria-label={`${view?.actionLabel ?? ''}: ${skill.name}`}
-          disabled={send.isPending}
-          aria-busy={send.isPending}
-          onClick={() => send.mutate(action)}
-        >
-          {send.isPending ? 'Sending…' : view?.actionLabel}
-        </Button>
-      ) : null}
-      <div role="status">{view?.line ? <p className="max-w-[calc(70ch+2rem)] px-5 pb-3 text-[0.8125rem] text-pretty break-words">{view.line}</p> : null}</div>
-      {send.isError ? (
-        <p role="alert" className="max-w-[calc(70ch+2rem)] px-5 pb-3 text-[0.8125rem] text-pretty text-red">
-          {send.error instanceof Error ? send.error.message : 'That did not work. Try again.'}
-        </p>
-      ) : null}
-    </li>
+    <>
+      <div className="mt-1 flex flex-wrap items-center justify-between gap-x-5 gap-y-1">
+        <h2 id="skills" className="scroll-mt-2 text-lg font-bold">
+          Choose a category
+        </h2>
+        {owned.length > 0 ? (
+          <Link href={skillPages.mine} scroll={false} prefetch={false} onClick={openPage} className={`${HEAD_LINK} group num underline`}>
+            See the {owned.length === 1 ? 'skill' : countOf(owned.length)} your agent has
+            <ArrowRight aria-hidden className="size-4 transition-transform duration-300 ease-land group-hover:translate-x-1" strokeWidth={1.75} />
+          </Link>
+        ) : null}
+      </div>
+      <ul className="skill-grid">
+        {/* A category with nothing in it would only be a dead end. */}
+        {SKILL_CATEGORIES.filter(({ id }) => inCategory(id).length > 0).map(({ id, name, line }, index) => {
+          const has = inCategory(id).filter((entry) => entry.view?.added).length;
+          return (
+            <li key={id} className="skill-tile is-category" style={{ '--i': index } as CSSProperties}>
+              <SkillArt category={id} className="border-line-soft max-sm:border-r sm:border-b" />
+              <div className="flex-1 px-5 pt-4 max-sm:px-3.5">
+                <h3 className="text-base leading-snug font-bold">
+                  <Link
+                    href={skillPages.category(id)}
+                    scroll={false}
+                    prefetch={false}
+                    onClick={(event) => openPage(event, id)}
+                    className="text-ink no-underline after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ink"
+                  >
+                    {name}
+                  </Link>
+                </h3>
+                <p className="mt-1 text-[0.8125rem] text-pretty text-muted">{line}</p>
+              </div>
+              <div className="num flex items-center justify-between gap-3 px-5 pt-4 pb-5 text-[0.8125rem] text-muted max-sm:px-3.5 max-sm:pt-2 max-sm:pb-3.5">
+                <span>
+                  {countOf(inCategory(id).length)}
+                  {has > 0 ? `, your agent has ${String(has)}` : null}
+                </span>
+                <ArrowRight aria-hidden className="lean size-4.5 text-ink" strokeWidth={1.5} />
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </>
   );
 }

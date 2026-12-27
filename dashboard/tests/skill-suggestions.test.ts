@@ -74,7 +74,7 @@ const suggest = async (over: Record<string, unknown> = {}) => {
 const mine = async () => ((await (await route.GET()).json()) as { data: { items: MySuggestion[] } }).data.items;
 
 const draft = (over: Partial<SkillDraftInput> = {}): SkillDraftInput => ({
-  name: 'Cover letter', summary: 'Writes a short letter.', whatItDoes: 'Your agent writes a letter.', origin: 'copied', sourceUrl: LINK, sourceRef: 'a1b2c3d', author: 'Ada Example', licence: 'MIT',
+  name: 'Cover letter', summary: 'Writes a short letter.', whatItDoes: 'Your agent writes a letter.', category: 'applications', origin: 'copied', sourceUrl: LINK, sourceRef: 'a1b2c3d', author: 'Ada Example', licence: 'MIT',
   otherLicence: '', changes: 'Removed an advert.', permissionNote: '',
   files: [{ path: 'SKILL.md', text: '---\nname: cover-letter\ndescription: Use for a cover letter.\n---\n\nWrite it.\n' }, { path: 'LICENSE', text: 'MIT License. Copyright Ada Example.' }],
   ...over,

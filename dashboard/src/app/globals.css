@@ -912,3 +912,186 @@ details[open] > summary .fold-chevron {
 .page-shell .text-\[0\.6875rem\] {
   font-size: 0.75rem;
 }
+/*
+ * Skills (skills-module.tsx): category tiles with a drawing that moves, and skill tiles with one ink bar that slides
+ * along the top to the tile pointed at.
+ */
+.skill-grid {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(max(17.5rem, (100% - 3rem) / 4), 1fr));
+  gap: 1rem;
+}
+.skill-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  background: #fff;
+  transition: border-color 200ms ease-out;
+  animation: tile-lands 420ms var(--ease-land) backwards;
+  animation-delay: calc(min(var(--i, 0), 12) * 35ms);
+}
+.skill-tile:hover,
+.skill-tile:focus-within {
+  border-color: var(--color-ink);
+}
+@keyframes tile-lands {
+  from {
+    opacity: 0;
+    translate: 0 10px;
+  }
+}
+.skill-tile .lean {
+  transition: transform 320ms var(--ease-land);
+}
+.skill-tile:hover .lean {
+  transform: translateX(4px);
+}
+.skill-grid.has-bar::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  width: var(--bar-w, 0);
+  height: 3px;
+  background: var(--color-ink);
+  transform: translate(var(--bar-x, 0), var(--bar-y, 0));
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease-out;
+}
+.skill-grid.has-bar[data-bar]::before {
+  opacity: 1;
+}
+.skill-grid.has-bar[data-bar="moving"]::before {
+  transition: opacity 200ms ease-out, transform 320ms var(--ease-land), width 320ms var(--ease-land);
+}
+.skill-art {
+  display: grid;
+  place-items: center;
+  height: 8.25rem;
+  overflow: hidden;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  transition: background-color 240ms ease-out, color 240ms ease-out;
+}
+.skill-art svg {
+  width: 16.25rem;
+  height: 6.5rem;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: square;
+}
+.skill-art .art-fill {
+  fill: var(--color-paper);
+}
+.skill-art .art-move {
+  transform-box: fill-box;
+  transform-origin: var(--o, center);
+}
+.skill-art .art-fill,
+.skill-art .art-move {
+  transition: transform 520ms var(--ease-land), fill 240ms ease-out;
+}
+.skill-art .art-draw {
+  stroke-dasharray: 1;
+  stroke-dashoffset: var(--r0, 1);
+  transition: stroke-dashoffset 550ms var(--ease-land);
+}
+.skill-art.is-playing,
+:is(.skill-tile, .skill-choice):is(:hover, :has(:focus-visible)) .skill-art,
+.skill-choice[data-state="checked"] .skill-art {
+  background: var(--color-ink);
+  color: #fff;
+}
+.skill-art.is-playing .art-fill,
+:is(.skill-tile, .skill-choice):is(:hover, :has(:focus-visible)) .art-fill,
+.skill-choice[data-state="checked"] .art-fill {
+  fill: var(--color-ink);
+}
+.skill-art.is-playing .art-move,
+:is(.skill-tile, .skill-choice):is(:hover, :has(:focus-visible)) .art-move,
+.skill-choice[data-state="checked"] .art-move {
+  transform: var(--to);
+}
+.skill-art.is-playing .art-draw,
+:is(.skill-tile, .skill-choice):is(:hover, :has(:focus-visible)) .art-draw,
+.skill-choice[data-state="checked"] .art-draw {
+  stroke-dashoffset: 0;
+}
+.skill-art.is-playing .art-move {
+  animation: art-moves 800ms var(--ease-land) 150ms backwards;
+}
+.skill-art.is-playing .art-draw {
+  animation: art-draws 900ms var(--ease-land) 150ms backwards;
+}
+@keyframes art-moves {
+  from {
+    transform: none;
+  }
+}
+@keyframes art-draws {
+  from {
+    stroke-dashoffset: var(--r0, 1);
+  }
+}
+/* One category in the admin's picker: the same drawing, smaller. */
+.skill-choice {
+  min-width: 0;
+  border: 1px solid var(--color-line);
+  background: #fff;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 200ms ease-out;
+}
+.skill-choice:hover,
+.skill-choice[data-state="checked"] {
+  border-color: var(--color-ink);
+}
+.skill-choice .skill-art {
+  height: 4rem;
+}
+.skill-choice .skill-art svg {
+  width: 7.5rem;
+  height: 3rem;
+}
+/* On a phone a category is a row: its drawing at the left. */
+@media (max-width: 639px) {
+  .skill-grid {
+    gap: 0.5rem;
+  }
+  .skill-tile.is-category {
+    display: grid;
+    grid-template-columns: 6rem minmax(0, 1fr);
+  }
+  .skill-tile.is-category .skill-art {
+    grid-row: 1 / 3;
+    height: 100%;
+  }
+  .skill-tile.is-category .skill-art svg {
+    width: 9.375rem;
+    height: 3.75rem;
+    margin-inline: -1.875rem;
+  }
+}
+/* A category's drawing glides from its tile to the top of its page, and back. */
+::view-transition-group(skill-art) {
+  animation-duration: 420ms;
+  animation-timing-function: var(--ease-land);
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 220ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .skill-tile,
+  .skill-art .art-move,
+  .skill-art .art-draw {
+    animation: none !important;
+  }
+}
