@@ -61,7 +61,7 @@
     "@types/qrcode-terminal": "0.12.2",
     "@types/supertest": "7.2.1",
     "eslint": "10.17.0",
-    "prisma": "7.10.1",
+    "prisma": "8.0.1",
     "supertest": "7.3.2",
     "tsx": "4.23.16",
     "typescript": "5.9.3",
