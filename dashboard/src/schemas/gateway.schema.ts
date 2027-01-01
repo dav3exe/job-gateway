@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jobOutcomeSchema, jobStatusSchema } from '@/shared/website.schema';
+import { jobOutcomeSchema, jobStatusSchema, type JobOutcome } from '@/shared/website.schema';
 
 /** Mirrors the gateway API's response shapes (src/services/*.service.ts DTOs), field names unchanged. */
 

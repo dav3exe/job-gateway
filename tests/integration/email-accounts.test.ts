@@ -32,6 +32,7 @@ const inbox = z.strictObject({
   senders: z.array(z.string()),
   enabled: z.boolean(),
   checkReplies: z.boolean(),
+  checkUnnamed: z.boolean(),
   passwordSet: z.literal(true),
   lastCheckedAt: z.string().nullable(),
   lastError: z.string().nullable(),

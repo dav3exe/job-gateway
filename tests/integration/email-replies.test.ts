@@ -106,8 +106,8 @@ afterEach(async () => {
   await db.cleanup();
 });
 
-const addInbox = (address = 'owner@example.com', checkReplies = true) =>
-  db.prisma.emailAccount.create({ data: { address, host: 'imap.example.com', password: encrypt('not-a-real-password', KEY), senders: 'alerts@jobs.example', enabled: false, checkReplies } });
+const addInbox = (address = 'owner@example.com', checkReplies = true, checkUnnamed = true) =>
+  db.prisma.emailAccount.create({ data: { address, host: 'imap.example.com', password: encrypt('not-a-real-password', KEY), senders: 'alerts@jobs.example', enabled: false, checkReplies, checkUnnamed } });
 
 let count = 0;
 async function applied(company: string | null, { title = 'Registered Nurse', days = 10, ...fields }: Record<string, unknown> & { title?: string; days?: number } = {}): Promise<string> {
@@ -171,7 +171,7 @@ describe('finding replies', () => {
   });
 
   it('finds a company inside an email from a hiring system, and passes over other companies', async () => {
-    await addInbox();
+    await addInbox(undefined, true, false);
     const job = await applied('Lakeside Dental Group', { title: 'Receptionist' });
     mail.add(email({ from: 'no-reply@us.greenhouse-mail.io', name: 'Hiring', subject: 'Thank you for applying', text: 'We received your application to Lakeside Dental Group.' }));
     mail.add(email({ from: 'no-reply@us.greenhouse-mail.io', name: 'Hiring', subject: 'Thank you for applying', text: 'We received your application to Pinecrest.' }));
@@ -181,7 +181,7 @@ describe('finding replies', () => {
   });
 
   it.each([['Acme Labs', 'AcmeLabs'], ['AcmeLabs', 'Acme Labs']])('finds %s written as %s in the sender, the subject or the text', async (saved, written) => {
-    await addInbox();
+    await addInbox(undefined, true, false);
     await applied(saved);
     const system = { from: 'no-reply@us.greenhouse-mail.io', name: 'Hiring', subject: 'An update', text: 'We chose other candidates.' };
     mail.add(email({ ...system, name: written }));
@@ -414,9 +414,9 @@ describe('emails that name no company', () => {
 
     await accounts.update(inbox.id, { checkUnnamed: false });
     expect((await list()).items).toEqual([]);
-    mail.opened.length = 0;
+    const opened = mail.opened.length;
     await replies.checkAll();
-    expect(mail.opened).toEqual([]);
+    expect(mail.opened).toHaveLength(opened);
   });
 
   it('go to the job the agent chooses, or answers for', async () => {
