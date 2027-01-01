@@ -39,7 +39,7 @@ describe('waitingCompanies', () => {
       [reply(), reply({ jobId: 'j2', company: 'maple grove hospital', appliedAt: '2026-12-20T10:00:00Z', appliedWith: 'sam@example.com', search: 'applied_inbox' }), reply({ jobId: 'j3', company: 'Bright', appliedAt: '2026-12-21T10:00:00Z' }), reply({ jobId: 'j4', company: null })],
       NOW,
     );
-    expect(companies.map(({ name, when }) => [name, when])).toEqual([['Bright', 'Applied 21 Dec'], ['maple grove hospital', 'Applied 20 Dec']]);
+    expect(companies.map(({ name, when }) => [name, when])).toEqual([['Bright', '21 Dec'], ['maple grove hospital', '20 Dec']]);
     expect(companies[1]?.where.split('\n')).toEqual(['You applied with sam@example.com', expect.stringContaining("don't know which email address") as string]);
     expect(unnamed).toBe(1);
   });
