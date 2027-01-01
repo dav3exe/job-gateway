@@ -31,7 +31,7 @@ const WIDE = 'hidden @min-[44rem]:flex';
 type Status = { ok: boolean; message: string } | null;
 
 /** The inboxes the gateway uses, what each is for, and who the owner is waiting to hear from. */
-export function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaultSenders: string[] } | null }) {
+export function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaultSenders: string[]; canCheckUnnamed: boolean } | null }) {
   // A gateway from before the check for replies has no such route: the screen then leaves it out.
   const expected = useQuery({ queryKey: gatewayKeys.expectedReplies(), queryFn: () => browserGateway.expectedReplies().catch(() => null) });
   if (!inboxes) {
@@ -56,7 +56,7 @@ export function InboxesTab({ inboxes }: { inboxes: { items: EmailInbox[]; defaul
           </p>
         }
       >
-        <EmailInboxForm key={String(canCheckReplies)} defaultSenders={inboxes.defaultSenders} canCheckReplies={canCheckReplies} />
+        <EmailInboxForm key={String(canCheckReplies)} defaultSenders={inboxes.defaultSenders} canCheckReplies={canCheckReplies} canCheckUnnamed={inboxes.canCheckUnnamed} />
       </AddSourcePanel>
       {expected.data && items.some((inbox) => inbox.checkReplies) ? <WaitingCompanies items={expected.data.items} /> : null}
       {items.length > 0 ? (
@@ -159,7 +159,7 @@ function InboxRow({ inbox, canCheckReplies, columns }: { inbox: EmailInbox; canC
 /** Opened under its row: the two choices, and under them what is changed less often. Nothing changes until Save. */
 function EditInbox({ id, inbox, canCheckReplies, onStatus, onClose }: { id: string; inbox: EmailInbox; canCheckReplies: boolean; onStatus: (status: Status) => void; onClose: () => void }) {
   const { removeEmailInbox, setEmailInboxUse } = useSourceActions();
-  const [use, setUse] = useState<InboxUse>({ alerts: inbox.enabled, replies: inbox.checkReplies === true });
+  const [use, setUse] = useState<InboxUse>({ alerts: inbox.enabled, replies: inbox.checkReplies === true, ...(inbox.checkUnnamed === undefined ? {} : { unnamed: inbox.checkUnnamed }) });
   const [confirming, setConfirming] = useState(false);
   const [pending, startTransition] = useTransition();
 
@@ -179,9 +179,9 @@ function EditInbox({ id, inbox, canCheckReplies, onStatus, onClose }: { id: stri
   };
 
   return (
-    <div id={id} role="group" aria-label={`Edit ${inbox.address}`} aria-busy={pending} className="mx-5 mb-3 border border-ink p-3.5">
+    <div id={id} role="group" aria-label={`Edit ${inbox.address}`} aria-busy={pending} className="has-settled mx-5 mb-4 border border-ink p-4 sm:px-7 sm:py-6">
       <InboxUses id={id} value={use} onChange={setUse} canCheckReplies={canCheckReplies} />
-      <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+      <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-line-soft pt-5">
         <div className="flex gap-1.5">
           <Button type="button" aria-pressed disabled={pending} onClick={save}>
             {pending ? 'Saving…' : 'Save'}

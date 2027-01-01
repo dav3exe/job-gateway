@@ -10,6 +10,8 @@ import {
   healthSchema,
   instructionsSchema,
   expectedRepliesSchema,
+  repliesSchema,
+  type ReplyResult,
   jobHistorySchema,
   jobPageSchema,
   jobSchema,
@@ -170,11 +172,16 @@ export function createGatewayApi(call: GatewayCall, remove: GatewayRemove) {
     emailInboxes: () => call('/api/email-accounts', emailInboxListSchema),
     /** Who the owner is waiting to hear from (owner key only). */
     expectedReplies: () => call('/api/replies/expected', expectedRepliesSchema),
-    addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean }) =>
+    /** Emails that may answer an application and that nobody has answered yet, oldest first. */
+    replies: () => call('/api/replies', repliesSchema),
+    answerReply: (id: string, body: { result: ReplyResult; jobId?: string }) => call(`/api/replies/${encodeURIComponent(id)}/report`, z.unknown(), { method: 'POST', body: JSON.stringify(body) }),
+    /** Which job an email is about; null when it is not about the one it was matched to. */
+    setReplyJob: (id: string, jobId: string | null) => call(`/api/replies/${encodeURIComponent(id)}/job`, z.unknown(), { method: 'PUT', body: JSON.stringify({ jobId }) }),
+    addEmailInbox: (body: { address: string; password: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean; checkUnnamed?: boolean }) =>
       call('/api/email-accounts', emailInboxSchema, { method: 'POST', body: JSON.stringify(body) }),
     updateEmailInbox: (
       id: string,
-      body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
+      body: { password?: string; host?: string; port?: number; senders?: string[]; enabled?: boolean; checkReplies?: boolean; checkUnnamed?: boolean; instructions?: string | null; sendPolicy?: SendPolicy | null },
     ) => call(`/api/email-accounts/${encodeURIComponent(id)}`, emailInboxSchema, { method: 'PATCH', body: JSON.stringify(body) }),
     removeEmailInbox: (id: string) => remove(`/api/email-accounts/${encodeURIComponent(id)}`),
     /** How the owner likes things done, for every agent. */

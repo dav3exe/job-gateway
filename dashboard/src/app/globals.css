@@ -500,6 +500,25 @@
       background-color: var(--color-red-tint);
     }
   }
+  /* Something that comes and goes with a choice (components/reveal.tsx): fades while it opens to its own height. */
+  .reveal {
+    display: grid;
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transition: grid-template-rows 360ms cubic-bezier(0.4, 0, 0.2, 1), opacity 320ms ease-in-out;
+  }
+  .reveal[data-open="true"] {
+    grid-template-rows: 1fr;
+    opacity: 1;
+  }
+  .reveal > div {
+    min-height: 0;
+    overflow: hidden;
+  }
+  /* A block that takes another's place in an open panel fades in. */
+  .has-settled {
+    animation: settle 220ms ease-out;
+  }
   /* A row of filters: quiet grey ground, the choice in ink. */
   .filter-row {
     position: relative;
@@ -874,7 +893,8 @@ details[open] > summary .fold-chevron {
   .count-in,
   .overlay,
   .dialog,
-  .has-arrived {
+  .has-arrived,
+  .has-settled {
     animation-duration: 1ms !important;
   }
   .button-busy::after {

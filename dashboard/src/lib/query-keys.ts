@@ -10,6 +10,9 @@ export const gatewayKeys = {
   /** Everything built from jobs: lists, decisions, drafts, counts. Job mutations invalidate this. */
   jobs: () => [...gatewayKeys.all, 'jobs'] as const,
   job: (id: string) => [...gatewayKeys.jobs(), 'detail', id] as const,
+  /** Emails waiting for the owner. With the jobs, because answering one changes its job. */
+  replies: () => [...gatewayKeys.jobs(), 'replies'] as const,
+  replyJobs: (ids: string[]) => [...gatewayKeys.jobs(), 'reply-jobs', ids] as const,
   jobHistory: (id: string) => [...gatewayKeys.jobs(), 'history', id] as const,
   jobList: (params: Record<string, string | number | undefined>) => [...gatewayKeys.jobs(), 'list', params] as const,
   /** One page of the Agent page's decisions (see decisionPage there). */

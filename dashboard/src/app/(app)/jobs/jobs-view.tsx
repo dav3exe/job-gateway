@@ -20,6 +20,7 @@ import { newerPage, olderPage, pageNumber, setPaging, type Paging } from '@/lib/
 import { gatewayKeys } from '@/lib/query-keys';
 import { useArrivals } from '@/hooks/use-arrivals';
 import { useListPlace } from '@/hooks/use-list-place';
+import { useReplies } from '@/hooks/use-replies';
 import { hasNoSources, openStep } from '@/lib/setup';
 import { setupLinks } from '@/lib/setup-links';
 import { cn } from '@/lib/utils';
@@ -27,6 +28,7 @@ import type { Job, JobStatus } from '@/schemas/gateway.schema';
 import { CaughtUp } from './caught-up';
 import { JOB_SOURCES } from './job-sources';
 import Loading from './loading';
+import { UnnamedReplies, UnnamedRepliesRow } from './unnamed-replies';
 
 /** Jobs per page. */
 const PAGE_SIZE = 15;
@@ -67,10 +69,12 @@ interface HrefOptions {
   from?: SourcePlatform[];
   paging?: Paging;
   draft?: 'pending' | undefined;
+  /** Opens the emails that name no company. */
+  unnamed?: boolean;
 }
 
 /** Every link on this page keeps its state in the URL, so the minute refresh and Back keep your place. */
-function href(status: JobStatus, { view = 'jobs', auto = false, job, from = [], paging = { trail: [] }, draft }: HrefOptions = {}): string {
+function href(status: JobStatus, { view = 'jobs', auto = false, job, from = [], paging = { trail: [] }, draft, unnamed = false }: HrefOptions = {}): string {
   const params = new URLSearchParams();
   setPaging(params, paging);
   if (view !== 'jobs') params.set('view', view);
@@ -79,6 +83,7 @@ function href(status: JobStatus, { view = 'jobs', auto = false, job, from = [], 
   else if (!auto) params.set('status', status);
   if (from.length > 0) params.set('from', from.join(','));
   if (job) params.set('job', job);
+  if (unnamed) params.set('emails', 'unnamed');
   const text = params.toString();
   return text ? `/jobs?${text}` : '/jobs';
 }
@@ -94,6 +99,8 @@ export interface JobsAddress {
   view: View;
   draft: 'pending' | undefined;
   selectedId: string | undefined;
+  /** The emails that name no company are open, in the place of a job. */
+  unnamed: boolean;
   from: SourcePlatform[];
   paging: Paging;
   /** Opened without a status: New, or the shortlist when nothing is new (see below). */
@@ -106,7 +113,7 @@ export interface JobsAddress {
  * opens on an empty list while there is work waiting (Tolu, 12 Dec 2026). A chosen status is kept.
  */
 export function JobsView({ address }: { address: JobsAddress }) {
-  const { view, draft, selectedId, from, paging, pickForMe } = address;
+  const { view, draft, selectedId, unnamed, from, paging, pickForMe } = address;
   const api = useJobsApi();
   const source = useDataSource();
   const hosted = onOurServer(source);
@@ -136,7 +143,20 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const shortlistQuery = useQuery({ queryKey: gatewayKeys.jobList(shortlistParams), queryFn: () => api.jobs(shortlistParams), enabled: pickForMe });
   const useShortlist = wantShortlist && (shortlistQuery.data?.items.length ?? 0) > 0;
   const status: JobStatus = useShortlist ? 'shortlisted' : address.status;
-  const list = useShortlist ? shortlistQuery.data : listQuery.data;
+  const replies = useReplies();
+  /** The unanswered email about each job, the oldest first. */
+  const replyOf = new Map([...replies.matched].reverse().map((reply) => [reply.jobs[0]?.jobId ?? '', reply]));
+  // Jobs with a new reply come first. With a source chosen they stay in their places, marked all the same.
+  const replyIds = draft || platform ? [] : [...new Set(replies.matched.filter((reply) => reply.jobs[0]?.status === status).map((reply) => reply.jobs[0]?.jobId ?? ''))].reverse();
+  const repliedQuery = useQuery({
+    queryKey: gatewayKeys.replyJobs(replyIds),
+    queryFn: async () => (await Promise.all(replyIds.map((id) => api.job(id).catch(() => null)))).filter((job) => job !== null),
+    enabled: replyIds.length > 0,
+    placeholderData: keepPreviousData,
+  });
+  const replied = replyIds.length > 0 ? (repliedQuery.data ?? []).filter((job) => replyIds.includes(job.id)) : [];
+  const read = useShortlist ? shortlistQuery.data : listQuery.data;
+  const list = read && replied.length > 0 ? { ...read, items: [...(paging.cursor ? [] : replied), ...read.items.filter((item) => !replied.some((job) => job.id === item.id))] } : read;
   /** The rows on screen are still the last tab's, or it is not known yet which list this one opens on. */
   const changing = (!useShortlist && listQuery.isPlaceholderData) || (wantShortlist && shortlistQuery.isPending);
   /** Nothing new and nothing shortlisted: next steps instead of an empty list and a blank job panel. */
@@ -154,7 +174,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
   // Another filter or page is another list: only a job that joins the one on screen has arrived.
   const arrived = useArrivals(JSON.stringify([address.status, view, draft, from, paging.cursor]), listQuery.isPlaceholderData ? [] : (listQuery.data?.items.map((item) => item.id) ?? []));
 
-  useListPlace(selectedId);
+  useListPlace(unnamed ? 'unnamed' : selectedId);
 
   const queries = [summaryQuery, otherQuery, everythingQuery, listQuery, onboardingQuery];
   const failed = queries.find((query) => query.isError);
@@ -207,7 +227,10 @@ export function JobsView({ address }: { address: JobsAddress }) {
   const selected: Job | undefined =
     list.items.find((item) => item.id === selectedId) ?? (selectedId ? (selectedQuery.data ?? undefined) : undefined) ?? list.items[0];
   // Below 1024 px the list and the job are two views, as on Messages: the list until a job is picked, then only the job.
-  const reading = selectedId !== undefined && !caughtUp;
+  const reading = (selectedId !== undefined || unnamed) && !caughtUp;
+  /** Emails that name no company could be about any application, so they wait on top of the applied jobs. */
+  const unnamedHere = view === 'jobs' && !draft && status === 'applied' && (replies.unmatched.length > 0 || unnamed);
+  const waitingIn = (of: JobStatus) => new Set(replies.matched.filter((reply) => reply.jobs[0]?.status === of).map((reply) => reply.jobs[0]?.jobId)).size + (of === 'applied' ? replies.unmatched.length : 0);
 
   return (
     // At desktop width the two modules fill what is left of the window. The job always shows in full, so the page scrolls
@@ -233,6 +256,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
               label: count.label,
               // A zero says nothing the empty list does not.
               count: summary[count.status] || undefined,
+              alert: waitingIn(count.status),
             }))}
           />
           {/* Keyed on the applied sources, so Back (which restores this page) shows what the list really uses. */}
@@ -257,6 +281,7 @@ export function JobsView({ address }: { address: JobsAddress }) {
           <div className={cn('lg:relative lg:col-span-5', reading && 'max-lg:hidden')}>
             <div className="lg:absolute lg:inset-0">
               <Module title={listTitle} aside={listCount !== null ? countWords(listCount, view) : null} className="lg:sticky lg:top-18 lg:flex lg:max-h-[min(100%,calc(100dvh-5.5rem))] lg:flex-col">
+                {unnamedHere && replies.unmatched.length > 0 ? <UnnamedRepliesRow count={replies.unmatched.length} href={href(status, { view, from, paging, unnamed: true })} selected={unnamed} /> : null}
                 {list.items.length === 0 && changing ? (
                   <SkelRows count={7} />
                 ) : list.items.length === 0 ? (
@@ -298,8 +323,9 @@ export function JobsView({ address }: { address: JobsAddress }) {
                             href={href(status, { view, job: item.id, from, paging, draft })}
                             scroll={false}
                             when={byApplied ? (item.statusChangedAt ?? undefined) : undefined}
-                            selected={selected?.id === item.id}
+                            selected={!unnamed && selected?.id === item.id}
                             arrived={arrived.has(item.id)}
+                            newReply={replyOf.has(item.id)}
                             showBadge={Boolean(draft) || item.status !== status}
                           />
                         </li>
@@ -322,8 +348,9 @@ export function JobsView({ address }: { address: JobsAddress }) {
 
           <div className={cn('flex min-w-0 flex-col gap-4 lg:col-span-7', reading ? 'has-arrived-page' : 'max-lg:hidden')}>
           <BackLink href={href(status, { view, from, paging, draft })} label={listTitle}>
-            {selected && selected.status !== 'new' ? <StatusBadge status={selected.status} kind={selected.kind} /> : null}
+            {!unnamed && selected && selected.status !== 'new' ? <StatusBadge status={selected.status} kind={selected.kind} /> : null}
           </BackLink>
+          {unnamed ? <UnnamedReplies replies={replies.unmatched} /> : (
           <Module
             id="selected-job"
             title={view === 'opportunities' ? 'Selected lead' : 'Selected job'}
@@ -333,12 +360,13 @@ export function JobsView({ address }: { address: JobsAddress }) {
             {selected ? (
               <JobDetailsPanel jobId={selected.id} chosen={selected.id === selectedId} changing={changing}>
                 {/* Another job starts afresh: its own tab, with nothing left open. */}
-                <JobDetail key={selected.id} job={selected} />
+                <JobDetail key={selected.id} job={selected} reply={replyOf.get(selected.id)} />
               </JobDetailsPanel>
             ) : (
               <p className="px-5 py-4 text-[0.8125rem] text-muted">{view === 'opportunities' ? 'Pick a lead from the list to see its details.' : 'Pick a job from the list to see its details.'}</p>
             )}
           </Module>
+          )}
           </div>
         </div>
       )}

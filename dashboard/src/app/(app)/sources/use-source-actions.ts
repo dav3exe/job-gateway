@@ -170,7 +170,7 @@ async function addEmailInbox(api: GatewayApi, input: AddEmailInboxFormInput): Pr
       address,
       password,
       ...(use.alerts ? { senders: toSenderList(senders) } : { enabled: false }),
-      ...(use.replies ? { checkReplies: true } : {}),
+      ...(use.replies ? { checkReplies: true, ...(use.unnamed === undefined ? {} : { checkUnnamed: use.unnamed }) } : {}),
       ...server,
     });
     return { ok: true, message: `Added ${inbox.address}. The first check takes about a minute.` };
@@ -202,11 +202,11 @@ async function updateEmailInbox(api: GatewayApi, id: string, input: EditEmailInb
 }
 
 /** Saves what an inbox is used for. Jobs already found through it stay, and so do recorded answers. */
-async function setEmailInboxUse(api: GatewayApi, id: string, use: { alerts: boolean; replies?: boolean }): Promise<ActionResult> {
+async function setEmailInboxUse(api: GatewayApi, id: string, use: { alerts: boolean; replies?: boolean; unnamed?: boolean }): Promise<ActionResult> {
   const parsed = idSchema.safeParse(id);
   if (!parsed.success) return { ok: false, message: 'Unknown inbox.' };
   try {
-    const inbox = await api.updateEmailInbox(parsed.data, { enabled: use.alerts, ...(use.replies === undefined ? {} : { checkReplies: use.replies }) });
+    const inbox = await api.updateEmailInbox(parsed.data, { enabled: use.alerts, ...(use.replies === undefined ? {} : { checkReplies: use.replies }), ...(use.unnamed === undefined ? {} : { checkUnnamed: use.unnamed }) });
     return { ok: true, message: inboxIsOn(inbox) ? 'Saved.' : 'Saved. Job Gateway no longer checks this inbox, and it stays on the list.' };
   } catch (error) {
     return { ok: false, message: failure(error, 'Could not save the change.') };

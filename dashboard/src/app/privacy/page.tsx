@@ -77,12 +77,16 @@ export default function PrivacyPage() {
           match. It leaves them unread, and never sends, moves or deletes anything.
         </li>
         <li>
-          Your AI agent reads the emails that may be replies: the sender, subject, date and text. That means they go to the company that runs your AI agent, under its own
+          Unless you turn off &ldquo;Also show replies that don&rsquo;t name the company&rdquo;, the app also downloads other emails from hiring services (the services companies send their answers through) to see
+          whether they read like an answer to an application. Some may be about jobs you applied to without Job Gateway. You or your AI agent then choose which job each one is about.
+        </li>
+        <li>
+          If you use an AI agent, it reads the emails that may be replies: the sender, subject, date and text. That means they go to the company that runs your AI agent, under its own
           privacy policy. Your agent never gets your email password or access to the inbox. The app holds back sign-in codes and password emails when it recognises them.
         </li>
         <li>
-          When an email is an answer, the app keeps its sender, subject and date with the job, on your computer. It deletes the text once your agent has read the email and said
-          what it means, or after 14 days. For any other email, it keeps no sender, subject or text. It keeps only a code, the date it arrived, where it was in your inbox and whether it was about an application, so the same email isn&rsquo;t shown twice.
+          When an email is an answer, the app keeps its sender, subject and date with the job, on your computer. It deletes the text once you or your agent have
+          said what the email means, or after 30 days. If you choose which job an email is about, or say that it only confirms your application, the app also keeps the sender&rsquo;s name or address with that job, to recognise the next one. For any other email, it keeps no sender, subject or text. It keeps only a code, the date it arrived, where it was in your inbox and whether it was about an application, so the same email isn&rsquo;t shown twice.
         </li>
         <li>We never receive any of these emails.</li>
       </ul>
