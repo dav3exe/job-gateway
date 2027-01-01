@@ -20,9 +20,9 @@ const SUBGRID_FIELD = '@md:row-span-4 @md:grid @md:grid-rows-subgrid @md:gap-1';
  * Add one inbox: its address, an app password, what it is for, and for job alerts who sends them. The mail server
  * comes from the address when the gateway knows it (Gmail, Yahoo); otherwise its fields open.
  */
-export function EmailInboxForm({ defaultSenders, canCheckReplies }: { defaultSenders: string[]; canCheckReplies: boolean }) {
+export function EmailInboxForm({ defaultSenders, canCheckReplies, canCheckUnnamed }: { defaultSenders: string[]; canCheckReplies: boolean; canCheckUnnamed: boolean }) {
   // Also given to the fields as defaultValue, so the page arrives with them filled, not only once React runs.
-  const empty: AddEmailInboxFormInput = { address: '', password: '', use: { alerts: true, replies: false }, senders: defaultSenders.join('\n'), customServer: false, ...BLANK_SERVER };
+  const empty: AddEmailInboxFormInput = { address: '', password: '', use: { alerts: true, replies: false, ...(canCheckUnnamed ? { unnamed: true } : {}) }, senders: defaultSenders.join('\n'), customServer: false, ...BLANK_SERVER };
   const [status, setStatus] = useState<{ ok: boolean; message: string } | null>(null);
   const { addEmailInbox } = useSourceActions();
   const [pending, startTransition] = useTransition();

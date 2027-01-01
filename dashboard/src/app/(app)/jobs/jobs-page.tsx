@@ -15,6 +15,8 @@ const paramsSchema = z.object({
   /** "pending": only jobs whose message waits for your approval, whatever their status. */
   draft: z.enum(['pending']).optional().catch(undefined),
   job: z.string().max(64).optional().catch(undefined),
+  /** "unnamed": the emails that name no company, in the place of a job. */
+  emails: z.enum(['unnamed']).optional().catch(undefined),
   from: z.string().max(60).optional().catch(undefined),
   ...pagingParamsSchema,
 });
@@ -30,6 +32,7 @@ export function JobsPageContent() {
         view: parsed.view,
         draft: parsed.draft,
         selectedId: parsed.job,
+        unnamed: parsed.emails === 'unnamed',
         from: parseSources(parsed.from, JOB_SOURCES),
         paging: readPaging(parsed),
         pickForMe: raw.status === undefined && !parsed.draft,

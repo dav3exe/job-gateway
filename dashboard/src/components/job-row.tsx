@@ -31,13 +31,15 @@ interface JobRowProps {
   scroll?: boolean;
   /** It came in while the page was open. */
   arrived?: boolean;
+  /** An email about it waits to be read. */
+  newReply?: boolean;
 }
 
 /**
  * One job in a list (Jobs, Home): time, title over its meta line, the status when it is not obvious,
  * and a chevron as a hint that the row opens the job (not a second control).
  */
-export function JobRow({ job, href, showBadge = true, when = job.post.sentAt, selected = false, scroll, arrived = false }: JobRowProps) {
+export function JobRow({ job, href, showBadge = true, when = job.post.sentAt, selected = false, scroll, arrived = false, newReply = false }: JobRowProps) {
   return (
     <Link
       href={href}
@@ -51,9 +53,9 @@ export function JobRow({ job, href, showBadge = true, when = job.post.sentAt, se
         <RowMeta job={job} />
       </span>
       {/* An answer says more than Applied, so it takes the badge's place, also where the badge would repeat. */}
-      {job.outcome || showBadge ? (
+      {newReply || job.outcome || showBadge ? (
         <span className="self-center">
-          {job.outcome ? <OutcomeBadge outcome={job.outcome} /> : <StatusBadge status={job.status} kind={job.kind} />}
+          {newReply ? <span className="badge badge-new">New reply</span> : job.outcome ? <OutcomeBadge outcome={job.outcome} /> : <StatusBadge status={job.status} kind={job.kind} />}
         </span>
       ) : (
         <span className="hidden sm:block" />

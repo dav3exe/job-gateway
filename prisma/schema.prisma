@@ -374,6 +374,9 @@ model EmailAccount {
   enabled       Boolean   @default(true)
   /// Whether it is searched for replies to applications. Off until the owner turns it on.
   checkReplies  Boolean   @default(false)
+  /// With checkReplies: also open answers from hiring services that name no company the owner applied to, to be
+  /// matched to a job. On unless the owner turns it off.
+  checkUnnamed  Boolean   @default(true)
   repliesCheckedAt DateTime?
   /// Why the last search for replies failed (cleared by a good one). Safe to show, like lastError.
   repliesError  String?
@@ -406,7 +409,8 @@ model EmailReply {
   emailAccount   EmailAccount? @relation(fields: [emailAccountId], references: [id], onDelete: SetNull)
   /// Where it is in the mailbox (folder, UIDVALIDITY, UID), to skip it without asking the server about it again.
   place          String?
-  /// waiting | asked (the agent is unsure and asked the owner) | answered | ignored
+  /// waiting | asked (the agent is unsure and asked the owner) | unmatched (names no company: the agent or the
+  /// owner says which job it is about) | unmatched_asked (the agent is unsure of that and asked the owner) | answered | ignored
   state          String        @default("waiting")
   fromName       String?
   fromAddress    String?

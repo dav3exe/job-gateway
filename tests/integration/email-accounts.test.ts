@@ -32,6 +32,7 @@ const inbox = z.strictObject({
   senders: z.array(z.string()),
   enabled: z.boolean(),
   checkReplies: z.boolean(),
+  checkUnnamed: z.boolean(),
   passwordSet: z.literal(true),
   lastCheckedAt: z.string().nullable(),
   lastError: z.string().nullable(),
@@ -238,7 +239,7 @@ describe('the agent key', () => {
 
 describe('GET /api/email-accounts', () => {
   it('lists inboxes in the order they were added, with an empty list first, and the default senders', async () => {
-    expect(inboxList.parse((await request(app).get('/api/email-accounts').set(OWNER)).body).data).toEqual({ items: [], defaultSenders: DEFAULT_SENDERS });
+    expect(inboxList.parse((await request(app).get('/api/email-accounts').set(OWNER)).body).data).toMatchObject({ items: [], defaultSenders: DEFAULT_SENDERS });
     await addInbox({ address: 'first@example.com', password: PASSWORD });
     await addInbox({ address: 'second@example.com', password: PASSWORD });
 

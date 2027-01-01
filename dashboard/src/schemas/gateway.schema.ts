@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { jobOutcomeSchema, jobStatusSchema } from '@/shared/website.schema';
+import { jobOutcomeSchema, jobStatusSchema, type JobOutcome } from '@/shared/website.schema';
 
 /** Mirrors the gateway API's response shapes (src/services/*.service.ts DTOs), field names unchanged. */
 
@@ -295,6 +295,8 @@ export const emailInboxSchema = z.object({
   lastError: z.string().nullable(),
   /** Whether it is searched for replies to applications; undefined from gateways that cannot do that. */
   checkReplies: z.boolean().optional().catch(undefined),
+  /** Whether answers that name no company are shown too; undefined from gateways that cannot do that. */
+  checkUnnamed: z.boolean().optional().catch(undefined),
   repliesCheckedAt: z.string().nullable().catch(null),
   repliesError: z.string().nullable().catch(null),
   /** How the agent should treat jobs from this inbox, in your words (older gateways do not send it). */
@@ -309,7 +311,7 @@ export const emailInboxSchema = z.object({
 export type EmailInbox = z.infer<typeof emailInboxSchema>;
 
 /** GET /api/email-accounts: every inbox, and the senders a new inbox gets when none are given. */
-export const emailInboxListSchema = z.object({ items: z.array(emailInboxSchema), defaultSenders: z.array(z.string()) });
+export const emailInboxListSchema = z.object({ items: z.array(emailInboxSchema), defaultSenders: z.array(z.string()), canCheckUnnamed: z.boolean().default(false) });
 
 /** An application the owner may still hear back about; mirrors the gateway's ExpectedReplyDto. */
 export const expectedReplySchema = z.object({
@@ -322,6 +324,26 @@ export const expectedReplySchema = z.object({
 });
 export type ExpectedReply = z.infer<typeof expectedReplySchema>;
 export const expectedRepliesSchema = z.object({ items: z.array(expectedReplySchema) });
+
+/** An email that may answer an application; mirrors the gateway's ReplyDto. */
+export const replySchema = z.object({
+  id: z.string(),
+  fromName: z.string().nullable(),
+  fromAddress: z.string().nullable(),
+  subject: z.string().nullable(),
+  text: z.string().nullable(),
+  receivedAt: z.string(),
+  /** It names no company the owner applied to: they are asked which job it is about. */
+  unmatched: z.boolean().default(false),
+  /** With unmatched: the sender's next email goes to the job they choose by itself. */
+  remembers: z.boolean().default(false),
+  /** Applications it may be about, likeliest first. */
+  jobs: z.array(z.object({ jobId: z.string(), title: z.string().nullable(), company: z.string().nullable(), status: z.string(), appliedAt: z.string().nullable() })),
+});
+export type Reply = z.infer<typeof replySchema>;
+export const repliesSchema = z.object({ items: z.array(replySchema) });
+/** What the owner says an email means: an answer, or that it only confirms the application, or is about nothing here. */
+export type ReplyResult = JobOutcome | 'receipt' | 'not_related';
 
 export const chatSchema = z.object({
   id: z.string(),

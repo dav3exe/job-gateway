@@ -8,12 +8,13 @@ import { formatFull } from '@/lib/format';
 import { takesOutcome } from '@/lib/job-history';
 import { applyRoute, contactHref, foundIn, jobCompany, jobLocation, jobTitle, safeHref } from '@/lib/job-view';
 import { draftClosed } from '@/lib/draft-closed';
-import type { Job } from '@/schemas/gateway.schema';
+import type { Job, Reply } from '@/schemas/gateway.schema';
 import { DraftPanel } from './draft-panel';
 import { ExpandableText } from './expandable-text';
 import { JobActions } from './job-actions';
 import { JobHistory, useJobHistory } from './job-history';
 import { JobOutcomePanel } from './job-outcome';
+import { JobReply } from './job-reply';
 import { ImagePreview, MediaLink } from './message-media';
 import { SentApplicationLink } from './sent-application';
 import { SourceIcon } from './source-icon';
@@ -109,7 +110,7 @@ function Details({ job }: { job: Job }) {
  * status once made), how the application went, and a draft waiting for them. The post, history and details are tabs,
  * one at a time (Tolu, 22 Dec 2026). Give it a key per job, so each job opens on its post.
  */
-export function JobDetail({ job }: { job: Job }) {
+export function JobDetail({ job, reply }: { job: Job; reply?: Reply | undefined }) {
   const place = [jobCompany(job), jobLocation(job)].filter(Boolean).join(', ');
   const closed = draftClosed(job);
   const draftWaiting = !closed && (job.draft?.status === 'pending' || job.draft?.status === 'changes_requested');
@@ -144,7 +145,7 @@ export function JobDetail({ job }: { job: Job }) {
         </div>
       </div>
 
-      {takesOutcome(job) ? <JobOutcomePanel job={job} /> : null}
+      {reply ? <JobReply key={reply.id} reply={reply} jobId={job.id} /> : takesOutcome(job) ? <JobOutcomePanel job={job} /> : null}
       {/* Once sent it is a record, opened with See your application; until then it needs the owner or their agent. */}
       {job.draft && job.draft.status !== 'sent' ? <DraftPanel jobId={job.id} draft={job.draft} closed={closed ?? undefined} /> : null}
 

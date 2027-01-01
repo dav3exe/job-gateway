@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { Express } from 'express';
@@ -39,6 +40,8 @@ const replyList = z.object({
         text: z.string().nullable(),
         receivedAt: z.iso.datetime(),
         asked: z.boolean(),
+        unmatched: z.literal(true).optional(),
+        remembers: z.boolean().optional(),
         jobs: z.array(z.strictObject({ jobId: z.string(), title: z.string().nullable(), company: z.string().nullable(), status: z.string(), outcome: z.string().nullable(), appliedAt: z.string().nullable() })),
       }),
     ),
@@ -103,8 +106,8 @@ afterEach(async () => {
   await db.cleanup();
 });
 
-const addInbox = (address = 'owner@example.com', checkReplies = true) =>
-  db.prisma.emailAccount.create({ data: { address, host: 'imap.example.com', password: encrypt('not-a-real-password', KEY), senders: 'alerts@jobs.example', enabled: false, checkReplies } });
+const addInbox = (address = 'owner@example.com', checkReplies = true, checkUnnamed = true) =>
+  db.prisma.emailAccount.create({ data: { address, host: 'imap.example.com', password: encrypt('not-a-real-password', KEY), senders: 'alerts@jobs.example', enabled: false, checkReplies, checkUnnamed } });
 
 let count = 0;
 async function applied(company: string | null, { title = 'Registered Nurse', days = 10, ...fields }: Record<string, unknown> & { title?: string; days?: number } = {}): Promise<string> {
@@ -168,13 +171,37 @@ describe('finding replies', () => {
   });
 
   it('finds a company inside an email from a hiring system, and passes over other companies', async () => {
-    await addInbox();
+    await addInbox(undefined, true, false);
     const job = await applied('Lakeside Dental Group', { title: 'Receptionist' });
     mail.add(email({ from: 'no-reply@us.greenhouse-mail.io', name: 'Hiring', subject: 'Thank you for applying', text: 'We received your application to Lakeside Dental Group.' }));
     mail.add(email({ from: 'no-reply@us.greenhouse-mail.io', name: 'Hiring', subject: 'Thank you for applying', text: 'We received your application to Pinecrest.' }));
     expect(await replies.checkAll()).toBe(1);
     expect((await list()).items[0]?.jobs.map((item) => item.jobId)).toEqual([job]);
     expect(mail.opened).toEqual(['INBOX:1']);
+  });
+
+  it.each([['Acme Labs', 'AcmeLabs'], ['AcmeLabs', 'Acme Labs']])('finds %s written as %s in the sender, the subject or the text', async (saved, written) => {
+    await addInbox(undefined, true, false);
+    await applied(saved);
+    const system = { from: 'no-reply@us.greenhouse-mail.io', name: 'Hiring', subject: 'An update', text: 'We chose other candidates.' };
+    mail.add(email({ ...system, name: written }));
+    mail.add(email({ ...system, from: 'x@y.example', subject: `Your application to ${written}` }));
+    mail.add(email({ ...system, text: `Thank you for applying to ${written}.` }));
+    mail.add(email({ ...system, text: 'Thank you for applying to Pinecrest.' }));
+    expect(await replies.checkAll()).toBe(3);
+    expect(mail.opened).toEqual(['INBOX:1', 'INBOX:2', 'INBOX:3']);
+  });
+
+  it('looks once more at emails passed over before names matched without their spaces', async () => {
+    await addInbox();
+    await applied('Acme Labs');
+    mail.add(email({ from: 'no-reply@us.greenhouse-mail.io', name: 'AcmeLabs' }));
+    await replies.checkAll();
+    // As the gateway left it before: passed over, and only its fingerprint kept.
+    await db.prisma.emailReply.updateMany({ data: { state: 'ignored', fromName: null, fromAddress: null, subject: null, text: null, candidates: [] } });
+    expect(await replies.checkAll()).toBe(0);
+    await db.prisma.$executeRawUnsafe(readFileSync('prisma/migrations/20270101120000_recheck_passed_over_replies/migration.sql', 'utf8'));
+    expect(await replies.checkAll()).toBe(1);
   });
 
   it('offers an email once: not again at the next check, from spam, or after it was passed over', async () => {
@@ -347,10 +374,10 @@ describe('answering replies', () => {
     expect((await list()).total).toBe(1);
   });
 
-  it('forgets an email nobody answered in 14 days, and does not offer it again', async () => {
+  it('forgets an email nobody answered in 30 days, and does not offer it again', async () => {
     await addInbox();
     const { id } = await oneReply();
-    await db.prisma.emailReply.update({ where: { id }, data: { foundAt: daysAgo(15) } });
+    await db.prisma.emailReply.update({ where: { id }, data: { foundAt: daysAgo(31) } });
     expect(await replies.checkAll()).toBe(0);
     expect(await list()).toMatchObject({ total: 0, items: [] });
     expect(await db.prisma.emailReply.findUniqueOrThrow({ where: { id } })).toMatchObject({ state: 'ignored', text: null, subject: null });
@@ -365,6 +392,63 @@ describe('answering replies', () => {
     else await accounts.update(inbox.id, { checkReplies: false });
     expect((await list()).items).toEqual([]);
     expect((await fromEmail(first.job))?.email).toMatchObject({ from: 'Dana Reed' });
+  });
+});
+
+describe('emails that name no company', () => {
+  const unnamed = () => email({ from: 'no-reply@us.greenhouse-mail.io', name: 'Northwind Talent', subject: 'An update', text: 'We chose other candidates for the Receptionist position.' });
+  const choose = (id: string, jobId: string | null, status = 200) => request(app).put(`/api/replies/${id}/job`).set(AGENT).send({ jobId }).expect(status);
+
+  it('are read unless the owner turns it off, and only the owner can', async () => {
+    const inbox = await addInbox();
+    await applied('Lakeside Dental Group', { title: 'Receptionist' });
+    await request(app).patch(`/api/email-accounts/${inbox.id}`).set(AGENT).send({ checkUnnamed: false }).expect(403);
+    mail.add(unnamed());
+    expect(await replies.checkAll()).toBe(1);
+    const waiting = await list();
+    expect(waiting).toMatchObject({ total: 1, items: [{ unmatched: true, remembers: true, jobs: [{ company: 'Lakeside Dental Group' }] }] });
+
+    // Unsure which job it is about: it stays unmatched, and no longer wakes the agent.
+    await answer(waiting.items[0]?.id ?? '', { result: 'unsure' });
+    expect(await list()).toMatchObject({ total: 0, items: [{ unmatched: true, asked: true }] });
+
+    await accounts.update(inbox.id, { checkUnnamed: false });
+    expect((await list()).items).toEqual([]);
+    const opened = mail.opened.length;
+    await replies.checkAll();
+    expect(mail.opened).toHaveLength(opened);
+  });
+
+  it('go to the job the agent chooses, or answers for', async () => {
+    await addInbox();
+    await applied('Pinecrest Logistics', { title: 'Driver' });
+    const job = await applied('Lakeside Dental Group', { title: 'Receptionist' });
+    mail.add(unnamed());
+    await replies.checkAll();
+    const id = (await list()).items[0]?.id ?? '';
+    await choose(id, 'missing', 404);
+    await choose(id, job);
+    const [matched] = (await list()).items;
+    expect(matched).toMatchObject({ id, jobs: [{ jobId: job }] });
+    expect(matched?.unmatched).toBeUndefined();
+
+    // Not about that job after all.
+    await choose(id, null);
+    expect((await list()).items).toMatchObject([{ id, unmatched: true, jobs: [] }]);
+
+    // The answer alone says which job it is about.
+    await answer(id, { result: 'not_selected', jobId: job });
+    expect((await jobs.get(job)).outcome).toBe('not_selected');
+  });
+
+  it('remembers who sent a confirmation', async () => {
+    await addInbox();
+    const job = await applied('Lakeside Dental Group');
+    mail.add(email({ from: 'people@parent.example', subject: 'Lakeside Dental Group: application received' }));
+    await replies.checkAll();
+    await answer((await list()).items[0]?.id ?? '', { result: 'receipt', jobId: job });
+    mail.add(email({ from: 'people@parent.example', subject: 'Hello', text: 'Are you free this week?' }));
+    expect(await replies.checkAll()).toBe(1);
   });
 });
 
