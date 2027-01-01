@@ -77,6 +77,11 @@ export class AccountLinkService {
     return { required: true, linked, reason, expiresAt: expiresAt?.toISOString() ?? null };
   }
 
+  /** The running token and whose it is, for what else the website takes it for (DailyCountsService); null while not linked. */
+  current(): { token: string; gatewayId: string } | null {
+    return this.token && this.claims && this.state().linked ? { token: this.token, gatewayId: this.claims.gatewayId } : null;
+  }
+
   /** The token the owner's browser brought. Only one signed by the website, for this gateway, still running. */
   async set(token: string): Promise<AccountLinkDto> {
     await this.accept(token);

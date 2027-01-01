@@ -7,12 +7,13 @@ import { agentPageHref } from '@/lib/agent-pages';
 import { CONTACT_EMAIL } from '@/lib/contact';
 import { unsubscribeToken, type EmailKind } from '@/lib/unsubscribe-token';
 import { isPushServiceUrl } from '@/schemas/notifications.schema';
+import { gatewayCounts } from './daily-counts.service';
 import { draftOpenWhere } from './website-jobs.service';
 
 /**
  * Telling owners about their work on the hosted site (docs/plans/mobile.md, M1-5): an email through Brevo and a
- * push to every browser that allowed one. Only website data is here, so only website drafts and jobs are told
- * about; chats and emails stay on the owner's computer. A failed send is logged and never fails the request
+ * push to every browser that allowed one. Only website data is here, so only website drafts and jobs are named; of
+ * those on the owner's computer the daily summary knows how many there are (daily-counts.service.ts), nothing more. A failed send is logged and never fails the request
  * that caused it.
  */
 
@@ -90,7 +91,7 @@ const plural = (count: number, one: string, many: string) => `${String(count)} $
 /** Why each kind of email comes, in its footer. */
 const WHY: Record<EmailKind, string> = {
   drafts: 'You get this because draft emails are on.',
-  daily: 'You get this once a day, and only when there is something new.',
+  daily: 'Sent once a day, when there is something new.',
   news: 'You get this because news emails are on.',
 };
 
@@ -339,7 +340,7 @@ async function summariseClaimed(
   since: Date,
 ): Promise<{ told: boolean; limited: boolean }> {
   const nothing = { told: false, limited: false };
-  const [found, waiting, applied, newest] = await Promise.all([
+  const [siteFound, siteWaiting, siteApplied, newest, app] = await Promise.all([
     db.websiteJob.count({ where: { userId: user.id, status: 'new', createdAt: { gt: since } } }),
     db.websiteJob.count({ where: { userId: user.id, draftStatus: 'pending', AND: [draftOpenWhere(db)] } }),
     db.websiteJob.count({ where: { userId: user.id, status: 'applied', statusChangedAt: { gt: since } } }),
@@ -349,24 +350,34 @@ async function summariseClaimed(
       select: { id: true, url: true, extracted: true },
       take: TITLES_SHOWN,
     }),
+    gatewayCounts(db, user.id, user.dailySentAt, now),
   ]);
+  // A gateway that keeps a copy here counted these website jobs too.
+  const own = app.withWebsiteJobs ? 0 : 1;
+  const found = Math.max(app.found + siteFound * own, siteFound);
+  const waiting = Math.max(app.waiting + siteWaiting * own, siteWaiting);
+  const applied = Math.max(app.applied + siteApplied * own, siteApplied);
+  /** Some of them are only on the owner's computer. */
+  const onComputer = found > siteFound;
   if (found === 0 && waiting === 0) return nothing;
   const jobs = plural(found, 'new job', 'new jobs');
   const drafts = `${plural(waiting, 'draft is', 'drafts are')} waiting for your approval`;
-  const toDrafts = { label: waiting === 1 ? 'Read your draft' : `Read your ${String(waiting)} drafts`, url: `${siteUrl()}/agent#approval` };
+  const toDrafts = { label: waiting === 1 ? 'Read your draft' : 'Read your drafts', url: `${siteUrl()}/agent#approval` };
+  const headline = onComputer ? `You have ${jobs} today` : `Your agent found ${jobs} today`;
   const notice: Notice = {
-    subject: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
-    pushText: [found > 0 ? `${capitalise(jobs)} on your job websites.` : '', waiting > 0 ? `${capitalise(drafts)}.` : ''].filter(Boolean).join(' '),
+    subject: found > 0 ? headline : capitalise(drafts),
+    pushText: [found > 0 ? onComputer ? `${capitalise(jobs)} today.` : `${capitalise(jobs)} on your job websites.` : '', waiting > 0 ? `${capitalise(drafts)}.` : ''].filter(Boolean).join(' '),
     path: found > 0 ? '/jobs' : '/agent#approval',
     kind: 'daily',
     email: {
-      preheader: [capitalise(jobs), plural(waiting, 'draft waiting', 'drafts waiting'), plural(applied, 'application sent', 'applications sent')].join(', '),
-      headline: found > 0 ? `Your agent found ${jobs} today` : capitalise(drafts),
+      preheader: [found > 0 ? capitalise(jobs) : '', waiting > 0 ? plural(waiting, 'draft waiting', 'drafts waiting') : '', applied > 0 ? plural(applied, 'application sent', 'applications sent') : ''].filter(Boolean).join(', '),
+      headline: found > 0 ? headline : capitalise(drafts),
       blocks: [
         { kind: 'counts', cells: [{ label: 'New jobs', value: found, red: true }, { label: 'Drafts', value: waiting }, { label: 'Applied', value: applied }] },
         ...(newest.length > 0
           ? [{ kind: 'rows' as const, rows: newest.map((job) => ({ title: jobName(job), meta: hostOf(job.url), url: `${siteUrl()}/jobs?status=new&job=${job.id}` })), ...(found > newest.length ? { more: `and ${String(found - newest.length)} more` } : {}) }]
           : []),
+        ...(onComputer ? [{ kind: 'text' as const, text: `Open Job Gateway on your computer to see ${newest.length > 0 ? 'the rest' : found === 1 ? 'it' : 'them'}.` }] : []),
         {
           kind: 'buttons',
           buttons: found > 0 ? [{ label: 'See the new jobs', url: `${siteUrl()}/jobs` }, ...(waiting > 0 ? [{ ...toDrafts, primary: false }] : [])] : [toDrafts],

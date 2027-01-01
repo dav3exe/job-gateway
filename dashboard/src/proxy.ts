@@ -39,7 +39,7 @@ export async function proxy(request: NextRequest) {
   const policy = contentSecurityPolicy(nonce, process.env.NODE_ENV === 'development');
   const path = request.nextUrl.pathname;
   // The sign-in page, Google sign-in's two steps (they check their own signed cookie), the daily renewal a gateway
-  // asks for itself (it has no session: its signed token is checked by the route), turning emails off from an
+  // asks for itself and its numbers for the daily email (it has no session: its signed token is checked by the route), turning emails off from an
   // email's link (its token is checked by the route), Vercel's daily cron (the route checks CRON_SECRET), and a
   // screenshot sent through attach_application's one-time link (the route checks its signature).
   // The three reading pages linked from the sign-in page (notes for testers, versions, privacy) are open too, and so
@@ -53,6 +53,7 @@ export async function proxy(request: NextRequest) {
     path === '/api/auth/google/start' ||
     path === '/api/auth/google/callback' ||
     path === '/api/account-links/renew' ||
+    path === '/api/daily-counts' ||
     path === '/unsubscribe' ||
     path === '/api/notifications/unsubscribe' ||
     path === '/api/cron/daily' ||
