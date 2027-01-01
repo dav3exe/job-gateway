@@ -1,4 +1,5 @@
 import 'server-only';
+import { Prisma } from '@/generated/prisma/client';
 import { ApiError } from '@/lib/api-error';
 import type { DbClient } from '@/lib/db';
 import { emailConfig, pushConfig } from '@/lib/notify-config';
@@ -19,6 +20,7 @@ export async function getNotificationSettings(db: DbClient, userId: string): Pro
 
 export async function setEmailSettings(db: DbClient, userId: string, body: NotificationSettingsBody): Promise<NotificationSettings> {
   await db.user.updateMany({ where: { id: userId }, data: { emailDrafts: body.drafts, emailDaily: body.daily, emailNews: body.news } });
+  if (!body.daily) await dropDailyCounts(db, userId);
   return getNotificationSettings(db, userId);
 }
 
@@ -26,6 +28,12 @@ export async function setEmailSettings(db: DbClient, userId: string, body: Notif
 export async function turnOffEmails(db: DbClient, userId: string, kind: EmailKind): Promise<void> {
   const off = { drafts: { emailDrafts: false }, daily: { emailDaily: false }, news: { emailNews: false } }[kind];
   await db.user.updateMany({ where: { id: userId }, data: off });
+  if (kind === 'daily') await dropDailyCounts(db, userId);
+}
+
+/** The numbers its gateways sent are only for the daily email. */
+async function dropDailyCounts(db: DbClient, userId: string): Promise<void> {
+  await db.savedGateway.updateMany({ where: { userId }, data: { dailyCounts: Prisma.DbNull } });
 }
 
 /**

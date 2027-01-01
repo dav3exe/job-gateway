@@ -1,6 +1,8 @@
+import { generateKeyPairSync } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Db } from '@/lib/db';
+import { readLinkKey, signAccountLink } from '@/lib/account-link-token';
 import { welcomeLater } from '@/lib/after-response';
 import { renderEmail } from '@/lib/email-template';
 import { unsubscribeToken } from '@/lib/unsubscribe-token';
@@ -9,7 +11,8 @@ import { signInWithGoogle } from '@/services/account.service';
 import { announcementFormSchema, EMPTY_ANNOUNCEMENT } from '@/schemas/announcement.schema';
 import { announcementFromForm, announcementNotice, createAnnouncement, latestAnnouncement, sendAnnouncements } from '@/services/announcements.service';
 import { DAILY_SUMMARY_SENDS_AT_ONCE, draftNoticeTiming, noticeWaitingDrafts, sendDailySummaries } from '@/services/notifications.service';
-import { MAX_BROWSERS } from '@/services/notification-settings.service';
+import { saveDailyCounts } from '@/services/daily-counts.service';
+import { MAX_BROWSERS, turnOffEmails } from '@/services/notification-settings.service';
 import { createTestDb, type TestDb } from './helpers/test-db';
 
 const now = vi.hoisted(() => ({ userId: null as string | null, db: null as unknown, later: [] as (() => Promise<void>)[] }));
@@ -292,6 +295,46 @@ describe('the daily summary', () => {
     await job(dave, 'one', new Date(Date.now() - minutes(5)));
     await sendDailySummaries(test.db);
     expect(emails).toHaveLength(0);
+  });
+
+  describe('with the desktop app', () => {
+    const key = readLinkKey(generateKeyPairSync('ed25519').privateKey.export({ type: 'pkcs8', format: 'der' }).toString('base64'));
+    const GATEWAY = 'gw_11111111-1111-4111-8111-111111111111';
+    async function app(data: { syncKeyHash?: string } = {}) {
+      await test.db.savedGateway.create({ data: { userId: dave, gatewayId: GATEWAY, name: 'PC', pairedAt: new Date(), lastSeenAt: new Date(), ...data } });
+      return signAccountLink(key, { userId: dave, gatewayId: GATEWAY });
+    }
+
+    it('says how many jobs it found, and where they are', async () => {
+      const token = await app();
+      expect(await saveDailyCounts(test.db, key, token, null)).toEqual({ on: true, since: null });
+      await saveDailyCounts(test.db, key, token, { since: null, found: 6, waiting: 2, applied: 3 });
+      const first = new Date();
+      expect(await sendDailySummaries(test.db, first)).toMatchObject({ told: 1 });
+      expect(emails.map((email) => email.subject)).toEqual(['You have 6 new jobs today']);
+      expect(emails[0]!.html).toContain('Open Job Gateway on your computer to see them.');
+
+      // The same numbers are never told twice, and ones counted from before the last email are not taken.
+      expect(await saveDailyCounts(test.db, key, token, { since: null, found: 6, waiting: 2, applied: 3 })).toEqual({ on: true, since: first.toISOString() });
+      expect(await sendDailySummaries(test.db, new Date(first.getTime() + minutes(24 * 60)))).toMatchObject({ told: 0 });
+    });
+
+    it('does not count website jobs twice when the app keeps a copy of them', async () => {
+      const token = await app({ syncKeyHash: 'hash' });
+      await job(dave, 'one', new Date(Date.now() - minutes(5)));
+      await saveDailyCounts(test.db, key, token, { since: null, found: 4, waiting: 0, applied: 0 });
+      await sendDailySummaries(test.db);
+      expect(emails.map((email) => email.subject)).toEqual(['You have 4 new jobs today']);
+    });
+
+    it('keeps nothing once the owner turns the email off', async () => {
+      const token = await app();
+      await saveDailyCounts(test.db, key, token, { since: null, found: 6, waiting: 2, applied: 3 });
+      await turnOffEmails(test.db, dave, 'daily');
+      expect(await test.db.savedGateway.findFirst({ select: { dailyCounts: true } })).toEqual({ dailyCounts: null });
+      expect(await saveDailyCounts(test.db, key, token, { since: null, found: 6, waiting: 2, applied: 3 })).toMatchObject({ on: false });
+      expect(await test.db.savedGateway.findFirst({ select: { dailyCounts: true } })).toEqual({ dailyCounts: null });
+    });
   });
 
   describe('to many owners', () => {

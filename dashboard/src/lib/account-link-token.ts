@@ -5,8 +5,8 @@ import { z } from 'zod';
 /**
  * The signed note that tells a gateway "this account is signed in and has you in its list" (milestone M1-A,
  * docs/plans/mobile.md). The gateway checks it with the public key that ships in its code
- * (src/lib/account-link-token.ts there) and lets the owner's agent work while it is valid. It opens nothing
- * else: no route accepts it except the renewal.
+ * (src/lib/account-link-token.ts there) and lets the owner's agent work while it is valid. Two routes accept
+ * it: the renewal, and the three numbers for the daily email (api/daily-counts).
  */
 export const LINK_ISSUER = 'job-gateway-dashboard';
 export const LINK_AUDIENCE = 'job-gateway';

@@ -53,6 +53,7 @@ describe('proxy.ts for a signed-out visitor', () => {
       '/api/auth/google/start',
       '/api/auth/google/callback',
       '/api/account-links/renew',
+      '/api/daily-counts',
       '/api/notifications/unsubscribe',
       '/api/screenshot-uploads',
     ]) {
