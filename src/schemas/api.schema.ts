@@ -154,6 +154,10 @@ export const reportReplyBodySchema = z.union([
 ], { error: 'Send result (replied, interview, offer, not_selected, receipt, not_related or unsure), and jobId with the first four.' });
 export type ReportReplyBody = z.infer<typeof reportReplyBodySchema>;
 
+/** PUT /api/replies/:id/job: the job an email is about, or null when it is not about the one shown. */
+export const setReplyJobBodySchema = z.strictObject({ jobId: z.string().min(1).max(64).nullable() });
+export type SetReplyJobBody = z.infer<typeof setReplyJobBodySchema>;
+
 /** Platforms that can carry standing instructions: the two chat apps, websites and job alert emails. */
 export const instructionPlatformSchema = z.enum(['whatsapp', 'telegram', 'web', 'email']);
 export type InstructionPlatform = z.infer<typeof instructionPlatformSchema>;
@@ -236,6 +240,7 @@ export const createEmailAccountBodySchema = z.strictObject({
   senders: sendersSchema.optional(),
   enabled: z.boolean().optional(),
   checkReplies: z.boolean().optional(),
+  checkUnnamed: z.boolean().optional(),
 });
 export type CreateEmailAccountBody = z.infer<typeof createEmailAccountBodySchema>;
 
@@ -248,12 +253,13 @@ export const updateEmailAccountBodySchema = z
     senders: sendersSchema.optional(),
     enabled: z.boolean().optional(),
     checkReplies: z.boolean().optional(),
+    checkUnnamed: z.boolean().optional(),
     instructions: instructionsSchema.optional(),
     sendPolicy: sendPolicySchema.nullable().optional(),
   })
   .refine(
     (body) =>
-      [body.password, body.host, body.port, body.senders, body.enabled, body.checkReplies, body.instructions, body.sendPolicy].some((value) => value !== undefined),
+      [body.password, body.host, body.port, body.senders, body.enabled, body.checkReplies, body.checkUnnamed, body.instructions, body.sendPolicy].some((value) => value !== undefined),
     { error: 'Nothing to change.' },
   );
 export type UpdateEmailAccountBody = z.infer<typeof updateEmailAccountBodySchema>;

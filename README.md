@@ -109,6 +109,7 @@ The API binds to this machine only. Binding anywhere else requires `ALLOW_REMOTE
 | PUT | `/jobs/:id/reply-clues` | `{ appliedWith?, replyClues? }`: the email address applied with, and up to 10 addresses, domains or names a reply may come from |
 | GET | `/replies` | Emails that may answer an application, for the agent: `{ items, total, needCompany }` |
 | POST | `/replies/:id/report` | What such an email means: `{ result, jobId? }`, `result` one of `replied`, `interview`, `offer`, `not_selected`, `receipt`, `not_related`, `unsure` |
+| PUT | `/replies/:id/job` | `{ jobId }`: the job an email is about, or `null` when it is not about the one it was matched to |
 | GET | `/replies/expected` | Owner key. Applications you may still hear back about, with the address applied with and where a reply is looked for |
 | PUT | `/jobs/:id/draft` | Save the outreach or application message: `{ channel, to, subject?, text, status? }`, `channel` one of `email`, `x`, `linkedin`, `telegram`, `whatsapp`, `form`, `other`; `status` `pending` (default, for you to approve) or `sent` (a record). Saving resets any approval and raises `draft.version`. The draft comes back with `draft.checks`: what the writing checks found (`rule`, `level` `must_fix` or `worth_a_look`, `quote`, `hint`) |
 | POST | `/jobs/:id/draft/approve` | *Owner.* `{ version, text?, subject? }`: approve the version you saw, optionally with your edits; 409 if the draft changed meanwhile, or if the text still has a `must_fix` finding (a blank like `[Company]`, the assistant's own words) |
@@ -259,6 +260,7 @@ A heartbeat comment arrives every 25 s and at most 10 streams can be open. There
 | `save_note`, `remove_note` | How you like things done, for every agent |
 | `list_replies` | Emails from companies you applied to, from the inboxes you allow |
 | `report_reply` | What such an email means for which application |
+| `set_reply_job` | Which job such an email is about |
 | `set_reply_clues` | The address applied with, and who a reply will come from |
 | `report_job` | Record a job or opportunity from a website (`url`), a stored message (`messageId`) or one line of a digest (`url` plus `fromMessageId`); safe to repeat |
 | `save_draft` | Save the outreach or application message for a job, for you to approve (or as a record of what it sent) |
@@ -324,9 +326,11 @@ Inboxes are stored in the `EmailAccount` table; the app password is encrypted wi
 
 ### Replies to applications
 
-Each inbox also has `checkReplies`, off until you turn it on ("Check for replies to my applications"), apart from reading job alerts. Every `EMAIL_CHECK_MINUTES` the gateway asks the mail server to search the inbox and its spam folder for emails from companies you applied to in the last 120 days that have not made an offer or turned you down (`src/email/email-reply.service.ts`; the matching rules are in `src/lib/reply-match.ts`). Folders are opened read only, so emails stay unread and nothing is sent, moved or deleted, and an email that does not match is never downloaded. If the gateway knows which address you applied with, it looks only in that inbox. Sign-in codes and account emails are never passed on, and links are replaced by the name of the site they lead to.
+Each inbox also has `checkReplies`, off until you turn it on ("Check for replies to my applications"), apart from reading job alerts. Every `EMAIL_CHECK_MINUTES` the gateway asks the mail server to search the inbox and its spam folder for emails from companies you applied to in the last 120 days that have not made an offer or turned you down (`src/email/email-reply.service.ts`; the matching rules are in `src/lib/reply-match.ts`). Folders are opened read only, so emails stay unread and nothing is sent, moved or deleted, and an email that does not match is never downloaded. A company's name matches with or without its spaces and punctuation ("AcmeLabs" for Acme Labs), as whole words only. If the gateway knows which address you applied with, it looks only in that inbox. Sign-in codes and account emails are never passed on, and links are replaced by the name of the site they lead to.
 
-What may be a reply waits for your agent (`list_replies`), which says what it means (`report_reply`). The agent never sees the inbox, its address or its password. An outcome keeps the sender, subject and date of its email on this computer. The text is deleted once the agent has answered or after 14 days, and any other email leaves only a fingerprint, so it is not offered twice.
+With it comes `checkUnnamed`, on unless you turn it off ("Also show replies that don't name the company"): emails from hiring services (not job boards) that name no company you applied to are downloaded too, and those that read like an answer are kept as `unmatched` until you or your agent say which job they are about (`PUT /api/replies/:id/job`). The name or address it came from is then remembered with that job.
+
+What may be a reply shows on its job, under **Applied** on the Jobs page, until you or your agent (`list_replies`) say what it means (`report_reply`). The agent never sees the inbox, its address or its password. An outcome keeps the sender, subject and date of its email on this computer. The text is deleted once it is answered or after 30 days, and any other email leaves only a fingerprint, so it is not offered twice.
 
 ### Tested so far
 

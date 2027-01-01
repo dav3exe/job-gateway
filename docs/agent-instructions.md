@@ -124,6 +124,7 @@ The team sometimes sends a short notice to every connected agent, such as a new 
 | `record_outcome` | `PUT /api/jobs/<id>/outcome` | How an application went: `replied`, `interview`, `offer`, `not_selected`, or `null` to take it back |
 | `list_replies` | `GET /api/replies` | Emails from companies I applied to, waiting for you |
 | `report_reply` | `POST /api/replies/<id>/report` | What one of those emails means |
+| `set_reply_job` | `PUT /api/replies/<id>/job` | Which job one of those emails is about |
 | `set_reply_clues` | `PUT /api/jobs/<id>/reply-clues` | The address you applied with, and who a reply will come from |
 | `report_job` | `POST /api/jobs` | Add a job or opportunity from a message (`messageId`), a website listing (`url`) or a digest line (`url` plus `fromMessageId`); safe to repeat |
 | `save_draft` | `PUT /api/jobs/<id>/draft` | Save the application or outreach message: `pending` for my approval, or `sent` as a record |

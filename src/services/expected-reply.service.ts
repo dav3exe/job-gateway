@@ -11,6 +11,8 @@ import { sendersFromText } from './email-account.service.js';
 /** After this long without an answer, the owner has most likely heard nothing at all. */
 export const WAIT_DAYS = 120;
 const DAY_MS = 86_400_000;
+/** As many as set_reply_clues takes. */
+const MAX_CLUES = 10;
 
 /**
  * Where a reply to one application is looked for: applied_inbox (the one the owner applied with), every_inbox (it is
@@ -159,6 +161,16 @@ export class ExpectedReplyService {
   /** Applications with no company name: a reply to them can hardly be recognised, so the agent is asked to fill it in. */
   async withoutCompany(now = new Date()): Promise<{ jobId: string; title: string | null }[]> {
     return (await this.expected(now)).filter((job) => !job.company).map(({ jobId, title }) => ({ jobId, title }));
+  }
+
+  /** Remembers who wrote about an application, so the company's next email is found by itself. */
+  async learnSender(jobId: string, clue: string | null): Promise<void> {
+    const job = clue ? await findJobById(this.prisma, jobId) : null;
+    if (!clue || !job) return;
+    const clues = cluesSchema.parse(job.replyClues);
+    if (clues.length >= MAX_CLUES || clues.some((known) => known.toLowerCase() === clue.toLowerCase())) return;
+    await updateJob(this.prisma, jobId, { replyClues: [...clues, clue] });
+    await forgetIgnoredReplies(this.prisma);
   }
 
   /** What an agent learned about where a reply will come from and arrive. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { companyDomain, coreName, matchReply, ownDomain, type ExpectedReply, type MailHead } from '../../src/lib/reply-match.js';
+import { companyDomain, coreName, headTerms, looksLikeAnswer, matchReply, nameTerms, ownDomain, senderClue, type ExpectedReply, type MailHead } from '../../src/lib/reply-match.js';
 
 const APPLIED = new Date('2026-12-01T10:00:00Z');
 const job = (fields: Partial<ExpectedReply> = {}): ExpectedReply => ({
@@ -90,8 +90,72 @@ describe('matchReply', () => {
     expect(matchReply(mail({ ...named, date: new Date('2026-11-30T12:00:00Z') }), job())).toBe('yes');
   });
 
+  describe('a name spelled with or without its spaces', () => {
+    const SYSTEM = 'no-reply@us.greenhouse-mail.io';
+    const spellings: [saved: string, written: string][] = [['Acme Labs', 'AcmeLabs'], ['AcmeLabs', 'Acme Labs'], ['Acmelabs', 'Acme Labs'], ['Acme-Labs', 'AcmeLabs'], ['Acme Labs, Inc.', 'ACMELABS']];
+
+    it.each(spellings)('%s is found as %s from a hiring system', (saved, written) => {
+      const acme = job({ company: saved });
+      expect(matchReply(mail({ fromAddress: SYSTEM, fromName: written, subject: 'Your application' }), acme)).toBe('yes');
+      expect(matchReply(mail({ fromAddress: SYSTEM, subject: `Your application to ${written}` }), acme)).toBe('yes');
+      expect(matchReply(mail({ fromAddress: SYSTEM, subject: 'An update' }), acme, `Thank you for applying to ${written}. We chose other candidates.`)).toBe('yes');
+    });
+
+    it.each(spellings)('%s is found as %s from any other address, with a second clue', (saved, written) => {
+      const acme = job({ company: saved });
+      expect(matchReply(mail({ subject: `Your application to ${written}` }), acme)).toBe('yes');
+      expect(matchReply(mail({ fromName: `${written} Careers`, subject: 'An update' }), acme)).toBe('needs_text');
+      expect(matchReply(mail({ fromName: `${written} Careers`, subject: 'An update' }), acme, 'We chose other candidates.')).toBe('yes');
+      expect(matchReply(mail({ fromName: `${written} Careers`, subject: 'An update' }), acme, 'Our new shop is open.')).toBe('no');
+    });
+
+    it('takes a sender name in small letters', () => {
+      expect(matchReply(mail({ fromAddress: SYSTEM, fromName: 'acmelabs', subject: 'Your application' }), job({ company: 'Acme Labs' }))).toBe('yes');
+    });
+
+    it('never matches part of a longer word, or a name split between the sender and the subject', () => {
+      const acme = job({ company: 'Acme Labs' });
+      for (const subject of ['Your application to AcmeLabsworth', 'Your application to MyAcmeLabs', 'Your application to Acme Labsworth', 'Your application to Acme']) {
+        expect(matchReply(mail({ subject }), acme), subject).toBe('no');
+      }
+      expect(matchReply(mail({ fromName: 'Acme', subject: 'Labs: your application' }), job({ company: 'AcmeLabs' }))).toBe('no');
+    });
+
+    it('does not take everyday or short words for a company', () => {
+      const system = mail({ fromAddress: SYSTEM, subject: 'Your application' });
+      expect(matchReply(system, job({ company: 'Onboard' }), 'We hope to welcome you on board at Pinecrest.')).toBe('no');
+      expect(matchReply(system, job({ company: 'In Sight' }), 'Thank you for the insight you shared with Pinecrest.')).toBe('no');
+      expect(matchReply(system, job({ company: 'A I M' }), 'Our AIM is to answer everyone.')).toBe('no');
+      expect(matchReply(mail({ subject: 'Your application is now on board' }), job({ company: 'Onboard' }))).toBe('no');
+    });
+
+    it('asks the mail server for each spelling once', () => {
+      expect(nameTerms([job({ company: 'AcmeLabs' })]).map((term) => term.toLowerCase())).toEqual(['acmelabs', 'acme labs']);
+      expect(headTerms([job({ company: 'Acme Labs' })]).subject.map((term) => term.toLowerCase())).toEqual(['acme labs', 'acmelabs']);
+      expect(nameTerms([job({ company: 'Bright' })])).toHaveLength(1);
+    });
+  });
+
   it('reads names with accents and punctuation the same way', () => {
     expect(matchReply(mail({ subject: 'Interview at Cafe Ete' }), job({ company: 'Café Été' }))).toBe('yes');
     expect(matchReply(mail({ subject: 'Harbour and Finch' }), job({ company: 'Harbour & Finch', otherNames: ['Harbour and Finch'] }))).toBe('yes');
+  });
+});
+
+describe('emails that name no company', () => {
+  const service = { fromAddress: 'no-reply@us.greenhouse-mail.io', subject: 'An update' };
+
+  it('takes only what reads like an answer, and only from a hiring service', () => {
+    expect(looksLikeAnswer(mail(service), 'We chose other candidates.')).toBe(true);
+    expect(looksLikeAnswer(mail(service), 'Our offices are closed.')).toBe(false);
+    expect(looksLikeAnswer(mail({ ...service, subject: 'Your verification code' }), 'for your application')).toBe(false);
+    expect(looksLikeAnswer(mail({ ...service, fromAddress: 'jobs@linkedin.com' }), 'your application')).toBe(false);
+    expect(looksLikeAnswer(mail({ subject: 'Your application' }), 'your application')).toBe(false);
+  });
+
+  it('remembers an address, or a name from a service every company shares, never a name that could be anyone', () => {
+    expect(senderClue('Dana', 'Dana@Pinecrest.example')).toBe('dana@pinecrest.example');
+    expect(senderClue('Northwind Talent', service.fromAddress)).toBe('Northwind Talent');
+    for (const name of ['Hiring Team', 'No Reply', 'Greenhouse', 'Workday Notifications', '', null]) expect(senderClue(name, service.fromAddress), String(name)).toBeNull();
   });
 });

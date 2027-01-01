@@ -139,6 +139,7 @@ export function createRouter({ accountLink, attention, chats, dictation, emailAc
   router.get('/replies', replies.list);
   router.get('/replies/expected', ownerOnly, replies.expected);
   router.post('/replies/:id/report', replies.report);
+  router.put('/replies/:id/job', replies.setJob);
 
   router.get('/sources', sources.list);
   router.get('/sources/sweeps', sources.sweepSummary);

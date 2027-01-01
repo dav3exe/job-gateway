@@ -5,7 +5,7 @@ import type { Logger } from 'pino';
 import { safeReason } from '../lib/errors.js';
 import type { GatewayEvents } from '../lib/events.js';
 import { isUniqueViolation, type PrismaClient } from '../lib/prisma.js';
-import { headTerms, hiringSystemTerms, isOtherMail, matchReply, nameTerms, plainWords, type ExpectedReply, type MailHead } from '../lib/reply-match.js';
+import { domainOf, headTerms, hiringServiceTerms, hiringSystemTerms, isHiringService, isOtherMail, looksLikeAnswer, matchReply, nameTerms, plainWords, type ExpectedReply, type MailHead } from '../lib/reply-match.js';
 import { findEmailAccountById, findEmailAccounts, recordEmailAccountCheck, type EmailAccount } from '../models/email-account.model.js';
 import { createReply, deleteOldFingerprints, expireReplies, findKnownPlaces, hasFingerprint } from '../models/email-reply.model.js';
 import { sendersFromText } from '../services/email-account.service.js';
@@ -13,8 +13,8 @@ import { WAIT_DAYS, type ExpectedReplyService } from '../services/expected-reply
 import { connectInbox } from './imap.js';
 
 const DAY_MS = 86_400_000;
-/** How long an email waits for an answer before its text is deleted. */
-const KEEP_TEXT_DAYS = 14;
+/** How long an email waits for an answer before its text is deleted: long enough for an owner who reads them without an agent. */
+const KEEP_TEXT_DAYS = 30;
 /** Terms in one search, so the command stays well under what mail servers accept. */
 const TERMS_PER_SEARCH = 20;
 /** The most new matches looked at in one folder, newest first, and the most opened, per check. The rest wait for the next. */
@@ -48,7 +48,8 @@ const withoutLinks = (text: string): string =>
 
 /**
  * Looks for employers' replies in the inboxes the owner turned this on for. The mail server does the searching, for the
- * companies the owner applied to, so any other email is never opened or downloaded. Folders are opened read only:
+ * companies the owner applied to, so any other email is never opened or downloaded, unless it comes from
+ * a hiring service and the owner has not turned those off (checkUnnamed). Folders are opened read only:
  * emails stay unread, and nothing is sent, moved or deleted. What may be a reply waits for the agent.
  */
 export class EmailReplyService {
@@ -140,12 +141,12 @@ export class EmailReplyService {
       const validity = client.mailbox === false ? '' : String(client.mailbox.uidValidity);
       const placeOf = (uid: number) => `${folder}|${validity}|${String(uid)}`;
       const known = await findKnownPlaces(this.prisma, account.id, folder);
-      const uids = (await this.matchingUids(client, jobs)).filter((uid) => !known.has(placeOf(uid))).sort((a, b) => b - a);
+      const uids = (await this.matchingUids(client, jobs, account.checkUnnamed)).filter((uid) => !known.has(placeOf(uid))).sort((a, b) => b - a);
       const mails = await this.readHeads(client, uids.slice(0, MAX_HEADS), placeOf, account, jobs);
       let found = 0;
       // Oldest first, so what waits for the next check is the newest.
       for (const mail of mails.sort((a, b) => a.uid - b.uid).slice(0, MAX_OPENED)) {
-        if (await this.open(client, mail, account)) found += 1;
+        if (await this.open(client, mail, account, jobs)) found += 1;
       }
       return found;
     } finally {
@@ -154,7 +155,7 @@ export class EmailReplyService {
   }
 
   /** Emails from the companies or naming them, by sender and subject, and emails from hiring systems that name them inside. */
-  private async matchingUids(client: ImapFlow, jobs: ExpectedReply[]): Promise<number[]> {
+  private async matchingUids(client: ImapFlow, jobs: ExpectedReply[], unnamed: boolean): Promise<number[]> {
     const since = new Date(Math.min(...jobs.map((job) => job.appliedAt.getTime())) - DAY_MS);
     const uids = new Set<number>();
     const run = async (query: SearchObject): Promise<number[]> => {
@@ -176,6 +177,9 @@ export class EmailReplyService {
         for (const uid of await run({ uid: some.join(','), ...anyOf(part.map((text) => ({ text }))) })) uids.add(uid);
       }
     }
+    if (unnamed) {
+      for (const part of chunks(hiringServiceTerms(), TERMS_PER_SEARCH)) for (const uid of await run(anyOf(part.map((from) => ({ from }))))) uids.add(uid);
+    }
     return [...uids];
   }
 
@@ -191,12 +195,16 @@ export class EmailReplyService {
         const match = matchReply(head, job);
         return match === 'no' ? [] : [{ job, match }];
       });
-      return matches.length > 0 ? [{ head, messageId: message.envelope?.messageId ?? '', uid: message.uid, place: placeOf(message.uid), jobs: matches }] : [];
+      const wanted = matches.length > 0 || (account.checkUnnamed && isHiringService(domainOf(head.fromAddress)));
+      return wanted ? [{ head, messageId: message.envelope?.messageId ?? '', uid: message.uid, place: placeOf(message.uid), jobs: matches }] : [];
     });
   }
 
-  /** Reads one email that may be a reply and keeps it for the agent. One that is not leaves only its fingerprint. */
-  private async open(client: ImapFlow, { head, messageId, uid, place, jobs }: Found, account: EmailAccount): Promise<boolean> {
+  /**
+   * Reads one email that may be a reply and keeps it for the agent, unmatched when it names no company. One that is not
+   * leaves only its fingerprint.
+   */
+  private async open(client: ImapFlow, { head, messageId, uid, place, jobs }: Found, account: EmailAccount, applications: ExpectedReply[]): Promise<boolean> {
     const fingerprint = fingerprintOf(messageId, head);
     // The same email in another folder or inbox.
     if (await hasFingerprint(this.prisma, fingerprint)) return false;
@@ -210,17 +218,19 @@ export class EmailReplyService {
     if (!current?.checkReplies) return false;
     const base = { fingerprint, place, emailAccountId: account.id, receivedAt: head.date };
     try {
-      if (matches.length === 0) {
+      const unmatched = matches.length === 0 && current.checkUnnamed && looksLikeAnswer(head, text);
+      if (matches.length === 0 && !unmatched) {
         await createReply(this.prisma, { ...base, state: 'ignored', candidates: [] });
         return false;
       }
       await createReply(this.prisma, {
         ...base,
+        state: unmatched ? 'unmatched' : 'waiting',
         fromName: head.fromName.slice(0, 200) || null,
         fromAddress: head.fromAddress.slice(0, 320),
         subject: head.subject.slice(0, 500),
         text: withoutLinks(text).slice(0, MAX_TEXT),
-        candidates: likeliestFirst(matches, `${head.subject}\n${text}`).slice(0, MAX_CANDIDATES),
+        candidates: likeliestFirst(unmatched ? applications : matches, `${head.subject}\n${text}`).slice(0, MAX_CANDIDATES),
       });
       return true;
     } catch (error) {

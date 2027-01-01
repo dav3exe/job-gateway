@@ -15,7 +15,7 @@ import {
   updateEmailAccount,
   type EmailAccount,
 } from '../models/email-account.model.js';
-import { deleteOpenReplies } from '../models/email-reply.model.js';
+import { deleteOpenReplies, deleteUnmatchedReplies, forgetIgnoredReplies } from '../models/email-reply.model.js';
 import { findPlatformSettings } from '../models/platform-setting.model.js';
 import type { CreateEmailAccountBody, UpdateEmailAccountBody } from '../schemas/api.schema.js';
 
@@ -36,6 +36,8 @@ export interface EmailAccountDto {
   enabled: boolean;
   /** Whether it is searched for replies to applications. */
   checkReplies: boolean;
+  /** With checkReplies: whether answers from hiring services that name no company are read too. On unless turned off. */
+  checkUnnamed: boolean;
   passwordSet: true;
   /** The last good read of job alerts, and why the last one failed. */
   lastCheckedAt: string | null;
@@ -68,6 +70,7 @@ function toEmailAccountDto(account: EmailAccount, table: SendPolicyTable, jobCou
     senders: sendersFromText(account.senders),
     enabled: account.enabled,
     checkReplies: account.checkReplies,
+    checkUnnamed: account.checkUnnamed,
     passwordSet: true,
     lastCheckedAt: account.lastCheckedAt?.toISOString() ?? null,
     lastError: account.lastError,
@@ -119,9 +122,10 @@ export class EmailAccountService {
     return dto;
   }
 
-  async list(): Promise<{ items: EmailAccountDto[]; defaultSenders: string[] }> {
+  /** canCheckUnnamed tells a dashboard that this gateway can, also before the first inbox is added. */
+  async list(): Promise<{ items: EmailAccountDto[]; defaultSenders: string[]; canCheckUnnamed: true }> {
     const items = await this.toDtos(await findEmailAccounts(this.prisma));
-    return { items, defaultSenders: [...this.options.defaultSenders] };
+    return { items, defaultSenders: [...this.options.defaultSenders], canCheckUnnamed: true };
   }
 
   async get(id: string): Promise<EmailAccountDto> {
@@ -152,6 +156,7 @@ export class EmailAccountService {
         port,
         ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
         ...(body.checkReplies !== undefined ? { checkReplies: body.checkReplies } : {}),
+        ...(body.checkUnnamed !== undefined ? { checkUnnamed: body.checkUnnamed } : {}),
       });
       if (account.enabled) this.options.onChange?.(account.id);
       if (account.checkReplies) this.options.onRepliesChange?.(account.id);
@@ -176,15 +181,20 @@ export class EmailAccountService {
       ...(body.senders !== undefined ? { senders: sendersToText(body.senders) } : {}),
       ...(body.enabled !== undefined ? { enabled: body.enabled } : {}),
       ...(body.checkReplies !== undefined ? { checkReplies: body.checkReplies } : {}),
+      ...(body.checkUnnamed !== undefined ? { checkUnnamed: body.checkUnnamed } : {}),
       ...(body.instructions !== undefined ? { instructions: body.instructions } : {}),
       ...(body.sendPolicy !== undefined ? { sendPolicy: body.sendPolicy } : {}),
       ...(reconnects ? { lastError: null, repliesError: null } : {}),
     });
     // Turned off: emails found and not answered yet are no longer the agent's to read.
     if (!account.checkReplies) await deleteOpenReplies(this.prisma, id);
+    else if (!account.checkUnnamed) await deleteUnmatchedReplies(this.prisma, id);
+    const nowUnnamed = account.checkUnnamed && !current.checkUnnamed;
+    // Passed over before, because they named no company.
+    if (nowUnnamed) await forgetIgnoredReplies(this.prisma);
     const switchedOn = body.enabled === true && !current.enabled;
     if (account.enabled && (reconnects || switchedOn)) this.options.onChange?.(account.id);
-    if (account.checkReplies && (reconnects || !current.checkReplies)) this.options.onRepliesChange?.(account.id);
+    if (account.checkReplies && (reconnects || nowUnnamed || !current.checkReplies)) this.options.onRepliesChange?.(account.id);
     return this.toDto(account);
   }
 
