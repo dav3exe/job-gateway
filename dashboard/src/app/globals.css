@@ -172,6 +172,11 @@
   .num {
     font-variant-numeric: tabular-nums;
   }
+  /* A note that moves with the pointer never catches it, or it would hide the row it lands on; Radix's wrapper counts too. */
+  .note-through,
+  [data-radix-popper-content-wrapper]:has(> .note-through) {
+    pointer-events: none;
+  }
   /* A 28 px square icon button for small inline actions (above the 24 px WCAG 2.2 target minimum). */
   /* Borderless, in ink like the source marks beside it; a paper square shows on hover and while open. */
   .icon-btn {

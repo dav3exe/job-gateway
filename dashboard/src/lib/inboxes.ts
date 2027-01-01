@@ -21,7 +21,7 @@ export function inboxUse(inbox: EmailInbox): string {
 
 export interface WaitingCompany {
   name: string;
-  /** "Applied 20 Dec", for the latest application. */
+  /** The day of the latest application, like "20 Dec". */
   when: string;
   /** Which inbox a reply is looked for in, one line for each different answer. */
   where: string;
@@ -49,7 +49,7 @@ export function waitingCompanies(items: readonly ExpectedReply[], now = new Date
   const companies = [...byName.values()].flatMap((group) => {
     const [latest] = group;
     if (!latest?.company) return [];
-    return [{ name: latest.company, when: `Applied ${shortDay(latest.appliedAt, now)}`, where: [...new Set(group.map(whereWeLook))].join('\n') }];
+    return [{ name: latest.company, when: shortDay(latest.appliedAt, now), where: [...new Set(group.map(whereWeLook))].join('\n') }];
   });
   return { companies, unnamed };
 }
