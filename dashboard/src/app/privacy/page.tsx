@@ -45,6 +45,10 @@ export default function PrivacyPage() {
       <ul>
         <li>renew the link between your computer and your account;</li>
         <li>fetch short notices from the Job Gateway team for your agent;</li>
+        <li>
+          send three numbers for your daily summary email, while you have that email on: how many new jobs the app found, how many drafts wait for your approval and how many applications went out since the
+          last one. It never sends which jobs, or anything from your chats and emails. Turning the email off on the Agent page stops this and deletes the numbers;
+        </li>
         <li>keep the website jobs in step with your phone, if you link the app to your account (see below).</li>
       </ul>
       <p>It also checks GitHub for new versions of the app and downloads the speech and search models it needs.</p>

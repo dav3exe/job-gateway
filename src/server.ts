@@ -9,6 +9,7 @@ import { createLogger } from './lib/logger.js';
 import { sealMediaRef } from './lib/media-ref.js';
 import { createPrismaClient, useWriteAheadLog } from './lib/prisma.js';
 import { AccountLinkService } from './services/account-link.service.js';
+import { DailyCountsService } from './services/daily-counts.service.js';
 import { DraftService } from './services/draft.service.js';
 import { InstructionsService } from './services/instructions.service.js';
 import { WebsiteSyncService } from './services/website-sync.service.js';
@@ -429,6 +430,14 @@ async function main(): Promise<void> {
   const renewLink = () => void accountLink?.renewIfDue();
   setTimeout(renewLink, 60_000).unref();
   setInterval(renewLink, 60 * 60_000).unref();
+
+  // Three numbers for the owner's daily email, about twice a day. The check itself asks nobody anything.
+  if (accountLink) {
+    const dailyCounts = new DailyCountsService(new JobQueryService(prisma), logger, { websiteUrl: env.ACCOUNT_LINK_URL, link: () => accountLink.current() });
+    const tellCounts = () => void dailyCounts.tick();
+    setTimeout(tellCounts, 90_000).unref();
+    setInterval(tellCounts, 10 * 60_000).unref();
+  }
 
   // Notices from the Job Gateway team: soon after the start, then every half hour, as often as the website's copy changes.
   if (env.NOTICES_URL) {

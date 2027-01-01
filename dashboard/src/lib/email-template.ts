@@ -128,7 +128,6 @@ export function renderEmail(content: EmailContent, links: { site: string; unsubs
   const muted = `color:${MUTED};text-decoration:underline`;
   // An email sent once has nothing to turn off.
   const choices = links.unsubscribe === null ? '' : ` <a href="${escapeHtml(links.unsubscribe)}" style="${muted}">Turn these emails off</a> · <a href="${escapeHtml(links.settings)}" style="${muted}">Choose your emails</a>`;
-  const host = links.site.replace(/^https?:\/\//, '');
   const site = escapeHtml(links.site);
   return [
     '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -146,7 +145,7 @@ export function renderEmail(content: EmailContent, links: { site: string; unsubs
     table(`<tr><td class="side top" style="padding:26px 20px 0">${headline}</td></tr>${parts}<tr><td class="end" style="padding:0 0 26px;font-size:0;line-height:0">&nbsp;</td></tr>`),
     '</td></tr>',
     // The footer.
-    `<tr><td class="side" style="padding:16px 20px 0;font-family:${FONT};font-size:13px;line-height:1.6;color:${MUTED}">${escapeHtml(content.why)}${choices}<br><a href="${site}" style="color:${MUTED};text-decoration:none">Job Gateway · ${escapeHtml(host)}</a></td></tr>`,
+    `<tr><td class="side" style="padding:16px 20px 0;font-family:${FONT};font-size:13px;line-height:1.6;color:${MUTED}">${escapeHtml(content.why)}${choices}</td></tr>`,
     '</table><!--[if mso]></td></tr></table><![endif]--></td></tr></table></body></html>',
   ].join('');
 }

@@ -64,6 +64,8 @@ model SavedGateway {
   /// When its first sync last went on, and when the latest sync finished. Null syncedAt: the first one never did.
   syncStartedAt DateTime? @db.Timestamptz(3)
   syncedAt      DateTime? @db.Timestamptz(3)
+  /// What it found since the owner's last daily email: three numbers and when they came (daily-counts.schema.ts).
+  dailyCounts   Json?
 
   @@unique([userId, gatewayId])
   @@index([userId, lastSeenAt(sort: Desc)])
